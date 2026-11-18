@@ -1,5 +1,20 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import AxeBuilder from "@axe-core/playwright";
+
+async function checkAccessibility(page, view) {
+  const result = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  assert.deepEqual(
+    result.violations.map((v) => ({
+      rule: v.id,
+      elements: v.nodes.map((n) => n.target),
+    })),
+    [],
+    view,
+  );
+}
 
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:3100";
 if (!(await fetch(origin + "/api/v1/auth/mode").then((r) => r.json())).local) {
@@ -7,14 +22,19 @@ if (!(await fetch(origin + "/api/v1/auth/mode").then((r) => r.json())).local) {
 }
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({
+  const context = await browser.newContext({
+    colorScheme: "light",
     viewport: { width: 1366, height: 900 },
   });
+  const page = await context.newPage();
   await page.goto(origin);
   await page.getByRole("heading", { name: "Panoramica" }).waitFor();
+  await page.getByRole("heading", { name: "Andamento attività" }).waitFor();
+  await checkAccessibility(page, "Light overview");
   await page
     .getByRole("button", { name: "Nuova attività", exact: true })
     .click();
+  await checkAccessibility(page, "New task dialog");
   await page.getByLabel("Titolo attività").fill("Verifica interfaccia");
   await page
     .getByRole("button", { name: "Crea attività", exact: true })
@@ -40,9 +60,39 @@ try {
     .getByRole("dialog")
     .getByText("Verifica interfaccia", { exact: true })
     .waitFor();
+  await page.getByRole("button", { name: /^Verifica interfaccia/ }).click();
+  await page.getByLabel("Titolo attività").fill("Titolo aggiornato");
+  await page.getByRole("button", { name: "Salva modifiche" }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Cerca nel workspace" }).click();
+  await page
+    .getByRole("textbox", { name: "Cerca progetti o attività" })
+    .fill("Titolo aggiornato");
+  await page
+    .getByRole("dialog")
+    .getByText("Titolo aggiornato", { exact: true })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /Profilo personale/ }).click();
+  await page.getByLabel("Nome visualizzato").fill("Studio QA");
+  await page.getByLabel("Fuso orario").fill("Europe/Rome");
+  await page.getByRole("button", { name: "Salva profilo" }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.reload();
+  await page
+    .getByRole("button", { name: /Profilo personale/ })
+    .getByText("Studio QA")
+    .waitFor();
+  await page.getByRole("button", { name: "Centro sicurezza" }).click();
+  await page
+    .getByRole("dialog")
+    .getByText(/Sessione corrente/)
+    .waitFor();
+  await page.getByRole("dialog").getByText("Accesso effettuato").waitFor();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Tema scuro" }).click();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+  await checkAccessibility(page, "Dark overview");
   await page
     .getByLabel("Cambia workspace")
     .selectOption({ label: "Laboratorio" });
@@ -61,12 +111,27 @@ try {
     .getByText("Progetto di verifica", { exact: true })
     .waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
+  const trigger = page.getByRole("button", { name: "Apri navigazione" });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Menu workspace" });
+  await drawer.waitFor();
+  await page.keyboard.press("Shift+Tab");
+  assert.ok(
+    await drawer
+      .getByRole("button", { name: "Esci" })
+      .evaluate((el) => el === document.activeElement),
+  );
+  await page.keyboard.press("Escape");
+  await drawer.waitFor({ state: "hidden" });
+  assert.ok(await trigger.evaluate((el) => el === document.activeElement));
   await page.getByRole("button", { name: "Apri navigazione" }).click();
   await page
     .getByRole("navigation", { name: "Navigazione principale" })
     .getByRole("button", { name: "Agenda" })
     .click();
   await page.getByRole("heading", { name: "Agenda", exact: true }).waitFor();
+  await checkAccessibility(page, "Mobile agenda");
   assert.equal(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

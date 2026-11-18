@@ -1,5 +1,13 @@
 import {
   Controller,
+  Body,
+  Put,
+  BadRequestException,
+  Delete,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  ConflictException,
   Get,
   Post,
   Req,
@@ -37,11 +45,27 @@ export function cookie(req: Request, name: string) {
   );
 }
 export const session = (req: Request) => cookie(req, "forma_session");
-async function issue(db: PoolClient, user: string) {
+function browserFamily(req: Request) {
+  const ua = req.get("user-agent") || "";
+  for (const [pattern, name] of [
+    [/Edg\//, "Edge"],
+    [/Firefox\//, "Firefox"],
+    [/Chrome\//, "Chrome"],
+    [/Safari\//, "Safari"],
+  ] as const) {
+    if (pattern.test(ua)) return name;
+  }
+  return "Unknown";
+}
+async function issue(db: PoolClient, user: string, req: Request) {
   const token = randomBytes(32).toString("hex");
   await db.query(
-    "INSERT INTO sessions VALUES($1,$2,now()+interval '8 hours')",
-    [digest(token), user],
+    "INSERT INTO sessions(digest,user_id,expires_at,browser_family) VALUES($1,$2,now()+interval '8 hours',$3)",
+    [digest(token), user, browserFamily(req)],
+  );
+  await db.query(
+    "INSERT INTO account_events(user_id,kind) VALUES($1,'signed_in')",
+    [user],
   );
   return token;
 }
@@ -67,10 +91,13 @@ export class IdentityController {
     return { local };
   }
 
-  @Post("auth/local") async startLocal(@Res() res: Response) {
+  @Post("auth/local") async startLocal(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
     if (!local) throw new NotFoundException();
     const token = await transaction(async (db) =>
-      issue(db, await createFixtures(db)),
+      issue(db, await createFixtures(db), req),
     );
     res
       .cookie("forma_session", token, { ...cookieOptions, maxAge: 8 * 3600000 })
@@ -133,13 +160,13 @@ export class IdentityController {
     if (!claims) throw new UnauthorizedException();
     const token = await transaction(async (db) => {
       const user = (
-        await db.query(
-          "SELECT id FROM identities WHERE issuer=$1 AND subject=$2 AND enabled",
-          [claims.iss, claims.sub],
-        )
+        await db.query("SELECT id FROM active_oidc_identity($1,$2)", [
+          claims.iss,
+          claims.sub,
+        ])
       ).rows[0];
       if (!user) throw new ForbiddenException();
-      return issue(db, user.id);
+      return issue(db, user.id, req);
     });
     res
       .clearCookie("forma_login", cookieOptions)
@@ -154,14 +181,119 @@ export class IdentityController {
         "SELECT w.id,w.name FROM workspaces w JOIN memberships m ON m.workspace_id=w.id WHERE m.user_id=$1 AND m.active AND w.active ORDER BY w.name DESC",
         [user.id],
       );
-      return { name: user.name, workspaces: result.rows };
+      const pref = (
+        await db.query(
+          "SELECT display_name,timezone,version FROM profile_preferences WHERE user_id=$1",
+          [user.id],
+        )
+      ).rows[0];
+      return {
+        name: pref?.display_name ?? user.name,
+        timezone: pref?.timezone ?? "UTC",
+        version: pref?.version ?? 0,
+        workspaces: result.rows,
+      };
+    });
+  }
+
+  @Put("me/profile") updateProfile(
+    @Req() req: Request,
+    @Body() body: { name?: unknown; timezone?: unknown; version?: number },
+  ) {
+    if (
+      typeof body?.name !== "string" ||
+      !body.name.trim() ||
+      body.name.trim().length > 80 ||
+      typeof body.timezone !== "string" ||
+      body.timezone.length > 80 ||
+      !Number.isSafeInteger(body.version) ||
+      (body.version ?? -1) < 0
+    )
+      throw new BadRequestException();
+    const name = body.name.trim(),
+      timezone = body.timezone,
+      version = body.version;
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: timezone });
+    } catch {
+      throw new BadRequestException();
+    }
+    return transaction(async (db) => {
+      const user = await currentUser(db, session(req));
+      if (
+        !(
+          await db.query("SELECT 1 FROM pg_timezone_names WHERE name=$1", [
+            timezone,
+          ])
+        ).rowCount
+      )
+        throw new BadRequestException();
+      const result =
+        version === 0
+          ? await db.query(
+              "INSERT INTO profile_preferences(user_id,display_name,timezone) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING version",
+              [user.id, name, timezone],
+            )
+          : await db.query(
+              "UPDATE profile_preferences SET display_name=$2,timezone=$3,version=version+1 WHERE user_id=$1 AND version=$4 RETURNING version",
+              [user.id, name, timezone, version],
+            );
+      if (!result.rowCount) throw new ConflictException();
+      return { name, timezone, version: result.rows[0].version };
+    });
+  }
+
+  @Get("me/security") security(@Req() req: Request) {
+    const token = session(req);
+    return transaction(async (db) => {
+      const user = await currentUser(db, token);
+      const sessions = await db.query(
+        "SELECT id,browser_family,created_at,least(expires_at,last_active_at+interval '30 minutes') AS expires_at,digest=$2 AS current FROM sessions WHERE user_id=$1 AND expires_at>now() AND last_active_at>now()-interval '30 minutes' ORDER BY current DESC,created_at DESC",
+        [user.id, digest(token)],
+      );
+      const events = await db.query(
+        "SELECT id,kind,occurred_at FROM account_events WHERE user_id=$1 ORDER BY occurred_at DESC,id DESC LIMIT 20",
+        [user.id],
+      );
+      return { sessions: sessions.rows, events: events.rows };
+    });
+  }
+
+  @Delete("me/sessions/:id")
+  @HttpCode(204)
+  async revoke(@Req() req: Request, @Param("id", ParseUUIDPipe) id: string) {
+    const token = session(req);
+    await transaction(async (db) => {
+      const user = await currentUser(db, token);
+      const result = await db.query(
+        "DELETE FROM sessions WHERE id=$1 AND user_id=$2 AND digest<>$3 AND expires_at>now() RETURNING id",
+        [id, user.id, digest(token)],
+      );
+      if (!result.rowCount) {
+        if (
+          (
+            await db.query("SELECT 1 FROM sessions WHERE id=$1 AND digest=$2", [
+              id,
+              digest(token),
+            ])
+          ).rowCount
+        )
+          throw new ConflictException();
+        throw new NotFoundException();
+      }
+      await db.query(
+        "INSERT INTO account_events(user_id,kind) VALUES($1,'session_revoked')",
+        [user.id],
+      );
     });
   }
 
   @Post("auth/logout") async logout(@Req() req: Request, @Res() res: Response) {
-    await pool.query("DELETE FROM sessions WHERE digest=$1", [
-      digest(session(req)),
-    ]);
+    await pool.query(
+      `WITH ended AS (DELETE FROM sessions WHERE digest=$1 RETURNING user_id)
+    INSERT INTO account_events(user_id,kind) SELECT user_id,'signed_out' FROM ended`,
+      [digest(session(req))],
+    );
     res.clearCookie("forma_session", cookieOptions).status(204).end();
   }
 }

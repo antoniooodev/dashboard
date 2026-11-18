@@ -21,11 +21,15 @@ export interface Day {
   closed: number;
 }
 export interface Overview {
+  canCreateProject: boolean;
+  modules: { projects: boolean; tasks: boolean };
   projects: Project[];
   tasks: Task[];
   trend: Day[];
 }
 export interface Profile {
+  timezone: string;
+  version: number;
   name: string;
   workspaces: { id: string; name: string }[];
 }
@@ -49,12 +53,6 @@ export async function request<T>(
     ? (undefined as T)
     : response.json();
 }
-export const localDate = (date = new Date()) =>
-  [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
 export const displayDay = (day: string) =>
   new Date(day + "T12:00:00").toLocaleDateString("it-IT", {
     day: "numeric",

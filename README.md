@@ -1,5 +1,7 @@
 # Forma workspace dashboard
 
+Forma is a provisional interface name. The SRS uses Enterprise Management Platform as its working title.
+
 The first dashboard slice supports workspace switching, shared projects, personal tasks, due dates, task completion, search over visible projects and tasks, and activity totals. The overview reads PostgreSQL through the NestJS API. The Next.js interface supports Italian, two themes and mobile navigation.
 
 ## Run locally
@@ -17,9 +19,13 @@ Each new local browser session receives two private synthetic workspaces. Studio
 
 ## Data and boundaries
 
-Projects are visible to active members of their workspace. Only a task's owner can see or change that task. Project percentages use **the current user's completed tasks divided by their total tasks in the project**. The chart counts creation and current completion timestamps per database calendar day. Reopening a task removes it from completed totals. Agenda lists open personal tasks sorted by due date. Dates are stored as PostgreSQL dates. Workspace-local timezone configuration and historical audit events belong to a later delivery.
+Projects are visible to active members of their workspace. Only a task's owner can see or change that task. Project percentages use **the current user's completed tasks divided by their total tasks in the project**. The chart groups creation and current completion timestamps by calendar day in the user’s saved IANA timezone (UTC initially). The personal profile supports versioned changes to display name and timezone. Reopening a task removes it from completed totals. Agenda lists open personal tasks sorted by due date. Dates are stored as PostgreSQL dates. Workspace-local timezone configuration and historical audit events belong to a later delivery.
 
-Each request resolves a server session and checks identity, workspace and membership. PostgreSQL enforces tenant and owner policies inside the same transaction under the restricted runtime role. Task writes check the expected version. Changing workspaces clears the previous view before loading data. The dashboard displays only implemented actions.
+Each request resolves a server session and checks identity, workspace and membership. PostgreSQL enforces tenant and owner policies inside the same transaction under the restricted runtime role. Task writes check the expected version. Changing workspaces clears the previous view before loading data. The server enforces the workspace module allowlist and the member's project-creation grant. Projects must be enabled for their dependent tasks. Disabled modules retain their rows and are excluded from overview data, searches and mutations. A migration owner configures `workspace_modules` and `memberships.may_create_projects`. New non-fixture memberships default to lacking this grant. Project and task creation accept a UUID `Idempotency-Key` scoped to user, workspace and operation. Replaying an accepted payload returns the same resource. A conflicting payload returns 409.
+
+The personal Security Center lists active application sessions and the latest 20 account events. Users can revoke another session and log out of their current session. Session lifetime is eight hours with a 30-minute inactivity limit and minute-granularity activity recording. A global account suspension invalidates prior sessions even after reactivation. Suspending a membership affects only that workspace. The browser label is a coarse user-agent classification. No raw user agent is stored.
+
+Personal task details can be edited from a task list or search results. Title, project, due date and priority are validated together and saved only when the expected version still matches.
 
 ## Commands
 
@@ -29,14 +35,18 @@ Each request resolves a server session and checks identity, workspace and member
 | `pnpm typecheck` | Check API and web TypeScript. |
 | `pnpm build` | Compile NestJS and build optimized Next.js assets. |
 | `pnpm test` | Create an isolated temporary PostgreSQL cluster on port 54318 and API on port 54319. Exercise authorization, cross-workspace references, peer isolation, conflicting updates and logout. |
-| `pnpm test:browser` | With the development service running, use the matching Playwright Chromium installation to verify desktop and mobile workflows. `TEST_ORIGIN` can select another local instance. |
+| `pnpm test:browser` | With the development service running, use the matching Playwright Chromium installation to verify desktop and mobile workflows, keyboard focus and automated WCAG checks on the light overview, task dialog, dark overview and mobile agenda. `TEST_ORIGIN` can select another local instance. |
 
 For a machine without the matching Chromium runtime, install it using `pnpm exec playwright install chromium`.
 
+## Real identity provider test
+
+Run `pnpm test:oidc` with `KEYCLOAK_HOME` pointing to a clean, unpacked Keycloak 26.8.2 distribution and `JAVA_HOME` pointing to a Java 21 JDK. The harness copies the distribution to a temporary directory, generates TLS and account credentials, starts an isolated Keycloak realm and PostgreSQL, and exercises the production OIDC path with password and enrolled TOTP, including rejection of an invalid second factor. The test-only OTPAuth dependency supplies disposable authenticator codes. Ports 54443–54446 must be available. Node and the test client explicitly trust the temporary certificate. No changes to the workstation trust store are required. Application logout ends the core session. Upstream SSO logout and IdP back-channel revocation are separate outstanding integration work.
+
 ## Deployment boundary
 
-The production API requires a pre-provisioned PostgreSQL DB, a restricted login role named `dashboard_runtime`, an HTTPS `PUBLIC_ORIGIN`, and an OIDC issuer and client. A migration owner applies `apps/api/migrations/001_dashboard.sql`. Provision known issuer/subject identities and approved memberships using a separate administration identity. Register the exact callback `PUBLIC_ORIGIN/api/v1/auth/callback`. Supply `DATABASE_URL`, `OIDC_ISSUER`, `OIDC_CLIENT_ID` and the provider-required `OIDC_CLIENT_SECRET` through environment-specific secret management.
+The production API requires a pre-provisioned PostgreSQL DB, a restricted login role named `dashboard_runtime`, an HTTPS `PUBLIC_ORIGIN`, and an OIDC issuer and client. A migration owner applies the numbered SQL files in `apps/api/migrations/` in order, once per database, transactionally. The local launcher automatically upgrades the initial schema and records applied files. Provision known issuer/subject identities and approved memberships using a separate administration identity. Register the exact callback `PUBLIC_ORIGIN/api/v1/auth/callback`. Supply `DATABASE_URL`, `OIDC_ISSUER`, `OIDC_CLIENT_ID` and the provider-required `OIDC_CLIENT_SECRET` through environment-specific secret management.
 
 The API uses the authorization-code flow with PKCE, state and nonce. An authenticated subject must already be enabled in the core identity table. The API issues a host-only HttpOnly session cookie and uses Secure on HTTPS. Set `CORE_API_ORIGIN` for the Next.js rewrite at build time. The API listens on loopback for a same-host gateway. Use TLS and redact authorization callback queries, cookies and credentials in infrastructure logs.
 
-Production qualification is pending. Foundation still needs a real IdP acceptance run, MFA/step-up, invitations, policy/permission management, audit, pagination, quotas and deployment hardening. The [progress register](PROGRESS.md) separates implementation from verified product gates.
+Production qualification is pending. Foundation still needs privileged-role MFA and step-up enforcement, invitations, provider account recovery, administrative policy controls, audit retention, pagination, quotas and deployment hardening. The [progress register](PROGRESS.md) separates implementation from verified product gates.

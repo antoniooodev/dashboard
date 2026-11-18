@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Boxes,
@@ -21,15 +21,17 @@ import {
   Moon,
   Plus,
   Search,
+  ShieldCheck,
   Sparkles,
   Sun,
   X,
 } from "lucide-react";
+import { ProfileForm } from "./profile-form";
+import { SecurityCenter } from "./security-center";
 import { ActivityPanel } from "./activity";
 import {
   ApiError,
   displayDay,
-  localDate,
   request,
   type Profile,
   type Overview,
@@ -44,7 +46,7 @@ const pages = [
   ["Agenda", CalendarDays],
 ] as const;
 type Page = (typeof pages)[number][0];
-type Modal = "task" | "project" | "search" | null;
+type Modal = "edit" | "task" | "project" | "search" | null;
 const projectIcons = {
   violet: Layers3,
   blue: Boxes,
@@ -125,6 +127,58 @@ export default function Dashboard() {
     [filter, setFilter] = useState("Aperte"),
     [query, setQuery] = useState(""),
     [refresh, setRefresh] = useState(0);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [security, setSecurity] = useState(false);
+  const expire = useCallback(() => {
+    setProfileOpen(false);
+    setSecurity(false);
+    setAuth("login");
+  }, []);
+  const creationKey = useRef("");
+  useEffect(() => {
+    creationKey.current = crypto.randomUUID();
+  }, [modal, workspace]);
+  const [editing, setEditing] = useState<Task | null>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!nav) return;
+    const panel = sidebar.current,
+      trigger = menuButton.current;
+    if (!panel) return;
+    panel.querySelector<HTMLButtonElement>(".drawer-close")?.focus();
+    const wide = matchMedia("(min-width: 841px)");
+    const closeIfWide = () => {
+      if (wide.matches) setNav(false);
+    };
+    wide.addEventListener("change", closeIfWide);
+    function keyboard(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setNav(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const controls = panel?.querySelectorAll<HTMLElement>(
+        "button:not(:disabled),select:not(:disabled)",
+      );
+      if (!controls?.length) return;
+      const first = controls[0],
+        last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", keyboard);
+    return () => {
+      wide.removeEventListener("change", closeIfWide);
+      document.removeEventListener("keydown", keyboard);
+      trigger?.focus();
+    };
+  }, [nav]);
   const generation = useRef(0);
   useEffect(() => {
     setDark(
@@ -167,7 +221,17 @@ export default function Dashboard() {
       signal: abort.signal,
     }).then(
       (result) => {
-        if (!abort.signal.aborted) setData(result);
+        if (!abort.signal.aborted) {
+          setData(result);
+          setPage((previous) =>
+            previous === "Panoramica" ||
+            (previous === "Progetti"
+              ? result.modules.projects
+              : result.modules.tasks)
+              ? previous
+              : "Panoramica",
+          );
+        }
       },
       (e) => {
         if (abort.signal.aborted) return;
@@ -183,7 +247,15 @@ export default function Dashboard() {
   }, [workspace, refresh]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k" && data) {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.key === "k" &&
+        data &&
+        !nav &&
+        !profileOpen &&
+        !security &&
+        !modal
+      ) {
         e.preventDefault();
         setQuery("");
         setModal("search");
@@ -191,7 +263,7 @@ export default function Dashboard() {
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [data]);
+  }, [data, security, modal, profileOpen, nav]);
   function navigate(next: Page, id = "") {
     setPage(next);
     setProject(id);
@@ -220,6 +292,8 @@ export default function Dashboard() {
     try {
       await request("workspaces/" + workspace + "/" + route, {
         method,
+        headers:
+          method === "POST" ? { "Idempotency-Key": creationKey.current } : {},
         body: JSON.stringify(payload),
       });
       if (scope === generation.current) {
@@ -229,8 +303,17 @@ export default function Dashboard() {
     } catch (e) {
       if (scope !== generation.current) return;
       if (e instanceof ApiError && e.status === 401) setAuth("login");
-      else if (e instanceof ApiError && e.status === 409) {
-        setError("L’attività è cambiata. Controlla la versione aggiornata.");
+      else if (e instanceof ApiError && e.status === 403) {
+        setModal(null);
+        setData(null);
+        setError("I permessi del workspace sono cambiati.");
+        setRefresh((n) => n + 1);
+      } else if (e instanceof ApiError && e.status === 409) {
+        setError(
+          method === "POST"
+            ? "La richiesta è già stata utilizzata con dati diversi. Riapri il modulo."
+            : "L’attività è cambiata. Riaprila per modificare la versione aggiornata.",
+        );
         setRefresh((r) => r + 1);
       } else setError("Operazione non riuscita. Verifica i dati e riprova.");
     } finally {
@@ -296,11 +379,20 @@ export default function Dashboard() {
   const total = projects.reduce((n, p) => n + p.total, 0),
     done = projects.reduce((n, p) => n + p.completed, 0);
   const due = tasks.filter((t) => !t.done),
-    today = localDate(),
-    weekEnd = new Date();
-  weekEnd.setDate(weekEnd.getDate() + 6);
+    today = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: profile?.timezone ?? "UTC",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date()),
+    weekEnd = new Date(today + "T12:00:00Z");
+  weekEnd.setUTCDate(weekEnd.getUTCDate() + 6);
   const selected = byId.get(project),
     scoped = tasks.filter((t) => !project || t.project_id === project);
+  const createProject =
+    page === "Progetti" || !projects.length || !data?.modules.tasks;
+  const canCreate =
+    data && (createProject ? data.canCreateProject : data.modules.tasks);
   const searched = query.trim().toLocaleLowerCase("it");
   const searchTasks = tasks.filter((t) =>
     t.title.toLocaleLowerCase("it").includes(searched),
@@ -322,12 +414,21 @@ export default function Dashboard() {
         >
           {t.done && <Check size={14} />}
         </button>
-        <div className="row-body">
+        <button
+          className="row-body edit-task"
+          disabled={busy}
+          title="Modifica attività"
+          onClick={() => {
+            setEditing(t);
+            setError("");
+            setModal("edit");
+          }}
+        >
           <strong>{t.title}</strong>
           <small>
             {byId.get(t.project_id)?.name} <span>·</span> {displayDay(t.due)}
           </small>
-        </div>
+        </button>
         <span className={"priority " + t.priority}>{t.priority}</span>
       </div>
     );
@@ -338,6 +439,7 @@ export default function Dashboard() {
       <button
         className="project-row"
         key={p.id}
+        disabled={!data?.modules.tasks}
         onClick={() => navigate("Le mie attività", p.id)}
       >
         <ProjectIcon p={p} />
@@ -397,16 +499,34 @@ export default function Dashboard() {
       {nav && (
         <button
           className="scrim"
+          tabIndex={-1}
+          aria-hidden="true"
           aria-label="Chiudi navigazione"
           onClick={() => setNav(false)}
         />
       )}
-      <aside className={nav ? "sidebar open" : "sidebar"}>
+      <aside
+        id="workspace-navigation"
+        ref={sidebar}
+        role={nav ? "dialog" : undefined}
+        aria-modal={nav || undefined}
+        aria-label={nav ? "Menu workspace" : undefined}
+        className={nav ? "sidebar open" : "sidebar"}
+      >
         <div className="brand">
           <b>
             <Layers3 strokeWidth={2.5} />
           </b>
           forma<span>.</span>
+          {nav && (
+            <button
+              className="drawer-close icon-btn"
+              aria-label="Chiudi menu"
+              onClick={() => setNav(false)}
+            >
+              <X size={18} />
+            </button>
+          )}
         </div>
         <div className="workspace">
           <span className="workspace-avatar">
@@ -431,36 +551,47 @@ export default function Dashboard() {
         </div>
         <div className="nav-label">Workspace</div>
         <nav aria-label="Navigazione principale">
-          {pages.map(([title, Icon]) => (
-            <button
-              key={title}
-              aria-current={page === title ? "page" : undefined}
-              className={page === title ? "selected" : ""}
-              onClick={() => navigate(title)}
-            >
-              <Icon size={18} />
-              {title}
-            </button>
-          ))}
+          {pages
+            .filter(
+              ([title]) =>
+                title === "Panoramica" ||
+                (title === "Progetti"
+                  ? data?.modules.projects
+                  : data?.modules.tasks),
+            )
+            .map(([title, Icon]) => (
+              <button
+                key={title}
+                aria-current={page === title ? "page" : undefined}
+                className={page === title ? "selected" : ""}
+                onClick={() => navigate(title)}
+              >
+                <Icon size={18} />
+                {title}
+              </button>
+            ))}
         </nav>
         {projects.length > 0 && (
           <>
             <div className="nav-label project-label">
               I progetti
-              <button
-                aria-label="Crea progetto"
-                onClick={() => {
-                  setNav(false);
-                  setModal("project");
-                }}
-              >
-                <Plus size={15} />
-              </button>
+              {data?.canCreateProject && (
+                <button
+                  aria-label="Crea progetto"
+                  onClick={() => {
+                    setNav(false);
+                    setModal("project");
+                  }}
+                >
+                  <Plus size={15} />
+                </button>
+              )}
             </div>
             <nav className="project-nav">
               {projects.slice(0, 5).map((p) => (
                 <button
                   key={p.id}
+                  disabled={!data?.modules.tasks}
                   onClick={() => navigate("Le mie attività", p.id)}
                 >
                   <i className={"dot " + p.color} />
@@ -471,6 +602,16 @@ export default function Dashboard() {
           </>
         )}
         <div className="side-bottom">
+          <button
+            onClick={() => {
+              setNav(false);
+              setModal(null);
+              setSecurity(true);
+            }}
+          >
+            <ShieldCheck size={17} />
+            Centro sicurezza
+          </button>
           <button onClick={theme}>
             {dark ? <Sun size={17} /> : <Moon size={17} />}Tema{" "}
             {dark ? "chiaro" : "scuro"}
@@ -479,20 +620,30 @@ export default function Dashboard() {
             <span className="avatar">
               {profile?.name.slice(0, 2).toUpperCase()}
             </span>
-            <div>
+            <button
+              className="open-profile"
+              title="Modifica profilo personale"
+              onClick={() => {
+                setNav(false);
+                setProfileOpen(true);
+              }}
+            >
               <strong>{profile?.name}</strong>
-              <small>Account personale</small>
-            </div>
+              <small>Profilo personale</small>
+            </button>
             <button aria-label="Esci" title="Esci" onClick={logout}>
               <LogOut size={16} />
             </button>
           </div>
         </div>
       </aside>
-      <div className="surface">
+      <div className="surface" inert={nav}>
         <header className="topbar">
           <button
             className="menu-icon"
+            ref={menuButton}
+            aria-controls="workspace-navigation"
+            aria-expanded={nav}
             onClick={() => setNav(true)}
             aria-label="Apri navigazione"
           >
@@ -505,7 +656,7 @@ export default function Dashboard() {
             <b>{page}</b>
           </div>
           <button
-            aria-label="Cerca nel workspace"
+            aria-label="Cerca nel workspace ⌘ K"
             className="search-trigger"
             disabled={!data}
             onClick={() => {
@@ -524,6 +675,7 @@ export default function Dashboard() {
               <div className="dayline">
                 <i />
                 {new Date().toLocaleDateString("it-IT", {
+                  timeZone: profile?.timezone ?? "UTC",
                   weekday: "long",
                   day: "numeric",
                   month: "long",
@@ -545,21 +697,13 @@ export default function Dashboard() {
                         : "Gestisci le attività assegnate a te."}
               </p>
             </div>
-            {data && (
+            {canCreate && (
               <button
                 className="primary"
-                onClick={() =>
-                  setModal(
-                    page === "Progetti" || !projects.length
-                      ? "project"
-                      : "task",
-                  )
-                }
+                onClick={() => setModal(createProject ? "project" : "task")}
               >
                 <Plus size={17} />
-                {page === "Progetti" || !projects.length
-                  ? "Nuovo progetto"
-                  : "Nuova attività"}
+                {createProject ? "Nuovo progetto" : "Nuova attività"}
               </button>
             )}
           </div>
@@ -583,6 +727,9 @@ export default function Dashboard() {
           ) : null}
           {data && page === "Panoramica" && (
             <>
+              {!data.modules.projects && (
+                <p>Nessun modulo operativo attivo in questo workspace.</p>
+              )}
               <div className="metrics">
                 {(
                   [
@@ -611,76 +758,94 @@ export default function Dashboard() {
                       CalendarDays,
                       "In scadenza",
                       due.filter(
-                        (t) => t.due >= today && t.due <= localDate(weekEnd),
+                        (t) =>
+                          t.due >= today &&
+                          t.due <= weekEnd.toISOString().slice(0, 10),
                       ).length,
                       "Nei prossimi 7 giorni",
                       "amber",
                     ],
                   ] as const
-                ).map(([Icon, label, value, detail, color]) => (
-                  <div className="metric" key={label}>
-                    <div>
-                      <span className={"metric-icon " + color}>
-                        <Icon size={17} />
-                      </span>
-                      <span>{label}</span>
+                )
+                  .filter(([Icon]) =>
+                    Icon === FolderKanban
+                      ? data.modules.projects
+                      : data.modules.tasks,
+                  )
+                  .map(([Icon, label, value, detail, color]) => (
+                    <div className="metric" key={label}>
+                      <div>
+                        <span className={"metric-icon " + color}>
+                          <Icon size={17} />
+                        </span>
+                        <span>{label}</span>
+                      </div>
+                      <strong>{value}</strong>
+                      <small>{detail}</small>
                     </div>
-                    <strong>{value}</strong>
-                    <small>{detail}</small>
-                  </div>
-                ))}
+                  ))}
               </div>
               <div className="grid">
-                <ActivityPanel days={data.trend} />
-                <section className="card">
-                  <header className="card-header">
-                    <h2>
-                      <CalendarDays />
-                      In agenda
-                    </h2>
-                    {more("Agenda", "Agenda")}
-                  </header>
-                  <div className="list">
-                    {due.slice(0, 3).map(agendaRow)}
-                    {!due.length && (
-                      <p className="empty">Nessuna scadenza aperta.</p>
-                    )}
-                  </div>
-                </section>
-                <section className="card">
-                  <header className="card-header">
-                    <h2>
-                      <FolderKanban />
-                      Progetti
-                    </h2>
-                    {more("Tutti", "Progetti")}
-                  </header>
-                  <div className="list">
-                    {projects.slice(0, 4).map(projectRow)}
-                    {!projects.length && (
-                      <p className="empty">
-                        Crea il primo progetto del workspace.
-                      </p>
-                    )}
-                  </div>
-                </section>
-                <section className="card">
-                  <header className="card-header">
-                    <h2>
-                      <ListChecks />
-                      Le mie attività
-                    </h2>
-                    {more("Tutte", "Le mie attività")}
-                  </header>
-                  <div className="list">
-                    {due.slice(0, 4).map(taskRow)}
-                    {!due.length && (
-                      <p className="empty">
-                        Tutte le attività sono completate.
-                      </p>
-                    )}
-                  </div>
-                </section>
+                {data.modules.tasks && (
+                  <>
+                    <ActivityPanel days={data.trend} />
+                    <section className="card">
+                      <header className="card-header">
+                        <h2>
+                          <CalendarDays />
+                          In agenda
+                        </h2>
+                        {more("Agenda", "Agenda")}
+                      </header>
+                      <div className="list">
+                        {due.slice(0, 3).map(agendaRow)}
+                        {!due.length && (
+                          <p className="empty">Nessuna scadenza aperta.</p>
+                        )}
+                      </div>
+                    </section>
+                  </>
+                )}
+                {data.modules.projects && (
+                  <section className="card">
+                    <header className="card-header">
+                      <h2>
+                        <FolderKanban />
+                        Progetti
+                      </h2>
+                      {more("Tutti", "Progetti")}
+                    </header>
+                    <div className="list">
+                      {projects.slice(0, 4).map(projectRow)}
+                      {!projects.length && (
+                        <p className="empty">
+                          {data.canCreateProject
+                            ? "Crea il primo progetto del workspace."
+                            : "Nessun progetto nel workspace."}
+                        </p>
+                      )}
+                    </div>
+                  </section>
+                )}
+                {data.modules.tasks && (
+                  <section className="card">
+                    <header className="card-header">
+                      <h2>
+                        <ListChecks />
+                        Le mie attività
+                      </h2>
+                      {more("Tutte", "Le mie attività")}
+                    </header>
+                    <div className="list">
+                      {due.slice(0, 4).map(taskRow)}
+                      {!due.length && (
+                        <p className="empty">
+                          Tutte le attività sono completate.
+                        </p>
+                      )}
+                    </div>
+                  </section>
+                )}
               </div>
             </>
           )}
@@ -728,14 +893,38 @@ export default function Dashboard() {
           )}
         </main>
       </div>
+      {profileOpen && profile && (
+        <Overlay title="Profilo personale" close={() => setProfileOpen(false)}>
+          <ProfileForm
+            profile={profile}
+            onExpired={expire}
+            onSave={(changes) => {
+              setProfile({ ...profile, ...changes });
+              firstVisit = Promise.resolve({ ...profile, ...changes });
+              setProfileOpen(false);
+              setRefresh((n) => n + 1);
+            }}
+          />
+        </Overlay>
+      )}
+      {security && (
+        <Overlay title="Centro sicurezza" close={() => setSecurity(false)}>
+          <SecurityCenter
+            onExpired={expire}
+            timezone={profile?.timezone ?? "UTC"}
+          />
+        </Overlay>
+      )}
       {modal && data && (
         <Overlay
           title={
-            modal === "task"
-              ? "Nuova attività"
-              : modal === "project"
-                ? "Nuovo progetto"
-                : "Cerca nel workspace"
+            modal === "edit"
+              ? "Modifica attività"
+              : modal === "task"
+                ? "Nuova attività"
+                : modal === "project"
+                  ? "Nuovo progetto"
+                  : "Cerca nel workspace"
           }
           close={() => setModal(null)}
         >
@@ -776,13 +965,24 @@ export default function Dashboard() {
                 const fields = Object.fromEntries(
                   new FormData(e.currentTarget),
                 );
-                void mutate(modal === "project" ? "projects" : "tasks", fields);
+                if (modal === "edit" && editing)
+                  void mutate(
+                    "tasks/" + editing.id + "/details",
+                    { ...fields, version: editing.version },
+                    "PUT",
+                  );
+                else
+                  void mutate(
+                    modal === "project" ? "projects" : "tasks",
+                    fields,
+                  );
               }}
             >
               <label>
                 {modal === "project" ? "Nome progetto" : "Titolo attività"}
                 <input
                   name={modal === "project" ? "name" : "title"}
+                  defaultValue={modal === "edit" ? editing?.title : ""}
                   autoFocus
                   required
                   maxLength={modal === "project" ? 100 : 160}
@@ -810,7 +1010,11 @@ export default function Dashboard() {
                     Progetto
                     <select
                       name="project_id"
-                      defaultValue={project || projects[0]?.id}
+                      defaultValue={
+                        (modal === "edit" && editing?.project_id) ||
+                        project ||
+                        projects[0]?.id
+                      }
                       required
                     >
                       {projects.map((p) => (
@@ -826,13 +1030,20 @@ export default function Dashboard() {
                       <input
                         type="date"
                         name="due"
-                        defaultValue={today}
+                        defaultValue={
+                          (modal === "edit" && editing?.due) || today
+                        }
                         required
                       />
                     </label>
                     <label>
                       Priorità
-                      <select name="priority" defaultValue="Media">
+                      <select
+                        name="priority"
+                        defaultValue={
+                          (modal === "edit" && editing?.priority) || "Media"
+                        }
+                      >
                         <option>Alta</option>
                         <option>Media</option>
                         <option>Bassa</option>
@@ -854,7 +1065,9 @@ export default function Dashboard() {
                     ? "Salvataggio…"
                     : modal === "project"
                       ? "Crea progetto"
-                      : "Crea attività"}
+                      : modal === "edit"
+                        ? "Salva modifiche"
+                        : "Crea attività"}
                 </button>
               </footer>
             </form>

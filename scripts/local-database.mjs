@@ -1,5 +1,5 @@
 import EmbeddedPostgres from "embedded-postgres";
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
@@ -64,6 +64,26 @@ export async function startLocalDatabase(directory, port) {
         "GRANT INSERT ON identities,workspaces,memberships TO dashboard_runtime",
       );
     }
+    // The initial release predates the ledger and already has migration 001.
+    await db.query(
+      "CREATE TABLE IF NOT EXISTS schema_migrations(name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())",
+    );
+    await db.query(
+      "INSERT INTO schema_migrations(name) VALUES('001_dashboard.sql') ON CONFLICT DO NOTHING",
+    );
+    const migrations = new URL("../apps/api/migrations/", import.meta.url);
+    for (const name of (await readdir(migrations))
+      .filter((name) => /^\d{3}_[a-z_]+\.sql$/.test(name))
+      .sort()) {
+      const applied = await db.query(
+        "SELECT 1 FROM schema_migrations WHERE name=$1",
+        [name],
+      );
+      if (applied.rowCount) continue;
+      await db.query(await readFile(new URL(name, migrations), "utf8"));
+      await db.query("INSERT INTO schema_migrations(name) VALUES($1)", [name]);
+    }
+    await db.query("GRANT INSERT ON workspace_modules TO dashboard_runtime");
     await db.query("COMMIT");
   } catch (error) {
     await db.end();

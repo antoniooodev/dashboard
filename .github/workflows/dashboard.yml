@@ -21,6 +21,17 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify Keycloak OIDC login
+        run: |
+          archive="$RUNNER_TEMP/keycloak-26.8.2.tar.gz"
+          curl --fail --silent --show-error --location --retry 2 -o "$archive" https://github.com/keycloak/keycloak/releases/download/26.8.2/keycloak-26.8.2.tar.gz
+          echo "dd124787283918bc597628887168333465ee2a811a389e0003569e52be7e487f  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          KEYCLOAK_HOME="$RUNNER_TEMP/keycloak-26.8.2" pnpm test:oidc
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - name: Verify browser workflows

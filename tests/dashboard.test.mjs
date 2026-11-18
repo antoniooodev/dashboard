@@ -1,11 +1,12 @@
 import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
 import pg from "pg";
+import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 const origin = "http://127.0.0.1:54319";
@@ -182,6 +183,307 @@ test("Private tasks remain hidden from an active same-workspace peer", async () 
   assert.deepEqual(data.tasks, []);
   assert.ok(data.projects.every((p) => p.total === 0));
   assert.ok(data.trend.every((d) => d.opened === 0 && d.closed === 0));
+});
+test("PROJ-01 and TASK-02 · delegated creation and owner-only versioned editing", async () => {
+  const base = "workspaces/" + workspace;
+  const a = await (await api(base + "/overview", tokenA)).json();
+  const b = await (await api(base + "/overview", tokenB)).json();
+  assert.equal(a.canCreateProject, true);
+  assert.equal(b.canCreateProject, false);
+  assert.equal(
+    (
+      await api(base + "/projects", tokenB, "POST", {
+        name: "Denied",
+        category: "QA",
+        color: "blue",
+      })
+    ).status,
+    403,
+  );
+  const task = a.tasks[0];
+  const path = base + "/tasks/" + task.id + "/details";
+  const payload = {
+    ...task,
+    title: "Revised title",
+    priority: "Alta",
+    due: "2027-01-19",
+    project_id: a.projects[1].id,
+  };
+  assert.equal((await api(path, tokenB, "PUT", payload)).status, 404);
+  assert.equal((await api(path, tokenA, "PUT", payload)).status, 200);
+  assert.equal((await api(path, tokenA, "PUT", payload)).status, 409);
+  const updated = (
+    await (await api(base + "/overview", tokenA)).json()
+  ).tasks.find((t) => t.id === task.id);
+  assert.equal(updated.title, payload.title);
+  assert.equal(updated.due, payload.due);
+  assert.equal(updated.project_id, payload.project_id);
+  assert.equal(updated.version, task.version + 1);
+});
+test("AUTH-05 · personal inventory and remote revocation", async () => {
+  const current = await (await api("me/security", tokenA)).json();
+  assert.equal(current.sessions.length, 1);
+  assert.equal(current.sessions[0].current, true);
+  assert.deepEqual(
+    Object.keys(current.sessions[0]).sort(),
+    ["id", "created_at", "expires_at", "current", "browser_family"].sort(),
+  );
+  const remove = (id) => api("me/sessions/" + id, tokenA, "DELETE");
+  const foreign = await (await api("me/security", tokenB)).json();
+  assert.equal((await remove(foreign.sessions[0].id)).status, 404);
+  assert.equal((await remove(current.sessions[0].id)).status, 409);
+  const secret = randomBytes(32).toString("hex");
+  const second = (
+    await client.query(
+      "INSERT INTO sessions(user_id,digest,expires_at) VALUES($1,$2,now()+interval '1 hour') RETURNING id",
+      [userA, createHash("sha256").update(secret).digest("hex")],
+    )
+  ).rows[0];
+  assert.equal((await api("me", "forma_session=" + secret)).status, 200);
+  assert.equal((await remove(second.id)).status, 204);
+  assert.equal((await api("me", "forma_session=" + secret)).status, 401);
+  const after = await (await api("me/security", tokenA)).json();
+  assert.equal(after.events[0].kind, "session_revoked");
+  assert.equal(after.sessions.length, 1);
+});
+
+test("Create requests survive concurrent retries and reject conflicting payloads", async () => {
+  for (const route of ["projects", "tasks"]) {
+    const key = randomUUID();
+    const projects = (
+      await (await api("workspaces/" + workspace + "/overview", tokenA)).json()
+    ).projects;
+    const body =
+      route === "projects"
+        ? { name: "Retry test", category: "QA", color: "blue" }
+        : {
+            title: "Retry test",
+            priority: "Media",
+            due: "2026-12-31",
+            project_id: projects[0].id,
+          };
+    const send = (payload) =>
+      fetch(origin + "/api/v1/workspaces/" + workspace + "/" + route, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: origin,
+          Cookie: tokenA,
+          "Idempotency-Key": key,
+        },
+        body: JSON.stringify(payload),
+      });
+    const results = await Promise.all([send(body), send(body)]);
+    assert.deepEqual(
+      results.map((r) => r.status),
+      [201, 201],
+    );
+    const records = await Promise.all(results.map((r) => r.json()));
+    assert.equal(records[0].id, records[1].id);
+    assert.equal(
+      (
+        await send({
+          ...body,
+          [route === "projects" ? "name" : "title"]: "Changed",
+        })
+      ).status,
+      409,
+    );
+    const data = await (
+      await api("workspaces/" + workspace + "/overview", tokenA)
+    ).json();
+    assert.equal(
+      data[route].filter((row) => row.id === records[0].id).length,
+      1,
+    );
+  }
+});
+test("AC-04 and AUTH-05 · workspace suspension stays local, account suspension permanently revokes prior sessions", async () => {
+  const config = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const owner = new pg.Client({
+    host: "127.0.0.1",
+    port: 54318,
+    user: "local_owner",
+    database: "postgres",
+    password: config.admin,
+  });
+  await owner.connect();
+  try {
+    await owner.query(
+      "UPDATE memberships SET active=false WHERE user_id=$1 AND workspace_id=$2",
+      [userA, workspace],
+    );
+    assert.equal(
+      (await api("workspaces/" + workspace + "/overview", tokenA)).status,
+      403,
+    );
+    assert.equal(
+      (await api("workspaces/" + second + "/overview", tokenA)).status,
+      200,
+    );
+    assert.equal(
+      (await api("workspaces/" + workspace + "/overview", tokenB)).status,
+      200,
+    );
+    const temporary = await signup();
+    const identity = (
+      await owner.query("SELECT user_id FROM sessions WHERE digest=$1", [
+        createHash("sha256").update(temporary.split("=")[1]).digest("hex"),
+      ])
+    ).rows[0].user_id;
+    await owner.query("UPDATE identities SET enabled=false WHERE id=$1", [
+      identity,
+    ]);
+    assert.equal((await api("me", temporary)).status, 401);
+    await owner.query("UPDATE identities SET enabled=true WHERE id=$1", [
+      identity,
+    ]);
+    assert.equal((await api("me", temporary)).status, 401);
+  } finally {
+    await owner.end();
+  }
+});
+test("WS-05 · disabled modules exclude projections and reject new and replayed writes", async () => {
+  const config = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const owner = new pg.Client({
+    host: "127.0.0.1",
+    port: 54318,
+    user: "local_owner",
+    database: "postgres",
+    password: config.admin,
+  });
+  await owner.connect();
+  try {
+    const base = "workspaces/" + second;
+    const project = await (
+      await api(base + "/projects", tokenA, "POST", {
+        name: "Enabled",
+        category: "QA",
+        color: "teal",
+      })
+    ).json();
+    const key = randomUUID();
+    const create = () =>
+      fetch(origin + "/api/v1/" + base + "/tasks", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          Cookie: tokenA,
+          "Content-Type": "application/json",
+          "Idempotency-Key": key,
+        },
+        body: JSON.stringify({
+          title: "Scoped",
+          priority: "Media",
+          due: "2027-01-21",
+          project_id: project.id,
+        }),
+      });
+    assert.equal((await create()).status, 201);
+    await owner.query(
+      "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='tasks'",
+      [second],
+    );
+    const disabled = await (await api(base + "/overview", tokenA)).json();
+    assert.equal(disabled.modules.tasks, false);
+    assert.deepEqual(disabled.tasks, []);
+    assert.deepEqual(disabled.trend, []);
+    assert.equal(disabled.projects[0].total, 0);
+    assert.equal((await create()).status, 403);
+    await owner.query("DELETE FROM workspace_modules WHERE workspace_id=$1", [
+      second,
+    ]);
+    assert.deepEqual(
+      (await (await api(base + "/overview", tokenA)).json()).projects,
+      [],
+    );
+    assert.equal(
+      (
+        await api(base + "/projects", tokenA, "POST", {
+          name: "Denied",
+          category: "QA",
+          color: "blue",
+        })
+      ).status,
+      403,
+    );
+    await owner.query(
+      "INSERT INTO workspace_modules VALUES ($1,'projects'),($1,'tasks')",
+      [second],
+    );
+    assert.equal(
+      (await (await api(base + "/overview", tokenA)).json()).tasks.length,
+      1,
+    );
+  } finally {
+    await owner.end();
+  }
+});
+test("AUTH-05 · inactive and expired sessions cannot regain access", async () => {
+  const mk = async (lastActive, expires) => {
+    const token = randomBytes(32).toString("hex");
+    await client.query(
+      "INSERT INTO sessions(user_id,digest,last_active_at,expires_at) VALUES($1,$2,now()+$3::interval,now()+$4::interval)",
+      [
+        userB,
+        createHash("sha256").update(token).digest("hex"),
+        lastActive,
+        expires,
+      ],
+    );
+    return "forma_session=" + token;
+  };
+  assert.equal(
+    (await api("me", await mk("-31 minutes", "1 hour"))).status,
+    401,
+  );
+  assert.equal(
+    (await api("me", await mk("-2 minutes", "-1 minute"))).status,
+    401,
+  );
+  assert.equal(
+    (await api("me", await mk("-28 minutes", "1 hour"))).status,
+    200,
+  );
+  const inventory = await (await api("me/security", tokenB)).json();
+  assert.equal(inventory.sessions.length, 2);
+});
+test("AUTH-06 · profile updates are personal, versioned, and drive overview day boundaries", async () => {
+  const values = {
+    name: "Synthetic profile",
+    timezone: "Pacific/Kiritimati",
+    version: 0,
+  };
+  assert.equal(
+    (
+      await api("me/profile", tokenA, "PUT", {
+        ...values,
+        timezone: "invalid/zone",
+      })
+    ).status,
+    400,
+  );
+  assert.equal((await api("me/profile", tokenA, "PUT", values)).status, 200);
+  assert.equal((await api("me/profile", tokenA, "PUT", values)).status, 409);
+  const saved = await (await api("me", tokenA)).json();
+  assert.equal(saved.timezone, values.timezone);
+  assert.equal(saved.name, values.name);
+  assert.equal(saved.version, 1);
+  assert.equal((await (await api("me", tokenB)).json()).version, 0);
+  const day = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: values.timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const overview = await (
+    await api("workspaces/" + second + "/overview", tokenA)
+  ).json();
+  assert.equal(overview.trend.at(-1).day, day);
 });
 test("Logout revokes the server session", async () => {
   assert.equal((await api("auth/logout", tokenA, "POST")).status, 204);

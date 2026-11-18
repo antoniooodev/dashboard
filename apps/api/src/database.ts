@@ -31,29 +31,41 @@ export async function transaction<T>(
 export async function currentUser(db: PoolClient, token: string) {
   if (!token) throw new UnauthorizedException();
   const { rows } = await db.query(
-    "SELECT i.id,i.name FROM sessions s JOIN identities i ON i.id=s.user_id WHERE s.digest=$1 AND s.expires_at>now() AND i.enabled FOR SHARE OF i,s",
+    "SELECT id,name FROM active_session_user($1)",
     [digest(token)],
   );
   if (!rows[0]) throw new UnauthorizedException();
+  await db.query("SELECT set_config('app.user_id',$1,true)", [rows[0].id]);
   return rows[0] as { id: string; name: string };
 }
 
 export async function inWorkspace<T>(
   token: string,
   workspace: string,
-  action: (db: PoolClient, id: string) => Promise<T>,
+  module: "overview" | "projects" | "tasks",
+  action: (
+    db: PoolClient,
+    id: string,
+    modules: { projects: boolean; tasks: boolean },
+  ) => Promise<T>,
 ) {
   return transaction(async (db) => {
     const user = await currentUser(db, token);
     const membership = await db.query(
-      "SELECT 1 FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.user_id=$1 AND w.id=$2 AND m.active AND w.active FOR SHARE OF m,w",
+      "SELECT 1 WHERE active_workspace_member($1,$2)",
       [user.id, workspace],
     );
     if (!membership.rowCount) throw new ForbiddenException();
     await db.query(
-      "SELECT set_config('app.workspace_id',$1,true),set_config('app.user_id',$2,true)",
+      "SELECT set_config('app.workspace_id',$1,true),set_config('TimeZone',coalesce((SELECT timezone FROM profile_preferences WHERE user_id=$2),'UTC'),true)",
       [workspace, user.id],
     );
-    return action(db, user.id);
+    const { rows } = await db.query(
+      "SELECT workspace_module_enabled($1,'projects') AS projects,workspace_module_enabled($1,'tasks') AS tasks",
+      [workspace],
+    );
+    if (module !== "overview" && !rows[0][module])
+      throw new ForbiddenException();
+    return action(db, user.id, rows[0]);
   });
 }

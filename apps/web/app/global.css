@@ -745,7 +745,7 @@ dialog h2 {
   background: #fbf0d8;
 }
 .Bassa {
-  color: #337a65;
+  color: #276653;
   background: #e3f3eb;
 }
 .empty,
@@ -1026,4 +1026,29 @@ dialog select {
     animation: none !important;
     transition: none !important;
   }
+}
+
+.edit-task {
+  text-align: left;
+  padding: 0;
+}
+.edit-task:hover strong {
+  text-decoration: underline;
+}
+.profile button.open-profile {
+  margin-left: 0;
+  padding: 3px;
+  min-width: 0;
+  text-align: left;
+  color: var(--text);
+}
+.open-profile strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 105px;
+}
+
+.drawer-close {
+  margin-left: auto;
 }

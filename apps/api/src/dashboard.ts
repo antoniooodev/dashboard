@@ -2,6 +2,8 @@ import {
   BadRequestException,
   Body,
   ConflictException,
+  ForbiddenException,
+  Put,
   Controller,
   Get,
   NotFoundException,
@@ -12,7 +14,9 @@ import {
   Req,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { inWorkspace } from "./database.js";
+import { randomUUID } from "node:crypto";
+import type { PoolClient } from "pg";
+import { digest, inWorkspace } from "./database.js";
 import { session } from "./identity.js";
 
 function field(body: unknown, key: string, limit: number) {
@@ -24,34 +28,94 @@ function field(body: unknown, key: string, limit: number) {
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// The receipt and resource share a transaction. A failed creation rolls back both.
+async function reserveCreation(
+  db: PoolClient,
+  workspace: string,
+  user: string,
+  operation: "task" | "project",
+  key: string | undefined,
+  fields: string[],
+) {
+  const id = randomUUID();
+  if (key === undefined) return { id, replay: false };
+  if (!uuid.test(key)) throw new BadRequestException();
+  const fingerprint = digest(JSON.stringify(fields));
+  const args = [workspace, user, operation, key];
+  const inserted = await db.query(
+    "INSERT INTO create_requests(workspace_id,user_id,operation,request_id,fingerprint,resource_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING",
+    [...args, fingerprint, id],
+  );
+  if (inserted.rowCount) return { id, replay: false };
+  const { rows } = await db.query(
+    "SELECT resource_id,fingerprint FROM create_requests WHERE workspace_id=$1 AND user_id=$2 AND operation=$3 AND request_id=$4",
+    args,
+  );
+  if (rows[0]?.fingerprint !== fingerprint) throw new ConflictException();
+  return { id: rows[0].resource_id as string, replay: true };
+}
+
+function taskFields(body: unknown) {
+  const title = field(body, "title", 160),
+    project = field(body, "project_id", 36),
+    due = field(body, "due", 10),
+    priority = field(body, "priority", 8);
+  const date = new Date(due + "T12:00:00Z");
+  if (
+    !uuid.test(project) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(due) ||
+    Number.isNaN(date.valueOf()) ||
+    date.toISOString().slice(0, 10) !== due ||
+    !["Alta", "Media", "Bassa"].includes(priority)
+  )
+    throw new BadRequestException();
+  return { title, project, due, priority };
+}
+
 @Controller("workspaces/:workspace")
 export class DashboardController {
   @Get("overview") overview(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
   ) {
-    return inWorkspace(session(req), workspace, async (db) => {
-      const projects = await db.query(
-        `SELECT p.id,p.name,p.category,p.color,count(t.id)::int AS total,
+    return inWorkspace(
+      session(req),
+      workspace,
+      "overview",
+      async (db, user, modules) => {
+        const projects = await db.query(
+          `SELECT p.id,p.name,p.category,p.color,count(t.id)::int AS total,
         count(t.completed_at)::int AS completed FROM projects p LEFT JOIN tasks t ON
         t.workspace_id=p.workspace_id AND t.project_id=p.id WHERE p.workspace_id=$1
         GROUP BY p.workspace_id,p.id ORDER BY p.name`,
-        [workspace],
-      );
-      const tasks = await db.query(
-        `SELECT id,title,project_id,due,priority,completed_at IS NOT NULL AS done,version
+          [workspace],
+        );
+        const tasks = await db.query(
+          `SELECT id,title,project_id,due,priority,completed_at IS NOT NULL AS done,version
         FROM tasks WHERE workspace_id=$1 ORDER BY (completed_at IS NOT NULL),due,title,id`,
-        [workspace],
-      );
-      const trend = await db.query(
-        `SELECT d::date AS day,
+          [workspace],
+        );
+        const trend = await db.query(
+          `SELECT d::date AS day,
         (SELECT count(*)::int FROM tasks WHERE workspace_id=$1 AND created_at>=d AND created_at<d+interval '1 day') AS opened,
         (SELECT count(*)::int FROM tasks WHERE workspace_id=$1 AND completed_at>=d AND completed_at<d+interval '1 day') AS closed
         FROM generate_series(current_date-13,current_date, interval '1 day') d ORDER BY d`,
-        [workspace],
-      );
-      return { projects: projects.rows, tasks: tasks.rows, trend: trend.rows };
-    });
+          [workspace],
+        );
+        const permission = await db.query(
+          "SELECT may_create_projects FROM memberships WHERE workspace_id=$1 AND user_id=$2",
+          [workspace, user],
+        );
+        return {
+          projects: projects.rows,
+          tasks: tasks.rows,
+          trend: modules.tasks ? trend.rows : [],
+          modules,
+          canCreateProject:
+            modules.projects && permission.rows[0].may_create_projects,
+        };
+      },
+    );
   }
 
   @Post("projects") project(
@@ -67,13 +131,32 @@ export class DashboardController {
     return inWorkspace(
       session(req),
       workspace,
-      async (db) =>
-        (
+      "projects",
+      async (db, user) => {
+        if (
+          !(
+            await db.query(
+              "SELECT 1 FROM memberships WHERE workspace_id=$1 AND user_id=$2 AND may_create_projects",
+              [workspace, user],
+            )
+          ).rowCount
+        )
+          throw new ForbiddenException();
+        const { id, replay } = await reserveCreation(
+          db,
+          workspace,
+          user,
+          "project",
+          req.get("idempotency-key"),
+          [name, category, color],
+        );
+        if (!replay)
           await db.query(
-            "INSERT INTO projects(workspace_id,name,category,color) VALUES($1,$2,$3,$4) RETURNING id",
-            [workspace, name, category, color],
-          )
-        ).rows[0],
+            "INSERT INTO projects(workspace_id,id,name,category,color) VALUES($1,$2,$3,$4,$5)",
+            [workspace, id, name, category, color],
+          );
+        return { id };
+      },
     );
   }
 
@@ -82,27 +165,60 @@ export class DashboardController {
     @Param("workspace", ParseUUIDPipe) workspace: string,
     @Body() body: unknown,
   ) {
-    const title = field(body, "title", 160),
-      project = field(body, "project_id", 36),
-      due = field(body, "due", 10),
-      priority = field(body, "priority", 8);
-    const date = new Date(due + "T12:00:00Z");
-    if (
-      !uuid.test(project) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(due) ||
-      Number.isNaN(date.valueOf()) ||
-      date.toISOString().slice(0, 10) !== due ||
-      !["Alta", "Media", "Bassa"].includes(priority)
-    )
-      throw new BadRequestException();
-    return inWorkspace(session(req), workspace, async (db, user) => {
+    const { title, project, due, priority } = taskFields(body);
+    return inWorkspace(session(req), workspace, "tasks", async (db, user) => {
+      const { id, replay } = await reserveCreation(
+        db,
+        workspace,
+        user,
+        "task",
+        req.get("idempotency-key"),
+        [title, project, due, priority],
+      );
+      if (replay) return { id };
       const result = await db.query(
-        `INSERT INTO tasks(workspace_id,owner_id,project_id,title,due,priority)
-        SELECT workspace_id,$1,id,$2,$3,$4 FROM projects WHERE workspace_id=$5 AND id=$6 RETURNING id`,
-        [user, title, due, priority, workspace, project],
+        `INSERT INTO tasks(workspace_id,owner_id,project_id,title,due,priority,id)
+        SELECT workspace_id,$1,id,$2,$3,$4,$7 FROM projects WHERE workspace_id=$5 AND id=$6 RETURNING id`,
+        [user, title, due, priority, workspace, project, id],
       );
       if (!result.rowCount) throw new NotFoundException();
       return result.rows[0];
+    });
+  }
+
+  @Put("tasks/:id/details") edit(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: { version?: number },
+  ) {
+    const { title, project, due, priority } = taskFields(body);
+    if (!Number.isSafeInteger(body.version)) throw new BadRequestException();
+    return inWorkspace(session(req), workspace, "tasks", async (db) => {
+      if (
+        !(
+          await db.query(
+            "SELECT 1 FROM projects WHERE workspace_id=$1 AND id=$2",
+            [workspace, project],
+          )
+        ).rowCount
+      )
+        throw new NotFoundException();
+      const result = await db.query(
+        "UPDATE tasks SET title=$3,project_id=$4,due=$5,priority=$6,version=version+1 WHERE workspace_id=$1 AND id=$2 AND version=$7 RETURNING version",
+        [workspace, id, title, project, due, priority, body.version],
+      );
+      if (result.rowCount) return result.rows[0];
+      if (
+        (
+          await db.query(
+            "SELECT 1 FROM tasks WHERE workspace_id=$1 AND id=$2",
+            [workspace, id],
+          )
+        ).rowCount
+      )
+        throw new ConflictException();
+      throw new NotFoundException();
     });
   }
 
@@ -114,7 +230,7 @@ export class DashboardController {
   ) {
     if (typeof body?.done !== "boolean" || !Number.isSafeInteger(body.version))
       throw new BadRequestException();
-    return inWorkspace(session(req), workspace, async (db) => {
+    return inWorkspace(session(req), workspace, "tasks", async (db) => {
       const result = await db.query(
         `UPDATE tasks SET completed_at=CASE WHEN $3::boolean THEN coalesce(completed_at,now()) ELSE NULL END,
         version=version+1 WHERE workspace_id=$1 AND id=$2 AND version=$4 RETURNING version`,
