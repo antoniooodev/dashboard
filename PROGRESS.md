@@ -8,7 +8,7 @@
 |---|---|---|
 | 0 · Discovery | Dashboard work authorized | [Architecture and decision register](ARCHITECTURE.md), [scope reconciliation and acceptance plan](PLANS.md), [development rules](AGENTS.md). Workload, staffing and policy inputs pending. |
 | 1 · Foundation | In progress | Local Git initialized on `main`. Private GitHub repository created at [antoniooodev/dashboard](https://github.com/antoniooodev/dashboard). Restricted PostgreSQL runtime, session checks and responsive shell implemented. Real Keycloak OIDC and enrolled TOTP verified locally. Privileged-role enforcement, invitations and recovery pending. |
-| 2 · Productivity | Initial dashboard slice | Overview, shared projects, personal tasks, scoped search and deadline list implemented. Full module gates remain open. |
+| 2 · Productivity | Initial dashboard slice | Overview, shared projects, personal tasks with private notes, scoped search and a monthly deadline calendar implemented. Full module gates remain open. |
 | 3 · Management | Not started | Finance rules, scoped administration and restore evidence pending. |
 | 4 · Meetings | Not started | Capacity, revocation and media integration decisions pending. |
 | 5 · Personal Vault | Not started | Engine evaluation, offboarding policy and independent security gates pending. |
@@ -58,3 +58,14 @@ For each delivery, append the SRS/AC IDs, module owner, commit, environment, tes
 | Build and dependencies | Frozen dependency install, TypeScript, Oxlint, Prettier, optimized build, production dependency advisory scan. | Passed locally. The test-only OTPAuth and axe integrations are excluded from production dependencies. |
 
 The 30-minute idle limit is a provisional application setting layered on the existing eight-hour absolute limit. Project-backed tasks require the projects module. New workspace memberships need an explicit project creation grant. The initial data migration preserves that ability for existing local fixture identities. Security-event and idempotency-receipt retention need an approved production policy.
+
+## Personal deadline calendar and task notes
+
+**Verified application revision** — `3c90dc3`, 18 November 2026. The Owner authorized the monthly Agenda layout, task notes and GitHub push. The Tasks module owns both the due dates and each private task's plain-text notepad. The calendar reads the existing authorized overview. Full Calendar and Knowledge Base release gates remain open.
+
+| Scope | Acceptance evidence | Result |
+|---|---|---|
+| CAL-01 (personal monthly deadlines), TASK-03, DASH-02 | Chromium selected the current day, opened its task, navigated between months and crossed the year boundary by keyboard. New-task entry proposed the selected day. The second workspace showed its own empty calendar. | Passed on the local development service. Shared events, weekly scheduling and reminders remain on the roadmap. |
+| TASK-02 (task notepad), WS-03/05, AC-03 | PostgreSQL integration checks exercised empty notes on existing tasks, concurrent conditional writes, re-read, clearing, invalid payloads, independent task revision, anonymous access, same-workspace peer privacy, a second workspace and disabled Tasks. | All 12 integration scenarios passed using the restricted runtime role. Full comments and TASK-05 links to knowledge pages remain pending. |
+| NFR-07/08 | Playwright saved and reopened multiline notes after reload, preserved the local draft after a conflicting write and explicitly reloaded the stored text. The suite exercised desktop and mobile viewports, keyboard focus, light and dark themes and automated axe checks on the populated desktop calendar, notes dialog and empty mobile agenda. | Passed in Chromium. Manual assistive-technology and cross-browser qualification remain open. |
+| Build and identity regression | Local macOS arm64, Node 22.23.5, PostgreSQL 18.6. Ran `pnpm lint`, Prettier on changed sources, `pnpm typecheck`, `pnpm test`, `pnpm test:browser`, `pnpm test:oidc` and `pnpm build`. | Local checks passed. The existing development database upgraded through migration 009 and the isolated integration cluster migrated from an empty directory. |
