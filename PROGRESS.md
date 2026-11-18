@@ -81,3 +81,15 @@ Application revision `4ed0ce0`, 18 November 2026. Tasks owns the six SRS §5.4 s
 |---|---|---|
 | TASK-02/03, WS-03/05, AC-03/05 | Local macOS arm64, Node 22.23.5 and PostgreSQL 18.6. The existing local DB applied migration 010. The isolated cluster exercised all six states, old completion writes, independent tenant and peer denial, module disablement, concurrent transitions and completion counts. | All 13 integration scenarios passed. |
 | TASK-03, DASH-01/03, CAL-01, NFR-07/08 | Playwright verified desktop drag-and-drop, the touch-accessible selector, the urgent priority filter, table editing, reload persistence, notes, cancellation, restored deadlines and isolation after changing project or workspace. Automated axe checks included desktop, mobile and a dark empty board. Local lint, formatting, typecheck, optimized build and real Keycloak login checks passed. | Verified for personal tasks. Team assignment and exact assignee filters depend on project grants. Broader browser and assistive technology qualification remain open. |
+
+## Calendar periods and private workflow history
+
+**Application revisions** — `d68cb0b` (CAL-01) and `62c304a` (TASK-04). The preceding task-board revision also passed the [Linux dashboard workflow](https://github.com/antoniooodev/dashboard/actions/runs/44389668431).
+
+| Scope | Executed evidence | Outcome |
+|---|---|---|
+| CAL-01, NFR-07/08 | Real Chromium created a task due on 28 March 2027, selected it from the overview, opened the monthly agenda list and navigated the day and week views through the Europe/Rome daylight-saving transition. The browser exercised the adjacent month, empty workspace and dark mobile week layout. | Passed for personal task deadlines in the four views. Shared events, invitation delivery and RSVP remain pending. |
+| TASK-04 (state history), AC-03/05 | With PostgreSQL 18.6 under the runtime role, tested effective transitions, no-op and stale writes, direct append denial, transactional rollback, cursor pagination, peer and cross-workspace privacy, module disablement and anonymous denial. The editor renders the transitions in the profile timezone. | All 14 integration scenarios passed. History starts at migration 011. State history retention and the future assignment event contract need separate decisions. |
+| Local regression | Node 22.23.5 on macOS arm64. Ran lint, changed-source formatting checks, typecheck, PostgreSQL integration, Playwright with axe, and the optimized build. | Passed. The existing development database applied migration 011. |
+
+The project collaboration policy and acceptance checks are recorded in PLANS.md. Project roster management, task reassignment, related notifications and shared-calendar writes await the decision on project leadership and explicit delegation.
