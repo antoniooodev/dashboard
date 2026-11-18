@@ -5,3 +5,12 @@
 .env
 .env.*
 !.env.example
+node_modules
+node_modules/
+.next/
+dist/
+.local/
+output/
+.playwright-cli/
+*.tsbuildinfo
+apps/web/next-env.d.ts

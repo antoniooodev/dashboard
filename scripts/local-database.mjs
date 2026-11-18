@@ -1,0 +1,83 @@
+import EmbeddedPostgres from "embedded-postgres";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+
+export async function startLocalDatabase(directory, port) {
+  if (process.env.NODE_ENV === "production")
+    throw new Error("Local development database is disabled in production.");
+  process.umask(0o077);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const credentials = path.join(directory, "database.json");
+  let keys;
+  try {
+    keys = JSON.parse(await readFile(credentials, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    keys = {
+      admin: randomBytes(32).toString("hex"),
+      runtime: randomBytes(32).toString("hex"),
+    };
+    await writeFile(credentials, JSON.stringify(keys), {
+      flag: "wx",
+      mode: 0o600,
+    });
+  }
+  const data = path.resolve(directory, "postgres");
+  const cluster = new EmbeddedPostgres({
+    databaseDir: data,
+    port,
+    user: "local_owner",
+    password: keys.admin,
+    authMethod: "scram-sha-256",
+    persistent: true,
+    autoRehydrateSymlinks: true,
+    postgresFlags: ["-h", "127.0.0.1", "-k", path.resolve(directory)],
+    onLog: () => {},
+  });
+  const existing = await access(path.join(data, "PG_VERSION")).then(
+    () => true,
+    () => false,
+  );
+  if (!existing) await cluster.initialise();
+  await cluster.start();
+  const db = cluster.getPgClient("postgres", "127.0.0.1");
+  try {
+    await db.connect();
+    await db.query("BEGIN");
+    const { rows } = await db.query(
+      "SELECT to_regclass('public.identities') AS initialized",
+    );
+    if (!rows[0].initialized) {
+      if (!/^[a-f0-9]{64}$/.test(keys.runtime))
+        throw new Error("Invalid local configuration");
+      await db.query(
+        "CREATE ROLE dashboard_runtime LOGIN PASSWORD '" + keys.runtime + "'",
+      );
+      await db.query(
+        await readFile(
+          new URL("../apps/api/migrations/001_dashboard.sql", import.meta.url),
+          "utf8",
+        ),
+      );
+      await db.query(
+        "GRANT INSERT ON identities,workspaces,memberships TO dashboard_runtime",
+      );
+    }
+    await db.query("COMMIT");
+  } catch (error) {
+    await db.end();
+    await cluster.stop();
+    throw error;
+  }
+  await db.end();
+  return {
+    url:
+      "postgresql://dashboard_runtime:" +
+      keys.runtime +
+      "@127.0.0.1:" +
+      port +
+      "/postgres",
+    stop: () => cluster.stop(),
+  };
+}

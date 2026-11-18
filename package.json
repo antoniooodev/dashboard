@@ -1,0 +1,44 @@
+{
+  "name": "workspace-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/develop.mjs",
+    "build": "tsc -p apps/api && next build apps/web --webpack",
+    "typecheck": "next typegen apps/web && tsc -p apps/api --noEmit && tsc -p apps/web --noEmit",
+    "test": "tsc -p apps/api && node --test tests/*.test.mjs",
+    "start:api": "node apps/api/dist/main.js",
+    "start:web": "next start apps/web",
+    "lint": "oxlint apps/api/src apps/web/app scripts tests",
+    "test:browser": "node tests/browser.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.0",
+    "@nestjs/common": "12.5.1",
+    "@nestjs/core": "12.5.1",
+    "@nestjs/platform-express": "12.5.1",
+    "lucide-react": "1.74.0",
+    "next": "16.4.6",
+    "openid-client": "6.9.0",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@playwright/cli": "0.1.24",
+    "@types/express": "5.0.6",
+    "@types/node": "24.19.2",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "embedded-postgres": "18.6.0-beta.19",
+    "oxlint": "1.94.0",
+    "playwright": "1.63.0",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3"
+  },
+  "packageManager": "pnpm@12.4.1"
+}

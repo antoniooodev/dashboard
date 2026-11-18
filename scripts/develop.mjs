@@ -1,0 +1,79 @@
+import { spawn } from "node:child_process";
+import { startLocalDatabase } from "./local-database.mjs";
+import path from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+
+const port = Number(process.env.PORT || 3100),
+  apiPort = Number(process.env.API_PORT || 4311);
+if (process.env.NODE_ENV === "production")
+  throw new Error("Use a provisioned database and OIDC for production.");
+const db = await startLocalDatabase(
+  path.resolve(".local"),
+  Number(process.env.PGPORT || 55431),
+);
+const apiOrigin = "http://127.0.0.1:" + apiPort,
+  origin = "http://127.0.0.1:" + port;
+const env = {
+  ...process.env,
+  NODE_ENV: "development",
+  DASHBOARD_LOCAL: "1",
+  API_PORT: String(apiPort),
+  PUBLIC_ORIGIN: origin,
+  CORE_API_ORIGIN: apiOrigin,
+  NEXT_TELEMETRY_DISABLED: "1",
+};
+const children = [];
+let stopping = false;
+async function stop(code = 0) {
+  if (stopping) return;
+  stopping = true;
+  for (const child of children) child.kill();
+  await db.stop();
+  process.exit(code);
+}
+function launch(args, environment = env) {
+  const child = spawn(process.execPath, args, {
+    env: environment,
+    stdio: "inherit",
+  });
+  children.push(child);
+  child.once("exit", (code) => void stop(code ?? 1));
+}
+process.on("SIGINT", () => void stop());
+process.on("SIGTERM", () => void stop());
+const compiler = spawn(
+  process.execPath,
+  ["node_modules/typescript/bin/tsc", "-p", "apps/api"],
+  { env, stdio: "inherit" },
+);
+const code = await new Promise((resolve) => compiler.once("exit", resolve));
+if (code !== 0) await stop(1);
+launch(["apps/api/dist/main.js"], { ...env, DATABASE_URL: db.url });
+let ready = false;
+for (let attempt = 0; attempt < 100; attempt++) {
+  if (
+    await fetch(apiOrigin + "/api/v1/auth/mode").then(
+      (r) => r.ok,
+      () => false,
+    )
+  ) {
+    ready = true;
+    break;
+  }
+  await wait(100);
+}
+if (!ready) {
+  console.error("Core API failed readiness.");
+  await stop(1);
+}
+launch([
+  "node_modules/next/dist/bin/next",
+  "dev",
+  "apps/web",
+  "--webpack",
+  "-H",
+  "127.0.0.1",
+  "-p",
+  String(port),
+]);
+console.log("Dashboard: " + origin);

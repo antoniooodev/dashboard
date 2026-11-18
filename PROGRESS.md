@@ -1,14 +1,14 @@
 # Implementation and approval register
 
-**Baseline** — 18 November 2026. SRS v1.0. Current state is **planning delivered, architecture approval pending**. Implemented product modules: **0**. Verified product modules: **0**.
+**Baseline** — 18 November 2026. SRS v1.0. Current state is **dashboard implementation in progress**. Verified full SRS modules: **0**.
 
 ## Phase status
 
 | Phase | Status | Evidence or outstanding gate |
 |---|---|---|
-| 0 · Discovery | Awaiting Owner review | [Architecture and decision register](ARCHITECTURE.md), [scope reconciliation and acceptance plan](PLANS.md), [development rules](AGENTS.md). Approval, workload, staffing and policy inputs pending. |
-| 1 · Foundation | Repository created | Local Git initialized on `main`. Private GitHub repository created at [antoniooodev/dashboard](https://github.com/antoniooodev/dashboard). Product implementation awaits architecture approval. |
-| 2 · Productivity | Not started | Requires trusted identity, storage and policy contracts. |
+| 0 · Discovery | Dashboard work authorized | [Architecture and decision register](ARCHITECTURE.md), [scope reconciliation and acceptance plan](PLANS.md), [development rules](AGENTS.md). Workload, staffing and policy inputs pending. |
+| 1 · Foundation | In progress | Local Git initialized on `main`. Private GitHub repository created at [antoniooodev/dashboard](https://github.com/antoniooodev/dashboard). Restricted PostgreSQL runtime, session checks and responsive shell implemented. OIDC/privileged identity acceptance pending. |
+| 2 · Productivity | Initial dashboard slice | Overview, shared projects, personal tasks, scoped search and deadline list implemented. Full module gates remain open. |
 | 3 · Management | Not started | Finance rules, scoped administration and restore evidence pending. |
 | 4 · Meetings | Not started | Capacity, revocation and media integration decisions pending. |
 | 5 · Personal Vault | Not started | Engine evaluation, offboarding policy and independent security gates pending. |
@@ -22,7 +22,7 @@ DEC-01 through DEC-12 are **proposed**. The decision table in ARCHITECTURE.md sp
 
 | Decision or change | Disposition | Approver / date | Conditions and affected phase |
 |---|---|---|---|
-| Architecture baseline and reconciled scope | Pending | — | Owner to confirm boundaries, P0 scope and staged decisions. |
+| Dashboard implementation using the proposed web/API/database boundaries | Authorized to proceed | Owner request, 2026-11-18 | Start the dashboard slice. Production release, specialist modules, providers, budgets and policies remain subject to their individual decisions. |
 
 ## Evidence ledger
 
@@ -34,3 +34,11 @@ DEC-01 through DEC-12 are **proposed**. The decision table in ARCHITECTURE.md sp
 | 2026-11-18 | Product checks | No application, migrations, deployable environments or test suites at this baseline. | No product tests executed. All module acceptance results pending. |
 
 For each delivery, append the SRS/AC IDs, module owner, commit, environment, test command or CI run, outcome, unresolved defects and reviewer. Use **in progress** during implementation, **implemented, awaiting verification** when evidence is missing, and **verified** only after the applicable PLANS gate passes. Record release approvals separately.
+
+## Dashboard delivery
+
+- Implemented a local end-to-end slice of DASH-01–03, WS-03/04, TASK-01–03 and PROJ-01/03/04. Projects and tasks persist in PostgreSQL. Overview, search, deadlines and totals observe the same tenant and owner checks. Meetings, Expenses, Vault, full Calendar and administrative functions remain on the roadmap.
+- The development launcher uses native PostgreSQL 18.6 through embedded-postgres because the Docker daemon is unavailable. The production database candidate remains PostgreSQL 17 pending qualification. The local browser fixture identity is isolated per session, loopback-only and unavailable in production. The production authentication path requires OIDC. Tested runtime is Node 22.23.5.
+- Local HTTP checks against the running web/API/database confirmed receipt of four projects, 40 tasks and 14 daily samples for a new synthetic identity. Anonymous access returned 401. A different identity and a foreign mutation origin returned 403. Addressing the same task through a second workspace returned 404. A created project/task persisted on a fresh query. Concurrent writes with the same version returned 200 and 409, and the project count showed one completed task. Logout invalidated the cookie (401).
+- The workstation sandbox denied shared-memory allocation for the standalone integration test cluster and aborted local Chromium/WebKit processes. The isolated integration suite and browser suite require execution on a host with those permissions. Live OIDC, production deployment, accessibility and load acceptance remain pending.
+- Static verification passed with `pnpm lint`, `pnpm typecheck` and `pnpm build`. GitHub Actions is configured to run the isolated PostgreSQL and Playwright suites on a Linux runner. The workflow has not run remotely.
