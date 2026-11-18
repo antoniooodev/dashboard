@@ -328,6 +328,61 @@ try {
     ),
     true,
   );
+  const calendarViews = page.getByRole("group", { name: "Vista calendario" });
+  const showView = (name) =>
+    calendarViews.getByRole("button", { name, exact: true }).click();
+  await showView("Elenco");
+  await calendar.getByText("Nessuna scadenza aperta in questo mese.").waitFor();
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page
+    .getByRole("button", { name: "Nuova attività", exact: true })
+    .click();
+  await page.getByLabel("Titolo attività").fill("Cambio ora legale");
+  await page.getByLabel("Scadenza").fill("2027-03-28");
+  await page
+    .getByRole("button", { name: "Crea attività", exact: true })
+    .click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await openOverview();
+  await page.getByRole("button", { name: /mar 28 Cambio ora legale/ }).click();
+  await showView("Elenco");
+  await calendar
+    .getByRole("button", { name: /domenica 28 marzo 2027/i })
+    .click();
+  await calendar
+    .getByRole("heading", { name: /domenica 28 marzo 2027/i })
+    .waitFor();
+  await deadlines
+    .getByRole("button", { name: "Note di Cambio ora legale" })
+    .waitFor();
+  await calendar.getByRole("button", { name: "Giorno successivo" }).click();
+  await calendar
+    .getByRole("heading", { name: /lunedì 29 marzo 2027/i })
+    .waitFor();
+  await deadlines
+    .getByText("Nessuna scadenza aperta per questo giorno.")
+    .waitFor();
+  await calendar.getByRole("button", { name: "Giorno precedente" }).click();
+  await showView("Settimana");
+  assert.equal(await calendar.getByRole("cell").count(), 7);
+  const week = calendar.getByRole("table");
+  await week.getByRole("button", { name: /lunedì 22 marzo/ }).waitFor();
+  await week.getByRole("button", { name: /domenica 28 marzo/ }).waitFor();
+  await calendar.getByRole("button", { name: "Settimana successiva" }).click();
+  await week
+    .getByRole("button", { name: /domenica 4 aprile/, pressed: true })
+    .waitFor();
+  await calendar.getByRole("button", { name: "Settimana precedente" }).click();
+  await week
+    .getByRole("button", { name: /domenica 28 marzo/, pressed: true })
+    .waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkAccessibility(page, "Mobile week calendar");
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
   console.log(
     "PASS dashboard, Kanban, table, priority filtering, status transitions, task editing, notes persistence and conflicts, calendar navigation, workspace switching, responsive layout and accessibility.",
   );

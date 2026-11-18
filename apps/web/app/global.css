@@ -1436,3 +1436,21 @@ dialog select {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+.calendar-modes {
+  justify-self: start;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.agenda-date-group h3 {
+  margin: 0;
+  padding: 12px 0 3px;
+  font-size: 14px;
+}
+.agenda-date-group h3 button {
+  padding: 0;
+  color: var(--accent);
+}
+.agenda-date-group + .agenda-date-group {
+  border-top: 1px solid var(--line);
+}
