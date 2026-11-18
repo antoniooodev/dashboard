@@ -12,6 +12,7 @@ import {
   Patch,
   Post,
   Req,
+  Query,
 } from "@nestjs/common";
 import type { Request } from "express";
 import { randomUUID } from "node:crypto";
@@ -184,6 +185,40 @@ export class DashboardController {
       );
       if (!result.rowCount) throw new NotFoundException();
       return result.rows[0];
+    });
+  }
+
+  @Get("tasks/:id/history") history(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Query("before") before?: string,
+  ) {
+    if (
+      before !== undefined &&
+      (typeof before !== "string" ||
+        !/^[1-9][0-9]{0,9}$/.test(before) ||
+        Number(before) > 2147483647)
+    )
+      throw new BadRequestException();
+    return inWorkspace(session(req), workspace, "tasks", async (db) => {
+      const task = await db.query(
+        "SELECT 1 FROM tasks WHERE workspace_id=$1 AND id=$2",
+        [workspace, id],
+      );
+      if (!task.rowCount) throw new NotFoundException();
+      const { rows } = await db.query(
+        `SELECT task_version AS version, previous_status, status, changed_at
+         FROM task_status_history WHERE workspace_id=$1 AND task_id=$2
+         AND ($3::int IS NULL OR task_version < $3)
+         ORDER BY task_version DESC LIMIT 21`,
+        [workspace, id, before ?? null],
+      );
+      const entries = rows.slice(0, 20);
+      return {
+        entries,
+        nextBefore: rows.length > 20 ? entries[19].version : null,
+      };
     });
   }
 

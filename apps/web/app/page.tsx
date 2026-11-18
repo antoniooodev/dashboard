@@ -31,6 +31,7 @@ import { ProfileForm } from "./profile-form";
 import { SecurityCenter } from "./security-center";
 import { DeadlineCalendar } from "./deadline-calendar";
 import { TaskViews } from "./task-views";
+import { TaskHistory } from "./task-history";
 import { TaskNotes } from "./task-notes";
 import { ActivityPanel } from "./activity";
 import {
@@ -1078,6 +1079,20 @@ export default function Dashboard() {
                     </label>
                   </div>
                 </>
+              )}
+              {modal === "edit" && editing && (
+                <TaskHistory
+                  key={workspace + editing.id}
+                  path={
+                    "workspaces/" +
+                    workspace +
+                    "/tasks/" +
+                    editing.id +
+                    "/history"
+                  }
+                  timezone={profile?.timezone ?? "UTC"}
+                  expire={expire}
+                />
               )}
               <footer>
                 <button

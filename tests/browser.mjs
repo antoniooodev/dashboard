@@ -244,6 +244,10 @@ try {
     .getByText("Verifica interfaccia", { exact: true })
     .waitFor();
   await page.getByRole("button", { name: /^Verifica interfaccia/ }).click();
+  await page.getByText("Cronologia degli stati", { exact: true }).click();
+  await page.getByText("In corso → In revisione", { exact: true }).waitFor();
+  await page.getByText("Annullata → Da fare", { exact: true }).waitFor();
+  await checkAccessibility(page, "Task status history");
   await page.getByLabel("Titolo attività").fill("Titolo aggiornato");
   await page.getByRole("button", { name: "Salva modifiche" }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });

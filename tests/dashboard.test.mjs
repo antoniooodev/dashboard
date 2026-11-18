@@ -258,6 +258,92 @@ test("TASK-02/03 · owner workflow shares versions, preserves legacy completion 
   ]);
   assert.deepEqual(raced.map((response) => response.status).sort(), [200, 409]);
 });
+test("TASK-04 · status history is atomic, private and paginated by task revision", async () => {
+  const base = "workspaces/" + workspace;
+  const { projects } = await (await api(base + "/overview", tokenA)).json();
+  const { id } = await (
+    await api(base + "/tasks", tokenA, "POST", {
+      title: "Status history",
+      priority: "Media",
+      due: "2027-03-28",
+      project_id: projects[0].id,
+    })
+  ).json();
+  const path = base + "/tasks/" + id;
+  const read = async (suffix = "") =>
+    (await api(path + "/history" + suffix, tokenA)).json();
+  assert.deepEqual(await read(), { entries: [], nextBefore: null });
+  assert.equal((await api(path + "/history", tokenB)).status, 404);
+  assert.equal((await api(path + "/history")).status, 401);
+  assert.equal(
+    (await api("workspaces/" + second + "/tasks/" + id + "/history", tokenA))
+      .status,
+    404,
+  );
+  assert.equal((await api(path + "/history?before=-1", tokenA)).status, 400);
+  const move = (version, status) =>
+    api(path, tokenA, "PATCH", { version, status });
+  assert.equal((await move(1, "todo")).status, 200);
+  assert.equal((await move(1, "done")).status, 409);
+  assert.deepEqual(await read(), { entries: [], nextBefore: null });
+  for (let version = 2; version <= 23; version++) {
+    assert.equal(
+      (await move(version, version % 2 === 0 ? "in_review" : "done")).status,
+      200,
+    );
+  }
+  await client.query("BEGIN");
+  try {
+    await client.query(
+      "SELECT set_config('app.user_id',$1,true),set_config('app.workspace_id',$2,true)",
+      [userA, workspace],
+    );
+    await client.query(
+      "UPDATE tasks SET completed_at=NULL,uncompleted_status='backlog',version=version+1 WHERE workspace_id=$1 AND id=$2",
+      [workspace, id],
+    );
+    assert.equal(
+      (
+        await client.query(
+          "SELECT task_version FROM task_status_history WHERE workspace_id=$1 AND task_id=$2 ORDER BY task_version DESC LIMIT 1",
+          [workspace, id],
+        )
+      ).rows[0].task_version,
+      25,
+    );
+    await client.query(
+      "UPDATE tasks SET version=version+1 WHERE workspace_id=$1 AND id=$2",
+      [workspace, id],
+    );
+    await assert.rejects(
+      client.query(
+        "INSERT INTO task_status_history VALUES($1,$2,26,$3,'todo','in_progress',now())",
+        [workspace, id, userA],
+      ),
+      { code: "42501" },
+    );
+  } finally {
+    await client.query("ROLLBACK");
+  }
+  const first = await read();
+  assert.equal(first.entries.length, 20);
+  assert.equal(first.entries[0].version, 24);
+  assert.equal(first.entries[0].previous_status, "in_review");
+  assert.equal(first.entries[0].status, "done");
+  assert.ok(Number.isFinite(Date.parse(first.entries[0].changed_at)));
+  assert.equal(first.nextBefore, 5);
+  const older = await read("?before=" + first.nextBefore);
+  assert.deepEqual(
+    older.entries.map((row) => row.version),
+    [4, 3],
+  );
+  assert.equal(older.nextBefore, null);
+  assert.equal((await api(path + "/history", tokenB)).status, 404);
+  assert.equal(
+    (await client.query("SELECT 1 FROM task_status_history")).rowCount,
+    0,
+  );
+});
 test("TASK-02 / AC-03 · task notes are private, durable and independently versioned", async () => {
   const base = "workspaces/" + workspace;
   const task = (await (await api(base + "/overview", tokenA)).json()).tasks[0];
@@ -524,6 +610,7 @@ test("WS-05 · disabled modules exclude projections and reject new and replayed 
       403,
     );
     assert.equal((await api(notesPath, tokenA)).status, 403);
+    assert.equal((await api(taskPath + "/history", tokenA)).status, 403);
     assert.equal(
       (await api(notesPath, tokenA, "PUT", { text: "", version: 0 })).status,
       403,
