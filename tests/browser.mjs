@@ -40,16 +40,17 @@ try {
     .getByRole("button", { name: "Crea attività", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  const navigation = page.getByRole("navigation", {
-    name: "Navigazione principale",
-  });
-  const openAgenda = () =>
-    navigation.getByRole("button", { name: "Agenda" }).click();
+  const openAgenda = (tab = page) =>
+    tab
+      .getByRole("navigation", { name: "Navigazione principale" })
+      .getByRole("button", { name: "Agenda" })
+      .click();
   await openAgenda();
   const calendar = page.getByRole("region", { name: "Calendario scadenze" });
   const deadlines = page.getByRole("region", { name: "Scadenze del giorno" });
-  const openNotes = () =>
-    deadlines
+  const openNotes = (tab = page) =>
+    tab
+      .getByRole("region", { name: "Scadenze del giorno" })
       .getByRole("button", { name: "Note di Verifica interfaccia" })
       .click();
   await openNotes();
@@ -62,24 +63,17 @@ try {
   await page.keyboard.press("Escape");
   await page.reload();
   await openAgenda();
-  const loading = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/notes") &&
-      response.request().method() === "GET",
-  );
   await openNotes();
-  const noteResponse = await loading;
-  const persisted = await noteResponse.json();
   await draft.waitFor();
   assert.equal(await draft.inputValue(), "Primo appunto\nSeconda riga");
-  const concurrent = await context.request.put(noteResponse.url(), {
-    headers: { Origin: origin },
-    data: {
-      text: "Versione condivisa tra sessioni",
-      version: persisted.version,
-    },
-  });
-  assert.equal(concurrent.status(), 200);
+  const otherTab = await context.newPage();
+  await otherTab.goto(origin);
+  await openAgenda(otherTab);
+  await openNotes(otherTab);
+  await otherTab.getByLabel("Appunti").fill("Versione condivisa tra sessioni");
+  await otherTab.getByRole("button", { name: "Salva note" }).click();
+  await otherTab.getByText("Note salvate.").waitFor();
+  await otherTab.close();
   await draft.fill("Bozza da conservare");
   await saveNotes.click();
   await page.getByRole("alert").filter({ hasText: "altra sessione" }).waitFor();
