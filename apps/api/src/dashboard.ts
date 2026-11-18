@@ -66,7 +66,7 @@ function taskFields(body: unknown) {
     !/^\d{4}-\d{2}-\d{2}$/.test(due) ||
     Number.isNaN(date.valueOf()) ||
     date.toISOString().slice(0, 10) !== due ||
-    !["Alta", "Media", "Bassa"].includes(priority)
+    !["Alta", "Media", "Bassa", "Urgente"].includes(priority)
   )
     throw new BadRequestException();
   return { title, project, due, priority };
@@ -91,7 +91,8 @@ export class DashboardController {
           [workspace],
         );
         const tasks = await db.query(
-          `SELECT id,title,project_id,due,priority,completed_at IS NOT NULL AS done,version
+          `SELECT id,title,project_id,due,priority,completed_at IS NOT NULL AS done,version,
+        CASE WHEN completed_at IS NULL THEN uncompleted_status ELSE 'done' END AS status
         FROM tasks WHERE workspace_id=$1 ORDER BY (completed_at IS NOT NULL),due,title,id`,
           [workspace],
         );
@@ -273,15 +274,41 @@ export class DashboardController {
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
     @Param("id", ParseUUIDPipe) id: string,
-    @Body() body: { done?: boolean; version?: number },
+    @Body() body: { done?: boolean; status?: string; version?: number },
   ) {
-    if (typeof body?.done !== "boolean" || !Number.isSafeInteger(body.version))
+    if (
+      typeof body?.version !== "number" ||
+      !Number.isInteger(body.version) ||
+      body.version < 1 ||
+      body.version > 2147483647
+    )
       throw new BadRequestException();
+    // The original v1 completion command remains available to existing clients.
+    let status = body.status;
+    if (status === undefined) {
+      if (typeof body.done !== "boolean") throw new BadRequestException();
+      status = body.done ? "done" : "todo";
+    } else if (
+      body.done !== undefined ||
+      ![
+        "backlog",
+        "todo",
+        "in_progress",
+        "in_review",
+        "done",
+        "cancelled",
+      ].includes(status)
+    ) {
+      throw new BadRequestException();
+    }
     return inWorkspace(session(req), workspace, "tasks", async (db) => {
       const result = await db.query(
-        `UPDATE tasks SET completed_at=CASE WHEN $3::boolean THEN coalesce(completed_at,now()) ELSE NULL END,
+        `UPDATE tasks SET completed_at=CASE WHEN $3::text='done' THEN coalesce(completed_at,now()) END,
+        uncompleted_status=CASE WHEN $3='done' THEN 'todo'
+          WHEN $5::boolean AND completed_at IS NULL AND uncompleted_status <> 'cancelled' THEN uncompleted_status
+          ELSE $3 END,
         version=version+1 WHERE workspace_id=$1 AND id=$2 AND version=$4 RETURNING version`,
-        [workspace, id, body.done, body.version],
+        [workspace, id, status, body.version, body.done === false],
       );
       if (result.rowCount) return result.rows[0];
       if (

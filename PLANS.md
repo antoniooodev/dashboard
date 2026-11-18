@@ -41,6 +41,12 @@ Phase 0 ends with a recorded decision. Phase 1 establishes trusted identity, ten
 - **Acceptance:** AC-03, AC-05, AC-10 and AC-23 pass on delivered surfaces. A second tenant and an unshared peer cannot infer a private item through lists, titles, counts, suggestions or attachments. An expired permission cannot deliver new private events past the approved bound. Two simultaneous edits preserve both users' work or report a recoverable conflict. Quarantined bytes are unavailable.
 - **Tests:** complete synthetic project → note → assignment → reminder → search → authorized download in Playwright. Exercise block editing/export, page cycles, agenda/list/Kanban, all-day dates and IANA timezones. Integration tests cover quota races, scanner unavailable, duplicate delivery, failed upload, ACL removal between enqueue and delivery, trash restoration and SSR/cache reuse by another user.
 
+#### Next dashboard increments after the personal task board
+
+1. **Project collaboration boundary (WS-03/04, PROJ-02, AUTH-02).** Confirm with the Owner who can invite project members, assign or reassign tasks and retain access after reassignment. Implement the approved project grants and revocation rules. Exercise two workspaces and differently privileged members, including revocation during an active session.
+2. **Assignment, history and in-app delivery (TASK-01/04, §5.10).** Implement versioned reassignment with an activity record and a transactional notification. Verify simultaneous reassignments, retry deduplication, recipient visibility and removal of access. Preserve independent permissions for private task notes.
+3. **Calendar views and shared events (CAL-01–04).** Extend personal deadlines to day and week views. Reuse project grants for events, invitations and RSVP. Check all-day boundaries, daylight-saving transitions and revocation before delivering event details.
+
 ### Phase 3 — Management and recovery
 
 - **Scope:** FIN-01–04, ADM-01–08, OWN-01–05, P0 §5.12 Analytics, project expense aggregation, operator-run tenant restore. Complete account and workspace administration, team assignment, storage usage, backup status and workspace/global audit.

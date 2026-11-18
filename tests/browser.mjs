@@ -36,6 +36,7 @@ try {
     .click();
   await checkAccessibility(page, "New task dialog");
   await page.getByLabel("Titolo attività").fill("Verifica interfaccia");
+  await page.getByRole("dialog").getByLabel("Priorità").selectOption("Urgente");
   await page
     .getByRole("button", { name: "Crea attività", exact: true })
     .click();
@@ -129,6 +130,103 @@ try {
     .getByRole("navigation", { name: "Navigazione principale" })
     .getByRole("button", { name: "Le mie attività" })
     .click();
+  const taskPage = page.getByRole("region", { name: "Viste attività" });
+  const kanban = taskPage.getByRole("button", { name: "Kanban", exact: true });
+  const tableView = taskPage.getByRole("button", {
+    name: "Tabella",
+    exact: true,
+  });
+  const taskStatus = taskPage.getByRole("combobox", {
+    name: "Stato di Verifica interfaccia",
+    exact: true,
+  });
+  const column = (name) => taskPage.getByRole("region", { name, exact: true });
+  await kanban.click();
+  await taskPage
+    .getByRole("combobox", { name: "Priorità", exact: true })
+    .selectOption("Urgente");
+  assert.equal(await taskPage.getByRole("article").count(), 1);
+  const card = column("Da fare")
+    .getByRole("article")
+    .filter({ hasText: "Verifica interfaccia" });
+  await card.dragTo(column("In corso"));
+  await column("In corso")
+    .getByRole("button", { name: "Verifica interfaccia", exact: true })
+    .waitFor();
+  await checkAccessibility(page, "Filtered Kanban");
+  await taskStatus.selectOption("in_review");
+  await column("In revisione")
+    .getByRole("button", { name: "Verifica interfaccia", exact: true })
+    .waitFor();
+  await taskPage
+    .getByRole("button", { name: "Note di Verifica interfaccia" })
+    .click();
+  await draft.waitFor();
+  assert.equal(await draft.inputValue(), "Versione condivisa tra sessioni");
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: "Operations hub", exact: true })
+    .click();
+  await page
+    .getByRole("heading", { name: "Operations hub", exact: true })
+    .waitFor();
+  assert.equal(await taskPage.getByRole("article").count(), 0);
+  await page.reload();
+  const mainNav = page.getByRole("navigation", {
+    name: "Navigazione principale",
+  });
+  const openTasks = () =>
+    mainNav.getByRole("button", { name: "Le mie attività" }).click();
+  const openOverview = () =>
+    mainNav.getByRole("button", { name: "Panoramica" }).click();
+  const openCount = page
+    .locator(".metric")
+    .filter({ hasText: "Attività aperte" })
+    .locator("strong");
+  await openCount.waitFor();
+  const beforeCancel = Number(await openCount.innerText());
+  await openTasks();
+  await tableView.click();
+  assert.equal(await taskStatus.inputValue(), "in_review");
+  await taskStatus.selectOption("cancelled");
+  await taskStatus.waitFor({ state: "hidden" });
+  await taskPage.getByRole("button", { name: "Tutte", exact: true }).click();
+  assert.equal(await taskStatus.inputValue(), "cancelled");
+  await openOverview();
+  assert.equal(Number(await openCount.innerText()), beforeCancel - 1);
+  await openAgenda();
+  assert.equal(
+    await deadlines
+      .getByRole("button", { name: "Note di Verifica interfaccia" })
+      .count(),
+    0,
+  );
+  await openTasks();
+  await kanban.click();
+  await taskPage
+    .getByRole("combobox", { name: "Priorità", exact: true })
+    .selectOption("Urgente");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await column("Annullata")
+    .getByRole("button", { name: "Verifica interfaccia", exact: true })
+    .waitFor();
+  await taskStatus.selectOption("todo");
+  await column("Da fare")
+    .getByRole("button", { name: "Verifica interfaccia", exact: true })
+    .waitFor();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await checkAccessibility(page, "Mobile Kanban");
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await openAgenda();
+  await deadlines
+    .getByRole("button", { name: "Note di Verifica interfaccia" })
+    .waitFor();
+  await openTasks();
   await page
     .getByRole("button", { name: "Completa Verifica interfaccia", exact: true })
     .click();
@@ -195,6 +293,10 @@ try {
     .getByRole("main")
     .getByText("Progetto di verifica", { exact: true })
     .waitFor();
+  await openTasks();
+  await kanban.click();
+  assert.equal(await taskPage.getByRole("article").count(), 0);
+  await checkAccessibility(page, "Dark empty workspace board");
   await page.setViewportSize({ width: 390, height: 844 });
   const trigger = page.getByRole("button", { name: "Apri navigazione" });
   await trigger.focus();
@@ -227,7 +329,7 @@ try {
     true,
   );
   console.log(
-    "PASS dashboard, task editing, notes persistence and conflicts, calendar navigation, workspace switching, responsive layout and accessibility.",
+    "PASS dashboard, Kanban, table, priority filtering, status transitions, task editing, notes persistence and conflicts, calendar navigation, workspace switching, responsive layout and accessibility.",
   );
 } finally {
   await browser.close();

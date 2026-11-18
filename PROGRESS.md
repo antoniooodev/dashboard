@@ -23,6 +23,7 @@ DEC-01 through DEC-12 are **proposed**. The decision table in ARCHITECTURE.md sp
 | Decision or change | Disposition | Approver / date | Conditions and affected phase |
 |---|---|---|---|
 | Dashboard implementation using the proposed web/API/database boundaries | Authorized to proceed | Owner request, 2026-11-18 | Start the dashboard slice. Production release, specialist modules, providers, budgets and policies remain subject to their individual decisions. |
+| Interface name (SRS §1, working title) | Forma approved | Owner, 2026-11-18 | Use Forma for the dashboard and its interface documentation. The SRS working title remains traceable. |
 
 ## Evidence ledger
 

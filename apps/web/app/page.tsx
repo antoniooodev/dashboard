@@ -30,11 +30,15 @@ import {
 import { ProfileForm } from "./profile-form";
 import { SecurityCenter } from "./security-center";
 import { DeadlineCalendar } from "./deadline-calendar";
+import { TaskViews } from "./task-views";
 import { TaskNotes } from "./task-notes";
 import { ActivityPanel } from "./activity";
 import {
   ApiError,
   displayDay,
+  isOpenTask,
+  priorities,
+  statusLabels,
   request,
   type Profile,
   type Overview,
@@ -382,9 +386,8 @@ export default function Dashboard() {
     tasks = data?.tasks || [],
     byId = new Map(projects.map((p) => [p.id, p]));
   const active = profile?.workspaces.find((w) => w.id === workspace);
-  const total = projects.reduce((n, p) => n + p.total, 0),
-    done = projects.reduce((n, p) => n + p.completed, 0);
-  const due = tasks.filter((t) => !t.done),
+  const done = projects.reduce((n, p) => n + p.completed, 0);
+  const due = tasks.filter(isOpenTask),
     today = new Intl.DateTimeFormat("sv-SE", {
       timeZone: profile?.timezone ?? "UTC",
       year: "numeric",
@@ -403,17 +406,22 @@ export default function Dashboard() {
   const searchTasks = tasks.filter((t) =>
     t.title.toLocaleLowerCase("it").includes(searched),
   );
+  function openTask(task: Task, section: "edit" | "notes") {
+    setEditing(task);
+    setError("");
+    setModal(section);
+  }
   function taskRow(t: Task) {
     return (
       <div className={"task-row " + (t.done ? "done" : "")} key={t.id}>
         <button
           className="check"
           disabled={busy}
-          aria-label={(t.done ? "Riapri " : "Completa ") + t.title}
+          aria-label={(isOpenTask(t) ? "Completa " : "Riapri ") + t.title}
           onClick={() =>
             mutate(
               "tasks/" + t.id,
-              { done: !t.done, version: t.version },
+              { status: isOpenTask(t) ? "done" : "todo", version: t.version },
               "PATCH",
             )
           }
@@ -424,15 +432,12 @@ export default function Dashboard() {
           className="row-body edit-task"
           disabled={busy}
           title="Modifica attività"
-          onClick={() => {
-            setEditing(t);
-            setError("");
-            setModal("edit");
-          }}
+          onClick={() => openTask(t, "edit")}
         >
           <strong>{t.title}</strong>
           <small>
             {byId.get(t.project_id)?.name} <span>·</span> {displayDay(t.due)}
+            {t.status !== "todo" && <> · {statusLabels[t.status]}</>}
           </small>
         </button>
         <button
@@ -440,11 +445,7 @@ export default function Dashboard() {
           disabled={busy}
           title={"Note di " + t.title}
           aria-label={"Note di " + t.title}
-          onClick={() => {
-            setEditing(t);
-            setError("");
-            setModal("notes");
-          }}
+          onClick={() => openTask(t, "notes")}
         >
           <NotebookPen size={16} />
           <span>Note</span>
@@ -763,7 +764,7 @@ export default function Dashboard() {
                     [
                       ClipboardList,
                       "Attività aperte",
-                      total - done,
+                      due.length,
                       "Da completare",
                       "blue",
                     ],
@@ -859,9 +860,7 @@ export default function Dashboard() {
                     <div className="list">
                       {due.slice(0, 4).map(taskRow)}
                       {!due.length && (
-                        <p className="empty">
-                          Tutte le attività sono completate.
-                        </p>
+                        <p className="empty">Nessuna attività aperta.</p>
                       )}
                     </div>
                   </section>
@@ -888,32 +887,23 @@ export default function Dashboard() {
             />
           )}
           {data && page === "Le mie attività" && (
-            <section className="card">
-              <div className="tabs">
-                {["Aperte", "Completate", "Tutte"].map((s) => (
-                  <button
-                    aria-pressed={s === filter}
-                    onClick={() => setFilter(s)}
-                    key={s}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-              <div className="list">
-                {scoped
-                  .filter(
-                    (t) =>
-                      filter === "Tutte" ||
-                      t.done === (filter === "Completate"),
-                  )
-                  .map(taskRow)}
-                {!scoped.some(
-                  (t) =>
-                    filter === "Tutte" || t.done === (filter === "Completate"),
-                ) && <p className="empty">Nessuna attività in questa vista.</p>}
-              </div>
-            </section>
+            <TaskViews
+              key={workspace}
+              tasks={scoped}
+              projects={byId}
+              busy={busy}
+              filter={filter}
+              setFilter={setFilter}
+              renderTask={taskRow}
+              openTask={openTask}
+              changeStatus={(task, status) =>
+                mutate(
+                  "tasks/" + task.id,
+                  { status, version: task.version },
+                  "PATCH",
+                )
+              }
+            />
           )}
         </main>
       </div>
@@ -1081,9 +1071,9 @@ export default function Dashboard() {
                           (modal === "edit" && editing?.priority) || "Media"
                         }
                       >
-                        <option>Alta</option>
-                        <option>Media</option>
-                        <option>Bassa</option>
+                        {priorities.map((priority) => (
+                          <option key={priority}>{priority}</option>
+                        ))}
                       </select>
                     </label>
                   </div>

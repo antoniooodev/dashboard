@@ -6,7 +6,18 @@ export interface Project {
   total: number;
   completed: number;
 }
+export const statusLabels = {
+  backlog: "Da pianificare",
+  todo: "Da fare",
+  in_progress: "In corso",
+  in_review: "In revisione",
+  done: "Completata",
+  cancelled: "Annullata",
+} as const;
+export type TaskStatus = keyof typeof statusLabels;
+export const priorities = ["Urgente", "Alta", "Media", "Bassa"] as const;
 export interface Task {
+  status: TaskStatus;
   id: string;
   project_id: string;
   title: string;
@@ -14,6 +25,9 @@ export interface Task {
   due: string;
   done: boolean;
   version: number;
+}
+export function isOpenTask(task: Task) {
+  return !task.done && task.status !== "cancelled";
 }
 export interface Day {
   day: string;

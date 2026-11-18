@@ -1,6 +1,6 @@
 # Forma workspace dashboard
 
-Forma is a provisional interface name. The SRS uses Enterprise Management Platform as its working title.
+Forma is the approved interface name. The SRS uses Enterprise Management Platform as its working title.
 
 The first dashboard slice supports workspace switching, shared projects, personal tasks, due dates, task completion, search over visible projects and tasks, and activity totals. The overview reads PostgreSQL through the NestJS API. The Next.js interface supports Italian, two themes and mobile navigation.
 
@@ -24,6 +24,10 @@ Projects are visible to active members of their workspace. Only a task's owner c
 Each request resolves a server session and checks identity, workspace and membership. PostgreSQL enforces tenant and owner policies inside the same transaction under the restricted runtime role. Task writes check the expected version. Changing workspaces clears the previous view before loading data. The server enforces the workspace module allowlist and the member's project-creation grant. Projects must be enabled for their dependent tasks. Disabled modules retain their rows and are excluded from overview data, searches and mutations. A migration owner configures `workspace_modules` and `memberships.may_create_projects`. New non-fixture memberships default to lacking this grant. Project and task creation accept a UUID `Idempotency-Key` scoped to user, workspace and operation. Replaying an accepted payload returns the same resource. A conflicting payload returns 409.
 
 The personal Security Center lists active application sessions and the latest 20 account events. Users can revoke another session and log out of their current session. Session lifetime is eight hours with a 30-minute inactivity limit and minute-granularity activity recording. A global account suspension invalidates prior sessions even after reactivation. Suspending a membership affects only that workspace. The browser label is a coarse user-agent classification. No raw user agent is stored.
+
+The Tasks page provides list, table and Kanban views for the active workspace or selected project. Priority filters apply to all three. Task owners can drag cards or use the status selector on desktop, keyboard and touch devices. The six initial workflow states follow SRS §5.4. Completed and cancelled tasks leave the open workload and calendar. Cancelled tasks remain in the project's total and are visible on the board and in the full list or table. Reopening a task makes its deadline active again.
+
+The v1 workspace endpoint `PATCH tasks/{id}` accepts `{status, version}` or the legacy `{done, version}`. Both share the task detail revision and return 409 for a stale update on a visible task. Existing completion timestamps determine completed status. Previously open tasks and new tasks default to `todo`. The legacy open command preserves an active stage or reopens a terminal task as `todo`.
 
 Personal task details can be edited from a task list or search results. Title, project, due date and priority are validated together and saved only when the expected version still matches.
 

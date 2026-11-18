@@ -1227,3 +1227,212 @@ dialog select {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.task-views {
+  min-width: 0;
+}
+.task-toolbar,
+.task-modes,
+.task-modes button,
+.priority-filter,
+.board-column header,
+.board-task footer,
+.board-meta,
+.board-project {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.task-toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.task-modes {
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.task-modes button {
+  padding: 6px 9px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.task-modes button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.priority-filter {
+  font-size: 12px;
+  color: var(--muted);
+}
+.priority-filter select,
+.task-status-control {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px;
+  font-size: 12px;
+}
+.board-columns {
+  display: flex;
+  align-items: flex-start;
+  overflow-x: auto;
+  gap: 12px;
+  padding: 2px 2px 12px;
+}
+.board-column {
+  flex: 1 0 220px;
+  min-height: 112px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--side);
+  border: 1px solid var(--line);
+}
+.board-column.drop-target {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.board-column header {
+  margin: 1px 3px 11px;
+  justify-content: space-between;
+}
+.board-column h2 {
+  font-size: 14px;
+  margin: 0;
+}
+.board-column header span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.board-task {
+  padding: 12px;
+  margin-top: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.board-task[draggable="true"] {
+  cursor: grab;
+}
+.board-task-title {
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.board-task-title:hover {
+  color: var(--accent);
+}
+.board-project,
+.board-meta,
+.board-empty {
+  font-size: 12px;
+  color: var(--muted);
+}
+.board-project {
+  overflow-wrap: anywhere;
+}
+.board-project .dot {
+  flex: none;
+}
+.board-meta {
+  margin: 5px 0 10px;
+}
+.board-task footer {
+  justify-content: space-between;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.board-empty {
+  text-align: center;
+  margin: 12px 0;
+}
+.Urgente {
+  background: #8a233e;
+  color: white;
+}
+.task-table-scroll {
+  overflow: auto;
+}
+.task-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.task-table th,
+.task-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 12px;
+  text-align: left;
+  font-size: 13px;
+}
+.task-table th {
+  background: var(--side);
+  font-weight: 600;
+}
+.task-table th:first-child {
+  min-width: 155px;
+}
+.task-table time {
+  white-space: nowrap;
+}
+@media (max-width: 650px) {
+  .task-toolbar {
+    gap: 8px;
+  }
+  .board-columns {
+    flex-direction: column;
+  }
+  .board-column {
+    flex: auto;
+    width: 100%;
+  }
+}
+
+.board-column h2::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 7px;
+  background: var(--stage-color, var(--muted));
+}
+.board-column[data-status="todo"] {
+  --stage-color: var(--blue);
+}
+.board-column[data-status="in_progress"] {
+  --stage-color: var(--violet);
+}
+.board-column[data-status="in_review"] {
+  --stage-color: var(--amber);
+}
+.board-column[data-status="done"] {
+  --stage-color: var(--teal);
+}
+@media (min-width: 651px) {
+  .board-column {
+    max-height: max(300px, calc(100dvh - 300px));
+    overflow-y: auto;
+  }
+  .board-column header {
+    position: sticky;
+    top: -10px;
+    margin: -10px -10px 8px;
+    padding: 12px;
+    background: var(--side);
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+.board-columns:focus-visible,
+.task-table-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

@@ -1,0 +1,311 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Columns3, List, Table2, NotebookPen } from "lucide-react";
+import {
+  displayDay,
+  isOpenTask,
+  priorities,
+  statusLabels,
+  type Project,
+  type Task,
+  type TaskStatus,
+} from "./model";
+
+const modes = [
+  ["Elenco", List],
+  ["Tabella", Table2],
+  ["Kanban", Columns3],
+] as const;
+const statuses = Object.keys(statusLabels) as TaskStatus[];
+
+export function TaskViews({
+  tasks,
+  projects,
+  busy,
+  filter,
+  setFilter,
+  renderTask,
+  openTask,
+  changeStatus,
+}: {
+  tasks: Task[];
+  projects: Map<string, Project>;
+  busy: boolean;
+  filter: string;
+  setFilter: (filter: string) => void;
+  renderTask: (task: Task) => ReactNode;
+  openTask: (task: Task, section: "edit" | "notes") => void;
+  changeStatus: (task: Task, status: TaskStatus) => Promise<void>;
+}) {
+  const [mode, setMode] = useState<(typeof modes)[number][0]>("Elenco");
+  const [priority, setPriority] = useState("");
+  const [dragged, setDragged] = useState<Task | null>(null);
+  const [target, setTarget] = useState<TaskStatus | null>(null);
+  const [message, setMessage] = useState("");
+  const pending = useRef<{ id: string; status: TaskStatus } | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  const visible = tasks.filter(
+    (task) => !priority || priority === task.priority,
+  );
+  const filtered = visible.filter(
+    (task) =>
+      filter === "Tutte" ||
+      (filter === "Completate" ? task.done : isOpenTask(task)),
+  );
+
+  useEffect(() => {
+    const moved = tasks.find(
+      (task) =>
+        task.id === pending.current?.id &&
+        task.status === pending.current.status,
+    );
+    if (!moved) return;
+    pending.current = null;
+    setMessage(moved.title + " · " + statusLabels[moved.status]);
+    if (document.activeElement === document.body) {
+      panel.current
+        ?.querySelector<HTMLSelectElement>('[data-task-id="' + moved.id + '"]')
+        ?.focus();
+    }
+  }, [tasks]);
+
+  function move(task: Task, status: TaskStatus) {
+    if (busy || task.status === status) return;
+    setMessage("");
+    pending.current = { id: task.id, status };
+    void changeStatus(task, status);
+  }
+  function statusControl(task: Task) {
+    return (
+      <select
+        className="task-status-control"
+        data-task-id={task.id}
+        aria-label={"Stato di " + task.title}
+        value={task.status}
+        disabled={busy}
+        onChange={(event) => move(task, event.target.value as TaskStatus)}
+      >
+        {statuses.map((status) => (
+          <option value={status} key={status}>
+            {statusLabels[status]}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  function noteButton(task: Task) {
+    return (
+      <button
+        className="task-note-button"
+        disabled={busy}
+        onClick={() => openTask(task, "notes")}
+        aria-label={"Note di " + task.title}
+      >
+        <NotebookPen size={16} />
+        <span>Note</span>
+      </button>
+    );
+  }
+  function titleButton(task: Task) {
+    return (
+      <button
+        className="board-task-title"
+        disabled={busy}
+        onClick={() => openTask(task, "edit")}
+      >
+        {task.title}
+      </button>
+    );
+  }
+
+  return (
+    <section ref={panel} aria-label="Viste attività" className="task-views">
+      <div className="task-toolbar">
+        <div role="group" aria-label="Vista attività" className="task-modes">
+          {modes.map(([label, Icon]) => (
+            <button
+              key={label}
+              aria-pressed={mode === label}
+              onClick={() => setMode(label)}
+            >
+              <Icon size={16} />
+              {label}
+            </button>
+          ))}
+        </div>
+        <label className="priority-filter">
+          Priorità
+          <select
+            value={priority}
+            onChange={(event) => setPriority(event.target.value)}
+          >
+            <option value="">Tutte</option>
+            {priorities.map((value) => (
+              <option key={value}>{value}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <span role="status" className="visually-hidden">
+        {message}
+      </span>
+      {mode === "Kanban" ? (
+        <div
+          className="board-columns"
+          role="region"
+          aria-label="Bacheca Kanban"
+          tabIndex={0}
+        >
+          {statuses.map((status) => {
+            const cards = visible.filter((task) => task.status === status);
+            return (
+              <section
+                key={status}
+                className={
+                  "board-column " + (target === status ? "drop-target" : "")
+                }
+                data-status={status}
+                aria-label={statusLabels[status]}
+                onDragOver={(event) => {
+                  if (!dragged || busy || dragged.status === status) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  setTarget(status);
+                }}
+                onDragLeave={(event) => {
+                  if (
+                    !event.currentTarget.contains(
+                      event.relatedTarget as Node | null,
+                    )
+                  )
+                    setTarget(null);
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  if (dragged && visible.some((task) => task.id === dragged.id))
+                    move(dragged, status);
+                  setDragged(null);
+                  setTarget(null);
+                }}
+              >
+                <header>
+                  <h2>{statusLabels[status]}</h2>
+                  <span>{cards.length}</span>
+                </header>
+                {cards.map((task) => (
+                  <article
+                    key={task.id}
+                    className="board-task"
+                    draggable={!busy}
+                    onDragStart={(event) => {
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData(
+                        "application/x-forma-task",
+                        "move",
+                      );
+                      setDragged(task);
+                    }}
+                    onDragEnd={() => {
+                      setDragged(null);
+                      setTarget(null);
+                    }}
+                  >
+                    <div className="board-project">
+                      <i
+                        className={
+                          "dot " + projects.get(task.project_id)?.color
+                        }
+                      />
+                      {projects.get(task.project_id)?.name}
+                    </div>
+                    {titleButton(task)}
+                    <div className="board-meta">
+                      <time dateTime={task.due}>{displayDay(task.due)}</time>
+                      <span className={"priority " + task.priority}>
+                        {task.priority}
+                      </span>
+                    </div>
+                    <footer>
+                      {statusControl(task)}
+                      {noteButton(task)}
+                    </footer>
+                  </article>
+                ))}
+                {!cards.length && (
+                  <p className="board-empty">Nessuna attività</p>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="card">
+          <div className="tabs">
+            {["Aperte", "Completate", "Tutte"].map((value) => (
+              <button
+                aria-pressed={filter === value}
+                onClick={() => setFilter(value)}
+                key={value}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
+          {mode === "Elenco" ? (
+            <div className="list">{filtered.map(renderTask)}</div>
+          ) : (
+            filtered.length > 0 && (
+              <div
+                className="task-table-scroll"
+                role="region"
+                aria-label="Tabella attività"
+                tabIndex={0}
+              >
+                <table className="task-table">
+                  <thead>
+                    <tr>
+                      {[
+                        "Attività",
+                        "Progetto",
+                        "Scadenza",
+                        "Priorità",
+                        "Stato",
+                        "Note",
+                      ].map((name) => (
+                        <th key={name} scope="col">
+                          {name}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((task) => (
+                      <tr key={task.id}>
+                        <td>{titleButton(task)}</td>
+                        <td>{projects.get(task.project_id)?.name}</td>
+                        <td>
+                          <time dateTime={task.due}>
+                            {displayDay(task.due)}
+                          </time>
+                        </td>
+                        <td>
+                          <span className={"priority " + task.priority}>
+                            {task.priority}
+                          </span>
+                        </td>
+                        <td>{statusControl(task)}</td>
+                        <td>{noteButton(task)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          )}
+          {!filtered.length && (
+            <p className="empty">Nessuna attività in questa vista.</p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

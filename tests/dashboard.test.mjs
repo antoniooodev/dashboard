@@ -184,6 +184,80 @@ test("Private tasks remain hidden from an active same-workspace peer", async () 
   assert.ok(data.projects.every((p) => p.total === 0));
   assert.ok(data.trend.every((d) => d.opened === 0 && d.closed === 0));
 });
+test("TASK-02/03 · owner workflow shares versions, preserves legacy completion and enforces scope", async () => {
+  const base = "workspaces/" + workspace;
+  const overview = async () => (await api(base + "/overview", tokenA)).json();
+  const snapshot = await overview();
+  assert.ok(
+    snapshot.tasks.every((task) => task.done === (task.status === "done")),
+  );
+  const project = snapshot.projects[0];
+  const created = await api(base + "/tasks", tokenA, "POST", {
+    project_id: project.id,
+    due: "2027-01-20",
+    priority: "Urgente",
+    title: "Workflow transitions",
+  });
+  assert.equal(created.status, 201);
+  const { id } = await created.json();
+  assert.equal(
+    (await overview()).tasks.find((task) => task.id === id).status,
+    "todo",
+  );
+  const path = base + "/tasks/" + id;
+  let version = 1;
+  const move = (body) => api(path, tokenA, "PATCH", { version, ...body });
+  const expected = { status: "in_progress", version };
+  assert.equal((await api(path, tokenB, "PATCH", expected)).status, 404);
+  assert.equal(
+    (
+      await api(
+        "workspaces/" + second + "/tasks/" + id,
+        tokenA,
+        "PATCH",
+        expected,
+      )
+    ).status,
+    404,
+  );
+  for (const invalid of [
+    {},
+    { status: null },
+    { status: "unknown" },
+    { status: "done", done: true },
+    { status: "done", version: 0 },
+  ]) {
+    assert.equal((await move(invalid)).status, 400);
+  }
+  for (const [command, state] of [
+    [{ status: "backlog" }, "backlog"],
+    [{ status: "in_progress" }, "in_progress"],
+    [{ done: false }, "in_progress"],
+    [{ status: "in_review" }, "in_review"],
+    [{ status: "done" }, "done"],
+    [{ done: false }, "todo"],
+    [{ done: true }, "done"],
+    [{ status: "cancelled" }, "cancelled"],
+    [{ status: "todo" }, "todo"],
+  ]) {
+    const result = await move(command);
+    assert.equal(result.status, 200);
+    assert.equal((await result.json()).version, ++version);
+    const data = await overview();
+    const current = data.tasks.find((task) => task.id === id);
+    assert.equal(current.status, state);
+    assert.equal(current.done, state === "done");
+    assert.equal(
+      data.projects.find((row) => row.id === project.id).completed,
+      project.completed + Number(state === "done"),
+    );
+  }
+  const raced = await Promise.all([
+    move({ status: "in_progress" }),
+    move({ status: "cancelled" }),
+  ]);
+  assert.deepEqual(raced.map((response) => response.status).sort(), [200, 409]);
+});
 test("TASK-02 / AC-03 · task notes are private, durable and independently versioned", async () => {
   const base = "workspaces/" + workspace;
   const task = (await (await api(base + "/overview", tokenA)).json()).tasks[0];
@@ -432,13 +506,23 @@ test("WS-05 · disabled modules exclude projections and reject new and replayed 
       });
     const creation = await create();
     assert.equal(creation.status, 201);
-    const notesPath = base + "/tasks/" + (await creation.json()).id + "/notes";
+    const taskPath = base + "/tasks/" + (await creation.json()).id;
+    const notesPath = taskPath + "/notes";
     await owner.query(
       "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='tasks'",
       [second],
     );
     const disabled = await (await api(base + "/overview", tokenA)).json();
     assert.equal(disabled.modules.tasks, false);
+    assert.equal(
+      (
+        await api(taskPath, tokenA, "PATCH", {
+          status: "in_progress",
+          version: 1,
+        })
+      ).status,
+      403,
+    );
     assert.equal((await api(notesPath, tokenA)).status, 403);
     assert.equal(
       (await api(notesPath, tokenA, "PUT", { text: "", version: 0 })).status,

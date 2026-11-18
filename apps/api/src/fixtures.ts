@@ -85,9 +85,9 @@ export async function createFixtures(db: PoolClient) {
           "Confermare gli obiettivi",
         ][i];
         await db.query(
-          `INSERT INTO tasks(workspace_id,owner_id,project_id,title,due,priority,created_at,completed_at)
+          `INSERT INTO tasks(workspace_id,owner_id,project_id,title,due,priority,created_at,completed_at,uncompleted_status)
           VALUES($1,$2,$3,$4,current_date+$5::int,$6,now()-$7::int*interval '1 day',
-          CASE WHEN $8::boolean THEN now()-$9::int*interval '1 day' END)`,
+          CASE WHEN $8::boolean THEN now()-$9::int*interval '1 day' END,$10)`,
           [
             workspace,
             user,
@@ -98,6 +98,11 @@ export async function createFixtures(db: PoolClient) {
             age + 3,
             completed,
             age,
+            completed
+              ? "todo"
+              : ["todo", "in_progress", "in_review", "backlog"][
+                  (index + i) % 4
+                ],
           ],
         );
       }
