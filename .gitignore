@@ -1,0 +1,7 @@
+.DS_Store
+/.agents/skills/
+/.codex/
+/.aws/
+.env
+.env.*
+!.env.example
