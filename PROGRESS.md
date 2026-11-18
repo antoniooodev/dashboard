@@ -72,3 +72,12 @@ The 30-minute idle limit is a provisional application setting layered on the exi
 | Build and identity regression | Local macOS arm64, Node 22.23.5, PostgreSQL 18.6. Ran `pnpm lint`, Prettier on changed sources, `pnpm typecheck`, `pnpm test`, `pnpm test:browser`, `pnpm test:oidc` and `pnpm build`. | Local checks passed. The existing development database upgraded through migration 009 and the isolated integration cluster migrated from an empty directory. |
 
 The [first Linux CI run](https://github.com/antoniooodev/dashboard/actions/runs/44339396406) passed the PostgreSQL, Keycloak and production build checks. Its browser test could not retrieve an intercepted response body from Chromium. The revised regression test opens the same task in two browser tabs and performs both competing saves through the visible editor.
+
+## Task workflow and views
+
+Application revision `4ed0ce0`, 18 November 2026. Tasks owns the six SRS §5.4 states, the urgent priority and versioned transitions. Task owners can move between all six states. Completed and cancelled tasks leave the active workload. Project progress continues to count all personal project tasks in the denominator.
+
+| Scope | Executed evidence | Outcome |
+|---|---|---|
+| TASK-02/03, WS-03/05, AC-03/05 | Local macOS arm64, Node 22.23.5 and PostgreSQL 18.6. The existing local DB applied migration 010. The isolated cluster exercised all six states, old completion writes, independent tenant and peer denial, module disablement, concurrent transitions and completion counts. | All 13 integration scenarios passed. |
+| TASK-03, DASH-01/03, CAL-01, NFR-07/08 | Playwright verified desktop drag-and-drop, the touch-accessible selector, the urgent priority filter, table editing, reload persistence, notes, cancellation, restored deadlines and isolation after changing project or workspace. Automated axe checks included desktop, mobile and a dark empty board. Local lint, formatting, typecheck, optimized build and real Keycloak login checks passed. | Verified for personal tasks. Team assignment and exact assignee filters depend on project grants. Broader browser and assistive technology qualification remain open. |
