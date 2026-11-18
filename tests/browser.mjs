@@ -40,6 +40,97 @@ try {
     .getByRole("button", { name: "Crea attività", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
+  const navigation = page.getByRole("navigation", {
+    name: "Navigazione principale",
+  });
+  const openAgenda = () =>
+    navigation.getByRole("button", { name: "Agenda" }).click();
+  await openAgenda();
+  const calendar = page.getByRole("region", { name: "Calendario scadenze" });
+  const deadlines = page.getByRole("region", { name: "Scadenze del giorno" });
+  const openNotes = () =>
+    deadlines
+      .getByRole("button", { name: "Note di Verifica interfaccia" })
+      .click();
+  await openNotes();
+  const draft = page.getByLabel("Appunti");
+  const saveNotes = page.getByRole("button", { name: "Salva note" });
+  await draft.fill("Primo appunto\nSeconda riga");
+  await saveNotes.click();
+  await page.getByText("Note salvate.").waitFor();
+  await checkAccessibility(page, "Task notes dialog");
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await openAgenda();
+  const loading = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/notes") &&
+      response.request().method() === "GET",
+  );
+  await openNotes();
+  const noteResponse = await loading;
+  const persisted = await noteResponse.json();
+  await draft.waitFor();
+  assert.equal(await draft.inputValue(), "Primo appunto\nSeconda riga");
+  const concurrent = await context.request.put(noteResponse.url(), {
+    headers: { Origin: origin },
+    data: {
+      text: "Versione condivisa tra sessioni",
+      version: persisted.version,
+    },
+  });
+  assert.equal(concurrent.status(), 200);
+  await draft.fill("Bozza da conservare");
+  await saveNotes.click();
+  await page.getByRole("alert").filter({ hasText: "altra sessione" }).waitFor();
+  assert.equal(await draft.inputValue(), "Bozza da conservare");
+  await page
+    .getByRole("button", { name: "Scarta la bozza e ricarica" })
+    .click();
+  await draft.waitFor();
+  assert.equal(await draft.inputValue(), "Versione condivisa tra sessioni");
+  await page.keyboard.press("Escape");
+  await checkAccessibility(page, "Populated calendar");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNotes();
+  await draft.waitFor();
+  assert.equal(await draft.inputValue(), "Versione condivisa tra sessioni");
+  await page.keyboard.press("Escape");
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.setViewportSize({ width: 1366, height: 900 });
+  const nextMonth = calendar.getByRole("button", { name: "Mese successivo" });
+  for (let step = 0; step < 12; step++) {
+    await nextMonth.click();
+    if (
+      (await calendar.getByRole("heading").innerText())
+        .toLowerCase()
+        .includes("gennaio")
+    )
+      break;
+  }
+  assert.match(await calendar.getByRole("heading").innerText(), /gennaio/i);
+  await calendar.getByRole("button", { pressed: true }).focus();
+  await page.keyboard.press("ArrowLeft");
+  const decemberEnd = calendar.getByRole("button", { pressed: true });
+  await calendar
+    .getByRole("button", { pressed: true, name: /31 dicembre/ })
+    .waitFor();
+  assert.ok(await decemberEnd.evaluate((el) => el === document.activeElement));
+  await page
+    .getByRole("button", { name: "Nuova attività", exact: true })
+    .click();
+  assert.match(await page.getByLabel("Scadenza").inputValue(), /-12-31$/);
+  await page.keyboard.press("Escape");
+  await calendar.getByRole("button", { name: "Mese precedente" }).click();
+  assert.match(await calendar.getByRole("heading").innerText(), /novembre/i);
+  await calendar.getByRole("button", { name: "Oggi", exact: true }).click();
+  await deadlines
+    .getByRole("button", { name: "Note di Verifica interfaccia" })
+    .waitFor();
   await page
     .getByRole("navigation", { name: "Navigazione principale" })
     .getByRole("button", { name: "Le mie attività" })
@@ -131,6 +222,9 @@ try {
     .getByRole("button", { name: "Agenda" })
     .click();
   await page.getByRole("heading", { name: "Agenda", exact: true }).waitFor();
+  await deadlines
+    .getByText("Nessuna scadenza aperta per questo giorno.")
+    .waitFor();
   await checkAccessibility(page, "Mobile agenda");
   assert.equal(
     await page.evaluate(
@@ -139,7 +233,7 @@ try {
     true,
   );
   console.log(
-    "PASS dashboard, create, complete, reload, search, theme, workspace switch and mobile navigation.",
+    "PASS dashboard, task editing, notes persistence and conflicts, calendar navigation, workspace switching, responsive layout and accessibility.",
   );
 } finally {
   await browser.close();

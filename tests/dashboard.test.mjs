@@ -184,6 +184,53 @@ test("Private tasks remain hidden from an active same-workspace peer", async () 
   assert.ok(data.projects.every((p) => p.total === 0));
   assert.ok(data.trend.every((d) => d.opened === 0 && d.closed === 0));
 });
+test("TASK-02 / AC-03 · task notes are private, durable and independently versioned", async () => {
+  const base = "workspaces/" + workspace;
+  const task = (await (await api(base + "/overview", tokenA)).json()).tasks[0];
+  const resource = "/tasks/" + task.id + "/notes";
+  const path = base + resource;
+  const initial = { text: "", version: 0 };
+  assert.deepEqual(await (await api(path, tokenA)).json(), initial);
+  const payload = { text: "Synthetic first line\nSecond line", version: 0 };
+  assert.equal((await api(path)).status, 401);
+  for (const [url, token] of [
+    [path, tokenB],
+    ["workspaces/" + second + resource, tokenA],
+  ]) {
+    assert.equal((await api(url, token)).status, 404);
+    assert.equal((await api(url, token, "PUT", payload)).status, 404);
+  }
+  for (const invalid of [
+    { text: 123, version: 0 },
+    { text: "x".repeat(10001), version: 0 },
+    { text: "", version: -1 },
+  ]) {
+    assert.equal((await api(path, tokenA, "PUT", invalid)).status, 400);
+  }
+  const responses = await Promise.all([
+    api(path, tokenA, "PUT", payload),
+    api(path, tokenA, "PUT", payload),
+  ]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+  assert.deepEqual(await (await api(path, tokenA)).json(), {
+    text: payload.text,
+    version: 1,
+  });
+  const overview = await (await api(base + "/overview", tokenA)).json();
+  assert.ok(!JSON.stringify(overview).includes("Synthetic first line"));
+  assert.equal(
+    overview.tasks.find((t) => t.id === task.id).version,
+    task.version,
+  );
+  assert.equal(
+    (await api(path, tokenA, "PUT", { text: "", version: 1 })).status,
+    200,
+  );
+  assert.deepEqual(await (await api(path, tokenA)).json(), {
+    text: "",
+    version: 2,
+  });
+});
 test("PROJ-01 and TASK-02 · delegated creation and owner-only versioned editing", async () => {
   const base = "workspaces/" + workspace;
   const a = await (await api(base + "/overview", tokenA)).json();
@@ -383,13 +430,20 @@ test("WS-05 · disabled modules exclude projections and reject new and replayed 
           project_id: project.id,
         }),
       });
-    assert.equal((await create()).status, 201);
+    const creation = await create();
+    assert.equal(creation.status, 201);
+    const notesPath = base + "/tasks/" + (await creation.json()).id + "/notes";
     await owner.query(
       "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='tasks'",
       [second],
     );
     const disabled = await (await api(base + "/overview", tokenA)).json();
     assert.equal(disabled.modules.tasks, false);
+    assert.equal((await api(notesPath, tokenA)).status, 403);
+    assert.equal(
+      (await api(notesPath, tokenA, "PUT", { text: "", version: 0 })).status,
+      403,
+    );
     assert.deepEqual(disabled.tasks, []);
     assert.deepEqual(disabled.trend, []);
     assert.equal(disabled.projects[0].total, 0);

@@ -186,6 +186,53 @@ export class DashboardController {
     });
   }
 
+  @Get("tasks/:id/notes") notes(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return inWorkspace(session(req), workspace, "tasks", async (db) => {
+      const result = await db.query(
+        "SELECT note_text AS text, note_version AS version FROM tasks WHERE workspace_id=$1 AND id=$2",
+        [workspace, id],
+      );
+      if (!result.rowCount) throw new NotFoundException();
+      return result.rows[0];
+    });
+  }
+
+  @Put("tasks/:id/notes") saveNotes(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: { text?: string; version?: number },
+  ) {
+    if (
+      typeof body?.text !== "string" ||
+      body.text.length > 10000 ||
+      body.text.includes("\0") ||
+      typeof body.version !== "number" ||
+      !Number.isSafeInteger(body.version) ||
+      body.version < 0 ||
+      body.version > 2147483647
+    )
+      throw new BadRequestException();
+    return inWorkspace(session(req), workspace, "tasks", async (db) => {
+      const result = await db.query(
+        `UPDATE tasks SET note_text=$3, note_version=note_version+1
+         WHERE workspace_id=$1 AND id=$2 AND note_version=$4 RETURNING note_version AS version`,
+        [workspace, id, body.text, body.version],
+      );
+      if (result.rowCount) return result.rows[0];
+      const visible = await db.query(
+        "SELECT 1 FROM tasks WHERE workspace_id=$1 AND id=$2",
+        [workspace, id],
+      );
+      if (visible.rowCount) throw new ConflictException();
+      throw new NotFoundException();
+    });
+  }
+
   @Put("tasks/:id/details") edit(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,

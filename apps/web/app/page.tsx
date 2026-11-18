@@ -19,6 +19,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  NotebookPen,
   Plus,
   Search,
   ShieldCheck,
@@ -28,6 +29,8 @@ import {
 } from "lucide-react";
 import { ProfileForm } from "./profile-form";
 import { SecurityCenter } from "./security-center";
+import { DeadlineCalendar } from "./deadline-calendar";
+import { TaskNotes } from "./task-notes";
 import { ActivityPanel } from "./activity";
 import {
   ApiError,
@@ -46,7 +49,7 @@ const pages = [
   ["Agenda", CalendarDays],
 ] as const;
 type Page = (typeof pages)[number][0];
-type Modal = "edit" | "task" | "project" | "search" | null;
+type Modal = "notes" | "edit" | "task" | "project" | "search" | null;
 const projectIcons = {
   violet: Layers3,
   blue: Boxes,
@@ -138,6 +141,7 @@ export default function Dashboard() {
   useEffect(() => {
     creationKey.current = crypto.randomUUID();
   }, [modal, workspace]);
+  const [calendarDate, setCalendarDate] = useState("");
   const [editing, setEditing] = useState<Task | null>(null);
   const sidebar = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -275,6 +279,8 @@ export default function Dashboard() {
   function switchWorkspace(id: string) {
     generation.current++;
     setWorkspace(id);
+    setCalendarDate("");
+    setEditing(null);
     setData(null);
     setError("");
     setBusy(false);
@@ -429,6 +435,20 @@ export default function Dashboard() {
             {byId.get(t.project_id)?.name} <span>·</span> {displayDay(t.due)}
           </small>
         </button>
+        <button
+          className="task-note-button"
+          disabled={busy}
+          title={"Note di " + t.title}
+          aria-label={"Note di " + t.title}
+          onClick={() => {
+            setEditing(t);
+            setError("");
+            setModal("notes");
+          }}
+        >
+          <NotebookPen size={16} />
+          <span>Note</span>
+        </button>
         <span className={"priority " + t.priority}>{t.priority}</span>
       </div>
     );
@@ -464,8 +484,8 @@ export default function Dashboard() {
         key={t.id}
         className="agenda-row"
         onClick={() => {
-          navigate("Le mie attività", t.project_id);
-          setFilter("Aperte");
+          setCalendarDate(t.due);
+          navigate("Agenda");
         }}
       >
         <span className={"date-tile " + (t.due === today ? "current" : "")}>
@@ -689,7 +709,7 @@ export default function Dashboard() {
                 {page === "Panoramica"
                   ? "Progetti, attività e scadenze del tuo workspace."
                   : page === "Agenda"
-                    ? "Le prossime scadenze delle tue attività."
+                    ? "Le scadenze delle tue attività, giorno per giorno."
                     : page === "Progetti"
                       ? "Avanzamento delle tue attività per progetto."
                       : selected
@@ -858,10 +878,14 @@ export default function Dashboard() {
             </section>
           )}
           {data && page === "Agenda" && (
-            <section className="card list">
-              {due.map(agendaRow)}
-              {!due.length && <p className="empty">Nessuna scadenza aperta.</p>}
-            </section>
+            <DeadlineCalendar
+              selected={calendarDate || today}
+              today={today}
+              select={setCalendarDate}
+              tasks={due}
+              projects={byId}
+              renderTask={taskRow}
+            />
           )}
           {data && page === "Le mie attività" && (
             <section className="card">
@@ -918,13 +942,15 @@ export default function Dashboard() {
       {modal && data && (
         <Overlay
           title={
-            modal === "edit"
-              ? "Modifica attività"
-              : modal === "task"
-                ? "Nuova attività"
-                : modal === "project"
-                  ? "Nuovo progetto"
-                  : "Cerca nel workspace"
+            modal === "notes"
+              ? "Note attività"
+              : modal === "edit"
+                ? "Modifica attività"
+                : modal === "task"
+                  ? "Nuova attività"
+                  : modal === "project"
+                    ? "Nuovo progetto"
+                    : "Cerca nel workspace"
           }
           close={() => setModal(null)}
         >
@@ -933,7 +959,16 @@ export default function Dashboard() {
               {error}
             </p>
           )}
-          {modal === "search" ? (
+          {modal === "notes" && editing ? (
+            <TaskNotes
+              key={workspace + editing.id}
+              path={
+                "workspaces/" + workspace + "/tasks/" + editing.id + "/notes"
+              }
+              title={editing.title}
+              expire={expire}
+            />
+          ) : modal === "search" ? (
             <>
               <label className="search-field">
                 <Search size={18} />
@@ -1031,7 +1066,9 @@ export default function Dashboard() {
                         type="date"
                         name="due"
                         defaultValue={
-                          (modal === "edit" && editing?.due) || today
+                          (modal === "edit" && editing?.due) ||
+                          (page === "Agenda" && calendarDate) ||
+                          today
                         }
                         required
                       />
