@@ -59,6 +59,14 @@ export async function createFixtures(db: PoolClient) {
       [workspace, user],
     );
     if (name !== "Studio Atlas") continue;
+    const peer = await db.query(
+      "INSERT INTO identities(issuer,subject,name) VALUES('local-development',$1,'Collaboratore demo') RETURNING id",
+      [randomUUID()],
+    );
+    await db.query(
+      "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+      [workspace, peer.rows[0].id],
+    );
     for (const [
       index,
       [project, category, color, first, second],

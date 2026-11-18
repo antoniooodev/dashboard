@@ -1483,3 +1483,57 @@ dialog select {
 .task-history p {
   margin: 8px 0;
 }
+.project-team-row,
+.project-team li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.project-team-row + .project-team-row {
+  border-top: 1px solid var(--line);
+}
+.project-team-row .project-row {
+  min-width: 0;
+  border: 0;
+}
+.project-team-row .secondary {
+  flex: none;
+}
+.project-team ul,
+.project-team ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.project-team li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.project-team li span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.project-team li select {
+  width: auto;
+  max-width: 55%;
+}
+.project-team form,
+.project-team details,
+.task-sharing button {
+  margin-top: 10px;
+}
+.project-team h3 {
+  font-size: 15px;
+}
+.project-team summary {
+  cursor: pointer;
+}
+.task-sharing p,
+.project-team p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.assignment-notices {
+  margin-bottom: 16px;
+}

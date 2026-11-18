@@ -43,16 +43,16 @@ Phase 0 ends with a recorded decision. Phase 1 establishes trusted identity, ten
 
 #### Next dashboard increments after the personal task board
 
-1. **Project collaboration boundary (WS-03/04, PROJ-02, AUTH-02).** Confirm with the Owner who can invite project members, assign or reassign tasks and retain access after reassignment. Implement the approved project grants and revocation rules. Exercise two workspaces and differently privileged members, including revocation during an active session.
+1. **Project collaboration boundary (WS-03/04, PROJ-02, AUTH-02).** Apply the approved lead and explicitly delegated manager policy. Verify project grants and revocation rules. Exercise two workspaces and differently privileged members, including revocation during an active session.
 2. **Assignment, history and in-app delivery (TASK-01/04, §5.10).** Implement versioned reassignment with an activity record and a transactional notification. Verify simultaneous reassignments, retry deduplication, recipient visibility and removal of access. Preserve independent permissions for private task notes.
 3. **Calendar views and shared events (CAL-01–04).** Extend personal deadlines to day and week views. Reuse project grants for events, invitations and RSVP. Check all-day boundaries, daylight-saving transitions and revocation before delivering event details.
 
-The proposed collaboration policy below applies to future shared tasks (PROJ-02, TASK-01/04, AC-03/04). The open Owner decision is whether the project lead may delegate roster and assignment management. Existing personal tasks remain private unless their owner explicitly shares them through a future project-task contract.
+The Owner approved the project lead and explicitly delegated manager policy on 18 November 2026 (PROJ-02, TASK-01/04, AC-03/04). Only the lead grants or revokes delegation. Existing personal tasks remain private unless their owner explicitly shares them through the task sharing endpoint.
 
-| Operation | Proposed scope and acceptance check |
+| Operation | Scope and acceptance check |
 |---|---|
-| Add or remove a project member | The project lead manages active members of the same workspace. If delegated management is approved, check the explicit per-project grant on every request. Reject foreign users, inactive memberships and stale grants. |
-| Reassign a shared task | An authorized project manager selects an active member of that project. In one transaction check the expected version, update the assignment, append history and enqueue one notification. Reject concurrent stale updates. |
+| Add or remove a project member | The project lead manages active members of the same workspace. For delegated management, check the explicit per-project grant on every request. Reject foreign users, inactive memberships and stale grants. |
+| Reassign a shared task | An authorized project manager selects an active member of that project. In one transaction check the expected version, update the assignment, append the assignment event that supplies history and the recipient’s in-app notification. Reject concurrent stale updates. |
 | Read a reassigned task | Reevaluate each caller's active membership and explicit task or project permission. Previous assignment alone gives no continuing access. Recheck on searches, calendars, notification delivery and history reads. |
 | Read personal notes | Preserve the original author's private content across task sharing and reassignment. Backfill and test note ownership separately before enabling the first shared write. |
 | RSVP or read a project event | Calendar checks the current event visibility and invitation. A project or meeting link alone gives no access to personal notes or meeting admission. |

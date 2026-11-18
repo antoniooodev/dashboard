@@ -3,6 +3,9 @@ import { ApiError, request, statusLabels, type TaskStatus } from "./model";
 
 interface Transition {
   version: number;
+  kind: "status" | "assignment";
+  previous_assignee: string | null;
+  assignee: string | null;
   previous_status: TaskStatus;
   status: TaskStatus;
   changed_at: string;
@@ -12,10 +15,12 @@ export function TaskHistory({
   path,
   timezone,
   expire,
+  shared = false,
 }: {
   path: string;
   timezone: string;
   expire: () => void;
+  shared?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [before, setBefore] = useState<number | null>(null);
@@ -75,16 +80,23 @@ export function TaskHistory({
         setOpen(expanded);
       }}
     >
-      <summary>Cronologia degli stati</summary>
+      <summary>
+        {shared ? "Cronologia attività" : "Cronologia degli stati"}
+      </summary>
       {open && (
         <>
           {entries.length > 0 && (
-            <ol tabIndex={0} aria-label="Cambi di stato, dal più recente">
+            <ol tabIndex={0} aria-label="Modifiche, dalla più recente">
               {entries.map((entry) => (
                 <li key={entry.version}>
                   <span>
-                    {statusLabels[entry.previous_status]} →{" "}
-                    {statusLabels[entry.status]}
+                    {entry.kind === "assignment"
+                      ? entry.assignee
+                        ? "Assegnata a " + entry.assignee
+                        : "Assegnazione rimossa"
+                      : statusLabels[entry.previous_status] +
+                        " → " +
+                        statusLabels[entry.status]}
                   </span>
                   <time dateTime={entry.changed_at}>
                     {format.format(new Date(entry.changed_at))}

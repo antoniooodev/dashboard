@@ -1,4 +1,6 @@
 export interface Project {
+  can_manage: boolean;
+  joined: boolean;
   id: string;
   name: string;
   category: string;
@@ -17,6 +19,7 @@ export const statusLabels = {
 export type TaskStatus = keyof typeof statusLabels;
 export const priorities = ["Urgente", "Alta", "Media", "Bassa"] as const;
 export interface Task {
+  shared: boolean;
   status: TaskStatus;
   id: string;
   project_id: string;
@@ -35,6 +38,7 @@ export interface Day {
   closed: number;
 }
 export interface Overview {
+  assignments: { id: string; title: string; occurred_at: string }[];
   canCreateProject: boolean;
   modules: { projects: boolean; tasks: boolean };
   projects: Project[];

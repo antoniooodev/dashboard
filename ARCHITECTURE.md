@@ -58,6 +58,12 @@ Check the actual pool and every repository path under non-owner credentials duri
 
 REST JSON under `/api/v1` uses versioned OpenAPI, validated cursor/limit/filter inputs, problem details, opaque IDs and consistent denial responses. Key repeatable commands by workspace, actor, operation and idempotency key with request fingerprint. For edits, require the expected version and return an explicit conflict. SSE suits initial one-way notifications. Add bidirectional collaboration with its own subscription checks in P1. Keep vault APIs restricted to the authenticated subject as in §12.3.
 
+### Project collaboration contract
+
+The approved PROJ-02 and TASK-01/04 policy makes each new project's creator the lead. Only the lead grants delegation. Leads and delegates manage project membership and assign explicitly shared tasks. Project metadata retains the existing workspace visibility boundary. Workload projections select the current assignee's shared tasks and the author's personal tasks. Shared task fields are editable by the current assignee. Permission changes require recent authentication, a scoped grant and an expected revision.
+
+A task's immutable author, current assignee and each notepad's author are separate references. The membership foreign key clears assignments on removal. RLS rechecks current task visibility for history, notifications and notepads and checks notepad authorship independently. The assignment event is appended in the same transaction as the revision change and supplies the current recipient's in-app notification. Concurrent ordinary workspace requests take compatible advisory locks. Roster, sharing and assignment writes take the exclusive lock for that workspace and reevaluate permissions after acquisition.
+
 ## Dependency compatibility review
 
 The following are candidate release families and documented intersections. Historical package manifests below establish specific peer ranges. Select supported, patched versions at adoption. No install, audit, compilation, browser run or infrastructure benchmark has occurred. Record exact pins, image digests, maintenance status, advisories, license terms including commercial extensions, operating cost and exit path in the dependency register before adoption.

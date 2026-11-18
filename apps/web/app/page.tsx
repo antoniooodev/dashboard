@@ -31,6 +31,7 @@ import { ProfileForm } from "./profile-form";
 import { SecurityCenter } from "./security-center";
 import { DeadlineCalendar } from "./deadline-calendar";
 import { TaskViews } from "./task-views";
+import { ProjectTeam, FreshLogin } from "./project-team";
 import { TaskHistory } from "./task-history";
 import { TaskNotes } from "./task-notes";
 import { ActivityPanel } from "./activity";
@@ -54,7 +55,7 @@ const pages = [
   ["Agenda", CalendarDays],
 ] as const;
 type Page = (typeof pages)[number][0];
-type Modal = "notes" | "edit" | "task" | "project" | "search" | null;
+type Modal = "team" | "notes" | "edit" | "task" | "project" | "search" | null;
 const projectIcons = {
   violet: Layers3,
   blue: Boxes,
@@ -146,6 +147,8 @@ export default function Dashboard() {
   useEffect(() => {
     creationKey.current = crypto.randomUUID();
   }, [modal, workspace]);
+  const [teamProject, setTeamProject] = useState<Project | null>(null);
+  const [needsFresh, setNeedsFresh] = useState(false);
   const [calendarDate, setCalendarDate] = useState("");
   const [editing, setEditing] = useState<Task | null>(null);
   const sidebar = useRef<HTMLElement>(null);
@@ -224,6 +227,24 @@ export default function Dashboard() {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }, [dark]);
   useEffect(() => {
+    if (auth !== "ready" || !workspace) return;
+    const refreshOnReturn = () => setRefresh((r) => r + 1);
+    window.addEventListener("focus", refreshOnReturn);
+    return () => window.removeEventListener("focus", refreshOnReturn);
+  }, [auth, workspace]);
+  useEffect(() => {
+    if (
+      data &&
+      editing &&
+      (modal === "edit" || modal === "notes") &&
+      !data.tasks.some((t) => t.id === editing.id)
+    ) {
+      setModal(null);
+      setEditing(null);
+      setError("L’attività non è più presente tra le tue assegnazioni.");
+    }
+  }, [data, editing, modal]);
+  useEffect(() => {
     if (!workspace) return;
     const abort = new AbortController();
     request<Overview>("workspaces/" + workspace + "/overview", {
@@ -284,6 +305,8 @@ export default function Dashboard() {
   function switchWorkspace(id: string) {
     generation.current++;
     setWorkspace(id);
+    setTeamProject(null);
+    setNeedsFresh(false);
     setCalendarDate("");
     setEditing(null);
     setData(null);
@@ -314,6 +337,7 @@ export default function Dashboard() {
     } catch (e) {
       if (scope !== generation.current) return;
       if (e instanceof ApiError && e.status === 401) setAuth("login");
+      else if (e instanceof ApiError && e.status === 428) setNeedsFresh(true);
       else if (e instanceof ApiError && e.status === 403) {
         setModal(null);
         setData(null);
@@ -408,6 +432,7 @@ export default function Dashboard() {
     t.title.toLocaleLowerCase("it").includes(searched),
   );
   function openTask(task: Task, section: "edit" | "notes") {
+    setNeedsFresh(false);
     setEditing(task);
     setError("");
     setModal(section);
@@ -807,6 +832,29 @@ export default function Dashboard() {
                     </div>
                   ))}
               </div>
+              {data.assignments.length > 0 && (
+                <section className="card assignment-notices">
+                  <header className="card-header">
+                    <h2>Assegnazioni ricevute</h2>
+                  </header>
+                  <div className="list">
+                    {data.assignments.map((n) => {
+                      const task = tasks.find((t) => t.id === n.id);
+                      return (
+                        task && (
+                          <button
+                            key={n.id}
+                            className="text-btn"
+                            onClick={() => openTask(task, "edit")}
+                          >
+                            {n.title}
+                          </button>
+                        )
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
               <div className="grid">
                 {data.modules.tasks && (
                   <>
@@ -871,7 +919,24 @@ export default function Dashboard() {
           )}
           {data && page === "Progetti" && (
             <section className="card list">
-              {projects.map(projectRow)}
+              {projects.map((p) => (
+                <div className="project-team-row" key={p.id}>
+                  {projectRow(p)}
+                  {p.can_manage && (
+                    <button
+                      className="secondary"
+                      aria-label={"Gestisci team di " + p.name}
+                      onClick={() => {
+                        setTeamProject(p);
+                        setModal("team");
+                        setError("");
+                      }}
+                    >
+                      Team
+                    </button>
+                  )}
+                </div>
+              ))}
               {!projects.length && (
                 <p className="empty">Nessun progetto presente.</p>
               )}
@@ -933,15 +998,17 @@ export default function Dashboard() {
       {modal && data && (
         <Overlay
           title={
-            modal === "notes"
-              ? "Note attività"
-              : modal === "edit"
-                ? "Modifica attività"
-                : modal === "task"
-                  ? "Nuova attività"
-                  : modal === "project"
-                    ? "Nuovo progetto"
-                    : "Cerca nel workspace"
+            modal === "team"
+              ? "Team · " + teamProject?.name
+              : modal === "notes"
+                ? "Note attività"
+                : modal === "edit"
+                  ? "Modifica attività"
+                  : modal === "task"
+                    ? "Nuova attività"
+                    : modal === "project"
+                      ? "Nuovo progetto"
+                      : "Cerca nel workspace"
           }
           close={() => setModal(null)}
         >
@@ -950,7 +1017,17 @@ export default function Dashboard() {
               {error}
             </p>
           )}
-          {modal === "notes" && editing ? (
+          {needsFresh && modal === "edit" && (
+            <FreshLogin confirmed={() => setNeedsFresh(false)} />
+          )}
+          {modal === "team" && teamProject ? (
+            <ProjectTeam
+              key={workspace + teamProject.id}
+              path={"workspaces/" + workspace + "/projects/" + teamProject.id}
+              expire={expire}
+              changed={() => setRefresh((r) => r + 1)}
+            />
+          ) : modal === "notes" && editing ? (
             <TaskNotes
               key={workspace + editing.id}
               path={
@@ -994,7 +1071,11 @@ export default function Dashboard() {
                 if (modal === "edit" && editing)
                   void mutate(
                     "tasks/" + editing.id + "/details",
-                    { ...fields, version: editing.version },
+                    {
+                      ...fields,
+                      project_id: fields.project_id ?? editing.project_id,
+                      version: editing.version,
+                    },
                     "PUT",
                   );
                 else
@@ -1036,6 +1117,7 @@ export default function Dashboard() {
                     Progetto
                     <select
                       name="project_id"
+                      disabled={modal === "edit" && editing?.shared}
                       defaultValue={
                         (modal === "edit" && editing?.project_id) ||
                         project ||
@@ -1080,8 +1162,35 @@ export default function Dashboard() {
                   </div>
                 </>
               )}
+              {modal === "edit" &&
+                editing &&
+                !editing.shared &&
+                byId.get(editing.project_id)?.joined && (
+                  <div className="task-sharing">
+                    <p>
+                      Condividi questa attività con i gestori del progetto per
+                      consentirne la riassegnazione. Gli appunti restano
+                      personali.
+                    </p>
+                    <button
+                      className="secondary"
+                      type="button"
+                      disabled={busy || needsFresh}
+                      onClick={() =>
+                        mutate(
+                          "tasks/" + editing.id + "/share",
+                          { version: editing.version },
+                          "PUT",
+                        )
+                      }
+                    >
+                      Condividi attività
+                    </button>
+                  </div>
+                )}
               {modal === "edit" && editing && (
                 <TaskHistory
+                  shared={editing.shared}
                   key={workspace + editing.id}
                   path={
                     "workspaces/" +

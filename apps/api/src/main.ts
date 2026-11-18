@@ -4,9 +4,16 @@ import { NestFactory } from "@nestjs/core";
 import type { Request, Response, NextFunction } from "express";
 import { IdentityController, local, origin } from "./identity.js";
 import { DashboardController } from "./dashboard.js";
+import { CollaborationController } from "./collaboration.js";
 import { pool } from "./database.js";
 
-@Module({ controllers: [IdentityController, DashboardController] })
+@Module({
+  controllers: [
+    IdentityController,
+    DashboardController,
+    CollaborationController,
+  ],
+})
 class DashboardModule {}
 if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required.");
 if (

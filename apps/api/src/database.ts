@@ -1,6 +1,10 @@
 import pg from "pg";
 import type { PoolClient } from "pg";
-import { ForbiddenException, UnauthorizedException } from "@nestjs/common";
+import {
+  ForbiddenException,
+  UnauthorizedException,
+  HttpException,
+} from "@nestjs/common";
 import { createHash } from "node:crypto";
 
 export const pool = new pg.Pool({
@@ -48,9 +52,17 @@ export async function inWorkspace<T>(
     id: string,
     modules: { projects: boolean; tasks: boolean },
   ) => Promise<T>,
+  changeAccess = false,
 ) {
   return transaction(async (db) => {
     const user = await currentUser(db, token);
+    // Authorization changes wait for earlier requests. Later requests see committed grants.
+    await db.query(
+      changeAccess
+        ? "SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 5321))"
+        : "SELECT pg_advisory_xact_lock_shared(hashtextextended($1::uuid::text, 5321))",
+      [workspace],
+    );
     const membership = await db.query(
       "SELECT 1 WHERE active_workspace_member($1,$2)",
       [user.id, workspace],
@@ -66,6 +78,16 @@ export async function inWorkspace<T>(
     );
     if (module !== "overview" && !rows[0][module])
       throw new ForbiddenException();
+    if (
+      changeAccess &&
+      !(
+        await db.query(
+          "SELECT 1 FROM sessions WHERE digest=$1 AND user_id=$2 AND authenticated_at BETWEEN now()-interval '10 minutes' AND now()",
+          [digest(token), user.id],
+        )
+      ).rowCount
+    )
+      throw new HttpException("Recent authentication required", 428);
     return action(db, user.id, rows[0]);
   });
 }

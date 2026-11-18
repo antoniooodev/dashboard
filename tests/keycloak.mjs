@@ -101,13 +101,19 @@ async function ready(child, url) {
   }
   throw new Error("Local service readiness timed out");
 }
-async function authenticate(withSecondFactor) {
+async function authenticate(withSecondFactor, fresh = false) {
   cookieJar.delete(new URL(issuer).origin);
-  const start = await visit(origin + "/api/v1/auth/login");
+  const start = await visit(
+    origin + "/api/v1/auth/login" + (fresh ? "?fresh=1" : ""),
+  );
   assert.equal(start.status, 302);
   const authorization = new URL(start.location);
   assert.equal(authorization.searchParams.get("code_challenge_method"), "S256");
   assert.ok(authorization.searchParams.get("nonce"));
+  if (fresh) {
+    assert.equal(authorization.searchParams.get("max_age"), "0");
+    assert.equal(authorization.searchParams.get("prompt"), "login");
+  }
   const form = await visit(authorization.href);
   assert.equal(form.status, 200);
   const action = form.html
@@ -296,18 +302,30 @@ try {
     JSON.parse((await visit(origin + "/api/v1/auth/mode")).html).local,
     false,
   );
+  assert.equal(
+    (await visit(origin + "/api/v1/auth/local/confirm", "confirm=1")).status,
+    404,
+  );
   assert.equal((await authenticate()).result.status, 403);
   await db.query(
     "INSERT INTO identities(issuer,subject,name) VALUES($1,$2,'Synthetic user')",
     [issuer, subject],
   );
-  const login = await authenticate(true);
+  const login = await authenticate(true, true);
   assert.equal(login.result.status, 302);
   const session = login.result.cookies.find((c) =>
     c.startsWith("forma_session="),
   );
   assert.ok(
     session && session.includes("Secure") && session.includes("HttpOnly"),
+  );
+  assert.equal(
+    (
+      await db.query(
+        "SELECT count(*)::int AS n FROM sessions WHERE authenticated_at BETWEEN now()-interval '10 minutes' AND now()",
+      )
+    ).rows[0].n,
+    1,
   );
   const me = await visit(origin + "/api/v1/me");
   assert.equal(me.status, 200);

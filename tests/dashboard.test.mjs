@@ -1,6 +1,6 @@
 import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -66,14 +66,14 @@ before(async () => {
   tokenB = await signup();
   const profile = await (await api("me", tokenA)).json();
   [workspace, second] = profile.workspaces.map((w) => w.id);
-  const users = await client.query(
-    "SELECT user_id FROM memberships WHERE workspace_id=$1",
-    [workspace],
-  );
-  userA = users.rows[0].user_id;
-  userB = (
-    await client.query("SELECT id FROM identities WHERE id<>$1", [userA])
-  ).rows[0].id;
+  const subject = async (token) =>
+    (
+      await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+        createHash("sha256").update(token.split("=")[1]).digest("hex"),
+      ])
+    ).rows[0].user_id;
+  userA = await subject(tokenA);
+  userB = await subject(tokenB);
 });
 after(async () => {
   if (child && child.exitCode === null) {
@@ -86,6 +86,88 @@ after(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 
+test("Migration 012 preserves private note revisions and establishes leads only from creation receipts", async () => {
+  const config = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const credentials = {
+    host: "127.0.0.1",
+    port: 54318,
+    user: "local_owner",
+    password: config.admin,
+  };
+  const owner = new pg.Client({ ...credentials, database: "postgres" });
+  await owner.connect();
+  try {
+    await owner.query("CREATE DATABASE collaboration_upgrade");
+  } finally {
+    await owner.end();
+  }
+  const db = new pg.Client({
+    ...credentials,
+    database: "collaboration_upgrade",
+  });
+  await db.connect();
+  try {
+    const files = new URL("../apps/api/migrations/", import.meta.url);
+    await db.query("BEGIN");
+    for (const name of (await readdir(files))
+      .filter((name) => name.endsWith(".sql") && name < "012")
+      .sort()) {
+      await db.query(await readFile(new URL(name, files), "utf8"));
+    }
+    const uid = randomUUID(),
+      wid = randomUUID(),
+      pid = randomUUID(),
+      legacy = randomUUID(),
+      tid = randomUUID();
+    await db.query(
+      "INSERT INTO identities(id,issuer,subject,name) VALUES($1,'qa','qa','QA')",
+      [uid],
+    );
+    await db.query("INSERT INTO workspaces(id,name) VALUES($1,'QA')", [wid]);
+    await db.query(
+      "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+      [wid, uid],
+    );
+    await db.query(
+      "INSERT INTO projects(workspace_id,id,name,category,color) VALUES($1,$2,'One','QA','teal'),($1,$3,'Two','QA','teal')",
+      [wid, pid, legacy],
+    );
+    await db.query(
+      "INSERT INTO create_requests VALUES($1,$2,'project',$3,'synthetic',$4)",
+      [wid, uid, randomUUID(), pid],
+    );
+    await db.query(
+      "INSERT INTO tasks(workspace_id,id,project_id,owner_id,title,due,priority,note_text,note_version) VALUES($1,$2,$3,$4,'QA',current_date,'Media','Legacy private text',7)",
+      [wid, tid, pid, uid],
+    );
+    await db.query(
+      await readFile(new URL("012_project_collaboration.sql", files), "utf8"),
+    );
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT author_id,text,version FROM task_notepads WHERE workspace_id=$1 AND task_id=$2",
+          [wid, tid],
+        )
+      ).rows,
+      [{ author_id: uid, text: "Legacy private text", version: 7 }],
+    );
+    assert.equal(
+      (await db.query("SELECT lead_id FROM projects WHERE id=$1", [legacy]))
+        .rows[0].lead_id,
+      null,
+    );
+    assert.deepEqual(
+      (await db.query("SELECT project_id,user_id FROM project_members")).rows,
+      [{ project_id: pid, user_id: uid }],
+    );
+    await db.query("COMMIT");
+  } finally {
+    await db.end();
+  }
+});
 test("AC-03 · overview, mutations and RLS require both membership and correct resource scope", async () => {
   const route = "workspaces/" + workspace;
   assert.equal((await api(route + "/overview")).status, 401);
@@ -183,6 +265,307 @@ test("Private tasks remain hidden from an active same-workspace peer", async () 
   assert.deepEqual(data.tasks, []);
   assert.ok(data.projects.every((p) => p.total === 0));
   assert.ok(data.trend.every((d) => d.opened === 0 && d.closed === 0));
+});
+test("PROJ-02 / TASK-04 · delegation, private notes, assignments and revocation", async () => {
+  const base = "workspaces/" + workspace,
+    overview = async (token) => (await api(base + "/overview", token)).json();
+  const createProject = async (name) =>
+    (
+      await (
+        await api(base + "/projects", tokenA, "POST", {
+          name,
+          category: "QA",
+          color: "blue",
+        })
+      ).json()
+    ).id;
+  const project = await createProject("Delivery team"),
+    otherProject = await createProject("Separate team");
+  const team = base + "/projects/" + project;
+  const write = (path, token, body) => api(path, token, "PUT", body);
+  const membership = (token, user, role, version) =>
+    write(team + "/members/" + user, token, { role, version });
+  const teamData = async (token) => (await api(team + "/team", token)).json();
+  const tokenC = await signup();
+  const userC = (
+    await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+      createHash("sha256").update(tokenC.split("=")[1]).digest("hex"),
+    ])
+  ).rows[0].user_id;
+  await client.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [workspace, userC],
+  );
+  assert.equal((await api(team + "/team", tokenB)).status, 403);
+  assert.equal(
+    (
+      await api(
+        "workspaces/" + second + "/projects/" + project + "/team",
+        tokenA,
+      )
+    ).status,
+    404,
+  );
+  assert.equal((await membership(tokenA, userB, "delegate", 0)).status, 200);
+  assert.equal((await membership(tokenB, userC, "delegate", 1)).status, 403);
+  assert.equal(
+    (await membership(tokenB, userA.toUpperCase(), "removed", 1)).status,
+    403,
+  );
+  assert.equal(
+    (await api(base + "/projects/" + otherProject + "/team", tokenB)).status,
+    403,
+  );
+  assert.equal((await membership(tokenB, userC, "member", 1)).status, 200);
+  assert.equal((await membership(tokenA, userB, "member", 1)).status, 409);
+  assert.equal((await teamData(tokenA)).changes.length, 2);
+  const { id } = await (
+    await api(base + "/tasks", tokenA, "POST", {
+      title: "Shared delivery",
+      priority: "Alta",
+      due: "2027-02-03",
+      project_id: project,
+    })
+  ).json();
+  const path = base + "/tasks/" + id;
+  const assign = (token, user, version) =>
+    write(team + "/assignments/" + id, token, { assignee_id: user, version });
+  const notes = (token) => api(path + "/notes", token);
+  assert.equal(
+    (await write(path + "/notes", tokenA, { text: "Author only", version: 0 }))
+      .status,
+    200,
+  );
+  assert.equal((await assign(tokenB, userC, 1)).status, 404);
+  assert.equal((await notes(tokenB)).status, 404);
+  assert.equal(
+    (await write(path + "/share", tokenA, { version: 1 })).status,
+    200,
+  );
+  assert.equal(
+    (await write(path + "/share", tokenA, { version: 1 })).status,
+    409,
+  );
+  assert.equal((await (await notes(tokenB)).json()).text, "");
+  assert.equal((await assign(tokenB, userC, 2)).status, 200);
+  assert.equal((await assign(tokenB, userC, 2)).status, 409);
+  await client.query("BEGIN");
+  try {
+    await client.query(
+      "SELECT set_config('app.workspace_id',$1,true),set_config('app.user_id',$2,true)",
+      [workspace, userB],
+    );
+    assert.equal(
+      (await client.query("SELECT 1 FROM task_notepads WHERE task_id=$1", [id]))
+        .rowCount,
+      0,
+    );
+    await assert.rejects(
+      client.query(
+        "UPDATE tasks SET title='Manager edit' WHERE workspace_id=$1 AND id=$2",
+        [workspace, id],
+      ),
+      { code: "42501" },
+    );
+  } finally {
+    await client.query("ROLLBACK");
+  }
+  assert.equal(
+    (await api(path, tokenA, "PATCH", { done: true, version: 3 })).status,
+    404,
+  );
+  assert.equal(
+    (
+      await api(
+        base + "/projects/" + otherProject + "/assignments/" + id,
+        tokenA,
+        "PUT",
+        { assignee_id: userC, version: 3 },
+      )
+    ).status,
+    404,
+  );
+  const received = await overview(tokenC);
+  assert.ok(received.tasks.some((t) => t.id === id));
+  assert.equal(received.assignments.filter((n) => n.id === id).length, 1);
+  assert.ok(!(await overview(tokenA)).tasks.some((t) => t.id === id));
+  assert.deepEqual(await (await notes(tokenC)).json(), {
+    text: "",
+    version: 0,
+  });
+  assert.equal(
+    (
+      await write(path + "/notes", tokenC, {
+        text: "Recipient only",
+        version: 0,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await (await notes(tokenA)).json()).text, "Author only");
+  assert.equal((await membership(tokenA, userB, "member", 2)).status, 200);
+  assert.equal((await assign(tokenB, userB, 3)).status, 403);
+  assert.equal((await notes(tokenB)).status, 404);
+  const history = await (await api(path + "/history", tokenC)).json();
+  assert.equal(
+    history.entries.filter((e) => e.kind === "assignment").length,
+    2,
+  );
+  assert.equal((await membership(tokenA, userC, "removed", 3)).status, 200);
+  const revoked = await overview(tokenC);
+  assert.ok(
+    !revoked.tasks.some((t) => t.id === id) &&
+      !revoked.assignments.some((n) => n.id === id),
+  );
+  assert.equal((await notes(tokenC)).status, 404);
+  assert.equal((await api(path + "/history", tokenC)).status, 404);
+  assert.equal(
+    (await teamData(tokenA)).tasks.find((t) => t.id === id).assignee_id,
+    null,
+  );
+  assert.equal((await membership(tokenA, userC, "member", 4)).status, 200);
+  assert.equal((await notes(tokenC)).status, 404);
+  const authored = await (
+    await api(base + "/tasks", tokenB, "POST", {
+      title: "Author handoff",
+      priority: "Media",
+      due: "2027-02-06",
+      project_id: project,
+    })
+  ).json();
+  const handoff = base + "/tasks/" + authored.id;
+  assert.equal(
+    (
+      await write(handoff + "/notes", tokenB, {
+        text: "Private before sharing",
+        version: 0,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await write(handoff + "/share", tokenB, { version: 1 })).status,
+    200,
+  );
+  const assignHandoff = (token, assignee_id, version) =>
+    write(team + "/assignments/" + authored.id, token, {
+      version,
+      assignee_id,
+    });
+  assert.equal((await assignHandoff(tokenB, userC, 2)).status, 403);
+  assert.equal((await assignHandoff(tokenA, userC, 2)).status, 200);
+  assert.equal((await api(handoff + "/notes", tokenB)).status, 404);
+  assert.deepEqual(await (await api(handoff + "/notes", tokenC)).json(), {
+    text: "",
+    version: 0,
+  });
+  assert.equal((await assignHandoff(tokenA, userB, 3)).status, 200);
+  assert.deepEqual(await (await api(handoff + "/notes", tokenB)).json(), {
+    text: "Private before sharing",
+    version: 1,
+  });
+  const separate = base + "/projects/" + otherProject;
+  assert.equal(
+    (
+      await write(separate + "/members/" + userB, tokenA, {
+        role: "member",
+        version: 0,
+      })
+    ).status,
+    200,
+  );
+  const temporary = await (
+    await api(base + "/tasks", tokenA, "POST", {
+      title: "Disabled module handoff",
+      priority: "Media",
+      due: "2027-02-07",
+      project_id: otherProject,
+    })
+  ).json();
+  assert.equal(
+    (
+      await write(base + "/tasks/" + temporary.id + "/share", tokenA, {
+        version: 1,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await write(separate + "/assignments/" + temporary.id, tokenA, {
+        assignee_id: userB,
+        version: 2,
+      })
+    ).status,
+    200,
+  );
+  const config = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const admin = new pg.Client({
+    host: "127.0.0.1",
+    port: 54318,
+    user: "local_owner",
+    database: "postgres",
+    password: config.admin,
+  });
+  await admin.connect();
+  try {
+    await admin.query(
+      "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='tasks'",
+      [workspace],
+    );
+    assert.equal(
+      (
+        await write(separate + "/assignments/" + temporary.id, tokenA, {
+          assignee_id: userA,
+          version: 3,
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await write(separate + "/members/" + userB, tokenA, {
+          role: "removed",
+          version: 1,
+        })
+      ).status,
+      200,
+    );
+  } finally {
+    await admin.query(
+      "INSERT INTO workspace_modules VALUES($1,'tasks') ON CONFLICT DO NOTHING",
+      [workspace],
+    );
+    await admin.end();
+  }
+  assert.ok(!(await overview(tokenB)).tasks.some((t) => t.id === temporary.id));
+  const stale = randomBytes(32).toString("hex");
+  await client.query(
+    "INSERT INTO sessions(digest,user_id,expires_at,authenticated_at) VALUES($1,$2,now()+interval '1 hour',now()-interval '15 minutes')",
+    [createHash("sha256").update(stale).digest("hex"), userA],
+  );
+  assert.equal(
+    (await membership("forma_session=" + stale, userC, "delegate", 5)).status,
+    428,
+  );
+  assert.equal((await teamData(tokenA)).version, 5);
+  const confirm = await api(
+    "auth/local/confirm",
+    "forma_session=" + stale,
+    "POST",
+  );
+  assert.equal(confirm.status, 204);
+  const renewed = confirm.headers.get("set-cookie").split(";")[0];
+  assert.equal((await api("me", "forma_session=" + stale)).status, 401);
+  assert.equal((await membership(renewed, userC, "delegate", 5)).status, 200);
+  const parallel = await Promise.all([
+    membership(renewed, userB, "delegate", 6),
+    membership(renewed, userC, "member", 6),
+  ]);
+  assert.deepEqual(parallel.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await api("auth/logout", renewed, "POST")).status, 204);
 });
 test("TASK-02/03 · owner workflow shares versions, preserves legacy completion and enforces scope", async () => {
   const base = "workspaces/" + workspace;

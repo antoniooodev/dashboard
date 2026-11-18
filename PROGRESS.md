@@ -24,6 +24,7 @@ DEC-01 through DEC-12 are **proposed**. The decision table in ARCHITECTURE.md sp
 |---|---|---|---|
 | Dashboard implementation using the proposed web/API/database boundaries | Authorized to proceed | Owner request, 2026-11-18 | Start the dashboard slice. Production release, specialist modules, providers, budgets and policies remain subject to their individual decisions. |
 | Interface name (SRS §1, working title) | Forma approved | Owner, 2026-11-18 | Use Forma for the dashboard and its interface documentation. The SRS working title remains traceable. |
+| Project roster and shared assignments (PROJ-02, TASK-01/04) | Approved | Owner, 2026-11-18 | Lead and explicit delegates manage roster and reassignment. Only the lead can manage delegation. Task sharing is explicit and personal notepads retain separate authorship. |
 
 ## Evidence ledger
 

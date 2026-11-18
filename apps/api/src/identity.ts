@@ -11,6 +11,7 @@ import {
   Get,
   Post,
   Req,
+  Query,
   Res,
   ForbiddenException,
   UnauthorizedException,
@@ -57,11 +58,16 @@ function browserFamily(req: Request) {
   }
   return "Unknown";
 }
-async function issue(db: PoolClient, user: string, req: Request) {
+async function issue(
+  db: PoolClient,
+  user: string,
+  req: Request,
+  authTime: number | null,
+) {
   const token = randomBytes(32).toString("hex");
   await db.query(
-    "INSERT INTO sessions(digest,user_id,expires_at,browser_family) VALUES($1,$2,now()+interval '8 hours',$3)",
-    [digest(token), user, browserFamily(req)],
+    "INSERT INTO sessions(digest,user_id,expires_at,browser_family,authenticated_at) VALUES($1,$2,now()+interval '8 hours',$3,to_timestamp($4))",
+    [digest(token), user, browserFamily(req), authTime],
   );
   await db.query(
     "INSERT INTO account_events(user_id,kind) VALUES($1,'signed_in')",
@@ -97,7 +103,7 @@ export class IdentityController {
   ) {
     if (!local) throw new NotFoundException();
     const token = await transaction(async (db) =>
-      issue(db, await createFixtures(db), req),
+      issue(db, await createFixtures(db), req, Math.floor(Date.now() / 1000)),
     );
     res
       .cookie("forma_session", token, { ...cookieOptions, maxAge: 8 * 3600000 })
@@ -105,13 +111,43 @@ export class IdentityController {
       .end();
   }
 
-  @Get("auth/login") async login(@Res() res: Response) {
+  @Post("auth/local/confirm") async confirmFixture(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!local) throw new NotFoundException();
+    const token = await transaction(async (db) => {
+      const old = session(req);
+      const user = await currentUser(db, old);
+      if (
+        !(
+          await db.query(
+            "SELECT 1 FROM identities WHERE id=$1 AND issuer='local-development'",
+            [user.id],
+          )
+        ).rowCount
+      )
+        throw new ForbiddenException();
+      await db.query("DELETE FROM sessions WHERE digest=$1", [digest(old)]);
+      return issue(db, user.id, req, Math.floor(Date.now() / 1000));
+    });
+    res
+      .cookie("forma_session", token, { ...cookieOptions, maxAge: 8 * 3600000 })
+      .status(204)
+      .end();
+  }
+
+  @Get("auth/login") async login(
+    @Res() res: Response,
+    @Query("fresh") fresh?: string,
+  ) {
     if (local) throw new NotFoundException();
     const config = await configuration();
     const verifier = oidc.randomPKCECodeVerifier(),
       state = oidc.randomState(),
       nonce = oidc.randomNonce();
     const url = oidc.buildAuthorizationUrl(config, {
+      ...(fresh === "1" ? { max_age: "0", prompt: "login" } : {}),
       redirect_uri: callback,
       scope: "openid profile",
       response_type: "code",
@@ -121,8 +157,8 @@ export class IdentityController {
       code_challenge_method: "S256",
     });
     await pool.query(
-      "INSERT INTO login_flows VALUES($1,$2,$3,now()+interval '5 minutes')",
-      [digest(state), verifier, nonce],
+      "INSERT INTO login_flows(digest,verifier,nonce,expires_at,fresh) VALUES($1,$2,$3,now()+interval '5 minutes',$4)",
+      [digest(state), verifier, nonce, fresh === "1"],
     );
     res
       .cookie("forma_login", state, { ...cookieOptions, maxAge: 300000 })
@@ -140,7 +176,7 @@ export class IdentityController {
       throw new UnauthorizedException();
     const flow = (
       await pool.query(
-        "DELETE FROM login_flows WHERE digest=$1 AND expires_at>now() RETURNING verifier,nonce",
+        "DELETE FROM login_flows WHERE digest=$1 AND expires_at>now() RETURNING verifier,nonce,fresh",
         [digest(state)],
       )
     ).rows[0];
@@ -152,6 +188,7 @@ export class IdentityController {
         expectedState: state,
         expectedNonce: flow.nonce,
         idTokenExpected: true,
+        ...(flow.fresh ? { maxAge: 300 } : {}),
       })
       .catch(() => {
         throw new UnauthorizedException();
@@ -166,7 +203,12 @@ export class IdentityController {
         ])
       ).rows[0];
       if (!user) throw new ForbiddenException();
-      return issue(db, user.id, req);
+      return issue(
+        db,
+        user.id,
+        req,
+        typeof claims.auth_time === "number" ? claims.auth_time : null,
+      );
     });
     res
       .clearCookie("forma_login", cookieOptions)

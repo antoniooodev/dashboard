@@ -259,6 +259,50 @@ try {
     .getByRole("dialog")
     .getByText("Titolo aggiornato", { exact: true })
     .waitFor();
+  await page.getByRole("button", { name: /^Titolo aggiornato/ }).click();
+  await page.getByRole("button", { name: "Condividi attività" }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await mainNav.getByRole("button", { name: "Progetti", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Gestisci team di Design system" })
+    .click();
+  const team = page.getByRole("dialog", { name: "Team · Design system" });
+  const candidate = team.getByRole("combobox", {
+    name: "Membro del workspace",
+  });
+  await candidate.selectOption({ label: "Collaboratore demo" });
+  await team.getByRole("button", { name: "Aggiungi al team" }).click();
+  const role = team.getByRole("combobox", {
+    name: "Ruolo di Collaboratore demo",
+  });
+  await role.selectOption("delegate");
+  const assignee = team.getByRole("combobox", {
+    name: "Assegnatario di Titolo aggiornato",
+  });
+  await assignee.selectOption({ label: "Collaboratore demo" });
+  await page.waitForFunction(
+    () =>
+      document.querySelector(
+        'select[aria-label="Assegnatario di Titolo aggiornato"]',
+      )?.selectedOptions[0]?.textContent === "Collaboratore demo" &&
+      !document.querySelector(
+        'select[aria-label="Assegnatario di Titolo aggiornato"]',
+      )?.disabled,
+  );
+  await checkAccessibility(page, "Project collaboration");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await team.evaluate(
+      (el) =>
+        el.scrollWidth <= el.clientWidth &&
+        el.getBoundingClientRect().right <= innerWidth,
+    ),
+  );
+  await checkAccessibility(page, "Mobile project collaboration");
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await role.selectOption("removed");
+  await role.waitFor({ state: "hidden" });
+  assert.equal(await assignee.inputValue(), "");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /Profilo personale/ }).click();
   await page.getByLabel("Nome visualizzato").fill("Studio QA");
