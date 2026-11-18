@@ -7,7 +7,7 @@
 | Phase | Status | Evidence or outstanding gate |
 |---|---|---|
 | 0 · Discovery | Dashboard work authorized | [Architecture and decision register](ARCHITECTURE.md), [scope reconciliation and acceptance plan](PLANS.md), [development rules](AGENTS.md). Workload, staffing and policy inputs pending. |
-| 1 · Foundation | In progress | Local Git initialized on `main`. Private GitHub repository created at [antoniooodev/dashboard](https://github.com/antoniooodev/dashboard). Restricted PostgreSQL runtime, session checks and responsive shell implemented. OIDC/privileged identity acceptance pending. |
+| 1 · Foundation | In progress | Local Git initialized on `main`. Private GitHub repository created at [antoniooodev/dashboard](https://github.com/antoniooodev/dashboard). Restricted PostgreSQL runtime, session checks and responsive shell implemented. Real Keycloak OIDC and enrolled TOTP verified locally. Privileged-role enforcement, invitations and recovery pending. |
 | 2 · Productivity | Initial dashboard slice | Overview, shared projects, personal tasks, scoped search and deadline list implemented. Full module gates remain open. |
 | 3 · Management | Not started | Finance rules, scoped administration and restore evidence pending. |
 | 4 · Meetings | Not started | Capacity, revocation and media integration decisions pending. |
@@ -40,5 +40,21 @@ For each delivery, append the SRS/AC IDs, module owner, commit, environment, tes
 - Implemented a local end-to-end slice of DASH-01–03, WS-03/04, TASK-01–03 and PROJ-01/03/04. Projects and tasks persist in PostgreSQL. Overview, search, deadlines and totals observe the same tenant and owner checks. Meetings, Expenses, Vault, full Calendar and administrative functions remain on the roadmap.
 - The development launcher uses native PostgreSQL 18.6 through embedded-postgres because the Docker daemon is unavailable. The production database candidate remains PostgreSQL 17 pending qualification. The local browser fixture identity is isolated per session, loopback-only and unavailable in production. The production authentication path requires OIDC. Tested runtime is Node 22.23.5.
 - Local HTTP checks against the running web/API/database confirmed receipt of four projects, 40 tasks and 14 daily samples for a new synthetic identity. Anonymous access returned 401. A different identity and a foreign mutation origin returned 403. Addressing the same task through a second workspace returned 404. A created project/task persisted on a fresh query. Concurrent writes with the same version returned 200 and 409, and the project count showed one completed task. Logout invalidated the cookie (401).
-- The workstation sandbox denied shared-memory allocation for the standalone integration test cluster and aborted local Chromium/WebKit processes. The isolated integration suite and browser suite require execution on a host with those permissions. Live OIDC, production deployment, accessibility and load acceptance remain pending.
+- At the initial dashboard revision, the workstation sandbox denied shared-memory allocation for the standalone integration test cluster and aborted local Chromium/WebKit processes. The later local verification below supersedes the initial test limitations.
 - Static verification passed with `pnpm lint`, `pnpm typecheck` and `pnpm build`. GitHub Actions is configured to run the isolated PostgreSQL and Playwright suites on a Linux runner. The workflow has not run remotely.
+
+## Personal security, workspace permissions and editable tasks
+
+**Verified application revision** — `4dd0725` on 18 November 2026.
+
+**Environment** — Local macOS arm64, Node 22.23.5, PostgreSQL 18.6, Playwright Chromium 1.63.0 driver, Keycloak 26.8.2 and Temurin 21.0.13. The private GitHub repository is configured as origin. The local launcher upgraded the existing database. New integration clusters exercised all migrations from an empty data directory.
+
+| Scope | Executed evidence | Result |
+|---|---|---|
+| AUTH-01, AUTH-04, AUTH-05, §5.13 | `pnpm test:oidc` with a disposable TLS realm, synthetic human identities and PKCE S256. Successful TOTP challenge, invalid factor, denied unprovisioned identity, secure application cookie, rejected callback replay and core logout. Integration tests covered targeted revocation, idle and absolute expiry, and suspension followed by reactivation. | Passed locally for the exercised flows. Privileged-role MFA, step-up, recovery, verified recovery contacts and upstream SSO logout remain pending. |
+| AUTH-06 | Profile name and IANA timezone edited through the browser and retained after reload. API suite covered peer isolation, invalid timezone, stale version and chart date boundaries. | Passed. Avatar, language and notification preferences remain open. |
+| WS-03/04/05, PROJ-01, TASK-02, AC-03/04/05 | `pnpm test` ran 11 integration scenarios using real PostgreSQL. Coverage includes same-tenant privacy, scoped suspension, explicit project creation grants, disabled modules, concurrent replay, task field edits and version conflicts. | 11 passed. Administrative module configuration UI and broader delegation remain pending. |
+| NFR-07/08 | `pnpm test:browser` ran on desktop and mobile viewports. The suite exercised editing, search, profile persistence, security events, themes, workspace switching and drawer keyboard focus. Axe checked the light overview, new-task dialog, dark overview and mobile agenda. | Passed in Chromium. Manual screen-reader review, the other supported browsers and full WCAG acceptance remain open. |
+| Build and dependencies | Frozen dependency install, TypeScript, Oxlint, Prettier, optimized build, production dependency advisory scan. | Passed locally. The test-only OTPAuth and axe integrations are excluded from production dependencies. |
+
+The 30-minute idle limit is a provisional application setting layered on the existing eight-hour absolute limit. Project-backed tasks require the projects module. New workspace memberships need an explicit project creation grant. The initial data migration preserves that ability for existing local fixture identities. Security-event and idempotency-receipt retention need an approved production policy.
