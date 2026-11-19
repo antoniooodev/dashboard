@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   ApiError,
+  scheduleLabel,
   request,
   type CalendarEvent,
   type Task,
@@ -43,6 +44,7 @@ function offsetDay(date: Date, offset: number) {
 
 export function DeadlineCalendar({
   workspace,
+  zone,
   calendarEnabled,
   refresh,
   expire,
@@ -57,6 +59,7 @@ export function DeadlineCalendar({
   renderTask,
 }: {
   workspace: string;
+  zone: string;
   calendarEnabled: boolean;
   refresh: number;
   expire: () => void;
@@ -133,11 +136,38 @@ export function DeadlineCalendar({
       ? load
       : null;
   const byDay = new Map<string, (Task | CalendarEvent)[]>();
-  for (const item of [...(current?.events ?? []), ...tasks]) {
-    const day = "event_day" in item ? item.event_day : item.due;
+  function addItem(day: string, item: Task | CalendarEvent) {
     const bucket = byDay.get(day);
     if (bucket) bucket.push(item);
     else byDay.set(day, [item]);
+  }
+  for (const event of current?.events ?? []) {
+    const firstDay = event.event_day > from ? event.event_day : from;
+    const lastDay = event.last_day < to ? event.last_day : to;
+    for (
+      let date = new Date(firstDay + "T00:00:00Z");
+      date.valueOf() <= Date.parse(lastDay);
+      date = offsetDay(date, 1)
+    )
+      addItem(isoDay(date), event);
+  }
+  for (const task of tasks) addItem(task.due, task);
+  const clock = new Intl.DateTimeFormat("it-IT", {
+    timeZone: zone,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  function chipTitle(item: CalendarEvent | Task, day: string) {
+    if (!("event_day" in item)) return item.title;
+    if (item.cancelled) return "Annullato · " + item.title;
+    if (!item.starts_at) return item.title;
+    return (
+      (item.event_day === day
+        ? clock.format(new Date(item.starts_at))
+        : "Continua") +
+      " · " +
+      item.title
+    );
   }
   function renderItem(item: Task | CalendarEvent) {
     if (!("event_day" in item)) return renderTask(item);
@@ -150,7 +180,11 @@ export function DeadlineCalendar({
           <strong>{item.title}</strong>
           <small>
             {projects.get(item.project_id)?.name} ·{" "}
-            {item.cancelled ? "Evento annullato" : "Evento di un giorno"}
+            {item.cancelled
+              ? "Evento annullato"
+              : item.starts_at
+                ? scheduleLabel(item, zone)
+                : "Evento di un giorno"}
           </small>
         </button>
         {!item.cancelled && (
@@ -297,12 +331,7 @@ export function DeadlineCalendar({
                                     projects.get(items[0].project_id)?.color
                                   }
                                 />
-                                <span>
-                                  {"cancelled" in items[0] && items[0].cancelled
-                                    ? "Annullato · "
-                                    : ""}
-                                  {items[0].title}
-                                </span>
+                                <span>{chipTitle(items[0], day)}</span>
                               </span>
                               {items.length > 1 && (
                                 <small className="calendar-extra">

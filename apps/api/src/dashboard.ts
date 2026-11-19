@@ -69,13 +69,13 @@ export class DashboardController {
           [workspace, user],
         );
         const invitations = await db.query(
-          `SELECT id,title,event_day,project_id FROM calendar_entries
-           WHERE workspace_id=$1 AND NOT cancelled AND response='pending' AND event_day>=current_date
-           ORDER BY event_day,title,id LIMIT 20`,
+          `SELECT id,title,greatest(event_day,current_date) AS event_day,project_id,starts_at,ends_at,time_zone FROM calendar_entries
+           WHERE workspace_id=$1 AND NOT cancelled AND response='pending' AND (ends_at>now() OR (ends_at IS NULL AND event_day>=current_date))
+           ORDER BY event_day,starts_at NULLS FIRST,title,id LIMIT 20`,
           [workspace],
         );
         const calendarUpdates = await db.query(
-          `SELECT id,title,event_day,cancelled,event_version FROM calendar_entries
+          `SELECT id,title,event_day,cancelled,event_version,starts_at,ends_at,time_zone FROM calendar_entries
            WHERE workspace_id=$1 AND event_version>read_revision AND changed_by<>$2
            ORDER BY changed_at DESC,id LIMIT 20`,
           [workspace, user],

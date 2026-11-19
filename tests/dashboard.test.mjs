@@ -556,6 +556,141 @@ test("CAL-02/03 · invited managers revise events, participants reconfirm dates 
   );
   assert.ok(!(await overview(tokenB)).calendarUpdates.some((n) => n.id === id));
 });
+test("CAL-01/02/03 · timed events use viewer days, exclusive ends and versioned schedules", async () => {
+  const organizer = await signup(),
+    recipient = await signup();
+  const profile = async (token) => (await api("me", token)).json();
+  const me = await profile(organizer),
+    peer = await profile(recipient);
+  const w = me.workspaces.find((x) => x.name === "Studio Atlas").id;
+  const peerHome = peer.workspaces.find((x) => x.name === "Laboratorio").id;
+  const {
+    rows: [member],
+  } = await client.query(
+    "SELECT user_id FROM memberships WHERE workspace_id=$1",
+    [peerHome],
+  );
+  await client.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [w, member.user_id],
+  );
+  assert.equal(
+    (
+      await api("me/profile", recipient, "PUT", {
+        name: "Recipient",
+        timezone: "Asia/Kathmandu",
+        version: peer.version,
+      })
+    ).status,
+    200,
+  );
+  const base = "workspaces/" + w;
+  const { projects } = await (await api(base + "/overview", organizer)).json();
+  const pid = projects[0].id,
+    route = base + "/calendar/events";
+  const role = (role, version) =>
+    api(
+      base + "/projects/" + pid + "/members/" + member.user_id,
+      organizer,
+      "PUT",
+      { role, version },
+    );
+  assert.equal((await role("member", 0)).status, 200);
+  const draft = {
+    kind: "timed",
+    project_id: pid,
+    title: "Cross-zone handover",
+    description: "",
+    starts_at: "2030-01-02T18:00:00Z",
+    ends_at: "2030-01-02T18:15:00Z",
+    time_zone: "Europe/Rome",
+  };
+  const create = (changes) =>
+    api(route, organizer, "POST", { ...draft, ...changes });
+  for (const changes of [
+    { ends_at: draft.starts_at },
+    { time_zone: "Bad/Zone" },
+    { event_day: "2030-01-02" },
+    { starts_at: "2030-02-31T12:00:00Z" },
+    { time_zone: "+02:00" },
+    { kind: "all_day" },
+  ])
+    assert.equal((await create(changes)).status, 400);
+  const key = randomUUID();
+  const submit = (payload) =>
+    fetch(origin + "/api/v1/" + route, {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Cookie: organizer,
+        "Content-Type": "application/json",
+        "Idempotency-Key": key,
+      },
+      body: JSON.stringify(payload),
+    });
+  const created = await submit(draft);
+  assert.equal(created.status, 201);
+  const { id } = await created.json(),
+    path = route + "/" + id;
+  const replay = await submit({
+    ...draft,
+    starts_at: "2030-01-02T18:00:00.000Z",
+  });
+  assert.equal(replay.status, 201);
+  assert.equal((await replay.json()).id, id);
+  assert.equal((await submit({ ...draft, time_zone: "UTC" })).status, 409);
+  const list = async (token, date) =>
+    (await api(route + "?from=" + date + "&to=" + date, token)).json();
+  assert.equal((await list(recipient, "2030-01-03")).length, 0);
+  const detail = async (token) => (await api(path, token)).json();
+  assert.equal((await detail(recipient)).time_zone, "Europe/Rome");
+  assert.equal(
+    (
+      await api(path + "/rsvp", recipient, "PUT", {
+        version: 1,
+        response: "accepted",
+      })
+    ).status,
+    200,
+  );
+  const move = { ...draft, ends_at: "2030-01-02T18:16:00Z", version: 1 };
+  assert.equal((await api(path, recipient, "PUT", move)).status, 403);
+  assert.equal((await api(path, organizer, "PUT", move)).status, 200);
+  assert.equal((await api(path, organizer, "PUT", move)).status, 200);
+  assert.equal((await detail(recipient)).response, "pending");
+  assert.equal((await detail(recipient)).event_version, 2);
+  assert.ok((await list(recipient, "2030-01-03")).some((e) => e.id === id));
+  assert.equal((await list(organizer, "2030-01-03")).length, 0);
+  assert.equal(
+    (await api("workspaces/" + peerHome + "/calendar/events/" + id, recipient))
+      .status,
+    404,
+  );
+  const allDay = {
+    title: draft.title,
+    description: "",
+    event_day: "2030-01-03",
+    version: 2,
+  };
+  assert.equal((await api(path, organizer, "PUT", allDay)).status, 400);
+  assert.equal(
+    (await api(path, organizer, "PUT", { ...allDay, kind: "all_day" })).status,
+    200,
+  );
+  assert.equal((await detail(recipient)).starts_at, null);
+  assert.equal((await detail(organizer)).event_day, "2030-01-03");
+  const future = await create({
+    starts_at: "2090-03-01T22:00:00Z",
+    ends_at: "2090-03-01T23:00:00Z",
+  });
+  const futureId = (await future.json()).id;
+  const inbox = (await (await api(base + "/overview", recipient)).json())
+    .invitations;
+  assert.equal(inbox.find((n) => n.id === futureId).event_day, "2090-03-02");
+  assert.equal((await role("removed", 1)).status, 200);
+  assert.equal((await api(route + "/" + futureId, recipient)).status, 404);
+  assert.deepEqual(await list(recipient, "2090-03-02"), []);
+});
 test("PROJ-02 / TASK-04 · delegation, private notes, assignments and revocation", async () => {
   const base = "workspaces/" + workspace,
     overview = async (token) => (await api(base + "/overview", token)).json();

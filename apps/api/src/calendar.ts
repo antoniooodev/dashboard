@@ -31,6 +31,63 @@ function civilDay(value: unknown) {
   return value;
 }
 
+interface ScheduleInput {
+  kind?: unknown;
+  event_day?: unknown;
+  starts_at?: unknown;
+  ends_at?: unknown;
+  time_zone?: unknown;
+}
+
+function utcInstant(value: unknown) {
+  if (
+    typeof value !== "string" ||
+    !/^(?!0000)\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.000)?Z$/.test(
+      value,
+    )
+  )
+    throw new BadRequestException();
+  civilDay(value.slice(0, 10));
+  return new Date(value).toISOString();
+}
+
+function scheduleInput(body: ScheduleInput) {
+  if (body.kind === "timed") {
+    const start = utcInstant(body.starts_at),
+      end = utcInstant(body.ends_at),
+      zone = field(body, "time_zone", 80);
+    if (
+      body.event_day !== undefined ||
+      end <= start ||
+      !/^[A-Za-z][A-Za-z0-9_+/-]*$/.test(zone)
+    )
+      throw new BadRequestException();
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: zone });
+    } catch {
+      throw new BadRequestException();
+    }
+    return { day: null, start, end, zone };
+  }
+  if (
+    (body.kind !== undefined && body.kind !== "all_day") ||
+    body.starts_at !== undefined ||
+    body.ends_at !== undefined ||
+    body.time_zone !== undefined
+  )
+    throw new BadRequestException();
+  return { day: civilDay(body.event_day), start: null, end: null, zone: null };
+}
+
+async function checkTimeZone(db: PoolClient, zone: string | null) {
+  if (
+    zone &&
+    !(await db.query("SELECT 1 FROM pg_timezone_names WHERE name=$1", [zone]))
+      .rowCount
+  )
+    throw new BadRequestException();
+}
+
 function expectedVersion(value: unknown) {
   if (
     typeof value !== "number" ||
@@ -57,7 +114,7 @@ async function lockEvent(db: PoolClient, workspace: string, id: string) {
 }
 
 const eventFields =
-  "id,title,description,project_id,event_day,cancelled,event_version,response,version";
+  "id,title,description,project_id,event_day,last_day,starts_at,ends_at,time_zone,cancelled,event_version,response,version";
 
 @Controller("workspaces/:workspace/calendar")
 export class CalendarController {
@@ -79,7 +136,7 @@ export class CalendarController {
         (
           await db.query(
             `SELECT ${eventFields} FROM calendar_entries WHERE workspace_id=$1
-             AND event_day BETWEEN $2 AND $3 ORDER BY event_day,title,id`,
+             AND event_day <= $3 AND last_day >= $2 ORDER BY event_day,starts_at NULLS FIRST,title,id`,
             [workspace, start, end],
           )
         ).rows,
@@ -89,11 +146,11 @@ export class CalendarController {
   @Post("events") create(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
-    @Body() body: { description?: unknown },
+    @Body() body: ScheduleInput & { description?: unknown },
   ) {
     const title = field(body, "title", 160),
       project = field(body, "project_id", 36),
-      day = civilDay(field(body, "event_day", 10));
+      schedule = scheduleInput(body);
     const description = eventDescription(
       body?.description === undefined ? "" : body.description,
     );
@@ -109,15 +166,26 @@ export class CalendarController {
         );
         if (!rows.length) throw new NotFoundException();
         if (!rows[0].manages) throw new ForbiddenException();
+        await checkTimeZone(db, schedule.zone);
+        const fingerprint =
+          schedule.day !== null
+            ? [project, title, schedule.day]
+            : [
+                project,
+                title,
+                "timed",
+                schedule.start,
+                schedule.end,
+                schedule.zone,
+              ];
+        if (description) fingerprint.push(description);
         const { id, replay } = await reserveCreation(
           db,
           workspace,
           user,
           "calendar_event",
           req.get("idempotency-key"),
-          description
-            ? [project, title, day, description]
-            : [project, title, day],
+          fingerprint,
         );
         if (replay) {
           const visible = await db.query(
@@ -129,8 +197,19 @@ export class CalendarController {
         }
 
         await db.query(
-          "INSERT INTO calendar_events(workspace_id,project_id,id,organizer_id,title,event_day,description) VALUES($1,$2,$3,$4,$5,$6,$7)",
-          [workspace, project, id, user, title, day, description],
+          "INSERT INTO calendar_events(workspace_id,project_id,id,organizer_id,title,event_day,description,starts_at,ends_at,time_zone) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+          [
+            workspace,
+            project,
+            id,
+            user,
+            title,
+            schedule.day,
+            description,
+            schedule.start,
+            schedule.end,
+            schedule.zone,
+          ],
         );
         await db.query(
           `INSERT INTO calendar_invitations(workspace_id,project_id,event_id,user_id)
@@ -164,12 +243,11 @@ export class CalendarController {
     @Param("workspace", ParseUUIDPipe) workspace: string,
     @Param("id", ParseUUIDPipe) id: string,
     @Body()
-    body: {
+    body: ScheduleInput & {
       version?: unknown;
       cancelled?: unknown;
       description?: unknown;
       title?: unknown;
-      event_day?: unknown;
     },
   ) {
     const version = expectedVersion(body?.version);
@@ -179,11 +257,15 @@ export class CalendarController {
       (!cancel ||
         body.title !== undefined ||
         body.event_day !== undefined ||
-        body.description !== undefined)
+        body.description !== undefined ||
+        body.kind !== undefined ||
+        body.starts_at !== undefined ||
+        body.ends_at !== undefined ||
+        body.time_zone !== undefined)
     )
       throw new BadRequestException();
     const title = cancel ? null : field(body, "title", 160);
-    const day = cancel ? null : civilDay(body.event_day);
+    const schedule = cancel ? null : scheduleInput(body);
     const description = cancel ? null : eventDescription(body.description);
 
     return inWorkspace(session(req), workspace, "calendar", async (db) => {
@@ -191,27 +273,49 @@ export class CalendarController {
       const {
         rows: [event],
       } = await db.query(
-        "SELECT title,description,event_day,cancelled,event_version,project_manager(workspace_id,project_id) AS manages FROM calendar_entries WHERE workspace_id=$1 AND id=$2",
+        "SELECT title,description,event_day,starts_at,ends_at,time_zone,cancelled,event_version,project_manager(workspace_id,project_id) AS manages FROM calendar_entries WHERE workspace_id=$1 AND id=$2",
         [workspace, id],
       );
       if (!event) throw new NotFoundException();
       if (!event.manages) throw new ForbiddenException();
+      if (schedule && event.starts_at && body.kind === undefined)
+        throw new BadRequestException();
+      await checkTimeZone(db, schedule?.zone ?? null);
       if (
         (cancel && event.cancelled) ||
         (!cancel &&
           !event.cancelled &&
           event.title === title &&
           event.description === description &&
-          event.event_day === day)
+          schedule &&
+          (schedule.day === null || event.event_day === schedule.day) &&
+          (event.starts_at?.toISOString() ?? null) === schedule.start &&
+          (event.ends_at?.toISOString() ?? null) === schedule.end &&
+          event.time_zone === schedule.zone)
       )
         return { version: event.event_version };
       if (event.cancelled || event.event_version !== version)
         throw new ConflictException();
-      const result = await db.query(
-        `UPDATE calendar_events SET cancelled=$3,title=coalesce($4,title),event_day=coalesce($5,event_day),description=coalesce($6,description)
-         WHERE workspace_id=$1 AND id=$2 AND revision=$7 RETURNING revision AS version`,
-        [workspace, id, cancel, title, day, description, version],
-      );
+      const result = schedule
+        ? await db.query(
+            `UPDATE calendar_events SET title=$4,description=$5,event_day=$6,starts_at=$7,ends_at=$8,time_zone=$9
+         WHERE workspace_id=$1 AND id=$2 AND revision=$3 RETURNING revision AS version`,
+            [
+              workspace,
+              id,
+              version,
+              title,
+              description,
+              schedule.day,
+              schedule.start,
+              schedule.end,
+              schedule.zone,
+            ],
+          )
+        : await db.query(
+            "UPDATE calendar_events SET cancelled=true WHERE workspace_id=$1 AND id=$2 AND revision=$3 RETURNING revision AS version",
+            [workspace, id, version],
+          );
       if (!result.rowCount) throw new ConflictException();
       return result.rows[0];
     });

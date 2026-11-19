@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { ProfileForm } from "./profile-form";
 import { SecurityCenter } from "./security-center";
+import { EventScheduleFields } from "./event-schedule";
 import { CalendarEventDetail } from "./calendar-event-detail";
 import { DeadlineCalendar } from "./deadline-calendar";
 import { TaskViews } from "./task-views";
@@ -39,6 +40,8 @@ import { ActivityPanel } from "./activity";
 import {
   ApiError,
   displayDay,
+  localEventDay,
+  scheduleLabel,
   isOpenTask,
   priorities,
   statusLabels,
@@ -356,6 +359,14 @@ export default function Dashboard() {
           typeof payload.event_day === "string"
         )
           setCalendarDate(payload.event_day);
+        else if (
+          route === "calendar/events" &&
+          "starts_at" in payload &&
+          typeof payload.starts_at === "string"
+        )
+          setCalendarDate(
+            localEventDay(payload.starts_at, profile?.timezone ?? "UTC"),
+          );
         setRefresh((r) => r + 1);
       }
     } catch (e) {
@@ -926,7 +937,11 @@ export default function Dashboard() {
                               {event.cancelled
                                 ? "Evento annullato"
                                 : "Evento aggiornato"}{" "}
-                              · {displayDay(event.event_day)}
+                              ·{" "}
+                              {scheduleLabel(
+                                event,
+                                profile?.timezone ?? "UTC",
+                              ) || displayDay(event.event_day)}
                             </small>
                           </span>
                         </button>
@@ -972,7 +987,8 @@ export default function Dashboard() {
                           <strong>{event.title}</strong>
                           <small>
                             {byId.get(event.project_id)?.name} ·{" "}
-                            {displayDay(event.event_day)}
+                            {scheduleLabel(event, profile?.timezone ?? "UTC") ||
+                              displayDay(event.event_day)}
                           </small>
                         </span>
                         <ChevronRight size={15} />
@@ -1081,6 +1097,7 @@ export default function Dashboard() {
           )}
           {data && page === "Agenda" && (
             <DeadlineCalendar
+              zone={profile?.timezone ?? "UTC"}
               key={workspace}
               workspace={workspace}
               calendarEnabled={data.modules.calendar}
@@ -1181,6 +1198,7 @@ export default function Dashboard() {
           )}
           {modal === "eventDetail" && data.modules.calendar ? (
             <CalendarEventDetail
+              zone={profile?.timezone ?? "UTC"}
               refresh={refresh}
               key={workspace + eventId}
               path={"workspaces/" + workspace + "/calendar/events/" + eventId}
@@ -1220,24 +1238,17 @@ export default function Dashboard() {
                     ))}
                 </select>
               </label>
-              <label>
-                Data evento
-                <input
-                  name="event_day"
-                  type="date"
-                  required
-                  min="0001-01-01"
-                  max="9999-12-31"
-                  defaultValue={calendarDate || today}
-                />
-              </label>
+              <EventScheduleFields
+                day={calendarDate || today}
+                zone={profile?.timezone ?? "UTC"}
+              />
               <label>
                 Descrizione
                 <textarea name="description" rows={3} maxLength={2000} />
               </label>
               <p>
-                L’evento dura tutto il giorno. I membri attuali del team
-                riceveranno un invito nella loro Agenda.
+                I membri attuali del team riceveranno un invito nella loro
+                Agenda.
               </p>
               <footer>
                 <button

@@ -1,22 +1,32 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ApiError, request, type CalendarEvent, type Project } from "./model";
+import { EventScheduleFields } from "./event-schedule";
+import {
+  scheduleLabel,
+  localEventDay,
+  ApiError,
+  request,
+  type CalendarEvent,
+  type Project,
+} from "./model";
 
 export function CalendarEventDetail({
   path,
   projects,
   refresh,
+  zone,
   expire,
   saved,
 }: {
   path: string;
   projects: Map<string, Project>;
   refresh: number;
+  zone: string;
   expire: () => void;
   saved: (day: string) => void;
 }) {
   const [event, setEvent] = useState<CalendarEvent | null>(null);
   const [title, setTitle] = useState(""),
-    [day, setDay] = useState(""),
+    [scheduleDirty, setScheduleDirty] = useState(false),
     [description, setDescription] = useState("");
   const [reload, setReload] = useState(0),
     [busy, setBusy] = useState(false),
@@ -24,6 +34,7 @@ export function CalendarEventDetail({
     [confirmCancel, setConfirmCancel] = useState(false);
   const [error, setError] = useState("");
   const active = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
   function reportConflict() {
     setConflict(true);
     setConfirmCancel(false);
@@ -36,7 +47,7 @@ export function CalendarEventDetail({
       event &&
       projects.get(result.project_id)?.can_manage &&
       (title !== event.title ||
-        day !== event.event_day ||
+        scheduleDirty ||
         description !== event.description ||
         confirmCancel)
     ) {
@@ -45,7 +56,7 @@ export function CalendarEventDetail({
     }
     setEvent(result);
     setTitle(result.title);
-    setDay(result.event_day);
+
     setDescription(result.description);
     setConflict(false);
     setError("");
@@ -79,6 +90,7 @@ export function CalendarEventDetail({
     setBusy(true);
     setError("");
     try {
+      const fields = Object.fromEntries(new FormData(form.current!));
       await request(path, {
         method: "PUT",
         body: JSON.stringify(
@@ -87,12 +99,19 @@ export function CalendarEventDetail({
             : {
                 version: event.event_version,
                 title,
-                event_day: day,
+                ...fields,
                 description,
               },
         ),
       });
-      if (active.current) saved(cancel ? event.event_day : day);
+      if (active.current)
+        saved(
+          cancel
+            ? event.event_day
+            : fields.starts_at
+              ? localEventDay(String(fields.starts_at), zone)
+              : String(fields.event_day),
+        );
     } catch (reason) {
       if (!active.current) return;
       if (reason instanceof ApiError && reason.status === 401) expire();
@@ -122,12 +141,16 @@ export function CalendarEventDetail({
       {event &&
         (edit ? (
           <form
+            ref={form}
             onSubmit={(e) => {
               e.preventDefault();
               if (!confirmCancel) void save(false);
             }}
           >
-            <p>{projects.get(event.project_id)?.name} · Tutto il giorno</p>
+            <p>
+              {projects.get(event.project_id)?.name} ·{" "}
+              {event.starts_at ? scheduleLabel(event, zone) : "Tutto il giorno"}
+            </p>
             <label>
               Titolo evento
               <input
@@ -137,17 +160,13 @@ export function CalendarEventDetail({
                 onChange={(e) => setTitle(e.target.value)}
               />
             </label>
-            <label>
-              Data evento
-              <input
-                type="date"
-                required
-                min="0001-01-01"
-                max="9999-12-31"
-                value={day}
-                onChange={(e) => setDay(e.target.value)}
-              />
-            </label>
+            <EventScheduleFields
+              key={event.id + ":" + event.event_version + ":" + reload}
+              zone={zone}
+              day={event.event_day}
+              event={event}
+              onDirty={setScheduleDirty}
+            />
             <label>
               Descrizione
               <textarea
@@ -157,10 +176,10 @@ export function CalendarEventDetail({
                 onChange={(e) => setDescription(e.target.value)}
               />
             </label>
-            {day !== event.event_day && (
+            {scheduleDirty && (
               <p>
-                Con la nuova data gli invitati dovranno confermare di nuovo la
-                partecipazione.
+                Con la nuova programmazione gli invitati dovranno confermare di
+                nuovo la partecipazione.
               </p>
             )}
             {confirmCancel ? (
@@ -203,7 +222,7 @@ export function CalendarEventDetail({
                     busy ||
                     conflict ||
                     (title === event.title &&
-                      day === event.event_day &&
+                      !scheduleDirty &&
                       description === event.description)
                   }
                 >
@@ -222,6 +241,12 @@ export function CalendarEventDetail({
                 timeZone: "UTC",
               }).format(new Date(event.event_day + "T00:00:00Z"))}
             </p>
+            {event.starts_at && (
+              <p>
+                {scheduleLabel(event, zone)} · Fuso di origine:{" "}
+                {event.time_zone}
+              </p>
+            )}
             {event.cancelled && <strong>Evento annullato</strong>}
             {event.description && <p>{event.description}</p>}
           </div>

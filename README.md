@@ -60,20 +60,22 @@ The list, table and Kanban views combine project, exact workflow status and prio
 
 ## Project calendar
 
-In **Agenda → Nuovo evento**, a project lead or delegate creates a single-day event and invites the current active project team, including the organizer. The four calendar views place events alongside personal task deadlines. Each invitation has a private participation response. **Panoramica → Inviti da confermare** opens the selected date for any of the next 20 pending invitations, ordered by date. Removing a project member deletes their invitations. Adding someone later only affects future invitation lists.
+In **Agenda → Nuovo evento**, a project lead or delegate creates an all-day event or a timed interval and invites the current active project team, including the organizer. The four calendar views place events alongside personal task deadlines. Each invitation has a private participation response. **Panoramica → Inviti da confermare** opens the selected date for any of the next 20 pending invitations, ordered by date. Removing a project member deletes their invitations. Adding someone later only affects future invitation lists.
 
-Select an event in Agenda to open its description. An invited project lead or current delegate can edit the title, description and day, or confirm cancellation. A date change requires fresh RSVP from every invitee. Title and description changes preserve attendance. Cancelled entries stay visible to invitees and stop accepting responses. The overview lists the latest unread change per event by another manager, up to 20 events. Acknowledgements belong to one recipient and event revision.
+Select an event in Agenda to open its description. An invited project lead or current delegate can edit the title, description and schedule, or confirm cancellation. A change to the date, interval or source timezone requires fresh RSVP from every invitee. Title and description changes preserve attendance. Cancelled entries stay visible to invitees and stop accepting responses. The overview lists the latest unread change per event by another manager, up to 20 events. Acknowledgements belong to one recipient and event revision.
 
 Migration 014 introduces the `calendar` workspace module for project events. Both Projects and Calendar must be enabled. Task deadlines still require Tasks. The embedded development launcher enables Calendar in existing synthetic workspaces at upgrade and in new fixtures. Other environments require explicit workspace activation.
 
 | Workspace route under `/api/v1/workspaces/{workspace}` | Contract |
 |---|---|
-| `POST calendar/events` | Accepts `project_id`, `title` and an ISO civil date in `event_day`. The event and invitations commit together. An optional `description` accepts up to 2,000 characters. A UUID `Idempotency-Key` deduplicates creation. |
-| `GET calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | Returns the caller's invitations and RSVP versions in an inclusive interval of up to 42 days. |
+| `POST calendar/events` | Accepts `project_id`, `title` and either an ISO civil date in `event_day` or the timed schedule described below. The event and invitations commit together. An optional `description` accepts up to 2,000 characters. A UUID `Idempotency-Key` deduplicates creation. |
+| `GET calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | Returns the caller's invitations and RSVP versions overlapping an inclusive interval of up to 42 profile-local dates. |
 | `GET calendar/events/{id}` | Reads the current invitee’s event details, `event_version` and personal RSVP `version`. |
-| `PUT calendar/events/{id}` | An invited manager submits `version` (the expected event revision) with either `title`, `description` and `event_day`, or `cancelled: true`. A stale conflicting change returns 409. Matching retries preserve the revision. |
+| `PUT calendar/events/{id}` | An invited manager submits `version` (the expected event revision) with either `title`, `description` and the schedule, or `cancelled: true`. A stale conflicting change returns 409. Matching retries preserve the revision. |
 | `PUT calendar/events/{id}/read` | Acknowledges the current `version` of an event update for the signed-in invitee. A newer revision requires another acknowledgement. |
 | `PUT calendar/events/{id}/rsvp` | Accepts `response` (`accepted`, `tentative` or `declined`) and the invitation's expected `version`. A repeated response returns the stored revision. A conflicting change returns 409. |
+
+For a timed schedule, send `kind: "timed"`, `starts_at` and `ends_at` as whole-second UTC timestamps ending in `Z`, and an IANA `time_zone` such as `Europe/Rome`. The calendar form accepts source-local times, rejects skipped clock times and asks for the UTC offset when a clock time occurs twice. The editor reopens in the source zone. Each viewer sees the interval in their saved profile timezone. Every local day touched by the interval includes the event. The end is exclusive. Migration 016 retains date-only events and existing RSVP revisions. To convert a timed event to all-day, send `kind: "all_day"` explicitly with `event_day`.
 
 ## Commands
 

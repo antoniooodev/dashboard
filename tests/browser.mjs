@@ -599,6 +599,105 @@ try {
       .count(),
     0,
   );
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.getByRole("button", { name: "Nuovo evento", exact: true }).click();
+  await eventForm.getByLabel("Titolo evento").fill("Passaggio consegne");
+  await eventForm.getByLabel("Durata evento").selectOption("timed");
+  assert.equal(
+    await eventForm.getByLabel("Fuso di origine").inputValue(),
+    "Europe/Rome",
+  );
+  const start = eventForm.getByLabel("Inizio evento", { exact: true }),
+    end = eventForm.getByLabel("Fine evento", { exact: true });
+  await start.fill("2027-03-28T02:30");
+  await end.fill("2027-03-28T04:00");
+  await eventForm
+    .getByText("Questo orario non esiste nel fuso scelto.")
+    .waitFor();
+  assert.equal(
+    await eventForm.locator("form").evaluate((form) => form.checkValidity()),
+    false,
+  );
+  await start.fill("2027-10-31T02:45");
+  await end.fill("2027-10-31T02:15");
+  await eventForm
+    .getByLabel("Occorrenza · Inizio evento")
+    .selectOption("earlier");
+  await eventForm.getByLabel("Occorrenza · Fine evento").selectOption("later");
+  await checkAccessibility(page, "Timed event fold selection");
+  const [creation] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" && r.url().endsWith("/calendar/events"),
+    ),
+    eventForm.getByRole("button", { name: "Crea e invita il team" }).click(),
+  ]);
+  assert.equal(creation.status(), 201);
+  const createdEvent = await creation.json();
+  const storedSchedule = await context.request.get(
+    creation.url() + "/" + createdEvent.id,
+  );
+  const { starts_at, ends_at, time_zone } = await storedSchedule.json();
+  assert.deepEqual(
+    [starts_at, ends_at, time_zone],
+    ["2027-10-31T00:45:00.000Z", "2027-10-31T01:15:00.000Z", "Europe/Rome"],
+  );
+  await eventForm.waitFor({ state: "hidden" });
+  await deadlines.getByRole("button", { name: /^Passaggio consegne/ }).click();
+  assert.equal(
+    await details.getByLabel("Occorrenza · Fine evento").inputValue(),
+    "later",
+  );
+  assert.equal(
+    await details.getByLabel("Occorrenza · Inizio evento").inputValue(),
+    "earlier",
+  );
+  assert.ok(
+    await details.getByRole("button", { name: "Salva modifiche" }).isDisabled(),
+  );
+  await details
+    .getByLabel("Fine evento", { exact: true })
+    .fill("2027-11-01T00:01");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkAccessibility(page, "Mobile timed event edit");
+  await details.getByRole("button", { name: "Salva modifiche" }).click();
+  await details.waitFor({ state: "hidden" });
+  await showView("Giorno");
+  await calendar.getByRole("button", { name: "Giorno successivo" }).click();
+  await deadlines
+    .getByRole("button", { name: /^Passaggio consegne/ })
+    .waitFor();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.getByRole("button", { name: /Profilo personale/ }).click();
+  await page.getByLabel("Fuso orario").fill("America/New_York");
+  await page.getByRole("button", { name: "Salva profilo" }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await deadlines
+    .getByRole("button", { name: /^Passaggio consegne/ })
+    .waitFor({ state: "hidden" });
+  await calendar.getByRole("button", { name: "Giorno precedente" }).click();
+  await calendar.getByRole("button", { name: "Giorno precedente" }).click();
+  const shifted = deadlines.getByRole("button", {
+    name: /^Passaggio consegne/,
+  });
+  await shifted.waitFor();
+  assert.match(await shifted.innerText(), /20:45/);
+  await shifted.click();
+  assert.equal(
+    await details.getByLabel("Fuso di origine").inputValue(),
+    "Europe/Rome",
+  );
+  assert.equal(
+    (
+      await details.getByLabel("Inizio evento", { exact: true }).inputValue()
+    ).slice(0, 16),
+    "2027-10-31T02:45",
+  );
   console.log(
     "PASS dashboard, Kanban, table, priority filtering, status transitions, task editing, notes persistence and conflicts, calendar navigation, project invitations and RSVP, workspace switching, responsive layout and accessibility.",
   );

@@ -33,7 +33,43 @@ export interface Task {
 export function isOpenTask(task: Task) {
   return !task.done && task.status !== "cancelled";
 }
-export interface CalendarEvent {
+export interface EventTiming {
+  starts_at: string | null;
+  ends_at: string | null;
+  time_zone: string | null;
+}
+export function scheduleLabel(event: EventTiming, zone: string) {
+  if (!event.starts_at || !event.ends_at) return "";
+  const format = new Intl.DateTimeFormat("it-IT", {
+    year: "numeric",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: [event.starts_at, event.ends_at].some(
+      (instant) => new Date(instant).getUTCSeconds() !== 0,
+    )
+      ? "2-digit"
+      : undefined,
+    timeZone: zone,
+    timeZoneName: "shortOffset",
+  });
+  return (
+    format.format(new Date(event.starts_at)) +
+    " – " +
+    format.format(new Date(event.ends_at))
+  );
+}
+export function localEventDay(instant: string, zone: string) {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(instant));
+}
+export interface CalendarEvent extends EventTiming {
+  last_day: string;
   description: string;
   cancelled: boolean;
   event_version: number;
@@ -50,14 +86,13 @@ export interface Day {
   closed: number;
 }
 export interface Overview {
-  calendarUpdates: Pick<
-    CalendarEvent,
-    "id" | "title" | "event_day" | "cancelled" | "event_version"
-  >[];
-  invitations: Pick<
-    CalendarEvent,
-    "id" | "title" | "event_day" | "project_id"
-  >[];
+  calendarUpdates: (EventTiming &
+    Pick<
+      CalendarEvent,
+      "id" | "title" | "event_day" | "cancelled" | "event_version"
+    >)[];
+  invitations: (EventTiming &
+    Pick<CalendarEvent, "id" | "title" | "event_day" | "project_id">)[];
   assignments: { id: string; title: string; occurred_at: string }[];
   canCreateProject: boolean;
   modules: { projects: boolean; tasks: boolean; calendar: boolean };

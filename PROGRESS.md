@@ -136,3 +136,13 @@ CAL-02/03, AC-03/04, §5.10, NFR-07/08. Calendar changes on top of `c93d76f`, 19
 | PostgreSQL 18.6 and NestJS, two workspaces, active member, lead and delegated manager | 18 integration scenarios passed. Verified stale and simultaneous edits, retry deduplication, date reconfirmation, cancellation, update acknowledgement, revoked access and disabled Calendar. |
 | Chromium desktop and mobile, synthetic users, local macOS arm64 | The automated suite created, edited, moved and cancelled an event, kept a conflicting draft until explicit reload, and verified the read-only cancelled details. Mobile axe passed. Two separate signed-in browser contexts also exercised recipient-only notices, acknowledgement persistence, restricted detail controls and the accessible mobile inbox. |
 | Build and authentication | Lint, changed-source formatting, type checking, optimized build and the real Keycloak OIDC/TOTP regression passed locally. Timed events, reminders and external notification delivery remain separate work. |
+
+## Timed project events
+
+CAL-01/02/03, AC-03/04, NFR-07/08. Working revision based on `c497f6a`. Migration 016 preserves the all-day representation and adds an exclusive UTC interval and IANA source zone for timed events. Calendar entries use the viewer’s profile timezone for range membership, inbox navigation and display. The editor uses the source timezone. Changes to the interval or source zone require a new RSVP.
+
+| Environment and checks | Result |
+|---|---|
+| PostgreSQL 18.6 with the restricted runtime role and two synthetic participants | All 19 integration scenarios passed. The timed-event checks exercised a 45-minute zone offset, exclusive midnight, a one-minute extension across midnight, idempotent creation and edits, validation, schedule conversion, RSVP invalidation, cross-workspace denial and roster revocation. |
+| Chromium desktop and mobile | The form rejected a nonexistent Rome spring time. On the repeated autumn hour the browser selected distinct occurrences for the two endpoints and verified the exact stored UTC timestamps. Reopening preserved both selections. Extending the event across midnight made it visible the next day. Switching the profile to New York moved the displayed start to the previous date and kept the editor in Rome time. Axe checks passed on the occurrence selector and mobile edit form. |
+| Build and dependency checks | Local macOS arm64, Node 22.23.5. Lint, formatting checks, type checking, optimized build and Keycloak OIDC/TOTP passed. The dependency lock pins the ISC-licensed Temporal polyfill at 0.5.1. The production dependency audit reported zero advisories. [Temporal timezone semantics](https://tc39.es/proposal-temporal/docs/zoneddatetime.html) |
