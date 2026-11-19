@@ -149,6 +149,30 @@ try {
   const card = column("Da fare")
     .getByRole("article")
     .filter({ hasText: "Verifica interfaccia" });
+  const projectFilter = taskPage.getByRole("combobox", {
+    name: "Progetto",
+    exact: true,
+  });
+  const statusFilter = taskPage.getByRole("combobox", {
+    name: "Stato",
+    exact: true,
+  });
+  await projectFilter.selectOption({ label: "Operations hub" });
+  assert.equal(await taskPage.getByRole("article").count(), 0);
+  await projectFilter.selectOption({ label: "Design system" });
+  await statusFilter.selectOption("in_review");
+  assert.equal(await taskPage.getByRole("article").count(), 0);
+  await statusFilter.selectOption("todo");
+  await card.waitFor();
+  await tableView.click();
+  assert.equal(await taskPage.locator("tbody tr").count(), 1);
+  await taskPage.getByRole("button", { name: "Elenco", exact: true }).click();
+  await taskPage
+    .getByRole("button", { name: "Note di Verifica interfaccia" })
+    .waitFor();
+  await projectFilter.selectOption("");
+  await statusFilter.selectOption("");
+  await kanban.click();
   await card.dragTo(column("In corso"));
   await column("In corso")
     .getByRole("button", { name: "Verifica interfaccia", exact: true })

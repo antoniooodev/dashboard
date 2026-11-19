@@ -54,6 +54,10 @@ These writes require authentication within the preceding ten minutes. HTTP 428 o
 
 Migration 012 requires a trusted migration connection able to read every legacy task, including disabled workspaces and modules. It fails on filtered RLS reads. The transaction preserves legacy note authors, contents and revisions. It recovers project leads from creation receipts. For a legacy project without a receipt, a provisioner must verify its lead independently and set its initially empty `projects.lead_id` to a member of the same workspace. The database adds that lead to the roster. Personal tasks in that project continue to work before provisioning. The embedded development database also restores recognizable Studio Atlas seed projects when the original workspace, project and synthetic identity share a creation transaction and there is one eligible fixture owner.
 
+## Personal task filters
+
+The list, table and Kanban views combine project, exact workflow status and priority against the current user's authorized workload. Choosing a project also opens its dashboard context. Selecting an exact status selects the compatible list tab. Choosing a broad status tab clears the exact status filter.
+
 ## Project calendar
 
 In **Agenda → Nuovo evento**, a project lead or delegate creates a single-day event and invites the current active project team, including the organizer. The four calendar views place events alongside personal task deadlines. Each invitation has a private participation response. **Panoramica → Inviti da confermare** opens the selected date for any of the next 20 pending invitations, ordered by date. Removing a project member deletes their invitations. Adding someone later only affects future invitation lists.

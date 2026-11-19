@@ -20,6 +20,8 @@ const statuses = Object.keys(statusLabels) as TaskStatus[];
 export function TaskViews({
   tasks,
   projects,
+  project,
+  selectProject,
   busy,
   filter,
   setFilter,
@@ -29,6 +31,8 @@ export function TaskViews({
 }: {
   tasks: Task[];
   projects: Map<string, Project>;
+  project: string;
+  selectProject: (id: string) => void;
   busy: boolean;
   filter: string;
   setFilter: (filter: string) => void;
@@ -37,6 +41,7 @@ export function TaskViews({
   changeStatus: (task: Task, status: TaskStatus) => Promise<void>;
 }) {
   const [mode, setMode] = useState<(typeof modes)[number][0]>("Elenco");
+  const [statusFilter, setStatusFilter] = useState("");
   const [priority, setPriority] = useState("");
   const [dragged, setDragged] = useState<Task | null>(null);
   const [target, setTarget] = useState<TaskStatus | null>(null);
@@ -44,7 +49,9 @@ export function TaskViews({
   const pending = useRef<{ id: string; status: TaskStatus } | null>(null);
   const panel = useRef<HTMLElement>(null);
   const visible = tasks.filter(
-    (task) => !priority || priority === task.priority,
+    (task) =>
+      (!priority || priority === task.priority) &&
+      (!statusFilter || task.status === statusFilter),
   );
   const filtered = visible.filter(
     (task) =>
@@ -132,18 +139,59 @@ export function TaskViews({
             </button>
           ))}
         </div>
-        <label className="priority-filter">
-          Priorità
-          <select
-            value={priority}
-            onChange={(event) => setPriority(event.target.value)}
-          >
-            <option value="">Tutte</option>
-            {priorities.map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-        </label>
+        <div className="task-filters">
+          <label className="priority-filter">
+            Progetto
+            <select
+              value={project}
+              onChange={(e) => selectProject(e.target.value)}
+            >
+              <option value="">Tutti</option>
+              {Array.from(projects.values(), (p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="priority-filter">
+            Stato
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                const status = e.target.value;
+                setStatusFilter(status);
+                if (status)
+                  setFilter(
+                    status === "done"
+                      ? "Completate"
+                      : status === "cancelled"
+                        ? "Tutte"
+                        : "Aperte",
+                  );
+              }}
+            >
+              <option value="">Tutti</option>
+              {statuses.map((status) => (
+                <option key={status} value={status}>
+                  {statusLabels[status]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="priority-filter">
+            Priorità
+            <select
+              value={priority}
+              onChange={(event) => setPriority(event.target.value)}
+            >
+              <option value="">Tutte</option>
+              {priorities.map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
       <span role="status" className="visually-hidden">
         {message}
@@ -243,7 +291,10 @@ export function TaskViews({
             {["Aperte", "Completate", "Tutte"].map((value) => (
               <button
                 aria-pressed={filter === value}
-                onClick={() => setFilter(value)}
+                onClick={() => {
+                  setStatusFilter("");
+                  setFilter(value);
+                }}
                 key={value}
               >
                 {value}

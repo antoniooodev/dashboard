@@ -1543,3 +1543,19 @@ dialog select {
 .assignment-notices {
   margin-bottom: 16px;
 }
+
+.task-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.task-filters label,
+.task-filters select {
+  min-width: 0;
+  max-width: 100%;
+}
+.task-filters select {
+  max-width: min(190px, 55vw);
+}

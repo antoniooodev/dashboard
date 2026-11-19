@@ -122,3 +122,7 @@ CAL-01–03, WS-03/05, AC-03/04, §5.10. Working revision based on `e55774b`, 19
 |---|---|
 | Real PostgreSQL 18.6, restricted runtime role and synthetic users across two workspaces | 17 integration scenarios passed. Calendar checks covered duplicate creation, conflicting payloads, concurrent and repeated RSVP, per-user privacy, range boundaries, invalid dates, role and module denial, invites after joining, removal, rejoining and access checks on command replay. Disabling Tasks preserved events. Disabling Calendar hid the overview invitations and denied listing and RSVP. |
 | Chromium, macOS arm64, Node 22.23.5 | The browser created an event on the Europe/Rome spring clock-change date, responded from Agenda, found the response in the monthly list, reloaded the dashboard and opened a future invitation from the overview. The browser suite passed with desktop and mobile axe checks. Lint, source formatting, type checking, the real Keycloak authentication suite and the optimized build passed locally. |
+
+## Personal task view filters
+
+TASK-03, AC-03, NFR-07/08. Working revision based on `4668e88`, local macOS arm64 and Chromium. Verified project, exact status and priority together across list, table and Kanban, including empty intersections and a return to all projects. The project selector uses the existing scoped projection and project navigation. Other assignees' workloads remain outside the personal task views.

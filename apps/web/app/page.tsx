@@ -1041,6 +1041,8 @@ export default function Dashboard() {
           {data && page === "Le mie attività" && (
             <TaskViews
               key={workspace}
+              project={project}
+              selectProject={(id) => navigate("Le mie attività", id)}
               tasks={scoped}
               projects={byId}
               busy={busy}
