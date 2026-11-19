@@ -47,6 +47,7 @@ export function DeadlineCalendar({
   refresh,
   expire,
   busy,
+  openEvent,
   respond,
   selected,
   today,
@@ -60,6 +61,7 @@ export function DeadlineCalendar({
   refresh: number;
   expire: () => void;
   busy: boolean;
+  openEvent: (id: string) => void;
   respond: (event: CalendarEvent, response: string) => void;
   selected: string;
   today: string;
@@ -141,26 +143,32 @@ export function DeadlineCalendar({
     if (!("event_day" in item)) return renderTask(item);
     return (
       <div className="task-row event-row" key={"event-" + item.id}>
-        <div className="row-body">
+        <button
+          className="row-body edit-task"
+          onClick={() => openEvent(item.id)}
+        >
           <strong>{item.title}</strong>
           <small>
-            {projects.get(item.project_id)?.name} · Evento di un giorno
+            {projects.get(item.project_id)?.name} ·{" "}
+            {item.cancelled ? "Evento annullato" : "Evento di un giorno"}
           </small>
-        </div>
-        <select
-          className="task-status-control"
-          aria-label={"Partecipazione a " + item.title}
-          value={item.response}
-          disabled={busy}
-          onChange={(e) => respond(item, e.target.value)}
-        >
-          <option value="pending" disabled>
-            Da confermare
-          </option>
-          <option value="accepted">Partecipo</option>
-          <option value="tentative">Forse</option>
-          <option value="declined">Non partecipo</option>
-        </select>
+        </button>
+        {!item.cancelled && (
+          <select
+            className="task-status-control"
+            aria-label={"Partecipazione a " + item.title}
+            value={item.response}
+            disabled={busy}
+            onChange={(e) => respond(item, e.target.value)}
+          >
+            <option value="pending" disabled>
+              Da confermare
+            </option>
+            <option value="accepted">Partecipo</option>
+            <option value="tentative">Forse</option>
+            <option value="declined">Non partecipo</option>
+          </select>
+        )}
       </div>
     );
   }
@@ -289,7 +297,12 @@ export function DeadlineCalendar({
                                     projects.get(items[0].project_id)?.color
                                   }
                                 />
-                                <span>{items[0].title}</span>
+                                <span>
+                                  {"cancelled" in items[0] && items[0].cancelled
+                                    ? "Annullato · "
+                                    : ""}
+                                  {items[0].title}
+                                </span>
                               </span>
                               {items.length > 1 && (
                                 <small className="calendar-extra">

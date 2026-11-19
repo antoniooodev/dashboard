@@ -1544,6 +1544,23 @@ dialog select {
   margin-bottom: 16px;
 }
 
+.event-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.event-notice .agenda-row {
+  flex: 1;
+  min-width: 0;
+}
+.event-notice .secondary {
+  flex: none;
+}
+.event-details p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .task-filters {
   display: flex;
   flex-wrap: wrap;

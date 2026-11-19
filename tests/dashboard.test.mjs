@@ -440,6 +440,122 @@ test("CAL-01/02/03 · all-day invitations follow the roster at creation and indi
     0,
   );
 });
+test("CAL-02/03 · invited managers revise events, participants reconfirm dates and read scoped notices", async () => {
+  const base = "workspaces/" + workspace;
+  const { id: pid } = await (
+    await api(base + "/projects", tokenA, "POST", {
+      name: "Calendar changes",
+      category: "QA",
+      color: "blue",
+    })
+  ).json();
+  const member = (role, version) =>
+    api(base + "/projects/" + pid + "/members/" + userB, tokenA, "PUT", {
+      role,
+      version,
+    });
+  assert.equal((await member("member", 0)).status, 200);
+  const draft = {
+    title: "Review",
+    description: "Original room",
+    event_day: "9998-10-25",
+  };
+  const { id } = await (
+    await api(base + "/calendar/events", tokenA, "POST", {
+      ...draft,
+      project_id: pid,
+    })
+  ).json();
+  const path = base + "/calendar/events/" + id;
+  const detail = async (token) => (await api(path, token)).json();
+  const overview = async (token) =>
+    (await api(base + "/overview", token)).json();
+  const edit = (token, body) => api(path, token, "PUT", body);
+  const respond = (response, version) =>
+    api(path + "/rsvp", tokenB, "PUT", { response, version });
+  const read = (version) => api(path + "/read", tokenB, "PUT", { version });
+  assert.equal((await detail(tokenB)).description, draft.description);
+  assert.equal(
+    (await api("workspaces/" + second + "/calendar/events/" + id, tokenA))
+      .status,
+    404,
+  );
+  assert.equal((await edit(tokenB, { ...draft, version: 1 })).status, 403);
+  assert.equal((await respond("accepted", 1)).status, 200);
+  const edits = await Promise.all(
+    ["Room A", "Room B"].map((description) =>
+      edit(tokenA, { ...draft, description, version: 1 }),
+    ),
+  );
+  assert.deepEqual(edits.map((r) => r.status).sort(), [200, 409]);
+  const after = await detail(tokenB);
+  assert.equal(after.event_version, 2);
+  assert.equal(after.response, "accepted");
+  assert.equal(after.version, 2);
+  assert.ok(!(await overview(tokenA)).calendarUpdates.some((n) => n.id === id));
+  assert.equal(
+    (await overview(tokenB)).calendarUpdates.filter((n) => n.id === id).length,
+    1,
+  );
+  assert.equal((await read(2)).status, 200);
+  assert.equal((await read(2)).status, 200);
+  assert.ok(!(await overview(tokenB)).calendarUpdates.some((n) => n.id === id));
+
+  const moved = {
+    ...draft,
+    title: "Rescheduled",
+    event_day: "9998-10-26",
+    version: 2,
+  };
+  assert.equal((await edit(tokenA, moved)).status, 200);
+  assert.equal((await edit(tokenA, moved)).status, 200);
+  const rescheduled = await detail(tokenB);
+  assert.equal(rescheduled.event_version, 3);
+  assert.equal(rescheduled.response, "pending");
+  assert.equal(rescheduled.version, 3);
+  assert.ok(
+    (await overview(tokenB)).invitations.some(
+      (n) => n.id === id && n.event_day === moved.event_day,
+    ),
+  );
+  assert.equal((await respond("accepted", 2)).status, 409);
+  assert.equal((await read(2)).status, 409);
+  assert.equal((await respond("accepted", 3)).status, 200);
+  assert.equal(
+    (await edit(tokenB, { version: 3, cancelled: true })).status,
+    403,
+  );
+  assert.equal((await member("delegate", 1)).status, 200);
+  assert.equal(
+    (await edit(tokenB, { version: 2, cancelled: true })).status,
+    409,
+  );
+  assert.equal(
+    (await edit(tokenB, { version: 3, cancelled: true })).status,
+    200,
+  );
+  assert.equal(
+    (await edit(tokenB, { version: 3, cancelled: true })).status,
+    200,
+  );
+  assert.equal((await detail(tokenA)).event_version, 4);
+  assert.equal((await respond("declined", 4)).status, 409);
+  assert.equal((await edit(tokenA, { ...draft, version: 4 })).status, 409);
+  assert.ok(!(await overview(tokenA)).invitations.some((n) => n.id === id));
+  assert.ok(
+    (await overview(tokenA)).calendarUpdates.some(
+      (n) => n.id === id && n.cancelled,
+    ),
+  );
+  assert.equal((await member("removed", 2)).status, 200);
+  assert.equal((await api(path, tokenB)).status, 404);
+  assert.equal((await read(4)).status, 404);
+  assert.equal(
+    (await edit(tokenB, { version: 4, cancelled: true })).status,
+    404,
+  );
+  assert.ok(!(await overview(tokenB)).calendarUpdates.some((n) => n.id === id));
+});
 test("PROJ-02 / TASK-04 · delegation, private notes, assignments and revocation", async () => {
   const base = "workspaces/" + workspace,
     overview = async (token) => (await api(base + "/overview", token)).json();
@@ -1180,6 +1296,23 @@ test("WS-05 · disabled modules exclude projections and reject new and replayed 
       [second],
     );
     assert.equal((await api(calendarRange, tokenA)).status, 403);
+    const disabledEvent = calendarPath + "/" + eventId;
+    assert.equal((await api(disabledEvent, tokenA)).status, 403);
+    assert.equal(
+      (await api(disabledEvent, tokenA, "PUT", { version: 1, cancelled: true }))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await api(disabledEvent + "/read", tokenA, "PUT", { version: 1 }))
+        .status,
+      403,
+    );
+    assert.deepEqual(
+      (await (await api(base + "/overview", tokenA)).json()).calendarUpdates,
+      [],
+    );
+
     assert.equal(
       (
         await api(calendarPath + "/" + eventId + "/rsvp", tokenA, "PUT", {

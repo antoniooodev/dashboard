@@ -34,6 +34,9 @@ export function isOpenTask(task: Task) {
   return !task.done && task.status !== "cancelled";
 }
 export interface CalendarEvent {
+  description: string;
+  cancelled: boolean;
+  event_version: number;
   id: string;
   title: string;
   project_id: string;
@@ -47,6 +50,10 @@ export interface Day {
   closed: number;
 }
 export interface Overview {
+  calendarUpdates: Pick<
+    CalendarEvent,
+    "id" | "title" | "event_day" | "cancelled" | "event_version"
+  >[];
   invitations: Pick<
     CalendarEvent,
     "id" | "title" | "event_day" | "project_id"

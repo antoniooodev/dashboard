@@ -527,6 +527,78 @@ try {
   await inbox
     .getByRole("button", { name: /Invito futuro/ })
     .waitFor({ state: "hidden" });
+  await openAgenda();
+  await deadlines.getByRole("button", { name: /^Invito futuro/ }).click();
+  const details = page.getByRole("dialog", { name: "Dettagli evento" });
+  await details.getByLabel("Titolo evento").fill("Riunione aggiornata");
+  await details.getByLabel("Descrizione").fill("Ordine del giorno condiviso");
+  await details
+    .getByLabel("Data evento")
+    .fill(futureDay.slice(0, 4) + "-11-02");
+  await details.getByRole("button", { name: "Salva modifiche" }).click();
+  await details.waitFor({ state: "hidden" });
+  const updated = deadlines.getByRole("button", {
+    name: /^Riunione aggiornata/,
+  });
+  const [opened] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === "GET" &&
+        /\/calendar\/events\/[0-9a-f-]+$/.test(r.url()),
+    ),
+    updated.click(),
+  ]);
+  const stored = await opened.json();
+
+  assert.equal(
+    await details.getByLabel("Descrizione").inputValue(),
+    "Ordine del giorno condiviso",
+  );
+  await details.getByLabel("Descrizione").fill("Bozza locale");
+  const concurrent = await context.request.put(opened.url(), {
+    headers: { Origin: origin },
+    data: {
+      title: stored.title,
+      event_day: stored.event_day,
+      description: "Revisione concorrente",
+      version: stored.event_version,
+    },
+  });
+  assert.equal(concurrent.status(), 200);
+  await details.getByRole("button", { name: "Salva modifiche" }).click();
+  await details.getByRole("alert").waitFor();
+  assert.equal(
+    await details.getByLabel("Descrizione").inputValue(),
+    "Bozza locale",
+  );
+  await details
+    .getByRole("button", { name: "Scarta la bozza e ricarica" })
+    .click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector("dialog textarea")?.value ===
+      "Revisione concorrente",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await details.getByRole("button", { name: "Annulla evento" }).click();
+  await checkAccessibility(page, "Confirm cancellation on mobile");
+  await details.getByRole("button", { name: "Mantieni evento" }).click();
+  await details.getByRole("button", { name: "Annulla evento" }).click();
+  await details.getByRole("button", { name: "Conferma annullamento" }).click();
+  await details.waitFor({ state: "hidden" });
+  await updated.click();
+  await details.getByText("Evento annullato", { exact: true }).waitFor();
+  assert.equal(
+    await details.getByRole("button", { name: "Salva modifiche" }).count(),
+    0,
+  );
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page
+      .getByRole("combobox", { name: "Partecipazione a Riunione aggiornata" })
+      .count(),
+    0,
+  );
   console.log(
     "PASS dashboard, Kanban, table, priority filtering, status transitions, task editing, notes persistence and conflicts, calendar navigation, project invitations and RSVP, workspace switching, responsive layout and accessibility.",
   );

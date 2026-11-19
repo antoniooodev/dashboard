@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { ProfileForm } from "./profile-form";
 import { SecurityCenter } from "./security-center";
+import { CalendarEventDetail } from "./calendar-event-detail";
 import { DeadlineCalendar } from "./deadline-calendar";
 import { TaskViews } from "./task-views";
 import { ProjectTeam, FreshLogin } from "./project-team";
@@ -56,7 +57,15 @@ const pages = [
 ] as const;
 type Page = (typeof pages)[number][0];
 type Modal =
-  "event" | "team" | "notes" | "edit" | "task" | "project" | "search" | null;
+  | "eventDetail"
+  | "event"
+  | "team"
+  | "notes"
+  | "edit"
+  | "task"
+  | "project"
+  | "search"
+  | null;
 const projectIcons = {
   violet: Layers3,
   blue: Boxes,
@@ -150,6 +159,12 @@ export default function Dashboard() {
   }, [modal, workspace]);
   const [teamProjectId, setTeamProjectId] = useState("");
   const [needsFresh, setNeedsFresh] = useState(false);
+  const [eventId, setEventId] = useState("");
+  function openEvent(id: string) {
+    setEventId(id);
+    setError("");
+    setModal("eventDetail");
+  }
   const [calendarDate, setCalendarDate] = useState("");
   const [editing, setEditing] = useState<Task | null>(null);
   const sidebar = useRef<HTMLElement>(null);
@@ -357,7 +372,7 @@ export default function Dashboard() {
           method === "POST"
             ? "La richiesta è già stata utilizzata con dati diversi. Riapri il modulo."
             : route.startsWith("calendar/")
-              ? "La risposta è cambiata. Verifica la risposta aggiornata e riprova."
+              ? "L’evento o la risposta sono cambiati. Verifica i dati aggiornati e riprova."
               : "L’attività è cambiata. Riaprila per modificare la versione aggiornata.",
         );
         setRefresh((r) => r + 1);
@@ -885,6 +900,55 @@ export default function Dashboard() {
                     </div>
                   ))}
               </div>
+              {data.calendarUpdates.length > 0 && (
+                <section
+                  className="card assignment-notices"
+                  aria-label="Aggiornamenti eventi"
+                >
+                  <header className="card-header">
+                    <h2>Aggiornamenti eventi</h2>
+                  </header>
+                  <div className="list">
+                    {data.calendarUpdates.map((event) => (
+                      <div className="event-notice" key={event.id}>
+                        <button
+                          className="agenda-row"
+                          onClick={() => {
+                            setCalendarDate(event.event_day);
+                            navigate("Agenda");
+                            openEvent(event.id);
+                          }}
+                        >
+                          <CalendarDays size={18} />
+                          <span className="row-body">
+                            <strong>{event.title}</strong>
+                            <small>
+                              {event.cancelled
+                                ? "Evento annullato"
+                                : "Evento aggiornato"}{" "}
+                              · {displayDay(event.event_day)}
+                            </small>
+                          </span>
+                        </button>
+                        <button
+                          className="secondary"
+                          aria-label={"Segna come letto: " + event.title}
+                          disabled={busy}
+                          onClick={() =>
+                            void mutate(
+                              "calendar/events/" + event.id + "/read",
+                              { version: event.event_version },
+                              "PUT",
+                            )
+                          }
+                        >
+                          Segna come letto
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
               {data.invitations.length > 0 && (
                 <section
                   className="card assignment-notices"
@@ -1023,6 +1087,7 @@ export default function Dashboard() {
               refresh={refresh}
               expire={expire}
               busy={busy}
+              openEvent={openEvent}
               respond={(event, response) =>
                 void mutate(
                   "calendar/events/" + event.id + "/rsvp",
@@ -1086,21 +1151,23 @@ export default function Dashboard() {
       {modal && data && (
         <Overlay
           title={
-            modal === "event"
-              ? "Nuovo evento di progetto"
-              : modal === "team"
-                ? teamProject
-                  ? "Team · " + teamProject.name
-                  : "Team"
-                : modal === "notes"
-                  ? "Note attività"
-                  : modal === "edit"
-                    ? "Modifica attività"
-                    : modal === "task"
-                      ? "Nuova attività"
-                      : modal === "project"
-                        ? "Nuovo progetto"
-                        : "Cerca nel workspace"
+            modal === "eventDetail"
+              ? "Dettagli evento"
+              : modal === "event"
+                ? "Nuovo evento di progetto"
+                : modal === "team"
+                  ? teamProject
+                    ? "Team · " + teamProject.name
+                    : "Team"
+                  : modal === "notes"
+                    ? "Note attività"
+                    : modal === "edit"
+                      ? "Modifica attività"
+                      : modal === "task"
+                        ? "Nuova attività"
+                        : modal === "project"
+                          ? "Nuovo progetto"
+                          : "Cerca nel workspace"
           }
           close={() => setModal(null)}
         >
@@ -1112,7 +1179,22 @@ export default function Dashboard() {
           {needsFresh && modal === "edit" && (
             <FreshLogin confirmed={() => setNeedsFresh(false)} />
           )}
-          {modal === "event" ? (
+          {modal === "eventDetail" && data.modules.calendar ? (
+            <CalendarEventDetail
+              refresh={refresh}
+              key={workspace + eventId}
+              path={"workspaces/" + workspace + "/calendar/events/" + eventId}
+              projects={byId}
+              expire={expire}
+              saved={(day) => {
+                setCalendarDate(day);
+                setModal(null);
+                setRefresh((n) => n + 1);
+              }}
+            />
+          ) : modal === "eventDetail" ? (
+            <p>Il calendario non è disponibile.</p>
+          ) : modal === "event" ? (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1148,6 +1230,10 @@ export default function Dashboard() {
                   max="9999-12-31"
                   defaultValue={calendarDate || today}
                 />
+              </label>
+              <label>
+                Descrizione
+                <textarea name="description" rows={3} maxLength={2000} />
               </label>
               <p>
                 L’evento dura tutto il giorno. I membri attuali del team

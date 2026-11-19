@@ -47,7 +47,7 @@ Phase 0 ends with a recorded decision. Phase 1 establishes trusted identity, ten
 2. **Assignment, history and in-app delivery (TASK-01/04, §5.10).** Implement versioned reassignment with an activity record and a transactional notification. Verify simultaneous reassignments, retry deduplication, recipient visibility and removal of access. Preserve independent permissions for private task notes.
 3. **Calendar views and shared events (CAL-01–04).** Extend personal deadlines to day and week views. Reuse project grants for events, invitations and RSVP. Check all-day boundaries, daylight-saving transitions and revocation before delivering event details.
 
-The first shared-calendar increment delivers single-day project events, roster invitations, personal RSVP and pending-invitation links. The next calendar increment covers versioned event edits and cancellation, including participant updates. Timed events and reminders follow with timezone and delivery tests.
+The first shared-calendar increment delivers single-day project events, roster invitations, personal RSVP and pending-invitation links. The subsequent delivery adds descriptions, versioned edits, cancellation, date reconfirmation and individually acknowledged participant updates. The next calendar increments are timed events with source timezones and reminders with delivery and revocation tests.
 
 The Owner approved the project lead and explicitly delegated manager policy on 18 November 2026 (PROJ-02, TASK-01/04, AC-03/04). Only the lead grants or revokes delegation. Existing personal tasks remain private unless their owner explicitly shares them through the task sharing endpoint.
 

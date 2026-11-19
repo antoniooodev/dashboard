@@ -126,3 +126,13 @@ CAL-01–03, WS-03/05, AC-03/04, §5.10. Working revision based on `e55774b`, 19
 ## Personal task view filters
 
 TASK-03, AC-03, NFR-07/08. Working revision based on `4668e88`, local macOS arm64 and Chromium. Verified project, exact status and priority together across list, table and Kanban, including empty intersections and a return to all projects. The project selector uses the existing scoped projection and project navigation. Other assignees' workloads remain outside the personal task views.
+
+## Event changes, cancellation and participant updates
+
+CAL-02/03, AC-03/04, §5.10, NFR-07/08. Calendar changes on top of `c93d76f`, 19 November 2026. Migration 015 gives existing events revision 1, keeps their RSVP tokens valid and publishes invitee-scoped projections under the runtime role. A project manager must also hold an event invitation. A date change invalidates earlier responses. Cancellation is terminal and retains an accessible entry for participants. The overview coalesces unread changes by event and checks recipient access at read time.
+
+| Executed checks | Result |
+|---|---|
+| PostgreSQL 18.6 and NestJS, two workspaces, active member, lead and delegated manager | 18 integration scenarios passed. Verified stale and simultaneous edits, retry deduplication, date reconfirmation, cancellation, update acknowledgement, revoked access and disabled Calendar. |
+| Chromium desktop and mobile, synthetic users, local macOS arm64 | The automated suite created, edited, moved and cancelled an event, kept a conflicting draft until explicit reload, and verified the read-only cancelled details. Mobile axe passed. Two separate signed-in browser contexts also exercised recipient-only notices, acknowledgement persistence, restricted detail controls and the accessible mobile inbox. |
+| Build and authentication | Lint, changed-source formatting, type checking, optimized build and the real Keycloak OIDC/TOTP regression passed locally. Timed events, reminders and external notification delivery remain separate work. |

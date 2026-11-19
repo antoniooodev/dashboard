@@ -69,10 +69,15 @@ export class DashboardController {
           [workspace, user],
         );
         const invitations = await db.query(
-          `SELECT e.id,e.title,e.event_day,e.project_id FROM calendar_invitations i
-           JOIN calendar_events e ON e.workspace_id=i.workspace_id AND e.id=i.event_id
-           WHERE i.workspace_id=$1 AND i.user_id=$2 AND i.response='pending' AND e.event_day>=current_date
-           ORDER BY e.event_day,e.title,e.id LIMIT 20`,
+          `SELECT id,title,event_day,project_id FROM calendar_entries
+           WHERE workspace_id=$1 AND NOT cancelled AND response='pending' AND event_day>=current_date
+           ORDER BY event_day,title,id LIMIT 20`,
+          [workspace],
+        );
+        const calendarUpdates = await db.query(
+          `SELECT id,title,event_day,cancelled,event_version FROM calendar_entries
+           WHERE workspace_id=$1 AND event_version>read_revision AND changed_by<>$2
+           ORDER BY changed_at DESC,id LIMIT 20`,
           [workspace, user],
         );
         const notices = await db.query(
@@ -88,6 +93,7 @@ export class DashboardController {
           tasks: tasks.rows,
           assignments: notices.rows,
           invitations: invitations.rows,
+          calendarUpdates: calendarUpdates.rows,
           trend: modules.tasks ? trend.rows : [],
           modules,
           canCreateProject:
