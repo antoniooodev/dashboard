@@ -267,6 +267,21 @@ try {
     .getByRole("button", { name: "Gestisci team di Design system" })
     .click();
   const team = page.getByRole("dialog", { name: "Team · Design system" });
+  await team.waitFor();
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: /^Design system/ })
+    .click();
+  await page
+    .getByRole("heading", { level: 1, name: "Design system" })
+    .waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .getByRole("button", { name: "Gestisci team di Design system" })
+    .click();
+  await team.waitFor();
+  await page.setViewportSize({ width: 1366, height: 900 });
   const candidate = team.getByRole("combobox", {
     name: "Membro del workspace",
   });

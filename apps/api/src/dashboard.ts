@@ -85,7 +85,7 @@ export class DashboardController {
       "overview",
       async (db, user, modules) => {
         const projects = await db.query(
-          `SELECT p.id,p.name,p.category,p.color,project_manager(p.workspace_id,p.id) AS can_manage,
+          `SELECT p.id,p.name,p.category,p.color,p.lead_id IS NOT NULL AS has_lead,project_manager(p.workspace_id,p.id) AS can_manage,
         EXISTS(SELECT 1 FROM project_members pm WHERE pm.workspace_id=p.workspace_id AND pm.project_id=p.id AND pm.user_id=$2) AS joined, count(t.id)::int AS total,
         count(t.completed_at)::int AS completed FROM projects p LEFT JOIN tasks t ON
         t.workspace_id=p.workspace_id AND t.project_id=p.id AND (NOT t.shared OR t.assignee_id=$2) WHERE p.workspace_id=$1

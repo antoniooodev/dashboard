@@ -168,6 +168,12 @@ small {
   font-size: 11px;
 }
 .nav-label,
+.heading-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .dayline {
   font-size: 10px;
   letter-spacing: 1.4px;

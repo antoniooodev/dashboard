@@ -147,7 +147,7 @@ export default function Dashboard() {
   useEffect(() => {
     creationKey.current = crypto.randomUUID();
   }, [modal, workspace]);
-  const [teamProject, setTeamProject] = useState<Project | null>(null);
+  const [teamProjectId, setTeamProjectId] = useState("");
   const [needsFresh, setNeedsFresh] = useState(false);
   const [calendarDate, setCalendarDate] = useState("");
   const [editing, setEditing] = useState<Task | null>(null);
@@ -305,7 +305,7 @@ export default function Dashboard() {
   function switchWorkspace(id: string) {
     generation.current++;
     setWorkspace(id);
-    setTeamProject(null);
+    setTeamProjectId("");
     setNeedsFresh(false);
     setCalendarDate("");
     setEditing(null);
@@ -421,6 +421,7 @@ export default function Dashboard() {
     }).format(new Date()),
     weekEnd = new Date(today + "T12:00:00Z");
   weekEnd.setUTCDate(weekEnd.getUTCDate() + 6);
+  const teamProject = byId.get(teamProjectId);
   const selected = byId.get(project),
     scoped = tasks.filter((t) => !project || t.project_id === project);
   const createProject =
@@ -478,6 +479,21 @@ export default function Dashboard() {
         </button>
         <span className={"priority " + t.priority}>{t.priority}</span>
       </div>
+    );
+  }
+  function teamButton(p: Project) {
+    return (
+      <button
+        className="secondary"
+        aria-label={(p.can_manage ? "Gestisci team di " : "Team di ") + p.name}
+        onClick={() => {
+          setTeamProjectId(p.id);
+          setError("");
+          setModal("team");
+        }}
+      >
+        Team
+      </button>
     );
   }
   function projectRow(p: Project) {
@@ -744,15 +760,18 @@ export default function Dashboard() {
                         : "Gestisci le attività assegnate a te."}
               </p>
             </div>
-            {canCreate && (
-              <button
-                className="primary"
-                onClick={() => setModal(createProject ? "project" : "task")}
-              >
-                <Plus size={17} />
-                {createProject ? "Nuovo progetto" : "Nuova attività"}
-              </button>
-            )}
+            <div className="heading-actions">
+              {page === "Le mie attività" && selected && teamButton(selected)}
+              {canCreate && (
+                <button
+                  className="primary"
+                  onClick={() => setModal(createProject ? "project" : "task")}
+                >
+                  <Plus size={17} />
+                  {createProject ? "Nuovo progetto" : "Nuova attività"}
+                </button>
+              )}
+            </div>
           </div>
           {error && !modal && (
             <div role="alert" className="error">
@@ -922,19 +941,7 @@ export default function Dashboard() {
               {projects.map((p) => (
                 <div className="project-team-row" key={p.id}>
                   {projectRow(p)}
-                  {p.can_manage && (
-                    <button
-                      className="secondary"
-                      aria-label={"Gestisci team di " + p.name}
-                      onClick={() => {
-                        setTeamProject(p);
-                        setModal("team");
-                        setError("");
-                      }}
-                    >
-                      Team
-                    </button>
-                  )}
+                  {teamButton(p)}
                 </div>
               ))}
               {!projects.length && (
@@ -999,7 +1006,9 @@ export default function Dashboard() {
         <Overlay
           title={
             modal === "team"
-              ? "Team · " + teamProject?.name
+              ? teamProject
+                ? "Team · " + teamProject.name
+                : "Team"
               : modal === "notes"
                 ? "Note attività"
                 : modal === "edit"
@@ -1020,13 +1029,23 @@ export default function Dashboard() {
           {needsFresh && modal === "edit" && (
             <FreshLogin confirmed={() => setNeedsFresh(false)} />
           )}
-          {modal === "team" && teamProject ? (
-            <ProjectTeam
-              key={workspace + teamProject.id}
-              path={"workspaces/" + workspace + "/projects/" + teamProject.id}
-              expire={expire}
-              changed={() => setRefresh((r) => r + 1)}
-            />
+          {modal === "team" ? (
+            teamProject?.can_manage ? (
+              <ProjectTeam
+                key={workspace + teamProject.id}
+                path={"workspaces/" + workspace + "/projects/" + teamProject.id}
+                expire={expire}
+                changed={() => setRefresh((r) => r + 1)}
+              />
+            ) : (
+              <p>
+                {!teamProject
+                  ? "Il progetto non è più disponibile in questo workspace."
+                  : !teamProject.has_lead
+                    ? "Per gestire questo team occorre prima assegnare un responsabile al progetto."
+                    : "La gestione del team è riservata al responsabile del progetto e ai suoi delegati."}
+              </p>
+            )
           ) : modal === "notes" && editing ? (
             <TaskNotes
               key={workspace + editing.id}

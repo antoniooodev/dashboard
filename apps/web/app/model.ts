@@ -1,4 +1,5 @@
 export interface Project {
+  has_lead: boolean;
   can_manage: boolean;
   joined: boolean;
   id: string;

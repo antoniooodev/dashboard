@@ -37,7 +37,7 @@ Each user with access to a task has a separate private plain-text notepad for it
 
 ## Project collaboration
 
-The creator of a new project is its lead. In **Progetti → Team**, the lead adds active workspace members and grants or revokes project-specific management delegation. Delegates can add and remove ordinary members and assign shared tasks. The lead retains control over other delegates and the lead seat. New Studio Atlas fixtures include a synthetic colleague for the roster workflow.
+The creator of a new project is its lead. The **Team** button appears in **Progetti** and in each project header. Members without management access see the applicable role requirement. From the Team panel, the lead adds active workspace members and grants or revokes project-specific management delegation. Delegates can add and remove ordinary members and assign shared tasks. The lead retains control over other delegates and the lead seat. New Studio Atlas fixtures include a synthetic colleague for the roster workflow.
 
 A project member can explicitly share their own task in its editor. The initial assignee is its author. Managers can then reassign it from the Team panel. Removing an assignee from the roster clears the assignment and advances the task revision in the same transaction. The task stays available to managers for reassignment. Rejoining the project does not restore the old assignment. Personal lists, project progress, charts, deadline views and search use the current user's workload. The overview shows the latest 20 current assignments made by another person and refreshes when the browser window regains focus.
 
@@ -52,7 +52,7 @@ Status and assignment events share the task revision cursor. The task editor sho
 
 These writes require authentication within the preceding ten minutes. HTTP 428 offers a new login using OIDC with a fresh authentication challenge. Only loopback development mode can rotate the current synthetic fixture session via local confirmation. Other workspace requests share a transaction-scoped PostgreSQL lock. Permission changes take that lock exclusively before evaluating grants or recording events. A stale roster or task revision returns 409.
 
-Migration 012 requires a trusted migration connection able to read every legacy task, including disabled workspaces and modules. It fails on filtered RLS reads. The transaction preserves legacy note authors, contents and revisions. It recovers project leads from creation receipts. For a legacy project without a receipt, a provisioner must verify its lead independently and set its initially empty `projects.lead_id` to a member of the same workspace. The database adds that lead to the roster. Personal tasks in that project continue to work before provisioning.
+Migration 012 requires a trusted migration connection able to read every legacy task, including disabled workspaces and modules. It fails on filtered RLS reads. The transaction preserves legacy note authors, contents and revisions. It recovers project leads from creation receipts. For a legacy project without a receipt, a provisioner must verify its lead independently and set its initially empty `projects.lead_id` to a member of the same workspace. The database adds that lead to the roster. Personal tasks in that project continue to work before provisioning. The embedded development database also restores recognizable Studio Atlas seed projects when the original workspace, project and synthetic identity share a creation transaction and there is one eligible fixture owner.
 
 ## Commands
 

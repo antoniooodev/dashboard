@@ -120,14 +120,18 @@ test("Migration 012 preserves private note revisions and establishes leads only 
       wid = randomUUID(),
       pid = randomUUID(),
       legacy = randomUUID(),
+      demo = randomUUID(),
       tid = randomUUID();
     await db.query(
-      "INSERT INTO identities(id,issuer,subject,name) VALUES($1,'qa','qa','QA')",
+      "INSERT INTO identities(id,issuer,subject,name) VALUES($1,'local-development','qa','QA')",
       [uid],
     );
-    await db.query("INSERT INTO workspaces(id,name) VALUES($1,'QA')", [wid]);
     await db.query(
-      "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+      "INSERT INTO workspaces(id,name) VALUES($1,'Studio Atlas')",
+      [wid],
+    );
+    await db.query(
+      "INSERT INTO memberships(workspace_id,user_id,may_create_projects) VALUES($1,$2,true)",
       [wid, uid],
     );
     await db.query(
@@ -141,6 +145,25 @@ test("Migration 012 preserves private note revisions and establishes leads only 
     await db.query(
       "INSERT INTO tasks(workspace_id,id,project_id,owner_id,title,due,priority,note_text,note_version) VALUES($1,$2,$3,$4,'QA',current_date,'Media','Legacy private text',7)",
       [wid, tid, pid, uid],
+    );
+    await db.query(
+      "INSERT INTO projects(workspace_id,id,name,category,color) VALUES($1,$2,'Design system','Design','violet')",
+      [wid, demo],
+    );
+    await db.query(
+      "INSERT INTO tasks(workspace_id,project_id,owner_id,title,due,priority) VALUES($1,$2,$3,'Demo',current_date,'Media')",
+      [wid, demo, uid],
+    );
+    await db.query("COMMIT");
+    await db.query("BEGIN");
+    const copy = randomUUID();
+    await db.query(
+      "INSERT INTO projects(workspace_id,id,name,category,color) SELECT workspace_id,$2,name,category,color FROM projects WHERE id=$1",
+      [demo, copy],
+    );
+    await db.query(
+      "INSERT INTO tasks(workspace_id,project_id,owner_id,title,due,priority) SELECT workspace_id,$2,owner_id,title,due,priority FROM tasks WHERE project_id=$1",
+      [demo, copy],
     );
     await db.query(
       await readFile(new URL("012_project_collaboration.sql", files), "utf8"),
@@ -162,6 +185,26 @@ test("Migration 012 preserves private note revisions and establishes leads only 
     assert.deepEqual(
       (await db.query("SELECT project_id,user_id FROM project_members")).rows,
       [{ project_id: pid, user_id: uid }],
+    );
+    const repair = await readFile(
+      new URL("../scripts/restore-demo-project-leads.sql", import.meta.url),
+      "utf8",
+    );
+    assert.equal((await db.query(repair)).rowCount, 1);
+    assert.equal((await db.query(repair)).rowCount, 0);
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT user_id FROM project_members WHERE project_id=$1",
+          [demo],
+        )
+      ).rows,
+      [{ user_id: uid }],
+    );
+    assert.equal(
+      (await db.query("SELECT lead_id FROM projects WHERE id=$1", [copy]))
+        .rows[0].lead_id,
+      null,
     );
     await db.query("COMMIT");
   } finally {
@@ -296,6 +339,11 @@ test("PROJ-02 / TASK-04 · delegation, private notes, assignments and revocation
     "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
     [workspace, userC],
   );
+  const restricted = (await overview(tokenB)).projects.find(
+    (p) => p.id === project,
+  );
+  assert.equal(restricted.has_lead, true);
+  assert.equal(restricted.can_manage, false);
   assert.equal((await api(team + "/team", tokenB)).status, 403);
   assert.equal(
     (

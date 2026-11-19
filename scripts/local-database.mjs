@@ -83,6 +83,15 @@ export async function startLocalDatabase(directory, port) {
       await db.query(await readFile(new URL(name, migrations), "utf8"));
       await db.query("INSERT INTO schema_migrations(name) VALUES($1)", [name]);
     }
+    const demoRepair = "restore-demo-project-leads.sql";
+    const recorded = await db.query(
+      "INSERT INTO schema_migrations(name) VALUES($1) ON CONFLICT DO NOTHING RETURNING name",
+      [demoRepair],
+    );
+    if (recorded.rowCount)
+      await db.query(
+        await readFile(new URL(demoRepair, import.meta.url), "utf8"),
+      );
     await db.query("GRANT INSERT ON workspace_modules TO dashboard_runtime");
     await db.query("COMMIT");
   } catch (error) {
