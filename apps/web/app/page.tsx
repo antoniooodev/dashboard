@@ -55,7 +55,8 @@ const pages = [
   ["Agenda", CalendarDays],
 ] as const;
 type Page = (typeof pages)[number][0];
-type Modal = "team" | "notes" | "edit" | "task" | "project" | "search" | null;
+type Modal =
+  "event" | "team" | "notes" | "edit" | "task" | "project" | "search" | null;
 const projectIcons = {
   violet: Layers3,
   blue: Boxes,
@@ -257,7 +258,9 @@ export default function Dashboard() {
             previous === "Panoramica" ||
             (previous === "Progetti"
               ? result.modules.projects
-              : result.modules.tasks)
+              : previous === "Agenda"
+                ? result.modules.tasks || result.modules.calendar
+                : result.modules.tasks)
               ? previous
               : "Panoramica",
           );
@@ -332,6 +335,12 @@ export default function Dashboard() {
       });
       if (scope === generation.current) {
         setModal(null);
+        if (
+          route === "calendar/events" &&
+          "event_day" in payload &&
+          typeof payload.event_day === "string"
+        )
+          setCalendarDate(payload.event_day);
         setRefresh((r) => r + 1);
       }
     } catch (e) {
@@ -347,8 +356,17 @@ export default function Dashboard() {
         setError(
           method === "POST"
             ? "La richiesta è già stata utilizzata con dati diversi. Riapri il modulo."
-            : "L’attività è cambiata. Riaprila per modificare la versione aggiornata.",
+            : route.startsWith("calendar/")
+              ? "La risposta è cambiata. Verifica la risposta aggiornata e riprova."
+              : "L’attività è cambiata. Riaprila per modificare la versione aggiornata.",
         );
+        setRefresh((r) => r + 1);
+      } else if (
+        e instanceof ApiError &&
+        e.status === 404 &&
+        route.startsWith("calendar/")
+      ) {
+        setError("L’invito o il progetto non è più disponibile.");
         setRefresh((r) => r + 1);
       } else setError("Operazione non riuscita. Verifica i dati e riprova.");
     } finally {
@@ -620,7 +638,9 @@ export default function Dashboard() {
                 title === "Panoramica" ||
                 (title === "Progetti"
                   ? data?.modules.projects
-                  : data?.modules.tasks),
+                  : title === "Agenda"
+                    ? data?.modules.tasks || data?.modules.calendar
+                    : data?.modules.tasks),
             )
             .map(([title, Icon]) => (
               <button
@@ -752,7 +772,7 @@ export default function Dashboard() {
                 {page === "Panoramica"
                   ? "Progetti, attività e scadenze del tuo workspace."
                   : page === "Agenda"
-                    ? "Le scadenze delle tue attività, giorno per giorno."
+                    ? "Scadenze personali e inviti agli eventi di progetto."
                     : page === "Progetti"
                       ? "Avanzamento delle tue attività per progetto."
                       : selected
@@ -762,6 +782,20 @@ export default function Dashboard() {
             </div>
             <div className="heading-actions">
               {page === "Le mie attività" && selected && teamButton(selected)}
+              {page === "Agenda" &&
+                data?.modules.calendar &&
+                projects.some((p) => p.can_manage) && (
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      setError("");
+                      setModal("event");
+                    }}
+                  >
+                    <CalendarDays size={17} />
+                    Nuovo evento
+                  </button>
+                )}
               {canCreate && (
                 <button
                   className="primary"
@@ -851,6 +885,38 @@ export default function Dashboard() {
                     </div>
                   ))}
               </div>
+              {data.invitations.length > 0 && (
+                <section
+                  className="card assignment-notices"
+                  aria-label="Inviti da confermare"
+                >
+                  <header className="card-header">
+                    <h2>Inviti da confermare</h2>
+                  </header>
+                  <div className="list">
+                    {data.invitations.map((event) => (
+                      <button
+                        key={event.id}
+                        className="agenda-row"
+                        onClick={() => {
+                          setCalendarDate(event.event_day);
+                          navigate("Agenda");
+                        }}
+                      >
+                        <CalendarDays size={18} />
+                        <span className="row-body">
+                          <strong>{event.title}</strong>
+                          <small>
+                            {byId.get(event.project_id)?.name} ·{" "}
+                            {displayDay(event.event_day)}
+                          </small>
+                        </span>
+                        <ChevronRight size={15} />
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
               {data.assignments.length > 0 && (
                 <section className="card assignment-notices">
                   <header className="card-header">
@@ -951,6 +1017,19 @@ export default function Dashboard() {
           )}
           {data && page === "Agenda" && (
             <DeadlineCalendar
+              key={workspace}
+              workspace={workspace}
+              calendarEnabled={data.modules.calendar}
+              refresh={refresh}
+              expire={expire}
+              busy={busy}
+              respond={(event, response) =>
+                void mutate(
+                  "calendar/events/" + event.id + "/rsvp",
+                  { version: event.version, response },
+                  "PUT",
+                )
+              }
               selected={calendarDate || today}
               today={today}
               select={setCalendarDate}
@@ -1005,19 +1084,21 @@ export default function Dashboard() {
       {modal && data && (
         <Overlay
           title={
-            modal === "team"
-              ? teamProject
-                ? "Team · " + teamProject.name
-                : "Team"
-              : modal === "notes"
-                ? "Note attività"
-                : modal === "edit"
-                  ? "Modifica attività"
-                  : modal === "task"
-                    ? "Nuova attività"
-                    : modal === "project"
-                      ? "Nuovo progetto"
-                      : "Cerca nel workspace"
+            modal === "event"
+              ? "Nuovo evento di progetto"
+              : modal === "team"
+                ? teamProject
+                  ? "Team · " + teamProject.name
+                  : "Team"
+                : modal === "notes"
+                  ? "Note attività"
+                  : modal === "edit"
+                    ? "Modifica attività"
+                    : modal === "task"
+                      ? "Nuova attività"
+                      : modal === "project"
+                        ? "Nuovo progetto"
+                        : "Cerca nel workspace"
           }
           close={() => setModal(null)}
         >
@@ -1029,7 +1110,61 @@ export default function Dashboard() {
           {needsFresh && modal === "edit" && (
             <FreshLogin confirmed={() => setNeedsFresh(false)} />
           )}
-          {modal === "team" ? (
+          {modal === "event" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void mutate(
+                  "calendar/events",
+                  Object.fromEntries(new FormData(e.currentTarget)),
+                );
+              }}
+            >
+              <label>
+                Titolo evento
+                <input name="title" required maxLength={160} autoFocus />
+              </label>
+              <label>
+                Progetto
+                <select name="project_id" required>
+                  {projects
+                    .filter((p) => p.can_manage)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label>
+                Data evento
+                <input
+                  name="event_day"
+                  type="date"
+                  required
+                  min="0001-01-01"
+                  max="9999-12-31"
+                  defaultValue={calendarDate || today}
+                />
+              </label>
+              <p>
+                L’evento dura tutto il giorno. I membri attuali del team
+                riceveranno un invito nella loro Agenda.
+              </p>
+              <footer>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setModal(null)}
+                >
+                  Annulla
+                </button>
+                <button className="primary" disabled={busy}>
+                  Crea e invita il team
+                </button>
+              </footer>
+            </form>
+          ) : modal === "team" ? (
             teamProject?.can_manage ? (
               <ProjectTeam
                 key={workspace + teamProject.id}

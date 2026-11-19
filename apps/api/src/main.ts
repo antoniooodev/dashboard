@@ -5,6 +5,7 @@ import type { Request, Response, NextFunction } from "express";
 import { IdentityController, local, origin } from "./identity.js";
 import { DashboardController } from "./dashboard.js";
 import { CollaborationController } from "./collaboration.js";
+import { CalendarController } from "./calendar.js";
 import { pool } from "./database.js";
 
 @Module({
@@ -12,6 +13,7 @@ import { pool } from "./database.js";
     IdentityController,
     DashboardController,
     CollaborationController,
+    CalendarController,
   ],
 })
 class DashboardModule {}

@@ -309,6 +309,137 @@ test("Private tasks remain hidden from an active same-workspace peer", async () 
   assert.ok(data.projects.every((p) => p.total === 0));
   assert.ok(data.trend.every((d) => d.opened === 0 && d.closed === 0));
 });
+test("CAL-01/02/03 · all-day invitations follow the roster at creation and individual RSVP revisions", async () => {
+  const base = "workspaces/" + workspace;
+  const project = await (
+    await api(base + "/projects", tokenA, "POST", {
+      name: "Planning",
+      category: "QA",
+      color: "blue",
+    })
+  ).json();
+  const route = base + "/calendar/events";
+  const query = "?from=2027-03-28&to=2027-03-28";
+  const list = async (token) => (await api(route + query, token)).json();
+  const draft = {
+    project_id: project.id,
+    title: "Team planning",
+    event_day: "2027-03-28",
+  };
+  const member = (role, version) =>
+    api(base + "/projects/" + project.id + "/members/" + userB, tokenA, "PUT", {
+      role,
+      version,
+    });
+  const key = randomUUID();
+  const create = (body, token = tokenA) =>
+    fetch(origin + "/api/v1/" + route, {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Cookie: token,
+        "Content-Type": "application/json",
+        "Idempotency-Key": key,
+      },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await api(route + query, null)).status, 401);
+  assert.equal(
+    (await api(route + "?from=2027-03-28&to=2028-03-28", tokenA)).status,
+    400,
+  );
+  assert.equal(
+    (await create({ ...draft, event_day: "2027-02-30" })).status,
+    400,
+  );
+  assert.equal((await api(route, tokenB, "POST", draft)).status, 403);
+  assert.equal(
+    (
+      await api(
+        "workspaces/" + second + "/calendar/events",
+        tokenA,
+        "POST",
+        draft,
+      )
+    ).status,
+    404,
+  );
+  const early = await api(route, tokenA, "POST", {
+    ...draft,
+    title: "Before invitation",
+  });
+  assert.equal(early.status, 201);
+  assert.equal((await member("member", 0)).status, 200);
+  assert.deepEqual(await list(tokenB), []);
+  const creations = await Promise.all([create(draft), create(draft)]);
+  assert.deepEqual(
+    creations.map((r) => r.status),
+    [201, 201],
+  );
+  const [{ id }, duplicate] = await Promise.all(creations.map((r) => r.json()));
+  assert.equal(duplicate.id, id);
+  assert.equal((await create({ ...draft, title: "Different" })).status, 409);
+  const inbox = async (token) =>
+    (await (await api(base + "/overview", token)).json()).invitations;
+  const future = await api(route, tokenA, "POST", {
+    ...draft,
+    event_day: "9999-03-28",
+  });
+  const futureId = (await future.json()).id;
+  assert.ok((await inbox(tokenB)).some((event) => event.id === futureId));
+  assert.equal(
+    (
+      await api(route + "/" + futureId + "/rsvp", tokenB, "PUT", {
+        response: "tentative",
+        version: 1,
+      })
+    ).status,
+    200,
+  );
+  assert.ok(!(await inbox(tokenB)).some((event) => event.id === futureId));
+  assert.ok((await inbox(tokenA)).some((event) => event.id === futureId));
+  const [invitation] = await list(tokenB);
+  assert.equal(invitation.id, id);
+  assert.equal(invitation.event_day, "2027-03-28");
+  assert.deepEqual(
+    await (await api(route + "?from=2027-03-29&to=2027-03-29", tokenB)).json(),
+    [],
+  );
+  const reply = (response, version = 1) =>
+    api(route + "/" + id + "/rsvp", tokenB, "PUT", { response, version });
+  const responses = await Promise.all([reply("accepted"), reply("declined")]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+  const saved = await responses.find((r) => r.ok).json();
+  assert.equal(saved.version, 2);
+  assert.deepEqual(await (await reply(saved.response)).json(), saved);
+  assert.equal(
+    (await list(tokenA)).find((e) => e.id === id).response,
+    "pending",
+  );
+  assert.deepEqual(
+    await (
+      await api("workspaces/" + second + "/calendar/events" + query, tokenA)
+    ).json(),
+    [],
+  );
+  assert.equal((await member("removed", 1)).status, 200);
+  assert.deepEqual(await list(tokenB), []);
+  assert.deepEqual(await inbox(tokenB), []);
+  assert.equal((await reply("accepted", 2)).status, 404);
+  assert.equal((await member("delegate", 2)).status, 200);
+  assert.deepEqual(await list(tokenB), []);
+  const delegated = { ...draft, title: "Delegate invitation" };
+  assert.equal((await create(delegated, tokenB)).status, 201);
+  assert.equal((await list(tokenB)).length, 1);
+  assert.equal((await member("removed", 3)).status, 200);
+  assert.equal((await member("delegate", 4)).status, 200);
+  assert.equal((await create(delegated, tokenB)).status, 404);
+  assert.deepEqual(await list(tokenB), []);
+  assert.equal(
+    (await client.query("SELECT id FROM calendar_events")).rowCount,
+    0,
+  );
+});
 test("PROJ-02 / TASK-04 · delegation, private notes, assignments and revocation", async () => {
   const base = "workspaces/" + workspace,
     overview = async (token) => (await api(base + "/overview", token)).json();
@@ -1031,6 +1162,38 @@ test("WS-05 · disabled modules exclude projections and reject new and replayed 
     );
     const disabled = await (await api(base + "/overview", tokenA)).json();
     assert.equal(disabled.modules.tasks, false);
+    const calendarPath = base + "/calendar/events";
+    const event = await api(calendarPath, tokenA, "POST", {
+      project_id: project.id,
+      title: "Tasks disabled",
+      event_day: "9999-12-31",
+    });
+    assert.equal(event.status, 201);
+    const eventId = (await event.json()).id;
+    const calendarRange = calendarPath + "?from=9999-12-31&to=9999-12-31";
+    assert.equal(
+      (await (await api(calendarRange, tokenA)).json())[0].id,
+      eventId,
+    );
+    await owner.query(
+      "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='calendar'",
+      [second],
+    );
+    assert.equal((await api(calendarRange, tokenA)).status, 403);
+    assert.equal(
+      (
+        await api(calendarPath + "/" + eventId + "/rsvp", tokenA, "PUT", {
+          version: 1,
+          response: "accepted",
+        })
+      ).status,
+      403,
+    );
+    assert.deepEqual(
+      (await (await api(base + "/overview", tokenA)).json()).invitations,
+      [],
+    );
+
     assert.equal(
       (
         await api(taskPath, tokenA, "PATCH", {
@@ -1068,7 +1231,7 @@ test("WS-05 · disabled modules exclude projections and reject new and replayed 
       403,
     );
     await owner.query(
-      "INSERT INTO workspace_modules VALUES ($1,'projects'),($1,'tasks')",
+      "INSERT INTO workspace_modules VALUES ($1,'projects'),($1,'tasks'),($1,'calendar')",
       [second],
     );
     assert.equal(

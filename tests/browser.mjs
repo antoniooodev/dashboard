@@ -48,10 +48,10 @@ try {
       .click();
   await openAgenda();
   const calendar = page.getByRole("region", { name: "Calendario scadenze" });
-  const deadlines = page.getByRole("region", { name: "Scadenze del giorno" });
+  const deadlines = page.getByRole("region", { name: "Impegni del giorno" });
   const openNotes = (tab = page) =>
     tab
-      .getByRole("region", { name: "Scadenze del giorno" })
+      .getByRole("region", { name: "Impegni del giorno" })
       .getByRole("button", { name: "Note di Verifica interfaccia" })
       .click();
   await openNotes();
@@ -381,9 +381,7 @@ try {
     .getByRole("button", { name: "Agenda" })
     .click();
   await page.getByRole("heading", { name: "Agenda", exact: true }).waitFor();
-  await deadlines
-    .getByText("Nessuna scadenza aperta per questo giorno.")
-    .waitFor();
+  await deadlines.getByText("Nessun impegno per questo giorno.").waitFor();
   await checkAccessibility(page, "Mobile agenda");
   assert.equal(
     await page.evaluate(
@@ -395,7 +393,7 @@ try {
   const showView = (name) =>
     calendarViews.getByRole("button", { name, exact: true }).click();
   await showView("Elenco");
-  await calendar.getByText("Nessuna scadenza aperta in questo mese.").waitFor();
+  await calendar.getByText("Nessun impegno in questo mese.").waitFor();
   await page.setViewportSize({ width: 1366, height: 900 });
   await page
     .getByRole("button", { name: "Nuova attività", exact: true })
@@ -418,13 +416,46 @@ try {
   await deadlines
     .getByRole("button", { name: "Note di Cambio ora legale" })
     .waitFor();
+  await page.getByRole("button", { name: "Nuovo evento", exact: true }).click();
+  const eventForm = page.getByRole("dialog", {
+    name: "Nuovo evento di progetto",
+  });
+  assert.equal(
+    await eventForm.getByLabel("Data evento").inputValue(),
+    "2027-03-28",
+  );
+  await eventForm.getByLabel("Titolo evento").fill("Revisione di progetto");
+  await checkAccessibility(page, "Create project event");
+  await eventForm
+    .getByRole("button", { name: "Crea e invita il team" })
+    .click();
+  await eventForm.waitFor({ state: "hidden" });
+  const participation = page.getByRole("combobox", {
+    name: "Partecipazione a Revisione di progetto",
+  });
+  await participation.selectOption("accepted");
+  await page.waitForFunction(
+    () =>
+      document.querySelector(
+        'select[aria-label="Partecipazione a Revisione di progetto"]',
+      )?.value === "accepted" &&
+      !document.querySelector(
+        'select[aria-label="Partecipazione a Revisione di progetto"]',
+      ).disabled,
+  );
+  await showView("Elenco");
+  assert.equal(
+    await calendar
+      .getByRole("combobox", { name: "Partecipazione a Revisione di progetto" })
+      .inputValue(),
+    "accepted",
+  );
+  await showView("Giorno");
   await calendar.getByRole("button", { name: "Giorno successivo" }).click();
   await calendar
     .getByRole("heading", { name: /lunedì 29 marzo 2027/i })
     .waitFor();
-  await deadlines
-    .getByText("Nessuna scadenza aperta per questo giorno.")
-    .waitFor();
+  await deadlines.getByText("Nessun impegno per questo giorno.").waitFor();
   await calendar.getByRole("button", { name: "Giorno precedente" }).click();
   await showView("Settimana");
   assert.equal(await calendar.getByRole("cell").count(), 7);
@@ -446,8 +477,34 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.getByRole("button", { name: "Nuovo evento", exact: true }).click();
+  await eventForm.getByLabel("Titolo evento").fill("Invito futuro");
+  const futureDay = new Date().getUTCFullYear() + 2 + "-10-31";
+  await eventForm.getByLabel("Data evento").fill(futureDay);
+  await eventForm
+    .getByRole("button", { name: "Crea e invita il team" })
+    .click();
+  await eventForm.waitFor({ state: "hidden" });
+  await page.reload();
+  const inbox = page.getByRole("region", { name: "Inviti da confermare" });
+  await inbox.getByRole("button", { name: /Invito futuro/ }).click();
+  const futureResponse = deadlines.getByRole("combobox", {
+    name: "Partecipazione a Invito futuro",
+  });
+  await futureResponse.selectOption("declined");
+  await page.waitForFunction(
+    () =>
+      document.querySelector(
+        'select[aria-label="Partecipazione a Invito futuro"]',
+      )?.value === "declined",
+  );
+  await openOverview();
+  await inbox
+    .getByRole("button", { name: /Invito futuro/ })
+    .waitFor({ state: "hidden" });
   console.log(
-    "PASS dashboard, Kanban, table, priority filtering, status transitions, task editing, notes persistence and conflicts, calendar navigation, workspace switching, responsive layout and accessibility.",
+    "PASS dashboard, Kanban, table, priority filtering, status transitions, task editing, notes persistence and conflicts, calendar navigation, project invitations and RSVP, workspace switching, responsive layout and accessibility.",
   );
 } finally {
   await browser.close();

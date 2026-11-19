@@ -33,15 +33,27 @@ export interface Task {
 export function isOpenTask(task: Task) {
   return !task.done && task.status !== "cancelled";
 }
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  project_id: string;
+  event_day: string;
+  response: "pending" | "accepted" | "tentative" | "declined";
+  version: number;
+}
 export interface Day {
   day: string;
   opened: number;
   closed: number;
 }
 export interface Overview {
+  invitations: Pick<
+    CalendarEvent,
+    "id" | "title" | "event_day" | "project_id"
+  >[];
   assignments: { id: string; title: string; occurred_at: string }[];
   canCreateProject: boolean;
-  modules: { projects: boolean; tasks: boolean };
+  modules: { projects: boolean; tasks: boolean; calendar: boolean };
   projects: Project[];
   tasks: Task[];
   trend: Day[];

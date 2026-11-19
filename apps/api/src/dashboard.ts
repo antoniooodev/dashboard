@@ -15,46 +15,9 @@ import {
   Query,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { randomUUID } from "node:crypto";
-import type { PoolClient } from "pg";
-import { digest, inWorkspace } from "./database.js";
+import { field, uuid, reserveCreation } from "./creation.js";
+import { inWorkspace } from "./database.js";
 import { session } from "./identity.js";
-
-function field(body: unknown, key: string, limit: number) {
-  const value =
-    body && typeof body === "object" ? Reflect.get(body, key) : null;
-  if (typeof value !== "string" || !value.trim() || value.trim().length > limit)
-    throw new BadRequestException();
-  return value.trim();
-}
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// The receipt and resource share a transaction. A failed creation rolls back both.
-async function reserveCreation(
-  db: PoolClient,
-  workspace: string,
-  user: string,
-  operation: "task" | "project",
-  key: string | undefined,
-  fields: string[],
-) {
-  const id = randomUUID();
-  if (key === undefined) return { id, replay: false };
-  if (!uuid.test(key)) throw new BadRequestException();
-  const fingerprint = digest(JSON.stringify(fields));
-  const args = [workspace, user, operation, key];
-  const inserted = await db.query(
-    "INSERT INTO create_requests(workspace_id,user_id,operation,request_id,fingerprint,resource_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING",
-    [...args, fingerprint, id],
-  );
-  if (inserted.rowCount) return { id, replay: false };
-  const { rows } = await db.query(
-    "SELECT resource_id,fingerprint FROM create_requests WHERE workspace_id=$1 AND user_id=$2 AND operation=$3 AND request_id=$4",
-    args,
-  );
-  if (rows[0]?.fingerprint !== fingerprint) throw new ConflictException();
-  return { id: rows[0].resource_id as string, replay: true };
-}
 
 function taskFields(body: unknown) {
   const title = field(body, "title", 160),
@@ -105,6 +68,13 @@ export class DashboardController {
         FROM generate_series(current_date-13,current_date, interval '1 day') d ORDER BY d`,
           [workspace, user],
         );
+        const invitations = await db.query(
+          `SELECT e.id,e.title,e.event_day,e.project_id FROM calendar_invitations i
+           JOIN calendar_events e ON e.workspace_id=i.workspace_id AND e.id=i.event_id
+           WHERE i.workspace_id=$1 AND i.user_id=$2 AND i.response='pending' AND e.event_day>=current_date
+           ORDER BY e.event_day,e.title,e.id LIMIT 20`,
+          [workspace, user],
+        );
         const notices = await db.query(
           `SELECT t.id,t.title,e.occurred_at FROM tasks t JOIN LATERAL (SELECT actor_id,occurred_at FROM assignment_events WHERE workspace_id=t.workspace_id AND task_id=t.id ORDER BY version DESC LIMIT 1) e ON true WHERE t.workspace_id=$1 AND t.shared AND t.assignee_id=$2 AND e.actor_id<>$2 ORDER BY e.occurred_at DESC LIMIT 20`,
           [workspace, user],
@@ -117,6 +87,7 @@ export class DashboardController {
           projects: projects.rows,
           tasks: tasks.rows,
           assignments: notices.rows,
+          invitations: invitations.rows,
           trend: modules.tasks ? trend.rows : [],
           modules,
           canCreateProject:

@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { Task, Project } from "./model";
+import {
+  ApiError,
+  request,
+  type CalendarEvent,
+  type Task,
+  type Project,
+} from "./model";
 
 const arrowOffsets: Record<string, number | undefined> = {
   ArrowRight: 1,
@@ -36,6 +42,12 @@ function offsetDay(date: Date, offset: number) {
 }
 
 export function DeadlineCalendar({
+  workspace,
+  calendarEnabled,
+  refresh,
+  expire,
+  busy,
+  respond,
   selected,
   today,
   select,
@@ -43,6 +55,12 @@ export function DeadlineCalendar({
   projects,
   renderTask,
 }: {
+  workspace: string;
+  calendarEnabled: boolean;
+  refresh: number;
+  expire: () => void;
+  busy: boolean;
+  respond: (event: CalendarEvent, response: string) => void;
   selected: string;
   today: string;
   select: (day: string) => void;
@@ -78,11 +96,73 @@ export function DeadlineCalendar({
         ? periodLabel.formatRange(weekStart, offsetDay(weekStart, 6))
         : monthLabel.format(active);
 
-  const byDay = new Map<string, Task[]>();
-  for (const task of tasks) {
-    const bucket = byDay.get(task.due);
-    if (bucket) bucket.push(task);
-    else byDay.set(task.due, [task]);
+  const first = mode === "Giorno" ? active : gridStart;
+  const last = mode === "Giorno" ? active : offsetDay(gridStart, weeks * 7 - 1);
+  const from = supportedDay(first) ? isoDay(first) : "0001-01-01";
+  const to = supportedDay(last) ? isoDay(last) : "9999-12-31";
+  const path =
+    "workspaces/" + workspace + "/calendar/events?from=" + from + "&to=" + to;
+  const [load, setLoad] = useState<{
+    path: string;
+    refresh: number;
+    events: CalendarEvent[];
+    failed: boolean;
+  } | null>(null);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!calendarEnabled) return;
+    const abort = new AbortController();
+    request<CalendarEvent[]>(path, { signal: abort.signal }).then(
+      (events) => {
+        if (!abort.signal.aborted)
+          setLoad({ path, refresh, events, failed: false });
+      },
+      (error) => {
+        if (!abort.signal.aborted) {
+          setLoad({ path, refresh, events: [], failed: true });
+          if (error instanceof ApiError && error.status === 401) expire();
+        }
+      },
+    );
+    return () => abort.abort();
+  }, [calendarEnabled, path, refresh, expire, retry]);
+  const current =
+    calendarEnabled && load?.path === path && load.refresh === refresh
+      ? load
+      : null;
+  const byDay = new Map<string, (Task | CalendarEvent)[]>();
+  for (const item of [...(current?.events ?? []), ...tasks]) {
+    const day = "event_day" in item ? item.event_day : item.due;
+    const bucket = byDay.get(day);
+    if (bucket) bucket.push(item);
+    else byDay.set(day, [item]);
+  }
+  function renderItem(item: Task | CalendarEvent) {
+    if (!("event_day" in item)) return renderTask(item);
+    return (
+      <div className="task-row event-row" key={"event-" + item.id}>
+        <div className="row-body">
+          <strong>{item.title}</strong>
+          <small>
+            {projects.get(item.project_id)?.name} · Evento di un giorno
+          </small>
+        </div>
+        <select
+          className="task-status-control"
+          aria-label={"Partecipazione a " + item.title}
+          value={item.response}
+          disabled={busy}
+          onChange={(e) => respond(item, e.target.value)}
+        >
+          <option value="pending" disabled>
+            Da confermare
+          </option>
+          <option value="accepted">Partecipo</option>
+          <option value="tentative">Forse</option>
+          <option value="declined">Non partecipo</option>
+        </select>
+      </div>
+    );
   }
   const monthDays =
     mode === "Elenco"
@@ -90,7 +170,7 @@ export function DeadlineCalendar({
           .filter((day) => day.slice(0, 7) === selected.slice(0, 7))
           .sort()
       : [];
-  const selectedTasks = byDay.get(selected) ?? [];
+  const selectedItems = byDay.get(selected) ?? [];
   const focusDay = useRef(false);
   const selectedButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -119,7 +199,16 @@ export function DeadlineCalendar({
           </button>
         ))}
       </div>
-      <section className="card" aria-label="Calendario scadenze">
+      {calendarEnabled && !current && (
+        <p role="status">Caricamento degli eventi…</p>
+      )}
+      {current?.failed && (
+        <p role="alert" className="error">
+          Caricamento degli eventi non riuscito.{" "}
+          <button onClick={() => setRetry((n) => n + 1)}>Riprova</button>
+        </p>
+      )}
+      <section className="card" aria-label="Calendario scadenze ed eventi">
         <header className="card-header calendar-header">
           <h2 aria-live="polite">{title}</h2>
           <div className="calendar-controls">
@@ -167,8 +256,8 @@ export function DeadlineCalendar({
                     const items = byDay.get(day) ?? [];
                     const count =
                       items.length === 1
-                        ? "1 scadenza"
-                        : items.length + " scadenze";
+                        ? "1 impegno"
+                        : items.length + " impegni";
                     return (
                       <td key={weekday}>
                         <button
@@ -238,36 +327,35 @@ export function DeadlineCalendar({
                     {dayLabel.format(new Date(day + "T00:00:00Z"))}
                   </button>
                 </h3>
-                {byDay.get(day)?.map(renderTask)}
+                {byDay.get(day)?.map(renderItem)}
               </section>
             ))}
-            {!monthDays.length && (
-              <p className="empty">Nessuna scadenza aperta in questo mese.</p>
-            )}
+            {!monthDays.length &&
+              (!calendarEnabled || (current && !current.failed)) && (
+                <p className="empty">Nessun impegno in questo mese.</p>
+              )}
           </div>
         )}
       </section>
       {mode !== "Elenco" && (
-        <section className="card" aria-label="Scadenze del giorno">
+        <section className="card" aria-label="Impegni del giorno">
           <header className="card-header calendar-header">
             <h2>
               {mode === "Giorno"
-                ? "Scadenze del giorno"
+                ? "Impegni del giorno"
                 : dayLabel.format(active)}
             </h2>
             <small>
-              {selectedTasks.length}{" "}
-              {selectedTasks.length === 1 ? "scadenza" : "scadenze"}
+              {selectedItems.length}{" "}
+              {selectedItems.length === 1 ? "impegno" : "impegni"}
             </small>
           </header>
           <div className="list">
-            {selectedTasks.length ? (
-              selectedTasks.map(renderTask)
-            ) : (
-              <p className="empty">
-                Nessuna scadenza aperta per questo giorno.
-              </p>
-            )}
+            {selectedItems.length
+              ? selectedItems.map(renderItem)
+              : (!calendarEnabled || (current && !current.failed)) && (
+                  <p className="empty">Nessun impegno per questo giorno.</p>
+                )}
           </div>
         </section>
       )}

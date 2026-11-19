@@ -47,7 +47,7 @@ export async function createFixtures(db: PoolClient) {
       ])
     ).rows[0].id;
     await db.query(
-      "INSERT INTO workspace_modules VALUES ($1,'projects'),($1,'tasks')",
+      "INSERT INTO workspace_modules VALUES ($1,'projects'),($1,'tasks'),($1,'calendar')",
       [workspace],
     );
     await db.query(

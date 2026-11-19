@@ -54,6 +54,18 @@ These writes require authentication within the preceding ten minutes. HTTP 428 o
 
 Migration 012 requires a trusted migration connection able to read every legacy task, including disabled workspaces and modules. It fails on filtered RLS reads. The transaction preserves legacy note authors, contents and revisions. It recovers project leads from creation receipts. For a legacy project without a receipt, a provisioner must verify its lead independently and set its initially empty `projects.lead_id` to a member of the same workspace. The database adds that lead to the roster. Personal tasks in that project continue to work before provisioning. The embedded development database also restores recognizable Studio Atlas seed projects when the original workspace, project and synthetic identity share a creation transaction and there is one eligible fixture owner.
 
+## Project calendar
+
+In **Agenda → Nuovo evento**, a project lead or delegate creates a single-day event and invites the current active project team, including the organizer. The four calendar views place events alongside personal task deadlines. Each invitation has a private participation response. **Panoramica → Inviti da confermare** opens the selected date for any of the next 20 pending invitations, ordered by date. Removing a project member deletes their invitations. Adding someone later only affects future invitation lists.
+
+Migration 014 introduces the `calendar` workspace module for project events. Both Projects and Calendar must be enabled. Task deadlines still require Tasks. The embedded development launcher enables Calendar in existing synthetic workspaces at upgrade and in new fixtures. Other environments require explicit workspace activation.
+
+| Workspace route under `/api/v1/workspaces/{workspace}` | Contract |
+|---|---|
+| `POST calendar/events` | Accepts `project_id`, `title` and an ISO civil date in `event_day`. The event and invitations commit together. A UUID `Idempotency-Key` deduplicates creation. |
+| `GET calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | Returns the caller's invitations and RSVP versions in an inclusive interval of up to 42 days. |
+| `PUT calendar/events/{id}/rsvp` | Accepts `response` (`accepted`, `tentative` or `declined`) and the invitation's expected `version`. A repeated response returns the stored revision. A conflicting change returns 409. |
+
 ## Commands
 
 | Command | Purpose |

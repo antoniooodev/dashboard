@@ -113,3 +113,12 @@ PROJ-02 / AC-03 / NFR-07. Verified on the working revision based on `5eabb19`, o
 The development-only upgrade restored 132 historical Studio Atlas seed projects on the persistent development instance. One pre-existing project lacked sufficient provenance and retained its empty lead. A disposable upgrade rehearsal also checked that a later same-name copy remains unassigned, the original lead enters the roster, and a second repair changes zero rows.
 
 All 16 integration scenarios, lint, formatting, type checking, build and browser acceptance passed locally. Chromium exercised the list entry and the mobile project header. A separate signed-in synthetic session checked both restricted explanations and observed zero roster requests when opening them. The production lead provisioning policy remains in effect.
+
+## Project calendar invitations and RSVP
+
+CAL-01–03, WS-03/05, AC-03/04, §5.10. Working revision based on `e55774b`, 19 November 2026. Delivered single-day project events, snapshot invitations to active team members, personal RSVP and a pending-invitation overview. The project calendar requires explicit module activation outside local development. Timed events with source timezones, editing, cancellation and reminders remain open.
+
+| Environment and checks | Result |
+|---|---|
+| Real PostgreSQL 18.6, restricted runtime role and synthetic users across two workspaces | 17 integration scenarios passed. Calendar checks covered duplicate creation, conflicting payloads, concurrent and repeated RSVP, per-user privacy, range boundaries, invalid dates, role and module denial, invites after joining, removal, rejoining and access checks on command replay. Disabling Tasks preserved events. Disabling Calendar hid the overview invitations and denied listing and RSVP. |
+| Chromium, macOS arm64, Node 22.23.5 | The browser created an event on the Europe/Rome spring clock-change date, responded from Agenda, found the response in the monthly list, reloaded the dashboard and opened a future invitation from the overview. The browser suite passed with desktop and mobile axe checks. Lint, source formatting, type checking, the real Keycloak authentication suite and the optimized build passed locally. |

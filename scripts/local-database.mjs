@@ -81,6 +81,13 @@ export async function startLocalDatabase(directory, port) {
       );
       if (applied.rowCount) continue;
       await db.query(await readFile(new URL(name, migrations), "utf8"));
+      if (name === "014_project_calendar.sql")
+        await db.query(
+          `INSERT INTO workspace_modules
+           SELECT DISTINCT m.workspace_id,'calendar' FROM memberships m JOIN identities i ON i.id=m.user_id
+           WHERE i.issuer='local-development' AND workspace_module_enabled(m.workspace_id,'projects')
+           ON CONFLICT DO NOTHING`,
+        );
       await db.query("INSERT INTO schema_migrations(name) VALUES($1)", [name]);
     }
     const demoRepair = "restore-demo-project-leads.sql";

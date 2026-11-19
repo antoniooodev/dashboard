@@ -46,11 +46,11 @@ export async function currentUser(db: PoolClient, token: string) {
 export async function inWorkspace<T>(
   token: string,
   workspace: string,
-  module: "overview" | "projects" | "tasks",
+  module: "overview" | "projects" | "tasks" | "calendar",
   action: (
     db: PoolClient,
     id: string,
-    modules: { projects: boolean; tasks: boolean },
+    modules: { projects: boolean; tasks: boolean; calendar: boolean },
   ) => Promise<T>,
   changeAccess = false,
 ) {
@@ -73,7 +73,7 @@ export async function inWorkspace<T>(
       [workspace, user.id],
     );
     const { rows } = await db.query(
-      "SELECT workspace_module_enabled($1,'projects') AS projects,workspace_module_enabled($1,'tasks') AS tasks",
+      "SELECT workspace_module_enabled($1,'projects') AS projects,workspace_module_enabled($1,'tasks') AS tasks, workspace_module_enabled($1,'calendar') AS calendar",
       [workspace],
     );
     if (module !== "overview" && !rows[0][module])
