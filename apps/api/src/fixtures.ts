@@ -47,7 +47,7 @@ export async function createFixtures(db: PoolClient) {
       ])
     ).rows[0].id;
     await db.query(
-      "INSERT INTO workspace_modules VALUES ($1,'projects'),($1,'tasks'),($1,'calendar')",
+      "INSERT INTO workspace_modules VALUES ($1,'projects'),($1,'tasks'),($1,'calendar'),($1,'notes'),($1,'storage')",
       [workspace],
     );
     await db.query(
@@ -58,6 +58,18 @@ export async function createFixtures(db: PoolClient) {
       "SELECT set_config('app.workspace_id',$1,true),set_config('app.user_id',$2,true)",
       [workspace, user],
     );
+    await db.query("INSERT INTO workspace_team_managers VALUES($1,$2)", [
+      workspace,
+      user,
+    ]);
+    await db.query(
+      "INSERT INTO workspace_storage_policies(workspace_id,quota_bytes,retention_days) VALUES($1,104857600,30)",
+      [workspace],
+    );
+    await db.query("INSERT INTO workspace_storage_managers VALUES($1,$2)", [
+      workspace,
+      user,
+    ]);
     if (name !== "Studio Atlas") continue;
     const peer = await db.query(
       "INSERT INTO identities(issuer,subject,name) VALUES('local-development',$1,'Collaboratore demo') RETURNING id",

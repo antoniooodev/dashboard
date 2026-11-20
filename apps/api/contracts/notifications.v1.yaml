@@ -1,0 +1,153 @@
+openapi: 3.1.0
+info:
+  title: Forma notifications
+  version: 1.2.0
+  description: Personal in-app inbox for TASK-02, TASK-04, CAL-03, AUTH-05/06 and SRS §§5.10 and 5.13 P0.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /me/notifications:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+    get:
+      operationId: listPersonalNotifications
+      description: Returns calendar notices, current assignments and deadlines for open tasks due today or earlier. Results use live recipient access and the profile's civil date and deadline preference in the selected workspace.
+      parameters:
+        - in: query
+          name: before
+          description: Exclusive cursor returned by the previous page. A cursor outside current visibility yields an empty page.
+          schema: {type: string}
+      responses:
+        '200':
+          description: Newest first. Historic calendar invitations without a source timestamp appear last.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 30
+                    items: {$ref: '#/components/schemas/Notice'}
+                  next: {type: [string, 'null']}
+        '400': {description: Invalid workspace or cursor.}
+        '401': {description: Invalid session.}
+        '403': {description: Inactive workspace membership.}
+  /me/notifications/assignment/{id}/read:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+      - in: path
+        name: id
+        required: true
+        schema: {type: string, format: uuid}
+    put:
+      operationId: readAssignmentNotification
+      responses:
+        '204': {description: Acknowledged this assignment for the current recipient. Concurrent retries are idempotent.}
+        '400': {description: Invalid workspace or notice identifier.}
+        '401': {description: Invalid session.}
+        '403': {description: Invalid origin, inactive workspace membership or disabled Tasks.}
+        '404': {description: The notice is outside current recipient visibility.}
+  /me/notifications/security:
+    get:
+      operationId: listAccountSecurityNotifications
+      description: Personal account notices across workspaces, available without a workspace membership.
+      parameters:
+        - in: query
+          name: before
+          schema: {type: string, format: uuid}
+          description: Exclusive cursor from the previous page. A cursor outside the caller's account returns an empty page.
+      responses:
+        '200':
+          description: Account events newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 30
+                    items: {$ref: '#/components/schemas/AccountNotice'}
+                  next: {type: [string, 'null'], format: uuid}
+        '400': {description: Invalid cursor.}
+        '401': {description: Invalid session.}
+  /me/notifications/security/{id}/read:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string, format: uuid}
+    put:
+      operationId: readAccountSecurityNotification
+      responses:
+        '204': {description: Read acknowledgement for the authenticated account. The operation is idempotent.}
+        '400': {description: Invalid notice ID.}
+        '401': {description: Invalid session.}
+        '403': {description: Invalid origin.}
+        '404': {description: The notice is outside the caller's account or does not exist.}
+  /me/security:
+    get:
+      operationId: readAccountSecurityCenter
+      parameters:
+        - in: query
+          name: notice
+          schema: {type: string, format: uuid}
+          description: Open the corresponding account event even when it is older than the recent history.
+      responses:
+        '200': {description: Current sessions and recent account events. Includes the selected event when a notice was requested.}
+        '400': {description: Invalid notice ID.}
+        '401': {description: Invalid session.}
+        '404': {description: The selected event is outside the caller's account or does not exist.}
+  /me/notifications/deadline/{id}/read:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+      - in: path
+        name: id
+        required: true
+        schema: {type: string, format: uuid}
+    put:
+      operationId: readTaskDeadlineNotification
+      description: Read state is personal to the current task schedule and recipient. Changing the task due date or recipient generates a new notice ID.
+      responses:
+        '204': {description: Deadline acknowledged for the current recipient. Concurrent retries are idempotent.}
+        '400': {description: Invalid workspace or notice identifier.}
+        '401': {description: Invalid session.}
+        '403': {description: Invalid origin, inactive workspace membership or disabled Tasks.}
+        '404': {description: The notice is outside current recipient visibility.}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: forma_session}
+  parameters:
+    workspace:
+      in: query
+      name: workspace
+      required: true
+      schema: {type: string, format: uuid}
+  schemas:
+    AccountNotice:
+      type: object
+      required: [source, id, kind, occurred_at, is_read]
+      properties:
+        source: {type: string, const: security}
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [signed_in, signed_out, session_revoked]}
+        occurred_at: {type: string, format: date-time}
+        is_read: {type: boolean}
+    Notice:
+      type: object
+      required: [source, id, resource_id, title, event_day, due, kind, occurred_at, is_read]
+      properties:
+        source: {type: string, enum: [calendar, assignment, deadline]}
+        id: {type: string, format: uuid}
+        resource_id: {type: string, format: uuid}
+        title: {type: string}
+        event_day: {type: [string, 'null'], format: date}
+        due: {type: [string, 'null'], format: date, description: Task's civil due date for deadline notices.}
+        kind: {type: string, enum: [invitation, updated, cancelled, assigned, due, overdue]}
+        occurred_at: {type: [string, 'null'], format: date-time}
+        is_read: {type: boolean}

@@ -65,6 +65,7 @@ async function issue(
   authTime: number | null,
 ) {
   const token = randomBytes(32).toString("hex");
+  await db.query("SELECT set_config('app.user_id',$1,true)", [user]);
   await db.query(
     "INSERT INTO sessions(digest,user_id,expires_at,browser_family,authenticated_at) VALUES($1,$2,now()+interval '8 hours',$3,to_timestamp($4))",
     [digest(token), user, browserFamily(req), authTime],
@@ -225,13 +226,15 @@ export class IdentityController {
       );
       const pref = (
         await db.query(
-          "SELECT display_name,timezone,version FROM profile_preferences WHERE user_id=$1",
+          "SELECT display_name,timezone,event_reminders,task_deadline_notices,version FROM profile_preferences WHERE user_id=$1",
           [user.id],
         )
       ).rows[0];
       return {
         name: pref?.display_name ?? user.name,
         timezone: pref?.timezone ?? "UTC",
+        event_reminders: pref?.event_reminders ?? true,
+        task_deadline_notices: pref?.task_deadline_notices ?? true,
         version: pref?.version ?? 0,
         workspaces: result.rows,
       };
@@ -240,7 +243,14 @@ export class IdentityController {
 
   @Put("me/profile") updateProfile(
     @Req() req: Request,
-    @Body() body: { name?: unknown; timezone?: unknown; version?: number },
+    @Body()
+    body: {
+      name?: unknown;
+      timezone?: unknown;
+      event_reminders?: unknown;
+      task_deadline_notices?: unknown;
+      version?: number;
+    },
   ) {
     if (
       typeof body?.name !== "string" ||
@@ -248,6 +258,10 @@ export class IdentityController {
       body.name.trim().length > 80 ||
       typeof body.timezone !== "string" ||
       body.timezone.length > 80 ||
+      (body.event_reminders !== undefined &&
+        typeof body.event_reminders !== "boolean") ||
+      (body.task_deadline_notices !== undefined &&
+        typeof body.task_deadline_notices !== "boolean") ||
       !Number.isSafeInteger(body.version) ||
       (body.version ?? -1) < 0
     )
@@ -273,19 +287,35 @@ export class IdentityController {
       const result =
         version === 0
           ? await db.query(
-              "INSERT INTO profile_preferences(user_id,display_name,timezone) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING version",
-              [user.id, name, timezone],
+              "INSERT INTO profile_preferences(user_id,display_name,timezone,event_reminders,task_deadline_notices) VALUES($1,$2,$3,coalesce($4,true),coalesce($5,true)) ON CONFLICT DO NOTHING RETURNING version,event_reminders,task_deadline_notices",
+              [
+                user.id,
+                name,
+                timezone,
+                body.event_reminders,
+                body.task_deadline_notices,
+              ],
             )
           : await db.query(
-              "UPDATE profile_preferences SET display_name=$2,timezone=$3,version=version+1 WHERE user_id=$1 AND version=$4 RETURNING version",
-              [user.id, name, timezone, version],
+              "UPDATE profile_preferences SET display_name=$2,timezone=$3,event_reminders=coalesce($5,event_reminders),task_deadline_notices=coalesce($6,task_deadline_notices),version=version+1 WHERE user_id=$1 AND version=$4 RETURNING version,event_reminders,task_deadline_notices",
+              [
+                user.id,
+                name,
+                timezone,
+                version,
+                body.event_reminders,
+                body.task_deadline_notices,
+              ],
             );
       if (!result.rowCount) throw new ConflictException();
-      return { name, timezone, version: result.rows[0].version };
+      return { name, timezone, ...result.rows[0] };
     });
   }
 
-  @Get("me/security") security(@Req() req: Request) {
+  @Get("me/security") security(
+    @Req() req: Request,
+    @Query("notice", new ParseUUIDPipe({ optional: true })) notice?: string,
+  ) {
     const token = session(req);
     return transaction(async (db) => {
       const user = await currentUser(db, token);
@@ -297,7 +327,20 @@ export class IdentityController {
         "SELECT id,kind,occurred_at FROM account_events WHERE user_id=$1 ORDER BY occurred_at DESC,id DESC LIMIT 20",
         [user.id],
       );
-      return { sessions: sessions.rows, events: events.rows };
+      const selected = notice
+        ? (
+            await db.query(
+              "SELECT id,kind,occurred_at FROM account_events WHERE user_id=$1 AND notice_id=$2",
+              [user.id, notice],
+            )
+          ).rows[0]
+        : undefined;
+      if (notice && !selected) throw new NotFoundException();
+      return {
+        sessions: sessions.rows,
+        events: events.rows,
+        ...(selected && { selected }),
+      };
     });
   }
 
@@ -331,11 +374,22 @@ export class IdentityController {
   }
 
   @Post("auth/logout") async logout(@Req() req: Request, @Res() res: Response) {
-    await pool.query(
-      `WITH ended AS (DELETE FROM sessions WHERE digest=$1 RETURNING user_id)
-    INSERT INTO account_events(user_id,kind) SELECT user_id,'signed_out' FROM ended`,
-      [digest(session(req))],
-    );
+    await transaction(async (db) => {
+      const {
+        rows: [ended],
+      } = await db.query(
+        "DELETE FROM sessions WHERE digest=$1 RETURNING user_id",
+        [digest(session(req))],
+      );
+      if (!ended) return;
+      await db.query("SELECT set_config('app.user_id',$1,true)", [
+        ended.user_id,
+      ]);
+      await db.query(
+        "INSERT INTO account_events(user_id,kind) VALUES($1,'signed_out')",
+        [ended.user_id],
+      );
+    });
     res.clearCookie("forma_session", cookieOptions).status(204).end();
   }
 }

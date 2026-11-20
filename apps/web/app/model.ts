@@ -1,3 +1,9 @@
+export const accountEventLabels = {
+  signed_in: "Accesso effettuato",
+  signed_out: "Disconnessione",
+  session_revoked: "Sessione revocata",
+};
+
 export interface Project {
   has_lead: boolean;
   can_manage: boolean;
@@ -95,12 +101,20 @@ export interface Overview {
     Pick<CalendarEvent, "id" | "title" | "event_day" | "project_id">)[];
   assignments: { id: string; title: string; occurred_at: string }[];
   canCreateProject: boolean;
-  modules: { projects: boolean; tasks: boolean; calendar: boolean };
+  modules: {
+    projects: boolean;
+    tasks: boolean;
+    calendar: boolean;
+    notes: boolean;
+    storage: boolean;
+  };
   projects: Project[];
   tasks: Task[];
   trend: Day[];
 }
 export interface Profile {
+  event_reminders: boolean;
+  task_deadline_notices: boolean;
   timezone: string;
   version: number;
   name: string;

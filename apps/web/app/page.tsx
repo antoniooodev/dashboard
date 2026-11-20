@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
+  Bell,
   Boxes,
   CalendarDays,
   Check,
@@ -20,6 +21,7 @@ import {
   Menu,
   Moon,
   NotebookPen,
+  Files,
   Plus,
   Search,
   ShieldCheck,
@@ -27,14 +29,20 @@ import {
   Sun,
   X,
 } from "lucide-react";
+import { WorkspaceTeams } from "./workspace-teams";
 import { ProfileForm } from "./profile-form";
 import { SecurityCenter } from "./security-center";
 import { EventScheduleFields } from "./event-schedule";
 import { CalendarEventDetail } from "./calendar-event-detail";
+import { Notifications } from "./notifications";
+import { EventReminders } from "./event-reminders";
 import { DeadlineCalendar } from "./deadline-calendar";
 import { TaskViews } from "./task-views";
 import { ProjectTeam, FreshLogin } from "./project-team";
 import { TaskHistory } from "./task-history";
+import { TaskLinks } from "./task-links";
+import { StorageLibrary } from "./storage-library";
+import { NotePages, WorkspaceDocumentResults } from "./note-pages";
 import { TaskNotes } from "./task-notes";
 import { ActivityPanel } from "./activity";
 import {
@@ -57,9 +65,12 @@ const pages = [
   ["Progetti", FolderKanban],
   ["Le mie attività", ListChecks],
   ["Agenda", CalendarDays],
+  ["Note", NotebookPen],
+  ["File", Files],
 ] as const;
 type Page = (typeof pages)[number][0];
 type Modal =
+  | "notifications"
   | "eventDetail"
   | "event"
   | "team"
@@ -148,12 +159,14 @@ export default function Dashboard() {
     [busy, setBusy] = useState(false),
     [filter, setFilter] = useState("Aperte"),
     [query, setQuery] = useState(""),
+    [searchType, setSearchType] = useState("all"),
+    [searchLimit, setSearchLimit] = useState(30),
     [refresh, setRefresh] = useState(0);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [security, setSecurity] = useState(false);
+  const [security, setSecurity] = useState<{ notice?: string } | null>(null);
   const expire = useCallback(() => {
     setProfileOpen(false);
-    setSecurity(false);
+    setSecurity(null);
     setAuth("login");
   }, []);
   const creationKey = useRef("");
@@ -168,6 +181,7 @@ export default function Dashboard() {
     setError("");
     setModal("eventDetail");
   }
+  const [requestedNote, setRequestedNote] = useState("");
   const [calendarDate, setCalendarDate] = useState("");
   const [editing, setEditing] = useState<Task | null>(null);
   const sidebar = useRef<HTMLElement>(null);
@@ -246,11 +260,11 @@ export default function Dashboard() {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }, [dark]);
   useEffect(() => {
-    if (auth !== "ready" || !workspace) return;
+    if (auth !== "ready") return;
     const refreshOnReturn = () => setRefresh((r) => r + 1);
     window.addEventListener("focus", refreshOnReturn);
     return () => window.removeEventListener("focus", refreshOnReturn);
-  }, [auth, workspace]);
+  }, [auth]);
   useEffect(() => {
     if (
       data &&
@@ -274,11 +288,15 @@ export default function Dashboard() {
           setData(result);
           setPage((previous) =>
             previous === "Panoramica" ||
-            (previous === "Progetti"
-              ? result.modules.projects
-              : previous === "Agenda"
-                ? result.modules.tasks || result.modules.calendar
-                : result.modules.tasks)
+            (previous === "File"
+              ? result.modules.storage
+              : previous === "Note"
+                ? result.modules.notes
+                : previous === "Progetti"
+                  ? result.modules.projects
+                  : previous === "Agenda"
+                    ? result.modules.tasks || result.modules.calendar
+                    : result.modules.tasks)
               ? previous
               : "Panoramica",
           );
@@ -305,10 +323,14 @@ export default function Dashboard() {
         !nav &&
         !profileOpen &&
         !security &&
-        !modal
+        !modal &&
+        !document.querySelector("dialog[open]")
       ) {
         e.preventDefault();
         setQuery("");
+        setSearchType("all");
+        setSearchLimit(30);
+        setRequestedNote("");
         setModal("search");
       }
     }
@@ -317,6 +339,7 @@ export default function Dashboard() {
   }, [data, security, modal, profileOpen, nav]);
   function navigate(next: Page, id = "") {
     setPage(next);
+    setRequestedNote("");
     setProject(id);
     setNav(false);
     setModal(null);
@@ -473,9 +496,16 @@ export default function Dashboard() {
   const canCreate =
     data && (createProject ? data.canCreateProject : data.modules.tasks);
   const searched = query.trim().toLocaleLowerCase("it");
-  const searchTasks = tasks.filter((t) =>
-    t.title.toLocaleLowerCase("it").includes(searched),
-  );
+  const searchTasks =
+    searchType !== "all" && searchType !== "tasks"
+      ? []
+      : tasks.filter((t) => t.title.toLocaleLowerCase("it").includes(searched));
+  const searchProjects =
+    searchType !== "all" && searchType !== "projects"
+      ? []
+      : projects.filter((p) =>
+          p.name.toLocaleLowerCase("it").includes(searched),
+        );
   function openTask(task: Task, section: "edit" | "notes") {
     setNeedsFresh(false);
     setEditing(task);
@@ -662,11 +692,15 @@ export default function Dashboard() {
             .filter(
               ([title]) =>
                 title === "Panoramica" ||
-                (title === "Progetti"
-                  ? data?.modules.projects
-                  : title === "Agenda"
-                    ? data?.modules.tasks || data?.modules.calendar
-                    : data?.modules.tasks),
+                (title === "File"
+                  ? data?.modules.storage
+                  : title === "Note"
+                    ? data?.modules.notes
+                    : title === "Progetti"
+                      ? data?.modules.projects
+                      : title === "Agenda"
+                        ? data?.modules.tasks || data?.modules.calendar
+                        : data?.modules.tasks),
             )
             .map(([title, Icon]) => (
               <button
@@ -715,7 +749,7 @@ export default function Dashboard() {
             onClick={() => {
               setNav(false);
               setModal(null);
-              setSecurity(true);
+              setSecurity({});
             }}
           >
             <ShieldCheck size={17} />
@@ -765,11 +799,23 @@ export default function Dashboard() {
             <b>{page}</b>
           </div>
           <button
+            className="icon-btn"
+            aria-label="Notifiche"
+            onClick={() => {
+              setModal("notifications");
+            }}
+          >
+            <Bell size={18} />
+          </button>
+          <button
             aria-label="Cerca nel workspace ⌘ K"
             className="search-trigger"
             disabled={!data}
             onClick={() => {
               setQuery("");
+              setSearchType("all");
+              setSearchLimit(30);
+              setRequestedNote("");
               setModal("search");
             }}
           >
@@ -799,11 +845,15 @@ export default function Dashboard() {
                   ? "Progetti, attività e scadenze del tuo workspace."
                   : page === "Agenda"
                     ? "Scadenze personali e inviti agli eventi di progetto."
-                    : page === "Progetti"
-                      ? "Avanzamento delle tue attività per progetto."
-                      : selected
-                        ? "Le tue attività in questo progetto."
-                        : "Gestisci le attività assegnate a te."}
+                    : page === "File"
+                      ? "Cartelle personali, di progetto e del workspace."
+                      : page === "Note"
+                        ? "Le tue pagine e quelle condivise con te nel workspace."
+                        : page === "Progetti"
+                          ? "Avanzamento delle tue attività per progetto."
+                          : selected
+                            ? "Le tue attività in questo progetto."
+                            : "Gestisci le attività assegnate a te."}
               </p>
             </div>
             <div className="heading-actions">
@@ -822,7 +872,7 @@ export default function Dashboard() {
                     Nuovo evento
                   </button>
                 )}
-              {canCreate && (
+              {page !== "File" && page !== "Note" && canCreate && (
                 <button
                   className="primary"
                   onClick={() => setModal(createProject ? "project" : "task")}
@@ -911,6 +961,22 @@ export default function Dashboard() {
                     </div>
                   ))}
               </div>
+              {data.modules.calendar &&
+                data.modules.projects &&
+                profile?.event_reminders && (
+                  <EventReminders
+                    key={workspace}
+                    workspace={workspace}
+                    refresh={refresh}
+                    zone={profile?.timezone ?? "UTC"}
+                    expire={expire}
+                    open={(id, day) => {
+                      setCalendarDate(day);
+                      navigate("Agenda");
+                      openEvent(id);
+                    }}
+                  />
+                )}
               {data.calendarUpdates.length > 0 && (
                 <section
                   className="card assignment-notices"
@@ -1082,6 +1148,23 @@ export default function Dashboard() {
               </div>
             </>
           )}
+          {data?.modules.storage && page === "File" && (
+            <StorageLibrary
+              workspace={workspace}
+              key={workspace}
+              refresh={refresh}
+              expire={expire}
+            />
+          )}
+          {data?.modules.notes && page === "Note" && (
+            <NotePages
+              requested={requestedNote}
+              key={workspace}
+              workspace={workspace}
+              refresh={refresh}
+              expire={expire}
+            />
+          )}
           {data && page === "Progetti" && (
             <section className="card list">
               {projects.map((p) => (
@@ -1155,17 +1238,66 @@ export default function Dashboard() {
               setRefresh((n) => n + 1);
             }}
           />
+          {workspace && (
+            <WorkspaceTeams
+              key={workspace}
+              workspace={workspace}
+              name={
+                profile.workspaces.find((w) => w.id === workspace)?.name ??
+                "workspace"
+              }
+            />
+          )}
         </Overlay>
       )}
       {security && (
-        <Overlay title="Centro sicurezza" close={() => setSecurity(false)}>
+        <Overlay title="Centro sicurezza" close={() => setSecurity(null)}>
           <SecurityCenter
             onExpired={expire}
             timezone={profile?.timezone ?? "UTC"}
+            notice={security.notice}
           />
         </Overlay>
       )}
-      {modal && data && (
+      {modal === "notifications" && (
+        <Overlay title="Notifiche" close={() => setModal(null)}>
+          <Notifications
+            key={workspace}
+            workspace={
+              data?.modules.calendar || data?.modules.tasks ? workspace : ""
+            }
+            zone={profile?.timezone ?? "UTC"}
+            refresh={refresh}
+            expire={expire}
+            changed={() => setRefresh((n) => n + 1)}
+            open={async (n, signal) => {
+              if (n.source === "security") {
+                setModal(null);
+                setSecurity({ notice: n.id });
+                return;
+              }
+              if (n.source === "calendar") {
+                setCalendarDate(n.event_day);
+                navigate("Agenda");
+                openEvent(n.resource_id);
+                return;
+              }
+              const current = await request<Overview>(
+                "workspaces/" + workspace + "/overview",
+                { signal },
+              );
+              if (signal.aborted) return;
+              const task = current.tasks.find(
+                (entry) => entry.id === n.resource_id,
+              );
+              if (!task) throw new ApiError(404);
+              setData(current);
+              openTask(task, "edit");
+            }}
+          />
+        </Overlay>
+      )}
+      {modal && modal !== "notifications" && data && (
         <Overlay
           title={
             modal === "eventDetail"
@@ -1294,24 +1426,76 @@ export default function Dashboard() {
               <label className="search-field">
                 <Search size={18} />
                 <input
-                  aria-label="Cerca progetti o attività"
+                  aria-label="Cerca nel workspace"
+                  maxLength={160}
                   autoFocus
-                  placeholder="Cerca progetti o attività…"
+                  placeholder="Cerca nel workspace…"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setSearchLimit(30);
+                  }}
                 />
               </label>
+              <label>
+                Tipo di risultato
+                <select
+                  value={searchType}
+                  onChange={(e) => {
+                    setSearchType(e.target.value);
+                    setSearchLimit(30);
+                  }}
+                >
+                  <option value="all">Tutti</option>
+                  {data.modules.notes && <option value="notes">Pagine</option>}
+                  {data.modules.storage && <option value="files">File</option>}
+                  {data.modules.projects && (
+                    <option value="projects">Progetti</option>
+                  )}
+                  {data.modules.tasks && (
+                    <option value="tasks">Attività</option>
+                  )}
+                </select>
+              </label>
               <div className="results">
-                {projects
-                  .filter((p) =>
-                    p.name.toLocaleLowerCase("it").includes(searched),
-                  )
-                  .map(projectRow)}
-                {searchTasks.slice(0, 30).map(taskRow)}
-                {!projects.some((p) =>
-                  p.name.toLocaleLowerCase("it").includes(searched),
-                ) &&
-                  !searchTasks.length && <p>Nessun risultato.</p>}
+                {searchProjects.map(projectRow)}
+                {searchTasks.slice(0, searchLimit).map(taskRow)}
+                {searchTasks.length > searchLimit && (
+                  <button
+                    className="secondary"
+                    onClick={() => setSearchLimit((n) => n + 30)}
+                  >
+                    Mostra altre attività
+                  </button>
+                )}
+                {(data.modules.notes &&
+                  ["all", "notes"].includes(searchType)) ||
+                (data.modules.storage &&
+                  ["all", "files"].includes(searchType)) ? (
+                  <WorkspaceDocumentResults
+                    notes={
+                      data.modules.notes &&
+                      ["all", "notes"].includes(searchType)
+                    }
+                    files={
+                      data.modules.storage &&
+                      ["all", "files"].includes(searchType)
+                    }
+                    workspace={workspace}
+                    query={query}
+                    otherwiseEmpty={
+                      !searchProjects.length && !searchTasks.length
+                    }
+                    expire={expire}
+                    open={(id) => {
+                      navigate("Note");
+                      setRequestedNote(id);
+                    }}
+                  />
+                ) : (
+                  !searchProjects.length &&
+                  !searchTasks.length && <p>Nessun risultato.</p>
+                )}
               </div>
             </>
           ) : (
@@ -1475,6 +1659,22 @@ export default function Dashboard() {
                 </button>
               </footer>
             </form>
+          )}
+          {modal === "edit" && editing && (
+            <TaskLinks
+              key={workspace + editing.id}
+              workspace={workspace}
+              task={editing.id}
+              modules={data.modules}
+              project={byId.get(editing.project_id)}
+              expire={expire}
+              openProject={(id) => navigate("Le mie attività", id)}
+              openNote={(id) => {
+                navigate("Note");
+                setRequestedNote(id);
+              }}
+              openEvent={openEvent}
+            />
           )}
         </Overlay>
       )}

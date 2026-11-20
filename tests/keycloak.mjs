@@ -331,10 +331,24 @@ try {
   assert.equal(me.status, 200);
   assert.deepEqual(JSON.parse(me.html), {
     name: "Synthetic user",
+    event_reminders: true,
+    task_deadline_notices: true,
     timezone: "UTC",
     version: 0,
     workspaces: [],
   });
+  const inbox = await visit(origin + "/api/v1/me/notifications/security");
+  assert.equal(inbox.status, 200);
+  const {
+    items: [notice],
+  } = JSON.parse(inbox.html);
+  assert.equal(notice.kind, "signed_in");
+  assert.equal(notice.is_read, false);
+  const detail = await visit(
+    origin + "/api/v1/me/security?notice=" + notice.id,
+  );
+  assert.equal(detail.status, 200);
+  assert.equal(JSON.parse(detail.html).selected.kind, "signed_in");
   assert.equal((await visit(login.url)).status, 401);
   assert.equal(
     (await visit(origin + "/api/v1/auth/logout", "logout=1")).status,

@@ -1,0 +1,44 @@
+openapi: 3.1.0
+info:
+  title: Workspace team directory
+  version: 1.0.0
+  description: Workspace team membership and scoped administration under NOTE-03 and SRS sections 3 and 7.
+servers: [{url: /api/v1}]
+security: [{session: []}]
+paths:
+  /workspaces/{workspace}/teams:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+    get:
+      operationId: listWorkspaceTeams
+      responses:
+        '200': {description: A member sees their teams. An explicitly delegated manager also sees all team rosters and eligible workspace members.}
+        '403': {description: Workspace unavailable.}
+  /workspaces/{workspace}/teams/{id}:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: saveWorkspaceTeam
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, name, members]
+              properties:
+                revision: {type: integer, minimum: 0, description: Use zero when creating a team.}
+                name: {type: string, minLength: 1, maxLength: 100}
+                members: {type: array, maxItems: 500, items: {type: string, format: uuid}}
+      responses:
+        '200': {description: Saved team ID, revision, name and members. Repeating the current state is idempotent.}
+        '400': {description: Invalid input or ineligible member.}
+        '403': {description: Missing delegation or prohibited self-assignment.}
+        '409': {description: Conflicting team name or revision.}
+        '428': {description: Recent authentication required.}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: forma_session}
+  parameters:
+    workspace: {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}

@@ -87,6 +87,7 @@ small {
   height: 100dvh;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
   background: var(--side);
   border-right: 1px solid var(--line);
   padding: 0 16px;
@@ -1489,6 +1490,46 @@ dialog select {
 .task-history p {
   margin: 8px 0;
 }
+.task-links-panel {
+  margin-top: 15px;
+}
+.task-links ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.task-links li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.task-link-name {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task-link-name :is(button, a) {
+  text-align: start;
+  color: var(--accent);
+}
+.task-link-name small {
+  color: var(--muted);
+}
+.task-links form {
+  margin: 12px 0;
+}
+.task-links select {
+  min-width: 0;
+}
+.task-link-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .project-team-row,
 .project-team li {
   display: flex;
@@ -1575,4 +1616,51 @@ dialog select {
 }
 .task-filters select {
   max-width: min(190px, 55vw);
+}
+
+.note-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.note-pages > .note-controls {
+  padding: 0.75rem 1rem;
+}
+.note-pages textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.note-blocks .ProseMirror {
+  margin: 0.75rem 0;
+  min-height: 9rem;
+  max-height: 45vh;
+  padding: 0.75rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.note-blocks table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.note-blocks td,
+.note-blocks th {
+  border: 1px solid var(--muted);
+  min-width: 3rem;
+  padding: 0.3rem;
+}
+.note-blocks [data-check]::before {
+  content: "☐ ";
+}
+.note-blocks [data-check="true"]::before {
+  content: "☑ ";
+}
+.note-blocks .ProseMirror blockquote {
+  border-inline-start: 3px solid var(--muted);
+  padding-inline-start: 0.75rem;
+  margin-inline: 0.25rem;
 }

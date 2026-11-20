@@ -1,6 +1,6 @@
 # Delivery plan and acceptance gates
 
-**Status** — Phase 0 proposal for approval. Use the [SRS](specifica_dashboard_gestionale.md) for requirement wording, the [architecture](ARCHITECTURE.md) for boundaries and decisions, and the [progress register](PROGRESS.md) for results. All test descriptions below are planned checks. Dates and costs depend on DEC-02 and DEC-12.
+**Status** — P0 delivery sequence approved by the Owner on 19 November 2026. Use the [SRS](specifica_dashboard_gestionale.md) for requirement wording, the [architecture](ARCHITECTURE.md) for boundaries and decisions, and the [progress register](PROGRESS.md) for results. All test descriptions below are planned checks. Dates and costs depend on DEC-02 and DEC-12.
 
 ## Scope reconciliation
 
@@ -47,7 +47,9 @@ Phase 0 ends with a recorded decision. Phase 1 establishes trusted identity, ten
 2. **Assignment, history and in-app delivery (TASK-01/04, §5.10).** Implement versioned reassignment with an activity record and a transactional notification. Verify simultaneous reassignments, retry deduplication, recipient visibility and removal of access. Preserve independent permissions for private task notes.
 3. **Calendar views and shared events (CAL-01–04).** Extend personal deadlines to day and week views. Reuse project grants for events, invitations and RSVP. Check all-day boundaries, daylight-saving transitions and revocation before delivering event details.
 
-The first shared-calendar increment delivers single-day project events, roster invitations, personal RSVP and pending-invitation links. The subsequent delivery adds descriptions, versioned edits, cancellation, date reconfirmation and individually acknowledged participant updates. Timed events now retain the source IANA zone and project the interval into each participant’s profile timezone. The next calendar increment is reminders with delivery, retry and revocation tests.
+The first shared-calendar increment delivers single-day project events, roster invitations, personal RSVP and pending-invitation links. The subsequent delivery adds descriptions, versioned edits, cancellation, date reconfirmation and individually acknowledged participant updates. Timed events now retain the source IANA zone and project the interval into each participant’s profile timezone. The dashboard now delivers timed reminders and a shared inbox for calendar notices, task assignments and open deadlines from their due date. The inbox also exposes identity-scoped account security notices. The verification register records exercised access, retry, revocation and read-state scenarios. Approval notices depend on the Finance workflow in Phase 3.
+
+Task links use the Notes, Calendar and Storage read policies under TASK-05 and CAL-04. Project navigation uses the task's existing project reference. Meeting references enter with Phase 4.
 
 The Owner approved the project lead and explicitly delegated manager policy on 18 November 2026 (PROJ-02, TASK-01/04, AC-03/04). Only the lead grants or revokes delegation. Existing personal tasks remain private unless their owner explicitly shares them through the task sharing endpoint.
 

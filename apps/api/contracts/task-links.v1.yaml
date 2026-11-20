@@ -1,0 +1,156 @@
+openapi: 3.1.0
+info:
+  title: Forma task links
+  version: 1.0.0
+  description: Task-owned references under TASK-05 and the Tasks portion of CAL-04.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/tasks/{id}/links:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+      - $ref: '#/components/parameters/task'
+    get:
+      operationId: listTaskLinks
+      description: Returns links for a visible task filtered by the caller's current resource access.
+      parameters:
+        - $ref: '#/components/parameters/after'
+      responses:
+        '200':
+          description: Visible links in ascending link-ID order.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - properties:
+                      entries:
+                        items: {$ref: '#/components/schemas/Link'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Session'}
+        '403': {$ref: '#/components/responses/Workspace'}
+        '404': {$ref: '#/components/responses/Scope'}
+    post:
+      operationId: createTaskLink
+      description: A task editor may link a resource they can currently read. Retrying the same receipt after deletion does not recreate the link.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, resource_id]
+              properties:
+                kind: {$ref: '#/components/schemas/Kind'}
+                resource_id: {type: string, format: uuid}
+      responses:
+        '204': {description: Link added or request already applied.}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Session'}
+        '403': {$ref: '#/components/responses/Workspace'}
+        '404': {$ref: '#/components/responses/Scope'}
+        '409': {description: Idempotency key reused with a different task or resource.}
+  /workspaces/{workspace}/tasks/{id}/links/candidates:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+      - $ref: '#/components/parameters/task'
+    get:
+      operationId: listTaskLinkCandidates
+      description: Task editor's readable resources of one kind that are available to link.
+      parameters:
+        - $ref: '#/components/parameters/after'
+        - in: query
+          name: kind
+          required: true
+          schema: {$ref: '#/components/schemas/Kind'}
+        - in: query
+          name: q
+          description: Case-insensitive title or filename substring.
+          schema: {type: string, maxLength: 160}
+      responses:
+        '200':
+          description: Authorized candidates in ascending resource-ID order.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - properties:
+                      entries:
+                        items: {$ref: '#/components/schemas/Candidate'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Session'}
+        '403': {$ref: '#/components/responses/Workspace'}
+        '404': {$ref: '#/components/responses/Scope'}
+  /workspaces/{workspace}/tasks/{id}/links/{link}:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+      - $ref: '#/components/parameters/task'
+      - in: path
+        name: link
+        required: true
+        schema: {type: string, format: uuid}
+    delete:
+      operationId: deleteTaskLink
+      description: Removes a currently visible link for a task editor. Re-adding the resource creates a different link ID.
+      responses:
+        '204': {description: Link removed or unavailable to the caller.}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Session'}
+        '403': {$ref: '#/components/responses/Workspace'}
+        '404': {$ref: '#/components/responses/Scope'}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: forma_session}
+  parameters:
+    workspace:
+      in: path
+      name: workspace
+      required: true
+      schema: {type: string, format: uuid}
+    task:
+      in: path
+      name: id
+      required: true
+      schema: {type: string, format: uuid}
+    after:
+      in: query
+      name: after
+      description: Exclusive cursor from the previous page of the same query.
+      schema: {type: string, format: uuid}
+  responses:
+    Invalid: {description: Invalid ID, filter, request body or idempotency key.}
+    Session: {description: Invalid session.}
+    Workspace: {description: Invalid origin, inactive workspace membership or disabled Tasks module.}
+    Scope: {description: The task or resource is outside the requested access scope.}
+  schemas:
+    Kind: {type: string, enum: [note, event, file]}
+    Page:
+      type: object
+      required: [entries, next]
+      properties:
+        entries: {type: array, maxItems: 20}
+        next: {type: [string, 'null'], format: uuid}
+    Candidate:
+      type: object
+      required: [id, title]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+    Link:
+      type: object
+      required: [id, resource_id, kind, title, folder_id, page_id]
+      properties:
+        id: {type: string, format: uuid}
+        resource_id: {type: string, format: uuid}
+        kind: {$ref: '#/components/schemas/Kind'}
+        title: {type: string}
+        folder_id: {type: [string, 'null'], format: uuid}
+        page_id: {type: [string, 'null'], format: uuid}

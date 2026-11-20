@@ -1,6 +1,6 @@
 # Enterprise Management Platform architecture proposal
 
-**Status** — Proposed for Owner review, 18 November 2026. The functional baseline is version 1.0 of the [SRS](specifica_dashboard_gestionale.md). The [delivery plan](PLANS.md) assigns requirements and evidence to phases. This review uses published compatibility constraints. The workspace contains planning material and skill metadata, with no application manifest, dependency lockfile or Git history at discovery.
+**Status** — P0 architecture approved by the Owner on 19 November 2026. The functional baseline is version 1.0 of the [SRS](specifica_dashboard_gestionale.md). The [delivery plan](PLANS.md) assigns requirements and evidence to phases. This review uses published compatibility constraints. The workspace contains planning material and skill metadata, with no application manifest, dependency lockfile or Git history at discovery.
 
 ## Deployment and trust boundaries
 
@@ -64,6 +64,24 @@ The approved PROJ-02 and TASK-01/04 policy makes each new project's creator the 
 
 A task's immutable author, current assignee and each notepad's author are separate references. The membership foreign key clears assignments on removal. RLS rechecks current task visibility for history, notifications and notepads and checks notepad authorship independently. The assignment event is appended in the same transaction as the revision change and supplies the current recipient's in-app notification. Concurrent ordinary workspace requests take compatible advisory locks. Roster, sharing and assignment writes take the exclusive lock for that workspace and reevaluate permissions after acquisition.
 
+Under TASK-05 and CAL-04, Tasks owns references to Notes pages, Calendar events and Storage files. Composite foreign keys bind each reference to its workspace, and a unique task and target pair prevents duplicate links. Reads intersect task visibility with the owning module's current projection before pagination. Only a task's current editor can change a link, and a link grants no access to its resource. Creation uses the existing idempotency receipt. Each new link has its own ID, so a retried deletion cannot affect a subsequent link to the same resource. The task's project continues to use its existing project reference. [Task Links API v1](apps/api/contracts/task-links.v1.yaml)
+
+The personal inbox merges Calendar notices with the latest assignment event and current deadline for tasks in the recipient's workload. Each projection enforces live access before paging. Calendar retains its per-event read revision. Tasks records one personal acknowledgement per assignment event or deadline ID. A deadline becomes visible on its civil due date in the recipient's saved timezone while the task is open and the profile preference is enabled. A changed due date or recipient rotates the deadline ID. The profile exposes the independent `task_deadline_notices` preference. [Notifications API v1](apps/api/contracts/notifications.v1.yaml)
+
+The same inbox exposes account security through a separate identity-scoped read contract. Account notices and their acknowledgements are bound to the owner by row-level security and require an active personal session. The source is the Identity module's sign-in, sign-out and session revocation events. Acknowledgement does not depend on workspace membership. The Security Center resolves the exact selected event under that same identity. [Notifications API v1.2](apps/api/contracts/notifications.v1.yaml)
+
+### Notes and attachment authorization
+
+The Notes read projection grants current content through owner, named, workspace, team or project scope. The page owner alone can edit or inspect revisions. Workspace team managers have a separate roster capability. Project or team audiences resolve membership on each read. Grant updates and downloads participate in the workspace authorization lock. Each attachment needs its own explicit grant to the page audience. Trashing the file clears that grant.
+
+An upload commits a quota reservation with the filename, byte count and SHA-256 digest before it sends bytes to ClamAV. Only a successful scan can publish the object under its workspace, page and file ID. Failed scans and interrupted uploads remain unavailable for download. The authenticated gateway verifies the stored digest before returning a download. Quota includes pending uploads and trash. A separate storage-management delegation controls aggregate usage. A permanent deletion persists its intent and prevents recovery before invoking the object store. A retry can complete cleanup after a partial failure.
+
+### Workspace file library
+
+Standalone folders have a workspace owner, an audience (personal, project roster or workspace) and a read or edit permission. An attachment references exactly one parent: a Notes page or a storage folder. The two contracts keep separate authorization paths. All byte reservations, including pending uploads and trash, share one tenant quota. Folder objects have independent physical IDs, so an atomic metadata update can publish newly scanned content at a stable file URL and keep the old object recoverable. A revision conflict preserves the published bytes. Daily usage deltas commit with the metadata transactions.
+
+The bounded retention worker uses its own database login and workspace delegation. The reservation commits before external deletion. A second transaction locks the current policy, module, workspace, delegation and file while deleting the S3 object. Success removes the metadata and records an audit entry. A retry resumes a previous intent. A new deletion hold prevents further attempts.
+
 ## Dependency compatibility review
 
 The following are candidate release families and documented intersections. Historical package manifests below establish specific peer ranges. Select supported, patched versions at adoption. No install, audit, compilation, browser run or infrastructure benchmark has occurred. Record exact pins, image digests, maintenance status, advisories, license terms including commercial extensions, operating cost and exit path in the dependency register before adoption.
@@ -99,9 +117,9 @@ tests/                      integration, contracts, E2E, isolation, load and rec
 
 Keep domain migrations and unit tests alongside the owning module. Expose narrow public contracts between modules and enforce import boundaries in CI. Vault builds have an explicit dependency allowlist and separate review and deployment rights. Start local Git versioning at Foundation, review the initial file list and commit only approved project material. Deployment promotion uses the same immutable artifacts with distinct configuration and rollback-compatible migrations.
 
-## Decisions requiring approval
+## Approved directions and outstanding inputs
 
-All entries are proposals. Record the actual decision, approver, date and conditions in PROGRESS. The Owner approves the architecture and funding. Product, Security, Operations and Privacy provide the indicated specialist review. A later decision blocks its affected stream or release only.
+The Owner accepted the recommended directions on 19 November 2026. The approval record and conditions are in PROGRESS. Input requests in this table remain open until the values and evidence are supplied. The Owner approves the architecture and funding. Product, Security, Operations and Privacy provide the indicated specialist review. A later decision blocks its affected stream or release only.
 
 | SRS decision | Recommendation or information required | Decision point and consequence |
 |---|---|---|

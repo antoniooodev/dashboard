@@ -145,7 +145,7 @@ export class CollaborationController {
         );
         return { version };
       },
-      true,
+      { changeAccess: true },
     );
   }
 
@@ -185,7 +185,7 @@ export class CollaborationController {
         );
         return result.rows[0];
       },
-      true,
+      { changeAccess: true },
     );
   }
 
@@ -235,7 +235,7 @@ export class CollaborationController {
           )
         ).rows[0];
       },
-      true,
+      { changeAccess: true },
     );
   }
 }

@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { ApiError, request, type Profile } from "./model";
-type Settings = Pick<Profile, "name" | "timezone" | "version">;
+type Settings = Pick<
+  Profile,
+  "name" | "timezone" | "version" | "event_reminders" | "task_deadline_notices"
+>;
 export function ProfileForm({
   profile,
   onSave,
@@ -12,6 +15,10 @@ export function ProfileForm({
 }) {
   const [name, setName] = useState(profile.name),
     [timezone, setTimezone] = useState(profile.timezone),
+    [reminders, setReminders] = useState(profile.event_reminders),
+    [deadlineNotices, setDeadlineNotices] = useState(
+      profile.task_deadline_notices,
+    ),
     [version, setVersion] = useState(profile.version);
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -25,7 +32,13 @@ export function ProfileForm({
           onSave(
             await request<Settings>("me/profile", {
               method: "PUT",
-              body: JSON.stringify({ name, timezone, version }),
+              body: JSON.stringify({
+                name,
+                timezone,
+                version,
+                event_reminders: reminders,
+                task_deadline_notices: deadlineNotices,
+              }),
             }),
           );
         } catch (e) {
@@ -36,6 +49,8 @@ export function ProfileForm({
               setName(latest.name);
               setTimezone(latest.timezone);
               setVersion(latest.version);
+              setReminders(latest.event_reminders);
+              setDeadlineNotices(latest.task_deadline_notices);
               setError(
                 "Il profilo è cambiato. Controlla i dati aggiornati prima di salvare.",
               );
@@ -75,6 +90,26 @@ export function ProfileForm({
           <option key={zone} value={zone} />
         ))}
       </datalist>
+      <label>
+        Promemoria degli eventi confermati
+        <select
+          value={reminders ? "on" : "off"}
+          onChange={(e) => setReminders(e.target.value === "on")}
+        >
+          <option value="on">Attivi</option>
+          <option value="off">Disattivati</option>
+        </select>
+      </label>
+      <label>
+        Avvisi sulle scadenze delle attività
+        <select
+          value={deadlineNotices ? "on" : "off"}
+          onChange={(e) => setDeadlineNotices(e.target.value === "on")}
+        >
+          <option value="on">Attivi</option>
+          <option value="off">Disattivati</option>
+        </select>
+      </label>
       {error && <p role="alert">{error}</p>}
       <footer>
         <button className="primary" disabled={busy}>

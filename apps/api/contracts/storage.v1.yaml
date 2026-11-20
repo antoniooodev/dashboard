@@ -1,0 +1,147 @@
+openapi: 3.1.0
+info:
+  title: Forma workspace storage
+  version: 1.0.0
+  description: Workspace folders, scoped files, quota and retention under FILE-01 through FILE-05.
+servers: [{url: /api/v1}]
+security: [{session: []}]
+paths:
+  /workspaces/{workspace}/storage/folders:
+    parameters:
+      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: listFolders
+      responses:
+        '200': {description: 'Folders visible to this member and eligible projects.'}
+        default: {$ref: '#/components/responses/denied'}
+  /workspaces/{workspace}/storage/folders/{folder}:
+    parameters:
+      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: folder, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: saveFolder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Folder'}
+      responses:
+        '200': {description: 'Created or updated folder and revision.'}
+        default: {$ref: '#/components/responses/denied'}
+  /workspaces/{workspace}/storage/folders/{folder}/files:
+    parameters:
+      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: folder, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: listFolderFiles
+      responses:
+        '200': {description: 'Visible file metadata, revisions, and trash or pending state when authorized.'}
+        default: {$ref: '#/components/responses/denied'}
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}:
+    parameters:
+      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: folder, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: file, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: downloadFolderFile
+      responses:
+        '200': {description: 'Digest-verified bytes with attachment disposition.'}
+        default: {$ref: '#/components/responses/denied'}
+    put:
+      operationId: uploadFolderFile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Upload'}
+      responses:
+        '200': {description: 'Scanned file published under the supplied UUID.'}
+        default: {$ref: '#/components/responses/denied'}
+    delete:
+      operationId: trashFolderFile
+      responses:
+        '200': {description: 'Moved a saved file to trash or discarded a pending upload.'}
+        default: {$ref: '#/components/responses/denied'}
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/content:
+    parameters:
+      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: folder, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: file, required: true, schema: {type: string, format: uuid}}
+    patch:
+      operationId: replaceFolderFile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Replacement'}
+      responses:
+        '200': {description: 'Replaced scanned content at the same file ID. The previous bytes are recoverable from trash.'}
+        default: {$ref: '#/components/responses/denied'}
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/restore:
+    parameters:
+      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: folder, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: file, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: restoreFolderFile
+      responses:
+        '201': {description: 'Restored under the current folder permissions.'}
+        default: {$ref: '#/components/responses/denied'}
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/purge:
+    parameters:
+      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: folder, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: file, required: true, schema: {type: string, format: uuid}}
+    delete:
+      operationId: purgeFolderFile
+      responses:
+        '200': {description: 'Removed eligible bytes after checking retention and fresh authentication.'}
+        default: {$ref: '#/components/responses/denied'}
+  /workspaces/{workspace}/storage/search:
+    parameters:
+      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: searchFolderFiles
+      parameters:
+        - {in: query, name: q, required: true, schema: {type: string, maxLength: 160}}
+        - {in: query, name: after, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: 'Up to 50 visible live files matching the name or folder and an optional next cursor.'}
+        default: {$ref: '#/components/responses/denied'}
+  /workspaces/{workspace}/storage/usage:
+    parameters:
+      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: getWorkspaceStorageUsage
+      responses:
+        '200': {description: 'Delegated usage, quota and 30 days of daily changes in UTC. Byte counts are decimal strings.'}
+        default: {$ref: '#/components/responses/denied'}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: forma_session}
+  responses:
+    denied: {description: Invalid input (400), invalid session (401), disabled or forbidden module (403), unavailable resource (404), conflicting revision or retention policy (409), quota or size limit (413), recent authentication required (428), or unavailable scanner (503).}
+  schemas:
+    Folder:
+      type: object
+      required: [name, scope, access_mode, revision]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        scope: {enum: [personal, workspace, project]}
+        access_mode: {enum: [read, edit], description: Personal folders require read.}
+        project_id: {type: [string, 'null'], format: uuid, description: Required for project scope.}
+        revision: {type: integer, minimum: 0, description: Use zero for a new folder.}
+    Upload:
+      type: object
+      required: [filename, data]
+      properties:
+        filename: {type: string, maxLength: 120}
+        data: {type: string, contentEncoding: base64, description: Validated UTF-8 text or PNG up to 2 MiB.}
+    Replacement:
+      allOf:
+        - {$ref: '#/components/schemas/Upload'}
+        - type: object
+          required: [revision, upload_id]
+          properties:
+            revision: {type: integer, minimum: 1}
+            upload_id: {type: string, format: uuid, description: Stable reservation ID for this replacement.}

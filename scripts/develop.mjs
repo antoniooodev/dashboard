@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
 import { startLocalDatabase } from "./local-database.mjs";
 import path from "node:path";
+import { readFile } from "node:fs/promises";
+import { parseEnv } from "node:util";
 import { setTimeout as wait } from "node:timers/promises";
 
 const port = Number(process.env.PORT || 3100),
@@ -13,6 +15,14 @@ const db = await startLocalDatabase(
 );
 const apiOrigin = "http://127.0.0.1:" + apiPort,
   origin = "http://127.0.0.1:" + port;
+let savedAttachmentSettings = {};
+try {
+  savedAttachmentSettings = parseEnv(
+    await readFile(".local/attachment-api.env", "utf8"),
+  );
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
 const env = {
   ...process.env,
   NODE_ENV: "development",
@@ -22,6 +32,19 @@ const env = {
   CORE_API_ORIGIN: apiOrigin,
   NEXT_TELEMETRY_DISABLED: "1",
 };
+const attachmentSettings = {};
+for (const key of [
+  "S3_ENDPOINT",
+  "S3_BUCKET",
+  "S3_ACCESS_KEY_ID",
+  "S3_SECRET_ACCESS_KEY",
+  "CLAMAV_HOST",
+  "CLAMAV_PORT",
+]) {
+  const value = env[key] ?? savedAttachmentSettings[key];
+  if (value) attachmentSettings[key] = value;
+  delete env[key];
+}
 const children = [];
 let stopping = false;
 async function stop(code = 0) {
@@ -48,7 +71,11 @@ const compiler = spawn(
 );
 const code = await new Promise((resolve) => compiler.once("exit", resolve));
 if (code !== 0) await stop(1);
-launch(["apps/api/dist/main.js"], { ...env, DATABASE_URL: db.url });
+launch(["apps/api/dist/main.js"], {
+  ...env,
+  ...attachmentSettings,
+  DATABASE_URL: db.url,
+});
 let ready = false;
 for (let attempt = 0; attempt < 100; attempt++) {
   if (

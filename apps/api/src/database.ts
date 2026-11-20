@@ -32,11 +32,15 @@ export async function transaction<T>(
   }
 }
 
-export async function currentUser(db: PoolClient, token: string) {
+export async function currentUser(
+  db: PoolClient,
+  token: string,
+  recordActivity = true,
+) {
   if (!token) throw new UnauthorizedException();
   const { rows } = await db.query(
-    "SELECT id,name FROM active_session_user($1)",
-    [digest(token)],
+    "SELECT id,name FROM active_session_user($1,$2)",
+    [digest(token), recordActivity],
   );
   if (!rows[0]) throw new UnauthorizedException();
   await db.query("SELECT set_config('app.user_id',$1,true)", [rows[0].id]);
@@ -46,16 +50,22 @@ export async function currentUser(db: PoolClient, token: string) {
 export async function inWorkspace<T>(
   token: string,
   workspace: string,
-  module: "overview" | "projects" | "tasks" | "calendar",
+  module: "overview" | "projects" | "tasks" | "calendar" | "notes" | "storage",
   action: (
     db: PoolClient,
     id: string,
-    modules: { projects: boolean; tasks: boolean; calendar: boolean },
+    modules: {
+      projects: boolean;
+      tasks: boolean;
+      calendar: boolean;
+      notes: boolean;
+      storage: boolean;
+    },
   ) => Promise<T>,
-  changeAccess = false,
+  { changeAccess = false, recordActivity = true } = {},
 ) {
   return transaction(async (db) => {
-    const user = await currentUser(db, token);
+    const user = await currentUser(db, token, recordActivity);
     // Authorization changes wait for earlier requests. Later requests see committed grants.
     await db.query(
       changeAccess
@@ -73,8 +83,18 @@ export async function inWorkspace<T>(
       [workspace, user.id],
     );
     const { rows } = await db.query(
-      "SELECT workspace_module_enabled($1,'projects') AS projects,workspace_module_enabled($1,'tasks') AS tasks, workspace_module_enabled($1,'calendar') AS calendar",
-      [workspace],
+      "SELECT workspace_module_enabled($1,'projects') AS projects,workspace_module_enabled($1,'tasks') AS tasks, workspace_module_enabled($1,'calendar') AS calendar,notes_enabled($1) AS notes,storage_enabled($1) AND $2::boolean AS storage",
+      [
+        workspace,
+        Boolean(
+          process.env.S3_ENDPOINT &&
+          process.env.S3_BUCKET &&
+          process.env.S3_ACCESS_KEY_ID &&
+          process.env.S3_SECRET_ACCESS_KEY &&
+          process.env.CLAMAV_HOST &&
+          process.env.CLAMAV_PORT,
+        ),
+      ],
     );
     if (module !== "overview" && !rows[0][module])
       throw new ForbiddenException();

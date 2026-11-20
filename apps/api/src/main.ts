@@ -1,19 +1,39 @@
 import "reflect-metadata";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import { json } from "express";
 import type { Request, Response, NextFunction } from "express";
 import { IdentityController, local, origin } from "./identity.js";
 import { DashboardController } from "./dashboard.js";
 import { CollaborationController } from "./collaboration.js";
+import { NoteSharingController } from "./note-sharing.js";
+import { WorkspaceTeamsController } from "./workspace-teams.js";
+import {
+  StorageFoldersController,
+  StorageUsageController,
+} from "./storage-folders.js";
+import { FolderFilesController, AttachmentController } from "./attachments.js";
+import { NotesController } from "./notes.js";
 import { CalendarController } from "./calendar.js";
+import { TaskLinksController } from "./task-links.js";
+import { NotificationsController } from "./notifications.js";
 import { pool } from "./database.js";
 
 @Module({
   controllers: [
     IdentityController,
     DashboardController,
+    TaskLinksController,
+    NotificationsController,
     CollaborationController,
     CalendarController,
+    NotesController,
+    AttachmentController,
+    FolderFilesController,
+    StorageFoldersController,
+    StorageUsageController,
+    WorkspaceTeamsController,
+    NoteSharingController,
   ],
 })
 class DashboardModule {}
@@ -50,4 +70,20 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   }
   next();
 });
+// Structured pages can include multibyte text and JSON node metadata.
+const parseAttachmentBody = json({ limit: "3mb" });
+app.use(
+  [
+    "/api/v1/workspaces/:workspace/notes/:page/attachments/:id",
+    "/api/v1/workspaces/:workspace/storage/folders/:page/files/:id",
+  ],
+  (req: Request, res: Response, next: NextFunction) =>
+    parseAttachmentBody(req, res, next),
+);
+const parseNoteBody = json({ limit: "512kb" });
+app.use(
+  "/api/v1/workspaces/:workspace/notes",
+  (req: Request, res: Response, next: NextFunction) =>
+    parseNoteBody(req, res, next),
+);
 await app.listen(Number(process.env.API_PORT || 4311), "127.0.0.1");

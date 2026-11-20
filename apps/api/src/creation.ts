@@ -18,7 +18,7 @@ export async function reserveCreation(
   db: PoolClient,
   workspace: string,
   user: string,
-  operation: "task" | "project" | "calendar_event",
+  operation: "task" | "project" | "calendar_event" | "note" | "task_link",
   key: string | undefined,
   fields: string[],
 ) {

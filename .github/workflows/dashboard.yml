@@ -20,7 +20,32 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      - name: Start private object storage and antivirus for synthetic attachments
+        shell: bash
+        run: |
+          set -eu
+          export AWS_ACCESS_KEY_ID="$(openssl rand -hex 12)"
+          export AWS_SECRET_ACCESS_KEY="$(openssl rand -hex 32)"
+          export S3_BUCKET=forma-attachments
+          echo "::add-mask::$AWS_SECRET_ACCESS_KEY"
+          docker run -d --name attachment-s3 -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e S3_BUCKET -p 127.0.0.1:59000:8333 chrislusf/seaweedfs@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15 mini -dir=/data -ip.bind=0.0.0.0 -admin.ui=false
+          docker run -d --name attachment-scanner -p 127.0.0.1:53310:3310 clamav/clamav@sha256:12177441d1b40cef3c47b44c4090d59d4babc4c67bedd5af0fa315e603aa6dd8
+          for attempt in {1..90}; do
+            if docker exec attachment-scanner clamdcheck.sh >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker exec attachment-scanner clamdcheck.sh
+          {
+            echo "S3_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID"
+            echo "S3_SECRET_ACCESS_KEY=$AWS_SECRET_ACCESS_KEY"
+            echo "S3_ENDPOINT=http://127.0.0.1:59000"
+            echo "S3_BUCKET=$S3_BUCKET"
+            echo "CLAMAV_HOST=127.0.0.1"
+            echo "CLAMAV_PORT=53310"
+            echo "TEST_ATTACHMENTS=1"
+          } >> "$GITHUB_ENV"
       - run: pnpm test
+      - run: pnpm test:restore
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

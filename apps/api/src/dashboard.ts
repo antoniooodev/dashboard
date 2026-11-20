@@ -81,8 +81,9 @@ export class DashboardController {
           [workspace, user],
         );
         const notices = await db.query(
-          `SELECT t.id,t.title,e.occurred_at FROM tasks t JOIN LATERAL (SELECT actor_id,occurred_at FROM assignment_events WHERE workspace_id=t.workspace_id AND task_id=t.id ORDER BY version DESC LIMIT 1) e ON true WHERE t.workspace_id=$1 AND t.shared AND t.assignee_id=$2 AND e.actor_id<>$2 ORDER BY e.occurred_at DESC LIMIT 20`,
-          [workspace, user],
+          `SELECT task_id AS id,title,occurred_at FROM visible_assignment_notices
+            WHERE workspace_id=$1 ORDER BY occurred_at DESC LIMIT 20`,
+          [workspace],
         );
         const permission = await db.query(
           "SELECT may_create_projects FROM memberships WHERE workspace_id=$1 AND user_id=$2",

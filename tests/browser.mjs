@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import pg from "pg";
 import { chromium } from "playwright";
 import AxeBuilder from "@axe-core/playwright";
 
@@ -31,6 +34,306 @@ try {
   await page.getByRole("heading", { name: "Panoramica" }).waitFor();
   await page.getByRole("heading", { name: "Andamento attività" }).waitFor();
   await checkAccessibility(page, "Light overview");
+  const nav = page.getByRole("navigation", { name: "Navigazione principale" });
+  if (process.env.TEST_ATTACHMENTS === "1") {
+    await nav.getByRole("button", { name: "File", exact: true }).click();
+    const library = page.getByRole("region", { name: "Libreria file" });
+    await library.getByRole("button", { name: "Nuova cartella" }).click();
+    await library.getByLabel("Nome cartella").fill("Manuali condivisi");
+    await library.getByLabel("Visibilità cartella").selectOption("workspace");
+    await library.getByLabel("Permessi dei membri").selectOption("edit");
+    await library.getByRole("button", { name: "Salva cartella" }).click();
+    const fixture = {
+      name: "manuale.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Manuale iniziale"),
+    };
+    await library.getByLabel(/Carica un allegato/).setInputFiles(fixture);
+    const link = library.getByRole("link", { name: fixture.name });
+    await link.waitFor();
+    await library
+      .getByLabel("Sostituisci manuale.txt")
+      .setInputFiles({ ...fixture, buffer: Buffer.from("Manuale aggiornato") });
+    await library.getByText(/versione 2/).waitFor();
+    const href = new URL(await link.getAttribute("href"), origin);
+    assert.equal(
+      await (await context.request.get(href.href)).text(),
+      "Manuale aggiornato",
+    );
+    await library
+      .getByRole("button", { name: "Impostazioni cartella" })
+      .click();
+    await library.getByLabel("Visibilità cartella").selectOption("personal");
+    await library.getByRole("button", { name: "Salva cartella" }).click();
+    await link.waitFor();
+    await library
+      .getByRole("button", { name: "Consumo del workspace" })
+      .click();
+    await library.getByRole("table", { name: /Consumo nei giorni/ }).waitFor();
+    await checkAccessibility(page, "Workspace file library");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await checkAccessibility(page, "Mobile workspace file library");
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.getByRole("button", { name: /Cerca nel workspace/ }).click();
+    const searchFiles = page.getByRole("dialog", {
+      name: "Cerca nel workspace",
+    });
+    await searchFiles.getByLabel("Tipo di risultato").selectOption("files");
+    await searchFiles.getByLabel("Cerca nel workspace").fill("manuale");
+    const matched = searchFiles.getByRole("link", { name: /manuale.txt/ });
+    await matched.waitFor();
+    assert.equal(await matched.getAttribute("href"), href.pathname);
+    await page.keyboard.press("Escape");
+  }
+  await nav.getByRole("button", { name: "Note", exact: true }).click();
+  await page.getByRole("button", { name: "Nuova pagina", exact: true }).click();
+  const noteEditor = page.getByRole("dialog", { name: "Pagina personale" });
+  await noteEditor.getByLabel("Titolo pagina").fill("Note di prova");
+  await noteEditor.getByLabel("Contenuto pagina").fill("Prima versione");
+  await noteEditor.getByText(/Salvata · versione 2/).waitFor();
+  await noteEditor.getByLabel("Contenuto pagina").fill("Seconda versione");
+  await noteEditor.getByText(/Salvata · versione 3/).waitFor();
+  await noteEditor.getByRole("button", { name: "Cronologia versioni" }).click();
+  await noteEditor.getByRole("button", { name: "Recupera versione 2" }).click();
+  await noteEditor.getByText(/Salvata · versione 4/).waitFor();
+  assert.equal(
+    await noteEditor.getByLabel("Contenuto pagina").inputValue(),
+    "Prima versione",
+  );
+  await noteEditor.getByLabel("Tag separati da virgole").fill("guida, interno");
+  await noteEditor
+    .getByRole("button", { name: "Preferita", exact: true })
+    .click();
+  await noteEditor.getByText("Salvata · versione 5").waitFor();
+  const sharing = noteEditor.getByRole("button", { name: "Condividi pagina" });
+  await sharing.click();
+  let peerContext, peerPage, sharedEditor, sharedWorkspace;
+  if (process.env.TEST_ATTACHMENTS === "1") {
+    peerContext = await browser.newContext();
+    await peerContext.request.post(origin + "/api/v1/auth/local", {
+      headers: { Origin: origin },
+    });
+    const cookies = await peerContext.cookies();
+    const peerSession = cookies.find((c) => c.name === "forma_session").value;
+    sharedWorkspace =
+      new URL(page.url()).searchParams.get("w") ??
+      (
+        await (await context.request.get(origin + "/api/v1/me")).json()
+      ).workspaces.find((w) => w.name === "Studio Atlas").id;
+    assert.ok(sharedWorkspace);
+    const config = JSON.parse(await readFile(".local/database.json", "utf8"));
+    const db = new pg.Client({
+      host: "127.0.0.1",
+      port: Number(process.env.PGPORT || 55431),
+      user: "dashboard_runtime",
+      password: config.runtime,
+      database: "postgres",
+    });
+    await db.connect();
+    try {
+      const joined = await db.query(
+        "INSERT INTO memberships(workspace_id,user_id) SELECT $1,user_id FROM sessions WHERE digest=$2",
+        [
+          sharedWorkspace,
+          createHash("sha256").update(peerSession).digest("hex"),
+        ],
+      );
+      assert.equal(joined.rowCount, 1);
+    } finally {
+      await db.end();
+    }
+    peerPage = await peerContext.newPage();
+  }
+  for (const scope of ["workspace", "private"]) {
+    await noteEditor.getByLabel("Visibilità pagina").selectOption(scope);
+    await noteEditor.getByRole("button", { name: "Salva permessi" }).click();
+    await noteEditor.getByText("Permessi salvati.").waitFor();
+    if (peerPage && scope === "workspace") {
+      await peerPage.goto(origin + "/?w=" + sharedWorkspace);
+      await peerPage
+        .getByRole("navigation", { name: "Navigazione principale" })
+        .getByRole("button", { name: "Note", exact: true })
+        .click();
+      await peerPage.getByRole("button", { name: /Note di prova/ }).click();
+      sharedEditor = peerPage.getByRole("dialog", { name: "Pagina condivisa" });
+      assert.equal(
+        await sharedEditor.getByLabel("Contenuto pagina").inputValue(),
+        "Prima versione",
+      );
+      assert.equal(
+        await sharedEditor
+          .getByLabel("Contenuto pagina")
+          .getAttribute("readonly"),
+        "",
+      );
+      assert.equal(
+        await sharedEditor
+          .getByRole("button", { name: "Condividi pagina" })
+          .count(),
+        0,
+      );
+    } else if (peerPage) {
+      await peerPage.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await sharedEditor.waitFor({ state: "hidden" });
+      await peerContext.close();
+    }
+  }
+  await sharing.click();
+  if (process.env.TEST_ATTACHMENTS === "1") {
+    const filename = "browser-note.txt";
+    await noteEditor.getByLabel(/Carica un allegato/).setInputFiles({
+      name: filename,
+      mimeType: "text/plain",
+      buffer: Buffer.from("Browser fixture"),
+    });
+    const link = noteEditor.getByRole("link", { name: filename });
+    await link.waitFor();
+    const downloaded = await context.request.get(
+      await link.getAttribute("href").then((p) => new URL(p, origin).href),
+    );
+    assert.equal(await downloaded.text(), "Browser fixture");
+    await noteEditor
+      .getByRole("button", { name: "Rimuovi " + filename })
+      .click();
+    await link.waitFor({ state: "detached" });
+    await noteEditor.getByText("Cestino allegati", { exact: true }).click();
+    await noteEditor
+      .getByRole("button", { name: "Ripristina " + filename })
+      .click();
+    await link.waitFor();
+    await noteEditor
+      .getByLabel("Condividi " + filename + " con i lettori della pagina")
+      .check();
+    await noteEditor.getByText("Accesso al file aggiornato.").waitFor();
+  }
+  const downloadPromise = page.waitForEvent("download");
+  await noteEditor.getByRole("button", { name: "Esporta Markdown" }).click();
+  const download = await downloadPromise;
+  assert.equal(download.suggestedFilename(), "Note di prova.md");
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  assert.equal(
+    Buffer.concat(chunks).toString(),
+    "# Note di prova\n\nPrima versione\n",
+  );
+  await checkAccessibility(page, "Personal note editor");
+  await noteEditor.getByRole("button", { name: "Duplica pagina" }).click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector("dialog input")?.value ===
+      "Copia di Note di prova",
+  );
+  await noteEditor.getByRole("button", { name: "Archivia pagina" }).click();
+  await page.getByLabel("Stato delle pagine").selectOption("archived");
+  await page.getByRole("button", { name: "Copia di Note di prova" }).click();
+  await noteEditor.getByRole("button", { name: "Ripristina pagina" }).click();
+  await page.getByLabel("Stato delle pagine").selectOption("active");
+  await page.getByRole("button", { name: "Copia di Note di prova" }).waitFor();
+  await nav.getByRole("button", { name: "Panoramica" }).click();
+
+  await page.getByRole("button", { name: /Cerca nel workspace/ }).click();
+  const searchDialog = page.getByRole("dialog", {
+    name: "Cerca nel workspace",
+  });
+  const typeFilter = searchDialog.getByLabel("Tipo di risultato");
+  await typeFilter.selectOption("notes");
+  await searchDialog.getByLabel("Cerca nel workspace").fill("Prima versione");
+  const noteDetailResponse = page.waitForResponse(
+    (r) =>
+      r.request().method() === "GET" && /\/notes\/[a-f0-9-]+$/.test(r.url()),
+  );
+  await searchDialog
+    .getByRole("button", {
+      name: "Note di prova Pagina personale",
+      exact: true,
+    })
+    .click();
+  await noteEditor.getByText("Salvata · versione 5").waitFor();
+  const fetched = await noteDetailResponse;
+  const updatedNote = await context.request.put(fetched.url(), {
+    headers: { Origin: origin },
+    data: {
+      title: "Note di prova",
+      content: "Testo aggiornato da un’altra sessione",
+      archived: false,
+      version: 5,
+    },
+  });
+  assert.equal(updatedNote.status(), 200);
+  await noteEditor.getByLabel("Contenuto pagina").fill("Bozza da conservare");
+  await noteEditor
+    .getByRole("alert")
+    .filter({ hasText: /La pagina è cambiata/ })
+    .waitFor();
+  assert.equal(
+    await noteEditor.getByLabel("Contenuto pagina").inputValue(),
+    "Bozza da conservare",
+  );
+  await noteEditor
+    .getByRole("button", { name: "Scarta la bozza e ricarica" })
+    .click();
+  await noteEditor.getByText("Salvata · versione 6").waitFor();
+  assert.equal(
+    await noteEditor.getByLabel("Contenuto pagina").inputValue(),
+    "Testo aggiornato da un’altra sessione",
+  );
+  await noteEditor.getByRole("button", { name: "Nuova sottopagina" }).click();
+  await noteEditor.getByText("Salvata · versione 1").waitFor();
+  await noteEditor.getByLabel("Titolo pagina").fill("Appendice");
+  await noteEditor.getByText("Salvata · versione 2").waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noteEditor
+    .getByRole("button", { name: "Usa editor a blocchi" })
+    .click();
+  const rich = noteEditor.getByRole("textbox", { name: "Contenuto a blocchi" });
+  await rich.fill("Consegna");
+  await noteEditor
+    .getByRole("button", { name: "Checklist", exact: true })
+    .click();
+  await noteEditor.getByRole("button", { name: "Spunta voce" }).click();
+  await rich.locator('[data-check="true"]').waitFor();
+  await noteEditor.getByRole("button", { name: "Chiudi", exact: true }).click();
+  await page.getByRole("button", { name: /Appendice/ }).click();
+  await rich
+    .locator('[data-check="true"]')
+    .filter({ hasText: "Consegna" })
+    .waitFor();
+  await noteEditor.getByRole("button", { name: "Aggiungi paragrafo" }).click();
+  await noteEditor.getByRole("button", { name: "Link", exact: true }).click();
+  await noteEditor
+    .getByLabel("Indirizzo link")
+    .fill("https://example.invalid/guida");
+  await noteEditor.getByRole("button", { name: "Applica link" }).click();
+  await rich.locator('a[href="https://example.invalid/guida"]').waitFor();
+  await noteEditor.getByRole("button", { name: "Aggiungi paragrafo" }).click();
+  await noteEditor
+    .getByRole("button", { name: "Tabella", exact: true })
+    .click();
+  await rich.locator("td").first().click();
+  await noteEditor.getByRole("button", { name: "Aggiungi riga" }).click();
+  await noteEditor.getByRole("button", { name: "Aggiungi colonna" }).click();
+  assert.equal(await rich.locator("tr").count(), 3);
+  assert.equal(await rich.locator("td, th").count(), 9);
+  await checkAccessibility(page, "Mobile subpage editor");
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await noteEditor.getByRole("button", { name: "Chiudi" }).click();
+  await nav.getByRole("button", { name: "Panoramica" }).click();
+  await page.getByRole("button", { name: /Cerca nel workspace/ }).click();
+  await typeFilter.selectOption("projects");
+  await searchDialog.getByText("Design system", { exact: true }).waitFor();
+  assert.equal(await searchDialog.locator(".task-row").count(), 0);
+  await typeFilter.selectOption("tasks");
+  await searchDialog
+    .getByRole("button", { name: "Mostra altre attività" })
+    .click();
+  assert.equal(await searchDialog.locator(".task-row").count(), 40);
+  await searchDialog.getByLabel("Cerca nel workspace").fill("Design system");
+  await searchDialog.getByText("Nessun risultato.").waitFor();
+  await typeFilter.selectOption("all");
+  await searchDialog.getByText("Design system", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+
   await page
     .getByRole("button", { name: "Nuova attività", exact: true })
     .click();
@@ -41,6 +344,81 @@ try {
     .getByRole("button", { name: "Crea attività", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
+  const taskLinks = page.getByRole("dialog", { name: "Modifica attività" });
+  const openTaskLinks = async () => {
+    await nav.getByRole("button", { name: "Le mie attività" }).click();
+    await page.getByRole("button", { name: /^Verifica interfaccia/ }).click();
+    await taskLinks.getByText("Collegamenti", { exact: true }).press("Enter");
+  };
+  await openTaskLinks();
+  const addTaskLink = async (kind, title) => {
+    await taskLinks.getByLabel("Tipo di risorsa").selectOption(kind);
+    await taskLinks.getByLabel("Cerca risorsa").fill(title);
+    await taskLinks
+      .getByLabel("Risorsa da collegare")
+      .selectOption({ label: title });
+    await taskLinks.getByRole("button", { name: "Collega risorsa" }).click();
+    await taskLinks.getByText("Collegamento aggiunto.").waitFor();
+  };
+  await addTaskLink("note", "Note di prova");
+  if (process.env.TEST_ATTACHMENTS === "1") {
+    await addTaskLink("file", "manuale.txt");
+    const download = taskLinks.getByRole("link", { name: "manuale.txt" });
+    const url = new URL(await download.getAttribute("href"), origin);
+    assert.equal(
+      await (await context.request.get(url.href)).text(),
+      "Manuale aggiornato",
+    );
+  }
+  await checkAccessibility(page, "Task links dialog");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkAccessibility(page, "Mobile task links dialog");
+  await taskLinks
+    .getByRole("button", { name: "Note di prova", exact: true })
+    .click();
+  await noteEditor.getByLabel("Titolo pagina").waitFor();
+  assert.equal(
+    await noteEditor.getByLabel("Titolo pagina").inputValue(),
+    "Note di prova",
+  );
+  await noteEditor.getByRole("button", { name: "Chiudi" }).click();
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await openTaskLinks();
+  await taskLinks
+    .getByRole("button", { name: "Rimuovi collegamento a Note di prova" })
+    .click();
+  await taskLinks.getByText("Collegamento rimosso.").waitFor();
+  await taskLinks
+    .getByRole("button", { name: "Note di prova", exact: true })
+    .waitFor({ state: "hidden" });
+  await taskLinks.getByRole("button", { name: "Chiudi" }).click();
+  {
+    const profile = await (
+      await context.request.get(origin + "/api/v1/me")
+    ).json();
+    const workspace = profile.workspaces.find(
+      (w) => w.name === "Studio Atlas",
+    ).id;
+    const base = origin + "/api/v1/workspaces/" + workspace;
+    const overview = await (
+      await context.request.get(base + "/overview")
+    ).json();
+    const project = overview.projects.find((p) => p.can_manage);
+    assert.ok(project);
+    const title = "Evento collegato alla verifica";
+    const event = await context.request.post(base + "/calendar/events", {
+      headers: { Origin: origin },
+      data: { title, project_id: project.id, event_day: "2040-04-05" },
+    });
+    assert.equal(event.status(), 201);
+    await openTaskLinks();
+    await addTaskLink("event", title);
+    await taskLinks.getByRole("button", { name: title, exact: true }).click();
+    const detail = page.getByRole("dialog", { name: "Dettagli evento" });
+    await detail.getByLabel("Titolo evento").waitFor();
+    assert.equal(await detail.getByLabel("Titolo evento").inputValue(), title);
+    await detail.getByRole("button", { name: "Chiudi" }).click();
+  }
   const openAgenda = (tab = page) =>
     tab
       .getByRole("navigation", { name: "Navigazione principale" })
@@ -261,7 +639,7 @@ try {
   await page.reload();
   await page.getByRole("button", { name: "Cerca nel workspace" }).click();
   await page
-    .getByRole("textbox", { name: "Cerca progetti o attività" })
+    .getByRole("textbox", { name: "Cerca nel workspace" })
     .fill("Verifica interfaccia");
   await page
     .getByRole("dialog")
@@ -277,7 +655,7 @@ try {
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Cerca nel workspace" }).click();
   await page
-    .getByRole("textbox", { name: "Cerca progetti o attività" })
+    .getByRole("textbox", { name: "Cerca nel workspace" })
     .fill("Titolo aggiornato");
   await page
     .getByRole("dialog")
@@ -344,6 +722,12 @@ try {
   assert.equal(await assignee.inputValue(), "");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /Profilo personale/ }).click();
+  await page.getByText("Team di Studio Atlas", { exact: true }).click();
+  await page.getByRole("button", { name: "Nuovo team" }).click();
+  await page.getByLabel("Nome team").fill("Redazione");
+  await page.getByLabel("Membri del team").selectOption({ label: "Studio" });
+  await page.getByRole("button", { name: "Salva team" }).click();
+  await page.getByRole("button", { name: "Redazione" }).waitFor();
   await page.getByLabel("Nome visualizzato").fill("Studio QA");
   await page.getByLabel("Fuso orario").fill("Europe/Rome");
   await page.getByRole("button", { name: "Salva profilo" }).click();
@@ -360,6 +744,34 @@ try {
     .waitFor();
   await page.getByRole("dialog").getByText("Accesso effettuato").waitFor();
   await page.keyboard.press("Escape");
+  const securityInbox = page.getByRole("dialog", { name: "Notifiche" });
+  const openSecurityInbox = async () => {
+    await page.getByRole("button", { name: "Notifiche", exact: true }).click();
+    await securityInbox
+      .getByRole("button", { name: "Sicurezza account" })
+      .click();
+  };
+  const signInNotice = securityInbox
+    .locator(".event-notice")
+    .filter({ hasText: "Accesso effettuato" })
+    .first();
+  await openSecurityInbox();
+  await signInNotice.getByText(/^Da leggere/).waitFor();
+  await checkAccessibility(page, "Account notifications");
+  await signInNotice.getByRole("button", { name: "Segna come letta" }).click();
+  await signInNotice.getByText(/^Letta/).waitFor();
+  await signInNotice
+    .getByRole("button", { name: /^Accesso effettuato/ })
+    .click();
+  const linkedSecurity = page.getByRole("dialog", { name: "Centro sicurezza" });
+  await linkedSecurity
+    .getByRole("heading", { name: "Evento della notifica" })
+    .waitFor();
+  await linkedSecurity
+    .getByText("Accesso effettuato", { exact: true })
+    .first()
+    .waitFor();
+  await linkedSecurity.getByRole("button", { name: "Chiudi" }).click();
   await page.getByRole("button", { name: "Tema scuro" }).click();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
   await checkAccessibility(page, "Dark overview");
@@ -367,6 +779,9 @@ try {
     .getByLabel("Cambia workspace")
     .selectOption({ label: "Laboratorio" });
   await page.getByText("Crea il primo progetto del workspace.").waitFor();
+  await openSecurityInbox();
+  await signInNotice.getByText(/^Letta/).waitFor();
+  await securityInbox.getByRole("button", { name: "Chiudi" }).click();
   await page
     .getByRole("button", { name: "Nuovo progetto", exact: true })
     .click();
@@ -698,8 +1113,295 @@ try {
     ).slice(0, 16),
     "2027-10-31T02:45",
   );
+  await page.keyboard.press("Escape");
+  const upcoming = (minutes) =>
+    new Date(
+      Math.floor(Date.now() / 1000) * 1000 + minutes * 60_000,
+    ).toISOString();
+  const reminderTitle = "Verifica promemoria";
+  const { project_id } = await (
+    await context.request.get(creation.url() + "/" + createdEvent.id)
+  ).json();
+  const reminder = await context.request.post(creation.url(), {
+    headers: { Origin: origin },
+    data: {
+      project_id,
+      title: reminderTitle,
+      kind: "timed",
+      starts_at: upcoming(10),
+      ends_at: upcoming(30),
+      time_zone: "Europe/Rome",
+    },
+  });
+  assert.equal(reminder.status(), 201);
+  const reminderId = (await reminder.json()).id;
+  const rsvp = await context.request.put(
+    creation.url() + "/" + reminderId + "/rsvp",
+    {
+      headers: { Origin: origin },
+      data: { version: 1, response: "accepted" },
+    },
+  );
+  assert.equal(rsvp.status(), 200);
+  await openOverview();
+  const reminderCard = page.getByRole("region", { name: "Promemoria eventi" });
+  await reminderCard
+    .getByRole("button", { name: new RegExp(reminderTitle) })
+    .click();
+  await details.getByLabel("Titolo evento").waitFor();
+  assert.equal(
+    await details.getByLabel("Titolo evento").inputValue(),
+    reminderTitle,
+  );
+  await page.keyboard.press("Escape");
+  await openOverview();
+  await reminderCard
+    .getByRole("button", { name: new RegExp(reminderTitle) })
+    .waitFor();
+  await page.getByRole("button", { name: "Notifiche", exact: true }).click();
+  const notifications = page.getByRole("dialog", {
+    name: "Notifiche",
+  });
+  await notifications
+    .getByText("Caricamento notifiche…")
+    .waitFor({ state: "hidden" });
+  await checkAccessibility(page, "Notification center");
+  await page.keyboard.press("Escape");
+  const reminderPreference = page.getByLabel(
+    "Promemoria degli eventi confermati",
+  );
+  const visitProfile = () =>
+    page.getByRole("button", { name: /Profilo personale/ }).click();
+  await visitProfile();
+  await reminderPreference.selectOption("off");
+  await page.getByRole("button", { name: "Salva profilo" }).click();
+  await reminderCard.waitFor({ state: "hidden" });
+  await page.reload();
+  await visitProfile();
+  assert.equal(await reminderPreference.inputValue(), "off");
+  await reminderPreference.selectOption("on");
+  await page.getByRole("button", { name: "Salva profilo" }).click();
+  await reminderCard.waitFor();
+  const cancellation = await context.request.put(
+    creation.url() + "/" + reminderId,
+    {
+      headers: { Origin: origin },
+      data: { version: 1, cancelled: true },
+    },
+  );
+  assert.equal(cancellation.status(), 200);
+  await reminderCard.waitFor({ state: "hidden", timeout: 45_000 });
+  {
+    const recipient = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+    });
+    try {
+      assert.equal(
+        (
+          await recipient.request.post(origin + "/api/v1/auth/local", {
+            headers: { Origin: origin },
+          })
+        ).status(),
+        201,
+      );
+      const profile = await (
+        await context.request.get(origin + "/api/v1/me")
+      ).json();
+      const workspace = profile.workspaces.find(
+        (candidate) => candidate.name === "Studio Atlas",
+      ).id;
+      const recipientCookie = (await recipient.cookies()).find(
+        (cookie) => cookie.name === "forma_session",
+      );
+      const config = JSON.parse(await readFile(".local/database.json", "utf8"));
+      const db = new pg.Client({
+        host: "127.0.0.1",
+        port: Number(process.env.PGPORT || 55431),
+        user: "dashboard_runtime",
+        password: config.runtime,
+        database: "postgres",
+      });
+      await db.connect();
+      let recipientId;
+      try {
+        const {
+          rows: [membership],
+        } = await db.query(
+          "INSERT INTO memberships(workspace_id,user_id) SELECT $1,user_id FROM sessions WHERE digest=$2 RETURNING user_id",
+          [
+            workspace,
+            createHash("sha256").update(recipientCookie.value).digest("hex"),
+          ],
+        );
+        recipientId = membership.user_id;
+      } finally {
+        await db.end();
+      }
+      const send = (path, method, data) =>
+        context.request.fetch(
+          origin + "/api/v1/workspaces/" + workspace + path,
+          { method, headers: { Origin: origin }, data },
+        );
+      const project = await send("/projects", "POST", {
+        name: "Verifica notifiche",
+        category: "QA",
+        color: "blue",
+      });
+      assert.equal(project.status(), 201);
+      const { id: projectId } = await project.json();
+      const team = "/projects/" + projectId;
+      const member = team + "/members/" + recipientId;
+      assert.equal(
+        (await send(member, "PUT", { role: "member", version: 0 })).status(),
+        200,
+      );
+      const calendarTitle = "Invito alla revisione delle notifiche";
+      assert.equal(
+        (
+          await send("/calendar/events", "POST", {
+            title: calendarTitle,
+            project_id: projectId,
+            event_day: "2040-04-06",
+          })
+        ).status(),
+        201,
+      );
+      const title = "Preparare la revisione delle notifiche";
+      const task = await send("/tasks", "POST", {
+        title,
+        project_id: projectId,
+        due: "2020-06-14",
+        priority: "Alta",
+      });
+      assert.equal(task.status(), 201);
+      const { id: taskId } = await task.json();
+      assert.equal(
+        (
+          await send("/tasks/" + taskId + "/share", "PUT", { version: 1 })
+        ).status(),
+        200,
+      );
+      assert.equal(
+        (
+          await send(team + "/assignments/" + taskId, "PUT", {
+            assignee_id: recipientId,
+            version: 2,
+          })
+        ).status(),
+        200,
+      );
+
+      const received = await recipient.newPage();
+      await received.goto(origin + "/?w=" + workspace);
+      const openInbox = () =>
+        received
+          .getByRole("button", { name: "Notifiche", exact: true })
+          .click();
+      const inbox = received.getByRole("dialog", { name: "Notifiche" });
+      const entry = inbox
+        .locator(".event-notice")
+        .filter({ hasText: "Attività assegnata" });
+      const deadline = inbox
+        .locator(".event-notice")
+        .filter({ hasText: "Scadenza superata" });
+      const invitation = inbox
+        .locator(".event-notice")
+        .filter({ hasText: calendarTitle });
+      await openInbox();
+      await entry.getByText(/Da leggere/).waitFor();
+      await invitation.getByText(/Invito · Da leggere/).waitFor();
+      await deadline.getByText(/Scadenza superata · Da leggere/).waitFor();
+      await checkAccessibility(
+        received,
+        "Mobile calendar, assignment and deadline notifications",
+      );
+      await invitation
+        .getByRole("button", { name: "Segna come letto fino a qui" })
+        .click();
+      await invitation.getByText(/Invito · Letta/).waitFor();
+      await entry.getByText(/Da leggere/).waitFor();
+      await entry.getByRole("button", { name: "Segna come letta" }).click();
+      await entry.getByText(/Attività assegnata · Letta/).waitFor();
+      await deadline.getByRole("button", { name: "Segna come letta" }).click();
+      await deadline.getByText(/Scadenza superata · Letta/).waitFor();
+      await received.reload();
+      await openInbox();
+      await entry.getByText(/Attività assegnata · Letta/).waitFor();
+      await deadline.getByText(/Scadenza superata · Letta/).waitFor();
+      await deadline.getByRole("button", { name: new RegExp(title) }).click();
+      const editTask = received.getByRole("dialog", {
+        name: "Modifica attività",
+      });
+      assert.equal(
+        await editTask.getByLabel("Titolo attività").inputValue(),
+        title,
+      );
+      assert.equal(
+        await editTask.getByLabel("Scadenza").inputValue(),
+        "2020-06-14",
+      );
+      await editTask.getByRole("button", { name: "Chiudi" }).click();
+      await received.setViewportSize({ width: 1280, height: 720 });
+      const setDeadlinePreference = async (value) => {
+        await received
+          .getByRole("button", { name: /Profilo personale/ })
+          .click();
+        const preferences = received.getByRole("dialog", {
+          name: "Profilo personale",
+        });
+        await preferences
+          .getByLabel("Avvisi sulle scadenze delle attività")
+          .selectOption(value);
+        await preferences
+          .getByRole("button", { name: "Salva profilo" })
+          .click();
+        await preferences.waitFor({ state: "hidden" });
+      };
+      await setDeadlinePreference("off");
+      await openInbox();
+      await entry.waitFor();
+      assert.equal(await deadline.count(), 0);
+      await inbox.getByRole("button", { name: "Chiudi" }).click();
+      await setDeadlinePreference("on");
+      await openInbox();
+      await deadline.getByText(/Scadenza superata · Letta/).waitFor();
+      assert.equal(
+        (await send(member, "PUT", { role: "removed", version: 1 })).status(),
+        200,
+      );
+      await received.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await inbox.getByText("Nessuna notifica.").waitFor();
+      const fixtureAdmin = new pg.Client({
+        host: "127.0.0.1",
+        port: Number(process.env.PGPORT || 55431),
+        user: "local_owner",
+        password: config.admin,
+        database: "postgres",
+      });
+      await fixtureAdmin.connect();
+      try {
+        await fixtureAdmin.query(
+          "UPDATE memberships SET active=false WHERE user_id=$1",
+          [recipientId],
+        );
+      } finally {
+        await fixtureAdmin.end();
+      }
+      await received.reload();
+      await openInbox();
+      await inbox
+        .getByRole("button", { name: /^Accesso effettuato/ })
+        .waitFor();
+      assert.equal(
+        await inbox.getByRole("group", { name: "Ambito notifiche" }).count(),
+        0,
+      );
+    } finally {
+      await recipient.close();
+    }
+  }
   console.log(
-    "PASS dashboard, Kanban, table, priority filtering, status transitions, task editing, notes persistence and conflicts, calendar navigation, project invitations and RSVP, workspace switching, responsive layout and accessibility.",
+    "PASS dashboard, task workflow and links, note and file workflows, calendar and RSVP, unified notifications, workspace switching, responsive layout and accessibility.",
   );
 } finally {
   await browser.close();

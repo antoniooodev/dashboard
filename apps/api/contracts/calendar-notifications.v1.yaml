@@ -1,0 +1,83 @@
+openapi: 3.1.0
+info:
+  title: Forma calendar notifications
+  version: 1.0.0
+  description: Workspace-scoped calendar delivery under CAL-02/03 and SRS §5.10.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/calendar/notifications:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+    get:
+      operationId: listCalendarNotifications
+      parameters:
+        - in: query
+          name: before
+          description: Exclusive cursor returned by the previous page.
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Newest first. Only other actors' notices for currently visible invitations are included.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 30
+                    items: {$ref: '#/components/schemas/Notice'}
+                  next: {type: [string, 'null'], format: uuid}
+        '400': {description: Invalid workspace or cursor}
+        '401': {description: Invalid session}
+        '403': {description: Inactive workspace membership or disabled module}
+  /workspaces/{workspace}/calendar/notifications/{id}/read:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+      - in: path
+        name: id
+        required: true
+        schema: {type: string, format: uuid}
+    put:
+      operationId: readCalendarNotification
+      description: Acknowledges this event through the selected revision for the caller. Retrying an older acknowledgement preserves a later read revision.
+      responses:
+        '200':
+          description: Stored read position for this event.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [read_revision]
+                properties:
+                  read_revision: {type: integer, minimum: 1}
+        '400': {description: Invalid identifier}
+        '401': {description: Invalid session}
+        '403': {description: Invalid origin or unavailable workspace or module}
+        '404': {description: Notice outside caller's current visibility}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: forma_session}
+  parameters:
+    workspace:
+      in: path
+      name: workspace
+      required: true
+      schema: {type: string, format: uuid}
+  schemas:
+    Notice:
+      type: object
+      required: [id, event_id, revision, kind, occurred_at, title, event_day, is_read]
+      properties:
+        id: {type: string, format: uuid}
+        event_id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1}
+        kind: {type: string, enum: [invitation, updated, cancelled]}
+        occurred_at: {type: [string, 'null'], format: date-time}
+        title: {type: string, description: Current event title}
+        event_day: {type: string, format: date}
+        is_read: {type: boolean}

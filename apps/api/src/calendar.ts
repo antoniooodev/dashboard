@@ -118,6 +118,78 @@ const eventFields =
 
 @Controller("workspaces/:workspace/calendar")
 export class CalendarController {
+  @Get("reminders") reminders(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return inWorkspace(
+      session(req),
+      workspace,
+      "calendar",
+      async (db) => {
+        const { rows } = await db.query(
+          `SELECT id,title,event_day,starts_at,ends_at,time_zone FROM calendar_entries
+         WHERE workspace_id=$1 AND NOT cancelled AND response='accepted'
+           AND coalesce((SELECT event_reminders FROM profile_preferences WHERE user_id=app_user_id()),true)
+           AND starts_at>now() AND starts_at<=now()+interval '15 minutes'
+         ORDER BY starts_at,id`,
+          [workspace],
+        );
+        return rows;
+      },
+      { recordActivity: false },
+    );
+  }
+
+  @Get("notifications") notifications(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Query("before") before?: string,
+  ) {
+    if (
+      before !== undefined &&
+      (typeof before !== "string" || !uuid.test(before))
+    )
+      throw new BadRequestException();
+    return inWorkspace(session(req), workspace, "calendar", async (db) => {
+      const { rows } = await db.query(
+        `SELECT n.id,n.event_id,n.revision,n.kind,n.occurred_at,e.title,e.event_day,
+          n.revision<=e.read_revision AS is_read
+         FROM calendar_notices n JOIN calendar_entries e ON e.workspace_id=n.workspace_id AND e.id=n.event_id
+         WHERE n.workspace_id=$1 AND ($2::uuid IS NULL OR n.position < (
+           SELECT position FROM calendar_notices WHERE workspace_id=$1 AND id=$2
+         )) ORDER BY n.position DESC LIMIT 31`,
+        [workspace, before ?? null],
+      );
+      return {
+        items: rows.slice(0, 30),
+        next: rows.length > 30 ? rows[29].id : null,
+      };
+    });
+  }
+
+  @Put("notifications/:id/read") readNotification(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return inWorkspace(
+      session(req),
+      workspace,
+      "calendar",
+      async (db, user) => {
+        const result = await db.query(
+          `UPDATE calendar_invitations i SET read_revision=greatest(i.read_revision,n.revision)
+          FROM calendar_notices n WHERE n.workspace_id=$1 AND n.id=$2 AND i.workspace_id=n.workspace_id
+          AND i.event_id=n.event_id AND i.user_id=$3 RETURNING i.read_revision`,
+          [workspace, id, user],
+        );
+        if (!result.rowCount) throw new NotFoundException();
+        return result.rows[0];
+      },
+    );
+  }
+
   @Get("events") list(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,

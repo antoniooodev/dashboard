@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Monitor } from "lucide-react";
-import { ApiError, request } from "./model";
+import { accountEventLabels, ApiError, request } from "./model";
 
 interface AccountSession {
   id: string;
@@ -9,14 +9,15 @@ interface AccountSession {
   expires_at: string;
   current: boolean;
 }
-const labels = {
-  signed_in: "Accesso effettuato",
-  signed_out: "Disconnessione",
-  session_revoked: "Sessione revocata",
+type AccountEvent = {
+  id: string;
+  kind: keyof typeof accountEventLabels;
+  occurred_at: string;
 };
 interface SecurityData {
   sessions: AccountSession[];
-  events: { id: string; kind: keyof typeof labels; occurred_at: string }[];
+  events: AccountEvent[];
+  selected?: AccountEvent;
 }
 const formatTime = (v: string, timezone: string) =>
   new Date(v).toLocaleString("it-IT", {
@@ -28,9 +29,11 @@ const formatTime = (v: string, timezone: string) =>
 export function SecurityCenter({
   onExpired,
   timezone,
+  notice,
 }: {
   onExpired: () => void;
   timezone: string;
+  notice?: string;
 }) {
   const [data, setData] = useState<SecurityData | null>(null),
     [error, setError] = useState(""),
@@ -38,7 +41,9 @@ export function SecurityCenter({
     [busy, setBusy] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
-    request<SecurityData>("me/security", { signal: abort.signal }).then(
+    request<SecurityData>("me/security" + (notice ? "?notice=" + notice : ""), {
+      signal: abort.signal,
+    }).then(
       (d) => {
         if (!abort.signal.aborted) setData(d);
       },
@@ -46,11 +51,16 @@ export function SecurityCenter({
         if (abort.signal.aborted) return;
         setData(null);
         if (e instanceof ApiError && e.status === 401) onExpired();
-        else setError("Caricamento delle sessioni non riuscito.");
+        else
+          setError(
+            e instanceof ApiError && e.status === 404
+              ? "L’evento della notifica non è disponibile."
+              : "Caricamento delle sessioni non riuscito.",
+          );
       },
     );
     return () => abort.abort();
-  }, [revision, onExpired]);
+  }, [revision, onExpired, notice]);
   async function revoke(id: string) {
     setError("");
     setBusy(true);
@@ -82,6 +92,19 @@ export function SecurityCenter({
       {!data && !error && <p role="status">Caricamento sessioni…</p>}
       {data && (
         <>
+          {data.selected && (
+            <>
+              <h3>Evento della notifica</h3>
+              <div className="task-row">
+                <div className="row-body">
+                  <strong>{accountEventLabels[data.selected.kind]}</strong>
+                  <small>
+                    {formatTime(data.selected.occurred_at, timezone)}
+                  </small>
+                </div>
+              </div>
+            </>
+          )}
           <h3>Sessioni attive</h3>
           {data.sessions.map((s) => (
             <div className="task-row" key={s.id}>
@@ -107,14 +130,16 @@ export function SecurityCenter({
             </div>
           ))}
           <h3>Eventi recenti</h3>
-          {data.events.map((e) => (
-            <div key={e.id} className="task-row">
-              <div className="row-body">
-                <strong>{labels[e.kind]}</strong>
-                <small>{formatTime(e.occurred_at, timezone)}</small>
+          {data.events
+            .filter((e) => e.id !== data.selected?.id)
+            .map((e) => (
+              <div key={e.id} className="task-row">
+                <div className="row-body">
+                  <strong>{accountEventLabels[e.kind]}</strong>
+                  <small>{formatTime(e.occurred_at, timezone)}</small>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
         </>
       )}
     </section>

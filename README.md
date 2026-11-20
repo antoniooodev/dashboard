@@ -58,11 +58,37 @@ Migration 012 requires a trusted migration connection able to read every legacy 
 
 The list, table and Kanban views combine project, exact workflow status and priority against the current user's authorized workload. Choosing a project also opens its dashboard context. Selecting an exact status selects the compatible list tab. Choosing a broad status tab clears the exact status filter.
 
+## Workspace note pages
+
+**Note → Nuova pagina** opens a private page in the selected workspace. The editor saves after a short pause. Each successful change creates a revision, and a conflicting edit preserves the local draft. Recovering an older title, text and tags creates a new revision. Favorites are personal organization settings. New subpages belong to the same owner and workspace as their parent. Archiving or duplicating a page affects that page individually. The Markdown export reads the current saved version from the API.
+
+**Usa editor a blocchi** converts the current text into an editable ProseMirror document. Apply a format to the current paragraph or selection. The editor supports headings, bullet and numbered lists, checklist items, quotations, code, HTTP(S) links and rectangular tables. **Aggiungi paragrafo** appends a paragraph, including after a table. Migration 021 stores the document with each revision. The API derives searchable text and Markdown from the validated document. Earlier text pages and revisions remain readable.
+
+Use the list to filter by title, tag, favorite or archive state and sort by title or last modification. Workspace search also matches active pages by body text. Task notepads remain a separate resource. Migrations 019–020 add the page, revision and organization data. The local launcher enables Notes for synthetic workspaces. Provisioned environments require explicit activation of the `notes` module. See the [versioned Notes API contract](apps/api/contracts/notes.v1.yaml).
+
+**Condividi pagina** grants read access to selected people, a current workspace team, a project roster or the workspace. Reading, searching and exporting check the live grant. Revision history, writing and subpages stay owner-scoped. Delegated team managers can manage the workspace roster in **Profilo personale → Team**. A project assignment and workspace team membership are distinct.
+
+**Allegati della pagina** accepts UTF-8 text and PNG images up to 2 MiB. The service reserves tenant quota, scans with ClamAV and writes to private S3 storage. A failed scan leaves a pending reservation that the owner can retry or remove. Page owners can explicitly share each clean file with page readers. Moving a file to the trash revokes its sharing and retains its quota reservation. A restored file is private. Permanent removal checks recent authentication, the workspace retention period and any deletion hold.
+
+Enable both the Notes and Storage modules, supply a workspace storage policy and inject `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `CLAMAV_HOST` and `CLAMAV_PORT` into the API environment. For local development the launcher also reads those six values from the ignored file `.local/attachment-api.env` and passes them to the API process. Environment variables take precedence. The application needs object-level read, write and delete access to its bucket. Development fixtures use a 100 MiB quota and 30-day retention. Provisioned workspaces require explicit limits. The CI workflow starts digest-pinned services and runs upload, scan rejection, access, purge and recovery checks. The recovery fixture uses disposable buckets on a loopback endpoint and requires test credentials that can create and remove those buckets.
+
+## Workspace file library
+
+**File → Nuova cartella** creates a personal, project or workspace folder. The owner sets the whole folder to read-only or editable for its audience. Project folders follow the current project roster. Folder access changes require a recent login and take effect on the next listing, download, search or write. Replacing a file in an editable folder checks its revision, scans the replacement and keeps the previous bytes in the trash. The file retains its download URL. The library shares the tenant quota with Notes attachments and can be enabled independently of Notes. Workspace search supports filename and folder name. Storage delegates can inspect current usage and daily changes over the last 30 UTC days. See the [Storage v1 contract](apps/api/contracts/storage.v1.yaml).
+
+**Retention processing.** Run `node scripts/storage-retention.mjs WORKSPACE_UUID BATCH_SIZE` from a scheduler with a dedicated `STORAGE_WORKER_DATABASE_URL`. Supply the same S3 endpoint and bucket with separate credentials limited to object deletion under the delegated workspace prefix. Grant that database login execute access to `reserve_retained_file(uuid)`, `lock_retained_object(uuid,uuid)` and `finish_retained_object(uuid,uuid)` and register it in `storage_retention_delegations` for the intended workspace. The default batch is 50 entries. Set the workspace retention period before scheduling. An optional workspace policy, `pending_retention_hours`, allows the worker to reclaim abandoned upload reservations after the configured interval. Its default is unset. The worker rechecks the login delegation, workspace state, Storage module and deletion hold. Failed object deletion leaves a retryable intent. Completed removals are recorded in `storage_retention_events`. Provider version retention, backups and legal holds also require deployment-specific configuration.
+
 ## Project calendar
 
 In **Agenda → Nuovo evento**, a project lead or delegate creates an all-day event or a timed interval and invites the current active project team, including the organizer. The four calendar views place events alongside personal task deadlines. Each invitation has a private participation response. **Panoramica → Inviti da confermare** opens the selected date for any of the next 20 pending invitations, ordered by date. Removing a project member deletes their invitations. Adding someone later only affects future invitation lists.
 
 Select an event in Agenda to open its description. An invited project lead or current delegate can edit the title, description and schedule, or confirm cancellation. A change to the date, interval or source timezone requires fresh RSVP from every invitee. Title and description changes preserve attendance. Cancelled entries stay visible to invitees and stop accepting responses. The overview lists the latest unread change per event by another manager, up to 20 events. Acknowledgements belong to one recipient and event revision.
+
+**Panoramica → Eventi nei prossimi 15 minuti** shows upcoming confirmed project events in the profile timezone. Select a reminder to open the event in Agenda. The visible overview refreshes reminders every 30 seconds. A schedule change requires a new confirmation.
+
+Use the calendar notification bell to review invitations, changes and cancellations issued by other participants. The history uses the current event title and profile-local day. Marking a notice as read acknowledges that event through the selected revision. The profile setting for confirmed-event reminders also applies to direct reminder queries. Existing profile clients may omit `event_reminders` on update to preserve the stored value.
+
+Migration 018 records each new event revision transactionally. For pre-existing events it imports the invitation and the last retained change. Older creation times are unknown. Revoking the invitation removes the event from the reader’s history. See the [v1 notification contract](apps/api/contracts/calendar-notifications.v1.yaml).
 
 Migration 014 introduces the `calendar` workspace module for project events. Both Projects and Calendar must be enabled. Task deadlines still require Tasks. The embedded development launcher enables Calendar in existing synthetic workspaces at upgrade and in new fixtures. Other environments require explicit workspace activation.
 
@@ -70,6 +96,7 @@ Migration 014 introduces the `calendar` workspace module for project events. Bot
 |---|---|
 | `POST calendar/events` | Accepts `project_id`, `title` and either an ISO civil date in `event_day` or the timed schedule described below. The event and invitations commit together. An optional `description` accepts up to 2,000 characters. A UUID `Idempotency-Key` deduplicates creation. |
 | `GET calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` | Returns the caller's invitations and RSVP versions overlapping an inclusive interval of up to 42 profile-local dates. |
+| `GET calendar/reminders` | Lists the current user's confirmed timed events starting within the next 15 minutes, ordered by UTC start and event ID. The request checks access and session expiry without extending the idle timeout. |
 | `GET calendar/events/{id}` | Reads the current invitee’s event details, `event_version` and personal RSVP `version`. |
 | `PUT calendar/events/{id}` | An invited manager submits `version` (the expected event revision) with either `title`, `description` and the schedule, or `cancelled: true`. A stale conflicting change returns 409. Matching retries preserve the revision. |
 | `PUT calendar/events/{id}/read` | Acknowledges the current `version` of an event update for the signed-in invitee. A newer revision requires another acknowledgement. |
@@ -85,6 +112,7 @@ For a timed schedule, send `kind: "timed"`, `starts_at` and `ends_at` as whole-s
 | `pnpm typecheck` | Check API and web TypeScript. |
 | `pnpm build` | Compile NestJS and build optimized Next.js assets. |
 | `pnpm test` | Create an isolated temporary PostgreSQL cluster on port 54318 and API on port 54319. Exercise authorization, cross-workspace references, peer isolation, conflicting updates and logout. |
+| `pnpm test:restore` | Rehearse a cold physical core database restore between disposable clusters on ports 54511–54512 with a restricted API on 54513. Checks revisions, tenant boundaries, suspended membership and session invalidation after restore. |
 | `pnpm test:browser` | With the development service running, use the matching Playwright Chromium installation to verify desktop and mobile workflows, keyboard focus and automated WCAG checks on the light overview, task dialog, dark overview and mobile agenda. `TEST_ORIGIN` can select another local instance. |
 
 For a machine without the matching Chromium runtime, install it using `pnpm exec playwright install chromium`.
