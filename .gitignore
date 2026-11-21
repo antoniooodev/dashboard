@@ -1,6 +1,4 @@
 .DS_Store
-/.agents/skills/
-/.codex/
 /.aws/
 .env
 .env.*
@@ -11,6 +9,5 @@ node_modules/
 dist/
 .local/
 output/
-.playwright-cli/
 *.tsbuildinfo
 apps/web/next-env.d.ts

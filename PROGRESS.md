@@ -6,7 +6,7 @@
 
 | Phase | Status | Evidence or outstanding gate |
 |---|---|---|
-| 0 · Discovery | Full P0 architecture and sequence approved | [Architecture and decision register](ARCHITECTURE.md), [scope reconciliation and acceptance plan](PLANS.md), [development rules](AGENTS.md). Workload, staffing and policy inputs pending. |
+| 0 · Discovery | Full P0 architecture and sequence approved | [Architecture and decision register](ARCHITECTURE.md), [scope reconciliation and acceptance plan](PLANS.md). Workload, staffing and policy inputs pending. |
 | 1 · Foundation | In progress | Local Git initialized on `main`. Private GitHub repository created at [antoniooodev/dashboard](https://github.com/antoniooodev/dashboard). Restricted PostgreSQL runtime, session checks and responsive shell implemented. Real Keycloak OIDC and enrolled TOTP verified locally. Privileged-role enforcement, invitations and recovery pending. |
 | 2 · Productivity | In progress | Overview, project teams, personal tasks, versioned private note pages, scoped search, project events and calendar notifications have local evidence. Structured page editing has local evidence. Shared note ACLs, attachments, files and full module gates remain open. |
 | 3 · Management | Recovery rehearsal started | A cold core restore passed locally on synthetic data. Selective online recovery, Finance and scoped administration remain open. |
@@ -31,7 +31,7 @@ The Owner accepted the proposed DEC-01 through DEC-12 directions on 19 November 
 
 | Date | Scope | Evidence | Result and limits |
 |---|---|---|---|
-| 2026-11-18 | Discovery input | SRS v1.0, sections 1–18. SHA-256 `13c3b630955a6a3a44f40315e6c735d586574468e5fc651ce79ad8c8cf73b825`. | Source reviewed. Existing AGENTS.md extended. Workspace inspection found no application code or local Git repository. |
+| 2026-11-18 | Discovery input | SRS v1.0, sections 1–18. SHA-256 `13c3b630955a6a3a44f40315e6c735d586574468e5fc651ce79ad8c8cf73b825`. | Source reviewed. Workspace inspection found no application code or local Git repository. |
 | 2026-11-18 | Dependency review | Upstream requirements and tagged peer manifests linked in ARCHITECTURE.md. | Selected intersections checked on paper. A frozen dependency resolution, license acceptance, advisory scan and runtime tests remain open. |
 | 2026-11-18 | Planning document checks | Compared SRS table IDs with expanded plan/architecture ranges, phase headings with status rows, source hash and local links. | Passed for all 175 source IDs, including 24 acceptance scenarios and 12 decision IDs, and all nine phases. This check establishes reference coverage only. |
 | 2026-11-18 | Product checks | No application, migrations, deployable environments or test suites at this baseline. | No product tests executed. All module acceptance results pending. |
