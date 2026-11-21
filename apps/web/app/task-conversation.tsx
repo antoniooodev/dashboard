@@ -148,7 +148,6 @@ function TaskComments({
             <label>
               Nuovo commento
               <textarea
-                className="task-description"
                 rows={3}
                 maxLength={4000}
                 value={draft}

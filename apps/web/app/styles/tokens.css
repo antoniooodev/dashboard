@@ -1,0 +1,234 @@
+/*
+ * Forma design tokens.
+ * Every color, size, radius, shadow and duration used by the interface is
+ * defined here. Components reference roles (for example --color-text-muted),
+ * never raw values. See DESIGN_SYSTEM.md for usage rules.
+ */
+@layer tokens {
+  :root {
+    color-scheme: light;
+
+    /* Typography */
+    --font-sans:
+      "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system,
+      "Segoe UI", sans-serif;
+    --font-mono:
+      ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --text-xs: 12px;
+    --leading-xs: 16px;
+    --text-sm: 13px;
+    --leading-sm: 18px;
+    --text-base: 14px;
+    --leading-base: 20px;
+    --text-md: 15px;
+    --leading-md: 22px;
+    --text-lg: 18px;
+    --leading-lg: 26px;
+    --text-xl: 24px;
+    --leading-xl: 30px;
+    --text-2xl: 28px;
+    --leading-2xl: 34px;
+    --weight-regular: 400;
+    --weight-medium: 500;
+    --weight-semibold: 600;
+    --tracking-tight: -0.011em;
+    --tracking-tighter: -0.022em;
+
+    /* Spacing: 4px grid */
+    --space-0-5: 2px;
+    --space-1: 4px;
+    --space-1-5: 6px;
+    --space-2: 8px;
+    --space-2-5: 10px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+    --space-12: 48px;
+    --space-16: 64px;
+
+    /* Radius */
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-full: 999px;
+
+    /* Control and layout sizes */
+    --control-h-sm: 28px;
+    --control-h: 36px;
+    --control-h-lg: 40px;
+    --icon-btn: 32px;
+    --nav-item-h: 32px;
+    --sidebar-w: 248px;
+    --topbar-h: 56px;
+    --content-max: 1360px;
+    --page-gutter: var(--space-8);
+    --card-pad: var(--space-5);
+    --dialog-w: 560px;
+    --dialog-w-wide: 840px;
+
+    /* Motion */
+    --dur-press: 90ms;
+    --dur-fast: 120ms;
+    --dur-base: 150ms;
+    --dur-slow: 220ms;
+    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+
+    /* Stacking */
+    --z-sticky: 10;
+    --z-scrim: 20;
+    --z-drawer: 30;
+
+    /* Neutral surfaces */
+    --color-canvas: #f7f7f8;
+    --color-sidebar: #f7f7f8;
+    --color-surface: #ffffff;
+    --color-surface-subtle: #f4f4f5;
+    --color-surface-hover: #efeff1;
+    --color-surface-active: #e9e9ec;
+    --color-input: #ffffff;
+    --color-overlay: rgb(9 9 11 / 0.42);
+
+    /* Lines */
+    --color-border: #e4e4e7;
+    --color-border-strong: #d4d4d8;
+    --color-border-input: #c9c9d0;
+
+    /* Text */
+    --color-text: #18181b;
+    --color-text-secondary: #52525b;
+    --color-text-muted: #686871;
+
+    /* Accent: interactive blue */
+    --color-accent: #2462d8;
+    --color-accent-hover: #1d52bb;
+    --color-accent-contrast: #ffffff;
+    --color-accent-text: #1f5fd1;
+    --color-accent-soft: #eaf1fd;
+    --color-accent-ring: rgb(36 98 216 / 0.22);
+    --color-focus: #2462d8;
+
+    /* Status */
+    --color-success: #157a3a;
+    --color-success-soft: #e7f5ec;
+    --color-warning: #975a07;
+    --color-warning-soft: #fcf1dc;
+    --color-danger: #c0262d;
+    --color-danger-soft: #fdecec;
+    --color-danger-fill: #c0262d;
+    --color-danger-fill-hover: #a51f25;
+    --color-on-fill: #ffffff;
+
+    /* Data visualization (validated categorical order: blue, orange) */
+    --color-series-1: #2a78d6;
+    --color-series-2: #eb6834;
+    --color-grid: #ececef;
+    --color-axis: #c9c9d0;
+
+    /* Category colors chosen by users for projects and avatars */
+    --cat-violet: #7458d4;
+    --cat-violet-soft: #efebfb;
+    --cat-violet-ink: #5a3fb8;
+    --cat-blue: #2f74db;
+    --cat-blue-soft: #e8f0fc;
+    --cat-blue-ink: #1f56a8;
+    --cat-teal: #138a76;
+    --cat-teal-soft: #e2f4f0;
+    --cat-teal-ink: #0f6a5b;
+    --cat-amber: #c27c12;
+    --cat-amber-soft: #fbf0dc;
+    --cat-amber-ink: #85520a;
+
+    /* Elevation */
+    --highlight-inset: inset 0 1px 0 rgb(255 255 255 / 0.12);
+    --shadow-xs: 0 1px 2px rgb(16 16 20 / 0.05);
+    --shadow-sm: 0 1px 2px rgb(16 16 20 / 0.06), 0 1px 3px rgb(16 16 20 / 0.04);
+    --shadow-md:
+      0 4px 12px -2px rgb(16 16 20 / 0.08), 0 2px 4px -2px rgb(16 16 20 / 0.05);
+    --shadow-lg:
+      0 24px 48px -12px rgb(16 16 20 / 0.24),
+      0 8px 16px -8px rgb(16 16 20 / 0.1);
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --color-canvas: #0c0c0e;
+    --color-sidebar: #0c0c0e;
+    --color-surface: #141417;
+    --color-surface-subtle: #1a1a1e;
+    --color-surface-hover: #202025;
+    --color-surface-active: #27272d;
+    --color-input: #111114;
+    --color-overlay: rgb(0 0 0 / 0.6);
+
+    --color-border: #27272c;
+    --color-border-strong: #33333a;
+    --color-border-input: #3a3a42;
+
+    --color-text: #ededf0;
+    --color-text-secondary: #b4b4bd;
+    --color-text-muted: #8f8f99;
+
+    --color-accent: #2462d8;
+    --color-accent-hover: #2f6fe8;
+    --color-accent-contrast: #ffffff;
+    --color-accent-text: #7aa7ff;
+    --color-accent-soft: #14203a;
+    --color-accent-ring: rgb(122 167 255 / 0.28);
+    --color-focus: #7aa7ff;
+
+    --color-success: #4ccf7e;
+    --color-success-soft: #12261a;
+    --color-warning: #f0b54a;
+    --color-warning-soft: #2a2010;
+    --color-danger: #ff7a75;
+    --color-danger-soft: #2c1416;
+    --color-danger-fill: #c0262d;
+    --color-danger-fill-hover: #d1343b;
+
+    --color-series-1: #3987e5;
+    --color-series-2: #d95926;
+    --color-grid: #232328;
+    --color-axis: #3a3a42;
+
+    --cat-violet: #9a85ec;
+    --cat-violet-soft: #221d36;
+    --cat-violet-ink: #c3b6f6;
+    --cat-blue: #5d98ee;
+    --cat-blue-soft: #15223a;
+    --cat-blue-ink: #a9c8f7;
+    --cat-teal: #3cbfa4;
+    --cat-teal-soft: #10272a;
+    --cat-teal-ink: #8fdcca;
+    --cat-amber: #e1a440;
+    --cat-amber-soft: #2a2112;
+    --cat-amber-ink: #f0cd8d;
+
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3);
+    --shadow-md:
+      0 6px 16px -4px rgb(0 0 0 / 0.55), 0 2px 4px -2px rgb(0 0 0 / 0.4);
+    --shadow-lg:
+      0 24px 56px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.04);
+  }
+
+  @media (pointer: coarse) {
+    :root {
+      --control-h: 40px;
+      --icon-btn: 40px;
+      --nav-item-h: 40px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    :root {
+      --page-gutter: var(--space-4);
+      --card-pad: var(--space-4);
+    }
+  }
+}

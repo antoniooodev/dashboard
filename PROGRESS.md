@@ -502,3 +502,19 @@ FIN-01 and the personal draft portion of FIN-04, ADM-07, AUTH-05/08. Working tre
 | Build, contracts and recovery | Lint, typecheck, changed-source formatting, the optimized build and local OpenAPI reference checks passed. Cold restore of the synthetic core and object fixtures passed, including isolated tenant access and invalidated sessions. |
 
 DEC-10 still gates receipt policy, cost centers, submission, approval and reimbursements. Administrative expense reporting and the remaining ADM-07 security anomalies are pending. Staging must validate the deployed Keycloak realm, the audit reader grants and the production Finance enablement policy. [Expenses API](apps/api/contracts/expenses.v1.yaml) · [Workspace Settings Audit API](apps/api/contracts/workspace-settings-audit.v1.yaml) · [Account Credential Actions API v1.4](apps/api/contracts/account-credentials.v1.yaml)
+
+### Core design system and interface redesign
+
+SRS §4.1–4.2, NFR-04/07/08 and the Phase 1 responsive shell. Working tree based on `161e43a`, 21 November 2026. [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) replaces the single stylesheet with layered tokens, element defaults, components, shell, feature arrangements and utilities in `apps/web/app/styles/`. The interface uses neutral surfaces with one blue accent. Violet remains only as a user-selected project and avatar colour. Both themes passed contrast checks for every text and fill pair. The theme now applies before first paint and switches without colour transitions.
+
+The overview groups its indicators for projects and tasks, and for the workspace. The agenda shows the month grid beside the selected day from 1200px. Dialogs have a wide variant and open as bottom sheets on phones. Irreversible confirmations use the danger button. A skip link leads to the main content. The search dialog now focuses its field when it opens. API contracts, data, permissions and accessible names are unchanged.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, `pnpm dev` with object storage | `TEST_ATTACHMENTS=1 pnpm test:browser` passed in Chromium. The run included the axe WCAG 2.2 AA checks in both themes and the 390px overflow checks. Earlier runs exposed two defects that are now fixed. Opacity entrance animations and colour transitions during a theme switch both reduced measured contrast. |
+| Playwright CLI visual review | Pages reviewed at 1440, 1024, 768 and 390px: overview, projects, task list, table and Kanban, agenda, notes, files and expenses. Dark-theme views and the mobile drawer were also checked. Dialogs reviewed: administration, task, project, team, profile, security, search, notifications, event, expense, folder and note. Keyboard focus and the skip link were exercised. |
+| Build and static checks | Lint, typecheck, Prettier on the changed files and the optimized build passed. The chart palette passed the CVD, normal-vision and contrast validator in both themes. |
+
+The isolated design changes on top of `161e43a` passed lint, typecheck, interface formatting, the optimized build, 56 integration tests, and the Chromium browser suite with axe checks. The isolated run used macOS arm64 and embedded PostgreSQL, with the optional object storage fixtures disabled. Playwright CLI verified both themes on the Overview and Agenda at 1440, 1024, 768 and 390px, including horizontal overflow, the Agenda layout, the skip link and search focus.
+
+Manual screen-reader review and Firefox, Edge and Safari qualification remain open. The Owner still needs to decide whether to keep the dependency-free CSS design system or adopt the Tailwind CSS and shadcn/ui stack proposed in the SRS technology table.

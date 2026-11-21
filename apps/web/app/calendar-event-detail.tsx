@@ -200,7 +200,7 @@ export function CalendarEventDetail({
                   </button>
                   <button
                     type="button"
-                    className="primary"
+                    className="danger"
                     disabled={busy}
                     onClick={() => void save(true)}
                   >

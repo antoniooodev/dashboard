@@ -200,7 +200,7 @@ function DirectoryResults({
           ) : (
             <button
               type="button"
-              className="primary"
+              className={pending.status === "active" ? "primary" : "danger"}
               onClick={() => void saveStatus(pending)}
             >
               {actions[pending.status].confirm}

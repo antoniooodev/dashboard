@@ -2,7 +2,7 @@
 
 Forma is the approved interface name. The SRS uses Enterprise Management Platform as its working title.
 
-The first dashboard slice supports workspace switching, shared projects, personal tasks, due dates, task completion, search over visible projects and tasks, and activity totals. The overview reads PostgreSQL through the NestJS API. The Next.js interface supports Italian, two themes and mobile navigation.
+The first dashboard slice supports workspace switching, shared projects, personal tasks, due dates, task completion, search over visible projects and tasks, and activity totals. The overview reads PostgreSQL through the NestJS API. The Next.js interface supports Italian, two themes and mobile navigation. Its tokens, components and interface rules are documented in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
 
 ## Run locally
 

@@ -176,7 +176,7 @@ export function CalendarPublisherAdministration({
           )}
           <button
             type="button"
-            className="primary"
+            className={pending.enabled ? "danger" : "primary"}
             disabled={busy}
             onClick={() => void save(pending)}
           >

@@ -243,7 +243,6 @@ function ExpenseEditor({
             <label>
               Descrizione
               <textarea
-                className="expense-description"
                 name="description"
                 defaultValue={draft?.description}
                 rows={3}
@@ -328,15 +327,15 @@ export function Expenses({
   }
 
   return (
-    <section className="card expenses" aria-labelledby="expense-list-title">
-      <div className="expenses-heading">
+    <section className="card" aria-labelledby="expense-list-title">
+      <header className="card-header">
         <h2 id="expense-list-title" ref={title} tabIndex={-1}>
           Le mie bozze
         </h2>
         <button className="primary" onClick={() => open(null)}>
           <Plus size={17} aria-hidden="true" /> Nuova spesa
         </button>
-      </div>
+      </header>
       <datalist id="expense-currencies">
         {currencies.map((currency) => (
           <option key={currency} value={currency} />
@@ -400,8 +399,10 @@ export function Expenses({
               ))}
             </dl>
           )}
-          {!list.items.length && <p>Nessuna bozza per questi filtri.</p>}
-          <ul className="expense-rows">
+          {!list.items.length && (
+            <p className="empty">Nessuna bozza per questi filtri.</p>
+          )}
+          <ul className="list">
             {list.items.map((draft) => (
               <li key={draft.id}>
                 <button
@@ -461,7 +462,10 @@ export function Expenses({
           draftId={editor.id}
           today={today}
           expire={expire}
-          close={() => setEditor(null)}
+          close={() => {
+            setEditor(null);
+            title.current?.focus();
+          }}
           refresh={reload}
           saved={() => {
             title.current?.focus();

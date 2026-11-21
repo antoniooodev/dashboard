@@ -1,0 +1,56 @@
+/* Single-purpose helpers, keyframes and the reduced-motion contract. */
+@layer utilities {
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .spin {
+    animation: spin 1s linear infinite;
+  }
+  /* Set by the theme toggle for one style change so colors swap instantly. */
+  [data-theme-switching] *,
+  [data-theme-switching] *::before,
+  [data-theme-switching] *::after {
+    transition: none;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  /* Panel entrances move only: content stays fully opaque so text contrast
+   * is never reduced mid-animation. The backdrop carries the fade. */
+  @keyframes dialog-in {
+    from {
+      transform: translateY(6px) scale(0.985);
+    }
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateY(24px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

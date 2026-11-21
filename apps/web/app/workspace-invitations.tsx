@@ -202,7 +202,9 @@ export function WorkspaceInvitations({
                     <td>
                       {invitationLabels[invitation.status]}{" "}
                       <small>
-                        {clock.format(new Date(invitation.expiresAt))}
+                        <time dateTime={invitation.expiresAt}>
+                          {clock.format(new Date(invitation.expiresAt))}
+                        </time>
                       </small>
                       {invitation.delivery && (
                         <small> · {deliveryLabels[invitation.delivery]}</small>

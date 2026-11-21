@@ -240,40 +240,40 @@ export function StorageLibrary({
           Nuova cartella
         </button>
       </header>
-      {directory.canViewUsage && (
-        <>
-          <button
-            className="secondary"
-            aria-expanded={showUsage}
-            onClick={() => setShowUsage(!showUsage)}
-          >
-            Consumo del workspace
-          </button>
-          {showUsage && (
-            <StorageUsage
-              workspace={workspace}
-              refresh={refresh + reload + usageRefresh}
-            />
+      {(directory.canViewUsage || directory.canManageQuota) && (
+        <div className="toolbar">
+          {directory.canViewUsage && (
+            <button
+              className="secondary"
+              aria-expanded={showUsage}
+              onClick={() => setShowUsage(!showUsage)}
+            >
+              Consumo del workspace
+            </button>
           )}
-        </>
+          {directory.canManageQuota && (
+            <button
+              className="secondary"
+              aria-expanded={showQuota}
+              onClick={() => setShowQuota(!showQuota)}
+            >
+              Gestisci quota
+            </button>
+          )}
+        </div>
       )}
-      {directory.canManageQuota && (
-        <>
-          <button
-            className="secondary"
-            aria-expanded={showQuota}
-            onClick={() => setShowQuota(!showQuota)}
-          >
-            Gestisci quota
-          </button>
-          {showQuota && (
-            <StorageQuota
-              workspace={workspace}
-              expire={expire}
-              changed={quotaChanged}
-            />
-          )}
-        </>
+      {directory.canViewUsage && showUsage && (
+        <StorageUsage
+          workspace={workspace}
+          refresh={refresh + reload + usageRefresh}
+        />
+      )}
+      {directory.canManageQuota && showQuota && (
+        <StorageQuota
+          workspace={workspace}
+          expire={expire}
+          changed={quotaChanged}
+        />
       )}
       {directory.folders.length === 0 && !draft && (
         <p>Nessuna cartella disponibile.</p>

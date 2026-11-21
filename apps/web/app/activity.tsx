@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Activity } from "lucide-react";
+import { Activity } from "lucide-react";
 import { displayDay, type Day } from "./model";
 
 export function ActivityPanel({ days }: { days: Day[] }) {
@@ -9,7 +9,7 @@ export function ActivityPanel({ days }: { days: Day[] }) {
   const ceiling = Math.ceil(peak / 4) * 4;
   const total = values.reduce((n, d) => n + d.closed, 0);
   return (
-    <section className="card activity">
+    <section className="card">
       <header className="card-header">
         <h2>
           <Activity />
@@ -24,7 +24,6 @@ export function ActivityPanel({ days }: { days: Day[] }) {
             <option value={7}>7 giorni</option>
             <option value={14}>14 giorni</option>
           </select>
-          <ChevronDown size={13} />
         </label>
       </header>
       <div className="plot-summary">

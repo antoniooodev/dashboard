@@ -11,7 +11,6 @@ export function TaskDetailsFields({ details }: { details?: TaskDetails }) {
       <label>
         Descrizione attività
         <textarea
-          className="task-description"
           name="description"
           rows={3}
           maxLength={4000}

@@ -188,7 +188,7 @@ export function SecurityCenter({
               <legend>Revocare tutte le altre sessioni?</legend>
               <p>La revoca disconnette gli altri dispositivi da Forma.</p>
               <button
-                className="primary"
+                className="danger"
                 type="button"
                 onClick={() => void revokeOthers()}
               >

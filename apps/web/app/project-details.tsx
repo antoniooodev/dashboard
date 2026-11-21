@@ -99,7 +99,6 @@ export function ProjectForm({
       <label>
         Descrizione progetto
         <textarea
-          className="project-description"
           name="description"
           rows={3}
           maxLength={4000}

@@ -183,6 +183,7 @@ export function WorkspaceSearch({
           aria-label="Cerca nel workspace"
           maxLength={160}
           autoFocus
+          data-autofocus
           placeholder="Cerca nel workspace…"
           value={query}
           onChange={(event) => setQuery(event.target.value)}

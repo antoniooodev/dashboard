@@ -398,6 +398,7 @@ function NoteEditor({
   return (
     <dialog
       ref={dialog}
+      className="dialog-wide"
       aria-label={initial.owned ? "Pagina personale" : "Pagina condivisa"}
       onCancel={(e) => {
         e.preventDefault();

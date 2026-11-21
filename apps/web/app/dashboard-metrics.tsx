@@ -10,6 +10,7 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { useId, type ReactNode } from "react";
 import { displayDay, type Overview, type TaskFilter } from "./model";
 import type { AdministrationEntry } from "./workspace-administration";
 
@@ -22,14 +23,12 @@ const bytes = new Intl.NumberFormat("it-IT", {
 
 function Metric({
   icon: Icon,
-  color,
   title,
   value,
   detail,
   open,
 }: {
   icon: LucideIcon;
-  color: string;
   title: string;
   value: string | number;
   detail: string;
@@ -38,7 +37,7 @@ function Metric({
   return (
     <button className="metric" onClick={open}>
       <span className="metric-label">
-        <span className={"metric-icon " + color}>
+        <span className="metric-icon">
           <Icon size={17} aria-hidden="true" />
         </span>
         {title}
@@ -46,6 +45,22 @@ function Metric({
       <strong>{value}</strong>
       <small>{detail}</small>
     </button>
+  );
+}
+
+function MetricGroup({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="metric-group" role="group" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      <div className="metrics">{children}</div>
+    </div>
   );
 }
 
@@ -85,6 +100,98 @@ export function DashboardMetrics({
     timeStyle: "short",
     timeZone: timezone,
   }).format(new Date(snapshotAt));
+  const storageUsed = storage ? BigInt(storage.usedBytes) : 0n;
+  const storageQuota = storage ? BigInt(storage.quotaBytes) : 0n;
+
+  const work = (projects !== null || tasks) && (
+    <>
+      {projects !== null && (
+        <Metric
+          icon={FolderKanban}
+          title="Progetti"
+          value={projects}
+          detail="Visibili nel workspace"
+          open={openProjects}
+        />
+      )}
+      {tasks && (
+        <>
+          <Metric
+            icon={ClipboardList}
+            title="Attività aperte"
+            value={tasks.open}
+            detail="Nel tuo carico di lavoro"
+            open={() => openTasks("Aperte")}
+          />
+          <Metric
+            icon={CircleCheck}
+            title="Completate"
+            value={tasks.completed}
+            detail="Nel tuo carico di lavoro"
+            open={() => openTasks("Completate")}
+          />
+          <Metric
+            icon={CalendarDays}
+            title="In scadenza"
+            value={tasks.dueSoon}
+            detail={`${displayDay(tasks.dueFrom)} – ${displayDay(tasks.dueThrough)}`}
+            open={() => openTasks("In scadenza")}
+          />
+        </>
+      )}
+    </>
+  );
+  const workspace = (storage || members || pendingInvitations !== null) && (
+    <>
+      {storage && (
+        <Metric
+          icon={Database}
+          title="Spazio utilizzato"
+          value={bytes.format(storageUsed)}
+          detail={`Quota ${bytes.format(storageQuota)}`}
+          open={openStorage}
+        />
+      )}
+      {members && (
+        <>
+          <Metric
+            icon={Users}
+            title="Membri registrati"
+            value={members.registered}
+            detail="Tutte le membership"
+            open={() => openAdministration({ section: "members" })}
+          />
+          <Metric
+            icon={UserCheck}
+            title="Membri attivi"
+            value={members.active}
+            detail="Accesso attivo"
+            open={() =>
+              openAdministration({ section: "members", status: "active" })
+            }
+          />
+          <Metric
+            icon={UserMinus}
+            title="Membri sospesi"
+            value={members.suspended}
+            detail="Accesso sospeso"
+            open={() =>
+              openAdministration({ section: "members", status: "suspended" })
+            }
+          />
+        </>
+      )}
+      {pendingInvitations !== null && (
+        <Metric
+          icon={Mail}
+          title="Inviti in attesa"
+          value={pendingInvitations}
+          detail="Inviti validi da accettare"
+          open={() => openAdministration({ section: "invitations" })}
+        />
+      )}
+    </>
+  );
 
   return (
     <section
@@ -94,98 +201,8 @@ export function DashboardMetrics({
       <p className="metric-snapshot">
         Dati al <time dateTime={snapshotAt}>{updated}</time>
       </p>
-      <div className="metrics">
-        {projects !== null && (
-          <Metric
-            icon={FolderKanban}
-            color="violet"
-            title="Progetti"
-            value={projects}
-            detail="Visibili nel workspace"
-            open={openProjects}
-          />
-        )}
-        {tasks && (
-          <>
-            <Metric
-              icon={ClipboardList}
-              color="blue"
-              title="Attività aperte"
-              value={tasks.open}
-              detail="Nel tuo carico di lavoro"
-              open={() => openTasks("Aperte")}
-            />
-            <Metric
-              icon={CircleCheck}
-              color="teal"
-              title="Completate"
-              value={tasks.completed}
-              detail="Nel tuo carico di lavoro"
-              open={() => openTasks("Completate")}
-            />
-            <Metric
-              icon={CalendarDays}
-              color="amber"
-              title="In scadenza"
-              value={tasks.dueSoon}
-              detail={`${displayDay(tasks.dueFrom)} – ${displayDay(tasks.dueThrough)}`}
-              open={() => openTasks("In scadenza")}
-            />
-          </>
-        )}
-        {storage && (
-          <Metric
-            icon={Database}
-            color="violet"
-            title="Spazio utilizzato"
-            value={bytes.format(BigInt(storage.usedBytes))}
-            detail={`Quota ${bytes.format(BigInt(storage.quotaBytes))}`}
-            open={openStorage}
-          />
-        )}
-        {members && (
-          <>
-            <Metric
-              icon={Users}
-              color="violet"
-              title="Membri registrati"
-              value={members.registered}
-              detail="Tutte le membership"
-              open={() => openAdministration({ section: "members" })}
-            />
-            <Metric
-              icon={UserCheck}
-              color="teal"
-              title="Membri attivi"
-              value={members.active}
-              detail="Accesso attivo"
-              open={() =>
-                openAdministration({ section: "members", status: "active" })
-              }
-            />
-            <Metric
-              icon={UserMinus}
-              color="amber"
-              title="Membri sospesi"
-              value={members.suspended}
-              detail="Accesso sospeso"
-              open={() =>
-                openAdministration({ section: "members", status: "suspended" })
-              }
-            />
-          </>
-        )}
-        {pendingInvitations !== null && (
-          <Metric
-            icon={Mail}
-            color="blue"
-            title="Inviti in attesa"
-            value={pendingInvitations}
-            detail="Inviti validi da accettare"
-            open={() => openAdministration({ section: "invitations" })}
-          />
-        )}
-      </div>
+      {work && <MetricGroup title="Progetti e attività">{work}</MetricGroup>}
+      {workspace && <MetricGroup title="Workspace">{workspace}</MetricGroup>}
     </section>
   );
 }

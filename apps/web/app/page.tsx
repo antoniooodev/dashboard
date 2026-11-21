@@ -127,11 +127,14 @@ async function loadProfile() {
 function Overlay({
   title,
   titleLanguage,
+  wide = false,
   close,
   children,
 }: {
   title: string;
   titleLanguage?: Profile["language"];
+  /** Wider panel for tables, editors and multi-section content. */
+  wide?: boolean;
   close: () => void;
   children: React.ReactNode;
 }) {
@@ -139,11 +142,15 @@ function Overlay({
   useEffect(() => {
     const d = ref.current;
     d?.showModal();
+    // showModal() focuses the first control; React's autoFocus ran earlier
+    // while the dialog was closed, so restore it for marked fields.
+    d?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => d?.close();
   }, []);
   return (
     <dialog
       aria-label={title}
+      className={wide ? "dialog-wide" : undefined}
       ref={ref}
       onCancel={close}
       onClick={(e) => {
@@ -192,7 +199,9 @@ export default function Dashboard() {
     [data, setData] = useState<Overview | null>(null);
   const [modal, setModal] = useState<Modal>(null),
     [nav, setNav] = useState(false),
-    [dark, setDark] = useState(false),
+    // null until the stored preference is read, so the first effect run
+    // does not overwrite the theme applied before paint by layout.tsx.
+    [dark, setDark] = useState<boolean | null>(null),
     [project, setProject] = useState("");
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -336,7 +345,13 @@ export default function Dashboard() {
     };
   }, []);
   useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    if (dark === null) return;
+    const root = document.documentElement;
+    // Swap every color at once: hover transitions must not blend themes.
+    root.dataset.themeSwitching = "";
+    root.dataset.theme = dark ? "dark" : "light";
+    void document.body.offsetHeight;
+    delete root.dataset.themeSwitching;
   }, [dark]);
   useEffect(() => {
     if (auth !== "ready") return;
@@ -566,15 +581,15 @@ export default function Dashboard() {
               Accedi <ArrowRight size={16} />
             </button>
             {canRecoverAccount && (
-              <a className="recovery-link" href="/api/v1/auth/recovery">
-                Hai dimenticato la password?
-              </a>
+              <a href="/api/v1/auth/recovery">Hai dimenticato la password?</a>
             )}
           </>
         ) : (
           <>
             <p role="alert">Servizio temporaneamente non disponibile.</p>
-            <button onClick={() => location.reload()}>Riprova</button>
+            <button className="secondary" onClick={() => location.reload()}>
+              Riprova
+            </button>
           </>
         )}
       </main>
@@ -747,6 +762,9 @@ export default function Dashboard() {
   }
   return (
     <div className="shell">
+      <a className="skip-link" href="#main-content">
+        Vai al contenuto
+      </a>
       {nav && (
         <button
           className="scrim"
@@ -832,7 +850,7 @@ export default function Dashboard() {
         </nav>
         {projects.length > 0 && (
           <>
-            <div className="nav-label project-label">
+            <div className="nav-label">
               I progetti
               {data?.canCreateProject && (
                 <button
@@ -937,15 +955,6 @@ export default function Dashboard() {
             <b>{page}</b>
           </div>
           <button
-            className="icon-btn"
-            aria-label="Notifiche"
-            onClick={() => {
-              setModal("notifications");
-            }}
-          >
-            <Bell size={18} />
-          </button>
-          <button
             aria-label="Cerca nel workspace ⌘ K"
             className="search-trigger"
             disabled={!data}
@@ -958,12 +967,20 @@ export default function Dashboard() {
             <span>Cerca nel workspace</span>
             <kbd>⌘ K</kbd>
           </button>
+          <button
+            className="icon-btn"
+            aria-label="Notifiche"
+            onClick={() => {
+              setModal("notifications");
+            }}
+          >
+            <Bell size={18} />
+          </button>
         </header>
-        <main className="content">
+        <main className="content" id="main-content" tabIndex={-1}>
           <div className="page-heading">
             <div>
               <div className="dayline" lang={profileLanguage}>
-                <i />
                 {new Date().toLocaleDateString(
                   profileLanguage === "en" ? "en-GB" : "it-IT",
                   {
@@ -1382,7 +1399,7 @@ export default function Dashboard() {
         </Overlay>
       )}
       {security && (
-        <Overlay title="Centro sicurezza" close={() => setSecurity(null)}>
+        <Overlay title="Centro sicurezza" wide close={() => setSecurity(null)}>
           <SecurityCenter
             onExpired={expire}
             timezone={profile?.timezone ?? "UTC"}
@@ -1431,6 +1448,7 @@ export default function Dashboard() {
       {modal === "memberDirectory" && workspace && (
         <Overlay
           title="Amministrazione workspace"
+          wide
           close={() => {
             setModal(null);
             setRefresh((r) => r + 1);
@@ -1482,6 +1500,12 @@ export default function Dashboard() {
                             : modal === "project"
                               ? "Nuovo progetto"
                               : "Cerca nel workspace"
+          }
+          wide={
+            modal === "edit" ||
+            modal === "projectDetails" ||
+            modal === "team" ||
+            modal === "taskDiscussion"
           }
           close={() => setModal(null)}
         >
