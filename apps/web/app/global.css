@@ -1,7 +1,6 @@
 /*
  * Forma design system entry point. Cascade layers fix precedence so later
  * layers override earlier ones without specificity contests.
- * Documentation: DESIGN_SYSTEM.md at the repository root.
  * Order: tokens, element defaults, components, the app shell, feature
  * arrangements, utilities.
  */

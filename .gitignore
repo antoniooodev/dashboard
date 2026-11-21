@@ -11,3 +11,5 @@ dist/
 output/
 *.tsbuildinfo
 apps/web/next-env.d.ts
+*.md
+*.markdown

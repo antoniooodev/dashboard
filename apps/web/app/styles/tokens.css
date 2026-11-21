@@ -2,7 +2,7 @@
  * Forma design tokens.
  * Every color, size, radius, shadow and duration used by the interface is
  * defined here. Components reference roles (for example --color-text-muted),
- * never raw values. See DESIGN_SYSTEM.md for usage rules.
+ * never raw values.
  */
 @layer tokens {
   :root {
