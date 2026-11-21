@@ -1,147 +1,405 @@
 openapi: 3.1.0
 info:
   title: Forma workspace storage
-  version: 1.0.0
-  description: Workspace folders, scoped files, quota and retention under FILE-01 through FILE-05.
-servers: [{url: /api/v1}]
-security: [{session: []}]
+  version: 1.2.0
+  description: Workspace folders, scoped files, quota and retention under FILE-01 through FILE-05, WS-05 and ADM-05/06.
+servers: [{ url: /api/v1 }]
+security: [{ session: [] }]
 paths:
   /workspaces/{workspace}/storage/folders:
     parameters:
-      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     get:
       operationId: listFolders
       responses:
-        '200': {description: 'Folders visible to this member and eligible projects.'}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          {
+            description: "Folders visible to this member, eligible projects, and the separate canViewUsage and canManageQuota booleans.",
+          }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/storage/folders/{folder}:
     parameters:
-      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
-      - {in: path, name: folder, required: true, schema: {type: string, format: uuid}}
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     put:
       operationId: saveFolder
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/Folder'}
+            schema: { $ref: "#/components/schemas/Folder" }
       responses:
-        '200': {description: 'Created or updated folder and revision.'}
-        default: {$ref: '#/components/responses/denied'}
+        "200": { description: "Created or updated folder and revision." }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/storage/folders/{folder}/files:
     parameters:
-      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
-      - {in: path, name: folder, required: true, schema: {type: string, format: uuid}}
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     get:
       operationId: listFolderFiles
       responses:
-        '200': {description: 'Visible file metadata, revisions, and trash or pending state when authorized.'}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          {
+            description: "Visible file metadata, revisions, and trash or pending state when authorized.",
+          }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/storage/folders/{folder}/files/{file}:
     parameters:
-      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
-      - {in: path, name: folder, required: true, schema: {type: string, format: uuid}}
-      - {in: path, name: file, required: true, schema: {type: string, format: uuid}}
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: file,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     get:
       operationId: downloadFolderFile
       responses:
-        '200': {description: 'Digest-verified bytes with attachment disposition.'}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          { description: "Digest-verified bytes with attachment disposition." }
+        default: { $ref: "#/components/responses/denied" }
     put:
       operationId: uploadFolderFile
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/Upload'}
+            schema: { $ref: "#/components/schemas/Upload" }
       responses:
-        '200': {description: 'Scanned file published under the supplied UUID.'}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          { description: "Scanned file published under the supplied UUID." }
+        default: { $ref: "#/components/responses/denied" }
     delete:
       operationId: trashFolderFile
       responses:
-        '200': {description: 'Moved a saved file to trash or discarded a pending upload.'}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          {
+            description: "Moved a saved file to trash or discarded a pending upload.",
+          }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/storage/folders/{folder}/files/{file}/content:
     parameters:
-      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
-      - {in: path, name: folder, required: true, schema: {type: string, format: uuid}}
-      - {in: path, name: file, required: true, schema: {type: string, format: uuid}}
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: file,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     patch:
       operationId: replaceFolderFile
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/Replacement'}
+            schema: { $ref: "#/components/schemas/Replacement" }
       responses:
-        '200': {description: 'Replaced scanned content at the same file ID. The previous bytes are recoverable from trash.'}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          {
+            description: "Replaced scanned content at the same file ID. The previous bytes are recoverable from trash.",
+          }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/storage/folders/{folder}/files/{file}/restore:
     parameters:
-      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
-      - {in: path, name: folder, required: true, schema: {type: string, format: uuid}}
-      - {in: path, name: file, required: true, schema: {type: string, format: uuid}}
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: file,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     post:
       operationId: restoreFolderFile
       responses:
-        '201': {description: 'Restored under the current folder permissions.'}
-        default: {$ref: '#/components/responses/denied'}
+        "201": { description: "Restored under the current folder permissions." }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/storage/folders/{folder}/files/{file}/purge:
     parameters:
-      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
-      - {in: path, name: folder, required: true, schema: {type: string, format: uuid}}
-      - {in: path, name: file, required: true, schema: {type: string, format: uuid}}
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: file,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     delete:
       operationId: purgeFolderFile
       responses:
-        '200': {description: 'Removed eligible bytes after checking retention and fresh authentication.'}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          {
+            description: "Removed eligible bytes after checking retention and fresh authentication.",
+          }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/storage/search:
     parameters:
-      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     get:
       operationId: searchFolderFiles
       parameters:
-        - {in: query, name: q, required: true, schema: {type: string, maxLength: 160}}
-        - {in: query, name: after, schema: {type: string, format: uuid}}
+        - {
+            in: query,
+            name: q,
+            required: true,
+            schema: { type: string, maxLength: 160 },
+          }
+        - { in: query, name: after, schema: { type: string, format: uuid } }
       responses:
-        '200': {description: 'Up to 50 visible live files matching the name or folder and an optional next cursor.'}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          {
+            description: "Up to 50 visible live files matching the name or folder and an optional next cursor.",
+          }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/storage/usage:
     parameters:
-      - {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     get:
       operationId: getWorkspaceStorageUsage
       responses:
-        '200': {description: 'Delegated usage, quota and 30 days of daily changes in UTC. Byte counts are decimal strings.'}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          description: Delegated tenant totals, charged bytes by category, and UTC daily changes within the last 30 days. File records and private metadata are never returned.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Usage" }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/quota:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: readWorkspaceStorageQuota
+      description: Requires a current workspace quota delegation, enabled Storage and recent MFA.
+      responses:
+        "200": { $ref: "#/components/responses/quotaPolicy" }
+        "428": { description: Recent multifactor authentication is required. }
+        default: { $ref: "#/components/responses/denied" }
+    put:
+      operationId: changeWorkspaceStorageQuota
+      description: Changes the quota and records an audit entry under the current delegation and recent MFA. A matching retry of the last change returns the current policy without another entry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [quota_bytes, revision]
+              properties:
+                quota_bytes: { $ref: "#/components/schemas/PositiveByteCount" }
+                revision: { $ref: "#/components/schemas/QuotaRevision" }
+      responses:
+        "200": { $ref: "#/components/responses/quotaPolicy" }
+        "409":
+          { description: The quota revision conflicts with the current policy. }
+        "422":
+          {
+            description: The requested quota is below the charged bytes or above the operator's delegated ceiling.,
+          }
+        "428": { description: Recent multifactor authentication is required. }
+        default: { $ref: "#/components/responses/denied" }
 components:
   securitySchemes:
-    session: {type: apiKey, in: cookie, name: forma_session}
+    session: { type: apiKey, in: cookie, name: forma_session }
   responses:
-    denied: {description: Invalid input (400), invalid session (401), disabled or forbidden module (403), unavailable resource (404), conflicting revision or retention policy (409), quota or size limit (413), recent authentication required (428), or unavailable scanner (503).}
+    quotaPolicy:
+      description: Current quota, charged bytes, operator ceiling and revision.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/QuotaPolicy" }
+    denied:
+      {
+        description: Invalid input (400),
+        invalid session (401),
+        disabled or forbidden module (403),
+        unavailable resource (404),
+        conflicting revision or retention policy (409),
+        quota or size limit (413),
+        recent authentication required (428),
+        or unavailable scanner (503).,
+      }
   schemas:
+    ByteCount: { type: string, pattern: "^[0-9]+$" }
+    PositiveByteCount:
+      type: string
+      pattern: "^[1-9][0-9]{0,18}$"
+      description: Exact positive decimal byte count, at most 9223372036854775807.
+    QuotaRevision: { type: integer, minimum: 0, maximum: 2147483647 }
+    QuotaPolicy:
+      type: object
+      required: [quota_bytes, used_bytes, max_quota_bytes, revision]
+      properties:
+        quota_bytes: { $ref: "#/components/schemas/PositiveByteCount" }
+        used_bytes:
+          $ref: "#/components/schemas/ByteCount"
+          description: Charged bytes across published, pending and trashed files.
+        max_quota_bytes: { $ref: "#/components/schemas/PositiveByteCount" }
+        revision: { $ref: "#/components/schemas/QuotaRevision" }
+    Usage:
+      type: object
+      required: [used_bytes, quota_bytes, categories, days]
+      properties:
+        used_bytes: { $ref: "#/components/schemas/ByteCount" }
+        quota_bytes: { $ref: "#/components/schemas/ByteCount" }
+        categories:
+          type: array
+          description: One row per category, including zero-byte categories. Category totals sum to used_bytes.
+          minItems: 3
+          maxItems: 3
+          items:
+            type: object
+            required:
+              [category, used_bytes, active_bytes, reserved_bytes, trash_bytes]
+            properties:
+              category: { enum: [notes, tasks, library] }
+              used_bytes:
+                {
+                  $ref: "#/components/schemas/ByteCount",
+                  description: Sum of active,
+                  reserved and trash bytes.,
+                }
+              active_bytes:
+                {
+                  $ref: "#/components/schemas/ByteCount",
+                  description: Scanned bytes outside trash.,
+                }
+              reserved_bytes:
+                {
+                  $ref: "#/components/schemas/ByteCount",
+                  description: Bytes held by unpublished upload reservations.,
+                }
+              trash_bytes:
+                {
+                  $ref: "#/components/schemas/ByteCount",
+                  description: Charged trash bytes including deletion in progress.,
+                }
+        days:
+          type: array
+          items:
+            type: object
+            required: [day, delta_bytes, used_bytes]
+            properties:
+              day: { type: string, format: date }
+              delta_bytes: { type: string, pattern: "^-?[0-9]+$" }
+              used_bytes: { $ref: "#/components/schemas/ByteCount" }
     Folder:
       type: object
       required: [name, scope, access_mode, revision]
       properties:
-        name: {type: string, minLength: 1, maxLength: 100}
-        scope: {enum: [personal, workspace, project]}
-        access_mode: {enum: [read, edit], description: Personal folders require read.}
-        project_id: {type: [string, 'null'], format: uuid, description: Required for project scope.}
-        revision: {type: integer, minimum: 0, description: Use zero for a new folder.}
+        name: { type: string, minLength: 1, maxLength: 100 }
+        scope: { enum: [personal, workspace, project] }
+        access_mode:
+          { enum: [read, edit], description: Personal folders require read. }
+        project_id:
+          {
+            type: [string, "null"],
+            format: uuid,
+            description: Required for project scope.,
+          }
+        revision:
+          { type: integer, minimum: 0, description: Use zero for a new folder. }
     Upload:
       type: object
       required: [filename, data]
       properties:
-        filename: {type: string, maxLength: 120}
-        data: {type: string, contentEncoding: base64, description: Validated UTF-8 text or PNG up to 2 MiB.}
+        filename: { type: string, maxLength: 120 }
+        data:
+          {
+            type: string,
+            contentEncoding: base64,
+            description: Validated UTF-8 text or PNG up to 2 MiB.,
+          }
     Replacement:
       allOf:
-        - {$ref: '#/components/schemas/Upload'}
+        - { $ref: "#/components/schemas/Upload" }
         - type: object
           required: [revision, upload_id]
           properties:
-            revision: {type: integer, minimum: 1}
-            upload_id: {type: string, format: uuid, description: Stable reservation ID for this replacement.}
+            revision: { type: integer, minimum: 1 }
+            upload_id:
+              {
+                type: string,
+                format: uuid,
+                description: Stable reservation ID for this replacement.,
+              }

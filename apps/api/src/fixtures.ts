@@ -63,6 +63,26 @@ export async function createFixtures(db: PoolClient) {
       user,
     ]);
     await db.query(
+      "INSERT INTO workspace_admin_roles(workspace_id,user_id) VALUES($1,$2)",
+      [workspace, user],
+    );
+    await db.query("INSERT INTO workspace_calendar_publishers VALUES($1,$2)", [
+      workspace,
+      user,
+    ]);
+    await db.query(
+      "INSERT INTO workspace_member_directory_readers(workspace_id,user_id) VALUES($1,$2)",
+      [workspace, user],
+    );
+    await db.query(
+      "INSERT INTO workspace_membership_audit_readers(workspace_id,user_id) VALUES($1,$2)",
+      [workspace, user],
+    );
+    await db.query(
+      "INSERT INTO workspace_invitation_managers(workspace_id,user_id) VALUES($1,$2)",
+      [workspace, user],
+    );
+    await db.query(
       "INSERT INTO workspace_storage_policies(workspace_id,quota_bytes,retention_days) VALUES($1,104857600,30)",
       [workspace],
     );
@@ -70,7 +90,26 @@ export async function createFixtures(db: PoolClient) {
       workspace,
       user,
     ]);
+    await db.query(
+      "INSERT INTO workspace_storage_quota_delegations(workspace_id,user_id,max_quota_bytes) VALUES($1,$2,268435456)",
+      [workspace, user],
+    );
     if (name !== "Studio Atlas") continue;
+    await db.query(
+      "INSERT INTO workspace_settings_audit_readers(workspace_id,user_id,expires_at) VALUES($1,$2,now()+interval '30 days')",
+      [workspace, user],
+    );
+    await db.query("INSERT INTO workspace_modules VALUES ($1,'finance')", [
+      workspace,
+    ]);
+    await db.query(
+      "INSERT INTO workspace_timezone_delegations(workspace_id,user_id) VALUES($1,$2)",
+      [workspace, user],
+    );
+    await db.query(
+      "INSERT INTO workspace_module_delegations(workspace_id,user_id,module) VALUES($1,$2,'calendar'),($1,$2,'notes')",
+      [workspace, user],
+    );
     const peer = await db.query(
       "INSERT INTO identities(issuer,subject,name) VALUES('local-development',$1,'Collaboratore demo') RETURNING id",
       [randomUUID()],
@@ -78,6 +117,14 @@ export async function createFixtures(db: PoolClient) {
     await db.query(
       "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
       [workspace, peer.rows[0].id],
+    );
+    await db.query(
+      "INSERT INTO workspace_membership_lifecycle_grants(workspace_id,operator_id,member_id) VALUES($1,$2,$3)",
+      [workspace, user, peer.rows[0].id],
+    );
+    await db.query(
+      "INSERT INTO workspace_calendar_publisher_delegations(workspace_id,operator_id,member_id) VALUES($1,$2,$3)",
+      [workspace, user, peer.rows[0].id],
     );
     for (const [
       index,

@@ -1,0 +1,134 @@
+openapi: 3.1.0
+info:
+  title: Forma workspace settings audit
+  version: 1.0.0
+  description: Delegated workspace configuration audit under ADM-07, AUTH-08, WS-03 and SEC-07.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/admin/settings-audit:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: listWorkspaceSettingsAudit
+      description: Reads committed configuration changes newest first. Each page requires current workspace membership, an unexpired settings audit delegation and recent multifactor authentication.
+      parameters:
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum: [all, module, calendar_publisher, storage_quota, timezone]
+            default: all
+        - name: before
+          in: query
+          description: Exclusive opaque cursor returned for this workspace and source filter.
+          schema:
+            {
+              type: string,
+              minLength: 1,
+              maxLength: 200,
+              pattern: "^[A-Za-z0-9_-]+$",
+            }
+      responses:
+        "200":
+          description: Up to 50 configuration events and a cursor for an older page, when available.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events, next]
+                properties:
+                  events:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: "#/components/schemas/SettingsEvent" }
+                  next: { type: [string, "null"] }
+        "400": { description: Invalid workspace identifier, source or cursor. }
+        "401": { description: Active session required. }
+        "403":
+          {
+            description: Active workspace membership and settings audit delegation required.,
+          }
+        "428": { description: Recent multifactor authentication required. }
+  /workspaces/{workspace}/overview:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: getWorkspaceSettingsAuditOverview
+      responses:
+        "200":
+          description: Workspace overview including audit availability.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  canReadWorkspaceSettingsAudit:
+                    type: boolean
+                    description: Whether to show the settings audit in administration. Reads also require recent multifactor authentication.
+        "401": { description: Active session required. }
+        "403": { description: Active workspace membership required. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    Workspace:
+      name: workspace
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    SettingsEvent:
+      type: object
+      required: [source, occurred_at, actor_name, target_name, change]
+      properties:
+        occurred_at: { type: string, format: date-time }
+        actor_name:
+          {
+            type: [string, "null"],
+            description: Current display name of the acting member,
+            if available.,
+          }
+        target_name:
+          {
+            type: [string, "null"],
+            description: Current display name of the calendar publisher concerned,
+            if applicable and available.,
+          }
+      oneOf:
+        - properties:
+            source: { const: module }
+            target_name: { type: "null" }
+            change:
+              type: object
+              required: [module, enabled]
+              properties:
+                module: { type: string, enum: [calendar, notes] }
+                enabled: { type: boolean }
+        - properties:
+            source: { const: calendar_publisher }
+            change:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+        - properties:
+            source: { const: storage_quota }
+            target_name: { type: "null" }
+            change:
+              type: object
+              required: [previousQuotaBytes, quotaBytes]
+              properties:
+                previousQuotaBytes: { type: string, pattern: "^[1-9][0-9]*$" }
+                quotaBytes: { type: string, pattern: "^[1-9][0-9]*$" }
+        - properties:
+            source: { const: timezone }
+            target_name: { type: "null" }
+            change:
+              type: object
+              required: [previousTimezone, timezone]
+              properties:
+                previousTimezone: { type: string }
+                timezone: { type: string }

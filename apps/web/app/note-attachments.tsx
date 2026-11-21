@@ -10,6 +10,8 @@ interface Attachment {
   replacement_for: string | null;
   expected_revision: number | null;
   shared_with_page: boolean;
+  shared_with_task?: boolean;
+  can_manage?: boolean;
   sharing_revision: number;
   purging: boolean;
   trashed_at: string | null;
@@ -22,12 +24,14 @@ export function NoteAttachments({
   path,
   owned,
   folder = false,
+  task = false,
   refresh = 0,
   changed,
 }: {
   path: string;
   owned: boolean;
   folder?: boolean;
+  task?: boolean;
   refresh?: number;
   changed?: () => void;
 }) {
@@ -39,6 +43,10 @@ export function NoteAttachments({
     [message, setMessage] = useState(""),
     [reload, setReload] = useState(0);
   const base = path + (folder ? "/files" : "/attachments");
+  const shareField = task ? "shared_with_task" : "shared_with_page";
+  const canManage = (file: Attachment) =>
+    task ? file.can_manage === true : owned;
+  const trash = files.filter((file) => file.trashed_at && canManage(file));
   useEffect(() => {
     const abort = new AbortController();
     request<{ enabled: boolean; files: Attachment[]; usage?: Usage }>(base, {
@@ -149,7 +157,11 @@ export function NoteAttachments({
   return (
     <fieldset disabled={busy}>
       <legend>
-        {folder ? "File nella cartella" : "Allegati della pagina"}
+        {folder
+          ? "File nella cartella"
+          : task
+            ? "Allegati dell’attività"
+            : "Allegati della pagina"}
       </legend>
       {folder && !files.length && <p>Cartella vuota.</p>}
       {!folder && usage && (
@@ -217,18 +229,18 @@ export function NoteAttachments({
                   />
                 </label>
               )}
-              {!folder && owned && file.ready && (
+              {!folder && canManage(file) && file.ready && (
                 <label>
                   <input
                     type="checkbox"
-                    checked={file.shared_with_page}
+                    checked={file[shareField] ?? false}
                     onChange={async (e) => {
                       const shared = e.target.checked;
                       setBusy(true);
                       setFiles((rows) =>
                         rows.map((row) =>
                           row.id === file.id
-                            ? { ...row, shared_with_page: shared }
+                            ? { ...row, [shareField]: shared }
                             : row,
                         ),
                       );
@@ -256,10 +268,11 @@ export function NoteAttachments({
                       }
                     }}
                   />
-                  Condividi {file.filename} con i lettori della pagina
+                  Condividi {file.filename} con{" "}
+                  {task ? "chi vede l’attività" : "i lettori della pagina"}
                 </label>
               )}
-              {owned && (
+              {canManage(file) && (
                 <button
                   type="button"
                   className="secondary"
@@ -272,30 +285,28 @@ export function NoteAttachments({
             </li>
           ))}
       </ul>
-      {files.some((f) => f.trashed_at) && (
+      {trash.length > 0 && (
         <details>
           <summary>Cestino allegati</summary>
           <ul>
-            {files
-              .filter((f) => f.trashed_at)
-              .map((file) => (
-                <li key={file.id}>
-                  {file.filename}{" "}
-                  <button
-                    className="secondary"
-                    disabled={file.purging}
-                    onClick={() => void change(file, "restore")}
-                  >
-                    Ripristina {file.filename}
-                  </button>{" "}
-                  <button
-                    className="secondary"
-                    onClick={() => void change(file, "purge")}
-                  >
-                    Elimina definitivamente {file.filename}
-                  </button>
-                </li>
-              ))}
+            {trash.map((file) => (
+              <li key={file.id}>
+                {file.filename}{" "}
+                <button
+                  className="secondary"
+                  disabled={file.purging}
+                  onClick={() => void change(file, "restore")}
+                >
+                  Ripristina {file.filename}
+                </button>{" "}
+                <button
+                  className="secondary"
+                  onClick={() => void change(file, "purge")}
+                >
+                  Elimina definitivamente {file.filename}
+                </button>
+              </li>
+            ))}
           </ul>
         </details>
       )}

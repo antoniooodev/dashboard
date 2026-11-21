@@ -1,0 +1,90 @@
+openapi: 3.1.0
+info:
+  title: Forma workspace timezone administration
+  version: 1.0.0
+  description: Delegated workspace timezone configuration under WS-05 and ADM-06.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/admin/timezone:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: readWorkspaceTimezone
+      description: Reads the configured timezone and revision for a currently delegated administrator with recent MFA.
+      responses:
+        "200":
+          description: Current timezone setting. An unconfigured workspace starts at UTC and revision zero.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TimezoneSetting" }
+        "400": { description: Invalid workspace identifier. }
+        "401": { description: Active session required. }
+        "403":
+          { description: Active workspace membership and delegation required. }
+        "428": { description: Recent multifactor authentication required. }
+    put:
+      operationId: changeWorkspaceTimezone
+      description: Updates the workspace timezone at its expected revision. Accepted zone aliases resolve to the canonical name. Repeating the current setting or retrying the immediately preceding matching write by the same operator returns the stored revision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TimezoneSetting" }
+      responses:
+        "200":
+          description: Committed or current setting.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TimezoneSetting" }
+        "400":
+          { description: Invalid workspace identifier, timezone or revision. }
+        "401": { description: Active session required. }
+        "403":
+          { description: Active workspace membership and delegation required. }
+        "409": { description: The requested revision no longer applies. }
+        "428": { description: Recent multifactor authentication required. }
+  /workspaces/{workspace}/overview:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: getWorkspaceTimezoneOverview
+      description: The overview exposes the current workspace default to its members for new timed company events. Clients submit the event's actual source zone in the Calendar contract.
+      responses:
+        "200":
+          description: Workspace overview including timezone configuration fields.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workspaceTimezone:
+                    type: string
+                    description: Configured IANA timezone or UTC.
+                  canManageWorkspaceTimezone:
+                    type: boolean
+                    description: The caller can open the administration panel. Its endpoint separately checks recent MFA.
+        "401": { description: Active session required. }
+        "403": { description: Active workspace membership required. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    Workspace:
+      in: path
+      name: workspace
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    TimezoneSetting:
+      type: object
+      required: [timezone, revision]
+      properties:
+        timezone:
+          type: string
+          minLength: 3
+          maxLength: 80
+          description: UTC or a named IANA timezone, such as Europe/Rome.
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }

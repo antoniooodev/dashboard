@@ -7,6 +7,7 @@ import {
   statusLabels,
   type Project,
   type Task,
+  type TaskFilter,
   type TaskStatus,
 } from "./model";
 
@@ -25,6 +26,7 @@ export function TaskViews({
   busy,
   filter,
   setFilter,
+  deadlineRange,
   renderTask,
   openTask,
   changeStatus,
@@ -34,8 +36,9 @@ export function TaskViews({
   project: string;
   selectProject: (id: string) => void;
   busy: boolean;
-  filter: string;
-  setFilter: (filter: string) => void;
+  filter: TaskFilter;
+  setFilter: (filter: TaskFilter) => void;
+  deadlineRange: { dueFrom: string; dueThrough: string } | null;
   renderTask: (task: Task) => ReactNode;
   openTask: (task: Task, section: "edit" | "notes") => void;
   changeStatus: (task: Task, status: TaskStatus) => Promise<void>;
@@ -48,10 +51,15 @@ export function TaskViews({
   const [message, setMessage] = useState("");
   const pending = useRef<{ id: string; status: TaskStatus } | null>(null);
   const panel = useRef<HTMLElement>(null);
+  const dueOnly = filter === "In scadenza" && deadlineRange;
   const visible = tasks.filter(
     (task) =>
       (!priority || priority === task.priority) &&
-      (!statusFilter || task.status === statusFilter),
+      (!statusFilter || task.status === statusFilter) &&
+      (!dueOnly ||
+        (isOpenTask(task) &&
+          task.due >= dueOnly.dueFrom &&
+          task.due <= dueOnly.dueThrough)),
   );
   const filtered = visible.filter(
     (task) =>
@@ -154,6 +162,11 @@ export function TaskViews({
               ))}
             </select>
           </label>
+          {mode === "Kanban" && dueOnly && (
+            <button className="secondary" onClick={() => setFilter("Tutte")}>
+              Rimuovi filtro scadenze
+            </button>
+          )}
           <label className="priority-filter">
             Stato
             <select
@@ -288,18 +301,20 @@ export function TaskViews({
       ) : (
         <div className="card">
           <div className="tabs">
-            {["Aperte", "Completate", "Tutte"].map((value) => (
-              <button
-                aria-pressed={filter === value}
-                onClick={() => {
-                  setStatusFilter("");
-                  setFilter(value);
-                }}
-                key={value}
-              >
-                {value}
-              </button>
-            ))}
+            {(["Aperte", "Completate", "In scadenza", "Tutte"] as const).map(
+              (value) => (
+                <button
+                  aria-pressed={filter === value}
+                  onClick={() => {
+                    setStatusFilter("");
+                    setFilter(value);
+                  }}
+                  key={value}
+                >
+                  {value}
+                </button>
+              ),
+            )}
           </div>
           {mode === "Elenco" ? (
             <div className="list">{filtered.map(renderTask)}</div>

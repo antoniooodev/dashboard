@@ -1,0 +1,132 @@
+openapi: 3.1.0
+info:
+  title: Forma workspace member directory
+  version: 1.4.0
+  description: Scoped directory and membership status under ADM-01/02, AUTH-08 and SRS §5.12 P0.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/admin/members:
+    get:
+      operationId: listWorkspaceMembers
+      description: Require active membership and a current explicit read grant in the requested workspace on every page. Return names, local roles and membership states, with current workspace team references for filtering.
+      parameters:
+        - name: workspace
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: q
+          in: query
+          description: Case-insensitive literal substring of the name.
+          schema: { type: string, default: "", maxLength: 160 }
+        - name: status
+          in: query
+          schema:
+            {
+              type: string,
+              enum: [all, active, suspended, revoked],
+              default: all,
+            }
+        - name: after
+          in: query
+          description: Exclusive cursor from the previous page of the same workspace and filters.
+          schema: { type: string, format: uuid }
+        - name: team
+          in: query
+          description: Restrict results to memberships assigned to this team in the selected workspace. Combine with name, status and local role.
+          schema: { type: string, format: uuid }
+        - name: role
+          in: query
+          description: Filter on the assigned workspace role. Memberships without an explicit Admin assignment are users. Workspace roles and operational delegations are managed independently.
+          schema: { type: string, enum: [all, user, admin], default: all }
+      responses:
+        "200":
+          description: Up to 50 matching members in ID order and counts for the selected workspace before filters. Registered includes active, suspended and revoked members.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Directory" }
+        "400":
+          description: Invalid workspace ID, status, text, role, cursor or team ID.
+        "401": { description: Active session required. }
+        "403":
+          { description: Active membership or directory grant unavailable. }
+        "404": { description: Team unavailable in the selected workspace. }
+  /workspaces/{workspace}/admin/members/{member}/status:
+    put:
+      operationId: changeWorkspaceMembershipStatus
+      description: Requires active membership, recent multifactor authentication, current directory access and an explicit lifecycle grant for the target member. Only ordinary memberships are eligible for delegated changes. Revocation is terminal for that membership. The change and audit entry commit together in the selected workspace.
+      parameters:
+        - name: workspace
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: member
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MembershipStatus" }
+      responses:
+        "200":
+          description: Resulting status and revision. Retrying the immediate transition returns the same result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MembershipStatus" }
+        "400": { description: Invalid identity, status or revision. }
+        "401": { description: Active session required. }
+        "403": { description: Workspace or target authority unavailable. }
+        "409":
+          {
+            description: The membership has changed since the displayed revision or has been revoked.,
+          }
+        "428": { description: Recent multifactor authentication required. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  schemas:
+    MembershipStatus:
+      type: object
+      required: [status, revision]
+      properties:
+        status: { type: string, enum: [active, suspended, revoked] }
+        revision: { type: integer, minimum: 1, maximum: 2147483647 }
+    Directory:
+      type: object
+      required: [counts, teams, members, next]
+      properties:
+        counts:
+          type: object
+          required: [registered, active, suspended, revoked]
+          properties:
+            registered: { type: integer, minimum: 0 }
+            active: { type: integer, minimum: 0 }
+            suspended: { type: integer, minimum: 0 }
+            revoked: { type: integer, minimum: 0 }
+        teams:
+          type: array
+          description: Team references for the selected workspace, ordered by name then ID.
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+        members:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [id, name, status, role, revision, canChangeStatus]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              status: { type: string, enum: [active, suspended, revoked] }
+              role: { type: string, enum: [user, admin] }
+              revision: { type: integer, minimum: 1 }
+              canChangeStatus: { type: boolean }
+        next: { type: [string, "null"], format: uuid }

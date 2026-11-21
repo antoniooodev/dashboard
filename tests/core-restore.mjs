@@ -92,13 +92,14 @@ async function stopApi() {
   }
   apiProcess = undefined;
 }
-function api(path, token, method = "GET", body) {
+function api(path, token, method = "GET", body, headers = {}) {
   return fetch(origin + "/api/v1/" + path, {
     method,
     headers: {
       Origin: origin,
       Cookie: token ?? "",
       "Content-Type": "application/json",
+      ...headers,
     },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -149,6 +150,41 @@ try {
   const filePath = notePath + "/" + id + "/attachments/" + fileId;
   const fixture = Buffer.from("Private recovery fixture");
   const folderPath = "workspaces/" + first + "/storage/folders/" + randomUUID();
+  const firstOverview = await (
+    await api("workspaces/" + first + "/overview", author)
+  ).json();
+  const seedProject = firstOverview.projects[0];
+  const projectDetails =
+    "workspaces/" + first + "/projects/" + seedProject.id + "/details";
+  const projectMetadata = {
+    code: "RESTORE_QA",
+    description: "Project metadata recovery fixture",
+    status: "on_hold",
+    starts_on: "2027-06-03",
+    ends_on: "2027-06-12",
+  };
+  const updatedProject = await api(projectDetails, author, "PUT", {
+    ...projectMetadata,
+    name: seedProject.name,
+    category: seedProject.category,
+    color: seedProject.color,
+    version: 1,
+  });
+  assert.equal(updatedProject.status, 200);
+  const task = firstOverview.tasks.find((entry) => entry.project_id);
+  const taskPath = "workspaces/" + first + "/tasks/" + task.id;
+  const rollupPath =
+    "workspaces/" + first + "/projects/" + task.project_id + "/overview";
+  const taskFile = taskPath + "/attachments/" + randomUUID();
+  const comment = "Restore task discussion";
+  const posted = await api(
+    taskPath + "/comments",
+    author,
+    "POST",
+    { body: comment },
+    { "Idempotency-Key": randomUUID() },
+  );
+  assert.equal(posted.status, 201);
   const libraryFile = folderPath + "/files/" + randomUUID(),
     priorId = randomUUID();
   if (s3) {
@@ -164,6 +200,7 @@ try {
       200,
     );
     const payload = { filename: "guide.txt", data: fixture.toString("base64") };
+    assert.equal((await api(taskFile, author, "PUT", payload)).status, 200);
     assert.equal((await api(libraryFile, author, "PUT", payload)).status, 200);
     assert.equal(
       (
@@ -205,9 +242,7 @@ try {
     favorite: true,
   });
   assert.equal(saved.status, 200);
-  const firstProjects = (
-    await (await api("workspaces/" + first + "/overview", author)).json()
-  ).projects.map((p) => p.id);
+  const firstProjects = firstOverview.projects.map((p) => p.id);
   const peerProjects = (
     await (await api("workspaces/" + peerWorkspace + "/overview", peer)).json()
   ).projects.map((p) => p.id);
@@ -232,6 +267,46 @@ try {
     );
     return [authorId, peerId];
   });
+  const memberDirectory = "workspaces/" + first + "/admin/members";
+  const beforeDirectory = await (await api(memberDirectory, author)).json();
+  const collaborator = beforeDirectory.members.find(
+    (row) => row.canChangeStatus,
+  );
+  assert.ok(collaborator);
+  const statusPath = memberDirectory + "/" + collaborator.id + "/status";
+  const changed = await api(statusPath, author, "PUT", {
+    status: "revoked",
+    revision: collaborator.revision,
+  });
+  assert.equal(changed.status, 200);
+  const auditPath = "workspaces/" + first + "/admin/audit";
+  const audit = await api(auditPath, author);
+  assert.equal(audit.status, 200);
+  const originalAudit = await audit.json();
+  assert.deepEqual(
+    originalAudit.events.map((event) => event.status),
+    ["revoked"],
+  );
+  const originalDirectory = await api(memberDirectory, author);
+  assert.equal(originalDirectory.status, 200);
+  const members = await originalDirectory.json();
+  assert.ok(members.members.some((entry) => entry.id === accounts[1]));
+  const usagePath = "workspaces/" + first + "/storage/usage";
+  const originalUsage = s3 ? await (await api(usagePath, author)).json() : null;
+  const rollup = await api(rollupPath, author);
+  assert.equal(rollup.status, 200);
+  const originalRollup = await rollup.json();
+  assert.ok(
+    originalRollup.resources.tasks.some((entry) => entry.id === task.id),
+  );
+  const calendarPath = "workspaces/" + first + "/calendar/events";
+  const companyEvent = await api(calendarPath, author, "POST", {
+    visibility: "workspace",
+    title: "Workspace event recovery fixture",
+    event_day: "2027-06-04",
+  });
+  assert.equal(companyEvent.status, 201);
+  const eventPath = calendarPath + "/" + (await companyEvent.json()).id;
   await stopApi();
   await cluster.stop();
   cluster = undefined;
@@ -240,7 +315,7 @@ try {
     const objects = await s3.send(
       new ListObjectsV2Command({ Bucket: originalBucket }),
     );
-    assert.equal(objects.Contents.length, 3);
+    assert.equal(objects.Contents.length, 4);
     for (const { Key } of objects.Contents) {
       const path = join(root, "snapshot-" + snapshots.length);
       const object = await s3.send(
@@ -293,7 +368,23 @@ try {
     },
   );
   await launchApi(recoveredBucket);
+  const recoveredDirectory = await api(memberDirectory, newAuthor);
+  assert.equal(recoveredDirectory.status, 200);
+  assert.deepEqual(await recoveredDirectory.json(), members);
+  assert.equal((await api(memberDirectory, newPeer)).status, 403);
   if (s3) {
+    const recoveredUsage = await api(usagePath, newAuthor);
+    assert.equal(recoveredUsage.status, 200);
+    assert.deepEqual(
+      (await recoveredUsage.json()).categories,
+      originalUsage.categories,
+    );
+    assert.equal((await api(usagePath, newPeer)).status, 403);
+    assert.equal(
+      await (await api(taskFile, newAuthor)).text(),
+      fixture.toString(),
+    );
+    assert.equal((await api(taskFile, newPeer)).status, 404);
     assert.equal(
       await (await api(libraryFile, newAuthor)).text(),
       "Replaced bytes",
@@ -318,6 +409,36 @@ try {
   }
   assert.equal((await api("me", author)).status, 401);
   assert.equal((await api("me", peer)).status, 401);
+  assert.equal((await api(taskPath + "/comments", newPeer)).status, 404);
+  const restoredComments = await (
+    await api(taskPath + "/comments", newAuthor)
+  ).json();
+  assert.equal(restoredComments.items[0].body, comment);
+  const restoredProject = await (await api(projectDetails, newAuthor)).json();
+  for (const [field, value] of Object.entries(projectMetadata))
+    assert.equal(restoredProject[field], value);
+  assert.equal(restoredProject.version, 2);
+  assert.equal(restoredProject.can_edit, true);
+  assert.equal(
+    (await (await api(projectDetails, newPeer)).json()).can_edit,
+    false,
+  );
+  assert.deepEqual(
+    await (await api(rollupPath, newAuthor)).json(),
+    originalRollup,
+  );
+  assert.deepEqual(
+    (await (await api(rollupPath, newPeer)).json()).resources.tasks,
+    [],
+  );
+  const recoveredEvent = await api(eventPath, newPeer);
+  assert.equal(recoveredEvent.status, 200);
+  const { visibility, response, can_edit } = await recoveredEvent.json();
+  assert.deepEqual(
+    [visibility, response, can_edit],
+    ["workspace", "pending", false],
+  );
+  assert.equal((await (await api(eventPath, newAuthor)).json()).can_edit, true);
   const note = await (await api(notePath + "/" + id, newAuthor)).json();
   assert.deepEqual(note.blocks, blocks);
   assert.deepEqual(
@@ -358,6 +479,23 @@ try {
       expected,
     );
   }
+  assert.equal((await api(auditPath, newPeer)).status, 403);
+  assert.equal((await api(auditPath, newAuthor)).status, 428);
+  const steppedUp = await api("auth/local/confirm", newAuthor, "POST");
+  assert.equal(steppedUp.status, 204);
+  const auditSession = steppedUp.headers.get("set-cookie").split(";")[0];
+  const recoveredAudit = await api(auditPath, auditSession);
+  assert.equal(recoveredAudit.status, 200);
+  assert.deepEqual(await recoveredAudit.json(), originalAudit);
+  assert.equal(
+    (
+      await api(statusPath, auditSession, "PUT", {
+        status: "active",
+        revision: collaborator.revision + 1,
+      })
+    ).status,
+    409,
+  );
   console.log(
     "PASS cold core restore, restricted API reads, private revisions, tenant isolation, suspended membership and invalidated sessions (" +
       Math.round(performance.now() - started) +

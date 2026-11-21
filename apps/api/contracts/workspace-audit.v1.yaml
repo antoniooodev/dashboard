@@ -1,0 +1,73 @@
+openapi: 3.1.0
+info:
+  title: Forma workspace membership audit
+  version: 1.1.0
+  description: Scoped membership audit reads under ADM-07, AUTH-08, WS-03 and SEC-07.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/admin/audit:
+    get:
+      operationId: listWorkspaceMembershipAudit
+      description: Requires an active workspace membership, current audit delegation and recent multifactor authentication. Returns committed membership suspensions, reactivations and revocations newest first.
+      parameters:
+        - name: workspace
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema:
+            {
+              type: string,
+              enum: [all, active, suspended, revoked],
+              default: all,
+            }
+        - name: before
+          in: query
+          description: Exclusive cursor from a prior page with the same workspace and status filter.
+          schema: { type: string, maxLength: 47 }
+      responses:
+        "200":
+          description: Up to 50 audit events and the cursor for older events, when available.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events, next]
+                properties:
+                  events:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: "#/components/schemas/MembershipEvent" }
+                  next: { type: [string, "null"] }
+        "400": { description: Invalid workspace, filter or page cursor. }
+        "401": { description: Active session required. }
+        "403": { description: Workspace or audit delegation unavailable. }
+        "428": { description: Recent multifactor authentication required. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  schemas:
+    MembershipEvent:
+      type: object
+      required:
+        [
+          member_id,
+          member_name,
+          actor_id,
+          actor_name,
+          status,
+          revision,
+          occurred_at,
+        ]
+      properties:
+        member_id: { type: string, format: uuid }
+        member_name: { type: [string, "null"] }
+        actor_id: { type: string, format: uuid }
+        actor_name: { type: [string, "null"] }
+        status: { type: string, enum: [active, suspended, revoked] }
+        revision: { type: integer, minimum: 1 }
+        occurred_at: { type: string, format: date-time }

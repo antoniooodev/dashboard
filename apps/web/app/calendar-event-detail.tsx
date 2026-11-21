@@ -45,7 +45,7 @@ export function CalendarEventDetail({
   const applyResult = useEffectEvent((result: CalendarEvent) => {
     if (
       event &&
-      projects.get(result.project_id)?.can_manage &&
+      result.can_edit &&
       (title !== event.title ||
         scheduleDirty ||
         description !== event.description ||
@@ -128,8 +128,10 @@ export function CalendarEventDetail({
       if (active.current) setBusy(false);
     }
   }
-  const edit =
-    event && !event.cancelled && projects.get(event.project_id)?.can_manage;
+  const edit = event?.can_edit && !event.cancelled;
+  const audience = event?.project_id
+    ? (projects.get(event.project_id)?.name ?? "Progetto")
+    : "Aziendale";
   return (
     <>
       {error && (
@@ -148,7 +150,7 @@ export function CalendarEventDetail({
             }}
           >
             <p>
-              {projects.get(event.project_id)?.name} ·{" "}
+              {audience} ·{" "}
               {event.starts_at ? scheduleLabel(event, zone) : "Tutto il giorno"}
             </p>
             <label>
@@ -235,7 +237,7 @@ export function CalendarEventDetail({
           <div className="event-details">
             <h3>{event.title}</h3>
             <p>
-              {projects.get(event.project_id)?.name} ·{" "}
+              {audience} ·{" "}
               {new Intl.DateTimeFormat("it-IT", {
                 dateStyle: "long",
                 timeZone: "UTC",

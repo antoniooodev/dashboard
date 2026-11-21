@@ -1,0 +1,129 @@
+openapi: 3.1.0
+info:
+  title: Forma task details
+  version: 1.0.0
+  description: Task creation and versioned detail editing under TASK-01/02.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+    post:
+      operationId: createTask
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Fields'}
+      responses:
+        '201':
+          description: Created task or matching replay.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string, format: uuid}
+        '400': {description: Invalid task fields.}
+        '401': {description: Invalid session.}
+        '403': {description: Invalid origin, inactive workspace membership or disabled Tasks.}
+        '404': {description: Project not visible in this workspace.}
+        '409': {description: Idempotency key already used with a different payload.}
+  /workspaces/{workspace}/tasks/{id}/details:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+      - in: path
+        name: id
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      operationId: readTaskDetails
+      responses:
+        '200':
+          description: Current visible task details and revision.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Fields'
+                  - type: object
+                    required: [id, shared, version, description, starts_on, tags, checklist]
+                    properties:
+                      id: {type: string, format: uuid}
+                      shared: {type: boolean}
+                      version: {type: integer, minimum: 1}
+        '400': {description: Invalid task or workspace ID.}
+        '401': {description: Invalid session.}
+        '403': {description: Inactive workspace membership or disabled Tasks.}
+        '404': {description: Task not visible in this workspace.}
+    put:
+      operationId: updateTaskDetails
+      description: Updates details for the private task owner or current assignee. Omitted metadata retains its stored value. Use null to clear the start date and empty arrays to clear tags or the checklist.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Fields'
+                - $ref: '#/components/schemas/Revision'
+      responses:
+        '200':
+          description: Updated task revision.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Revision'}
+        '400': {description: Invalid fields or a resulting start date after the due date.}
+        '401': {description: Invalid session.}
+        '403': {description: Invalid origin, inactive workspace membership or disabled Tasks.}
+        '404': {description: Task or project outside the caller's edit scope.}
+        '409': {description: Stale task revision or attempt to move a shared task to another project.}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: forma_session}
+  parameters:
+    workspace:
+      in: path
+      name: workspace
+      required: true
+      schema: {type: string, format: uuid}
+  schemas:
+    Fields:
+      type: object
+      required: [title, project_id, due, priority]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 160}
+        project_id: {type: string, format: uuid}
+        due: {type: string, format: date}
+        priority: {type: string, enum: [Bassa, Media, Alta, Urgente]}
+        description: {type: string, maxLength: 4000}
+        starts_on: {type: [string, 'null'], format: date}
+        tags:
+          type: array
+          maxItems: 12
+          description: Case-insensitively unique labels without commas.
+          items: {type: string, minLength: 1, maxLength: 32}
+        checklist:
+          type: array
+          maxItems: 24
+          description: Ordered items with unique IDs.
+          items:
+            type: object
+            required: [id, text, checked]
+            properties:
+              id: {type: string, format: uuid}
+              text: {type: string, minLength: 1, maxLength: 180}
+              checked: {type: boolean}
+    Revision:
+      type: object
+      required: [version]
+      properties:
+        version: {type: integer, minimum: 1}

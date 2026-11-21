@@ -100,9 +100,35 @@ function expectedVersion(value: unknown) {
 }
 
 function eventDescription(value: unknown) {
-  if (typeof value !== "string" || value.length > 2000)
+  if (typeof value !== "string" || value.length > 2000 || value.includes("\0"))
     throw new BadRequestException();
   return value.trim();
+}
+
+function eventParticipants(value: unknown, project: string | null) {
+  if (value === undefined) return null;
+  if (!project || !Array.isArray(value)) throw new BadRequestException();
+  const ids = new Set<string>();
+  for (const id of value) {
+    if (typeof id !== "string" || !uuid.test(id))
+      throw new BadRequestException();
+    ids.add(id.toLowerCase());
+  }
+  if (ids.size !== value.length) throw new BadRequestException();
+  return ids;
+}
+
+async function requireProjectManager(
+  db: PoolClient,
+  workspace: string,
+  project: string,
+) {
+  const { rows } = await db.query(
+    "SELECT project_manager(workspace_id,id) AS manages FROM projects WHERE workspace_id=$1 AND id=$2",
+    [workspace, project],
+  );
+  if (!rows.length) throw new NotFoundException();
+  if (!rows[0].manages) throw new ForbiddenException();
 }
 
 // RSVP and event changes must observe the same schedule even for ordinary invitees.
@@ -114,7 +140,10 @@ async function lockEvent(db: PoolClient, workspace: string, id: string) {
 }
 
 const eventFields =
-  "id,title,description,project_id,event_day,last_day,starts_at,ends_at,time_zone,cancelled,event_version,response,version";
+  "id,title,description,project_id,event_day,last_day,starts_at,ends_at,time_zone,cancelled,event_version,response,version,visibility,can_edit";
+const activeProjectRoster = `FROM project_members pm
+  JOIN identities i ON i.id=pm.user_id AND i.enabled
+  WHERE pm.workspace_id=$1 AND pm.project_id=$2 AND active_workspace_member(pm.user_id,pm.workspace_id)`;
 
 @Controller("workspaces/:workspace/calendar")
 export class CalendarController {
@@ -215,35 +244,77 @@ export class CalendarController {
     );
   }
 
-  @Post("events") create(
+  @Get("projects/:project/participants") participants(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
-    @Body() body: ScheduleInput & { description?: unknown },
+    @Param("project", ParseUUIDPipe) project: string,
   ) {
-    const title = field(body, "title", 160),
-      project = field(body, "project_id", 36),
-      schedule = scheduleInput(body);
-    const description = eventDescription(
-      body?.description === undefined ? "" : body.description,
-    );
-    if (!uuid.test(project)) throw new BadRequestException();
     return inWorkspace(
       session(req),
       workspace,
       "calendar",
       async (db, user) => {
+        await requireProjectManager(db, workspace, project);
         const { rows } = await db.query(
-          "SELECT project_manager(workspace_id,id) AS manages FROM projects WHERE workspace_id=$1 AND id=$2",
-          [workspace, project],
+          `SELECT pm.user_id AS id,i.name,pm.user_id=$3 AS organizer
+         ${activeProjectRoster} ORDER BY i.name,pm.user_id`,
+          [workspace, project, user],
         );
-        if (!rows.length) throw new NotFoundException();
-        if (!rows[0].manages) throw new ForbiddenException();
+        return rows;
+      },
+    );
+  }
+
+  @Post("events") create(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body()
+    body: ScheduleInput & {
+      description?: unknown;
+      participant_ids?: unknown;
+      project_id?: unknown;
+      visibility?: unknown;
+    },
+  ) {
+    const title = field(body, "title", 160);
+    const visibility =
+      body.visibility === undefined ? "project" : body.visibility;
+    if (
+      title.includes("\0") ||
+      (visibility !== "project" && visibility !== "workspace")
+    )
+      throw new BadRequestException();
+    const project =
+      visibility === "project" ? field(body, "project_id", 36) : null;
+    if (project ? !uuid.test(project) : body.project_id != null)
+      throw new BadRequestException();
+    const participants = eventParticipants(body.participant_ids, project);
+    const schedule = scheduleInput(body);
+    const description = eventDescription(
+      body?.description === undefined ? "" : body.description,
+    );
+    return inWorkspace(
+      session(req),
+      workspace,
+      "calendar",
+      async (db, user) => {
+        if (project) {
+          await requireProjectManager(db, workspace, project);
+        } else if (
+          !(
+            await db.query("SELECT 1 WHERE can_publish_workspace_event($1)", [
+              workspace,
+            ])
+          ).rowCount
+        ) {
+          throw new ForbiddenException();
+        }
         await checkTimeZone(db, schedule.zone);
         const fingerprint =
           schedule.day !== null
-            ? [project, title, schedule.day]
+            ? [project ?? "workspace", title, schedule.day]
             : [
-                project,
+                project ?? "workspace",
                 title,
                 "timed",
                 schedule.start,
@@ -251,6 +322,11 @@ export class CalendarController {
                 schedule.zone,
               ];
         if (description) fingerprint.push(description);
+        const invitees = participants
+          ? [...participants.add(user)].sort()
+          : null;
+        if (invitees)
+          fingerprint.push("participants", JSON.stringify(invitees));
         const { id, replay } = await reserveCreation(
           db,
           workspace,
@@ -283,13 +359,22 @@ export class CalendarController {
             schedule.zone,
           ],
         );
-        await db.query(
-          `INSERT INTO calendar_invitations(workspace_id,project_id,event_id,user_id)
-             SELECT pm.workspace_id,pm.project_id,$3,pm.user_id FROM project_members pm
-             JOIN identities i ON i.id=pm.user_id AND i.enabled
-             WHERE pm.workspace_id=$1 AND pm.project_id=$2 AND active_workspace_member(pm.user_id,pm.workspace_id)`,
-          [workspace, project, id],
-        );
+        if (project) {
+          const { rowCount } = await db.query(
+            `INSERT INTO calendar_invitations(workspace_id,project_id,event_id,user_id)
+             SELECT pm.workspace_id,pm.project_id,$3,pm.user_id ${activeProjectRoster}
+             AND ($4::uuid[] IS NULL OR pm.user_id=ANY($4))`,
+            [workspace, project, id, invitees],
+          );
+          if (invitees && rowCount !== invitees.length)
+            throw new BadRequestException("Invalid project participants");
+        } else
+          await db.query(
+            `INSERT INTO calendar_invitations(workspace_id,project_id,event_id,user_id)
+             SELECT m.workspace_id,NULL,$2,m.user_id FROM memberships m JOIN identities i ON i.id=m.user_id AND i.enabled
+             WHERE m.workspace_id=$1 AND m.active AND active_workspace_member(m.user_id,m.workspace_id)`,
+            [workspace, id],
+          );
         return { id };
       },
     );
@@ -320,6 +405,7 @@ export class CalendarController {
       cancelled?: unknown;
       description?: unknown;
       title?: unknown;
+      visibility?: unknown;
     },
   ) {
     const version = expectedVersion(body?.version);
@@ -337,6 +423,7 @@ export class CalendarController {
     )
       throw new BadRequestException();
     const title = cancel ? null : field(body, "title", 160);
+    if (title?.includes("\0")) throw new BadRequestException();
     const schedule = cancel ? null : scheduleInput(body);
     const description = cancel ? null : eventDescription(body.description);
 
@@ -345,11 +432,13 @@ export class CalendarController {
       const {
         rows: [event],
       } = await db.query(
-        "SELECT title,description,event_day,starts_at,ends_at,time_zone,cancelled,event_version,project_manager(workspace_id,project_id) AS manages FROM calendar_entries WHERE workspace_id=$1 AND id=$2",
+        "SELECT title,description,event_day,starts_at,ends_at,time_zone,cancelled,event_version,visibility,can_edit FROM calendar_entries WHERE workspace_id=$1 AND id=$2",
         [workspace, id],
       );
       if (!event) throw new NotFoundException();
-      if (!event.manages) throw new ForbiddenException();
+      if (!event.can_edit) throw new ForbiddenException();
+      if (body.visibility !== undefined && body.visibility !== event.visibility)
+        throw new BadRequestException();
       if (schedule && event.starts_at && body.kind === undefined)
         throw new BadRequestException();
       await checkTimeZone(db, schedule?.zone ?? null);
@@ -409,7 +498,8 @@ export class CalendarController {
         const {
           rows: [event],
         } = await db.query(
-          "SELECT event_version FROM calendar_entries WHERE workspace_id=$1 AND id=$2",
+          `SELECT event_version FROM calendar_entries WHERE workspace_id=$1 AND id=$2 AND read_revision IS NOT NULL
+             AND calendar_notices_enabled()`,
           [workspace, id],
         );
         if (!event) throw new NotFoundException();
@@ -441,7 +531,7 @@ export class CalendarController {
         await lockEvent(db, workspace, id);
         const args = [workspace, id, user];
         const { rows } = await db.query(
-          "SELECT response,version,cancelled FROM calendar_entries WHERE workspace_id=$1 AND id=$2",
+          "SELECT response,version,cancelled FROM calendar_entries WHERE workspace_id=$1 AND id=$2 AND response IS NOT NULL",
           [workspace, id],
         );
         if (!rows.length) throw new NotFoundException();

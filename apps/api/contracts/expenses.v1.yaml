@@ -1,0 +1,173 @@
+openapi: 3.1.0
+info:
+  title: Forma personal expense drafts
+  version: 1.0.0
+  description: Private draft capture and the personal list under FIN-01 and FIN-04. An active workspace membership and the Finance module are required.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/finance/expenses:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: listExpenseDrafts
+      parameters:
+        - in: query
+          name: from
+          description: Inclusive expense date lower bound.
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          description: Inclusive expense date upper bound.
+          schema: { type: string, format: date }
+        - in: query
+          name: currency
+          schema: { $ref: "#/components/schemas/Currency" }
+        - in: query
+          name: before
+          description: Exclusive cursor from the previous response with the same filters.
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The caller's drafts, newest first, and totals over all matching private drafts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next, totals]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items: { $ref: "#/components/schemas/Draft" }
+                  next: { type: [string, "null"], format: uuid }
+                  totals:
+                    type: array
+                    items:
+                      type: object
+                      required: [currency, amount]
+                      properties:
+                        currency: { $ref: "#/components/schemas/Currency" }
+                        amount:
+                          type: string
+                          pattern: '^(0|[1-9][0-9]*)(\.[0-9]{1,4})?$'
+                          description: Exact decimal sum in this currency, independent of pagination.
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createExpenseDraft
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          description: Replaying the same normalized fields and key returns the original draft ID.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Fields" }
+      responses:
+        "201":
+          description: New or previously created draft ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          { description: The idempotency key was used for different fields. }
+  /workspaces/{workspace}/finance/expenses/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getExpenseDraft
+      responses:
+        "200": { $ref: "#/components/responses/Draft" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: updateExpenseDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Fields"
+                - type: object
+                  required: [revision]
+                  properties:
+                    revision: { $ref: "#/components/schemas/Revision" }
+      responses:
+        "200": { $ref: "#/components/responses/Draft" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: The draft revision changed. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    Workspace:
+      in: path
+      name: workspace
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Draft:
+      description: The caller's private draft at the current revision.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Draft" }
+    Invalid:
+      { description: Invalid identifiers, filters, fields or idempotency key. }
+    Unauthorized: { description: Invalid session. }
+    Forbidden:
+      { description: Workspace membership or Finance access unavailable. }
+    NotFound: { description: Draft unavailable in the caller's private scope. }
+  schemas:
+    Currency:
+      type: string
+      pattern: "^[A-Z]{3}$"
+      description: A supported ISO 4217 currency code.
+    Revision:
+      type: integer
+      minimum: 1
+      maximum: 2147483647
+    Fields:
+      type: object
+      required: [spent_on, amount, currency, category, description]
+      properties:
+        spent_on: { type: string, format: date }
+        amount:
+          type: string
+          pattern: '^(0|[1-9][0-9]{0,17})(\.[0-9]{1,4})?$'
+          description: A positive decimal amount with at most the currency's fractional digit precision. The response removes trailing fractional zeroes.
+        currency: { $ref: "#/components/schemas/Currency" }
+        category: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: string, minLength: 1, maxLength: 2000 }
+    Draft:
+      allOf:
+        - $ref: "#/components/schemas/Fields"
+        - type: object
+          required: [id, revision, status]
+          properties:
+            id: { type: string, format: uuid }
+            revision: { $ref: "#/components/schemas/Revision" }
+            status: { const: draft }

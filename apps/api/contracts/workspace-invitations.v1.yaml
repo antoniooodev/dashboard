@@ -1,0 +1,135 @@
+openapi: 3.1.0
+info:
+  title: Forma workspace invitations
+  version: 1.2.0
+  description: Workspace-scoped invitation issuance and acceptance using a verified OIDC email under AUTH-02, AUTH-07/08 and ADM-01/02.
+servers:
+  - url: /api/v1
+paths:
+  /workspaces/{workspace}/admin/invitations:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: listWorkspaceInvitations
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: The 50 most recent invitations and the number of currently pending invitations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pending, invitations]
+                properties:
+                  pending: { type: integer, minimum: 0 }
+                  invitations:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: "#/components/schemas/Invitation" }
+        "403": { description: An active invitation delegation is required. }
+        "428": { description: Recent multifactor authentication required. }
+    post:
+      operationId: issueWorkspaceInvitation
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        "201":
+          description: A one-time URL to share, valid for 24 hours. The secret is returned on issuance. When email delivery is configured, issuance also queues delivery to the recipient.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, expiresAt, url]
+                properties:
+                  id: { type: string, format: uuid }
+                  expiresAt: { type: string, format: date-time }
+                  url: { type: string, format: uri }
+                  delivery: { type: string, const: queued }
+        "400": { description: Invalid email address. }
+        "403": { description: An active invitation delegation is required. }
+        "409": { description: The address has a pending workspace invitation. }
+        "428": { description: Recent multifactor authentication required. }
+  /workspaces/{workspace}/admin/invitations/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    delete:
+      operationId: cancelWorkspaceInvitation
+      security: [{ session: [] }]
+      responses:
+        "204": { description: Invitation cancelled. }
+        "403": { description: An active invitation delegation is required. }
+        "404": { description: Invitation unavailable for cancellation. }
+        "428": { description: Recent multifactor authentication required. }
+  /auth/invitation:
+    post:
+      operationId: startInvitationLogin
+      description: Starts fresh OIDC authentication for the single-use token. Membership creation requires the matching verified email and an active issuer delegation when the callback commits.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, pattern: "^[0-9a-f]{64}$" }
+      responses:
+        "201":
+          description: Authorization URL for the configured provider.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authorizationUrl]
+                properties:
+                  authorizationUrl: { type: string, format: uri }
+        "400": { description: Malformed token. }
+        "403": { description: Invitation unavailable. }
+        "404": { description: Provider sign-in unavailable in fixture mode. }
+        "429":
+          description: The trusted source has reached its invitation flow issuance limit.
+          headers:
+            Retry-After:
+              description: Seconds until another attempt can be accepted.
+              schema: { type: integer, minimum: 1, maximum: 60 }
+        "503":
+          { description: The authentication source or service is unavailable. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    Workspace:
+      {
+        name: workspace,
+        in: path,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+  schemas:
+    Invitation:
+      type: object
+      required: [id, email, status, issuedAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        status: { type: string, enum: [pending, accepted, cancelled, expired] }
+        issuedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        delivery:
+          type: string
+          enum: [queued, sent, failed, discarded]
+          description: Optional SMTP delivery status. Sent indicates that the SMTP server accepted the message.

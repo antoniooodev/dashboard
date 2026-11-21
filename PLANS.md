@@ -34,6 +34,18 @@ Phase 0 ends with a recorded decision. Phase 1 establishes trusted identity, ten
 - **Acceptance:** AC-01, AC-02 and the identity portion of AC-04 pass against the real IdP. Reusing an invitation fails. Suspending membership A preserves membership B. Unknown/inactive context returns zero tenant data. Concurrent reassignment cannot remove the last Owner. Audit omits secrets. Development cannot reach production data or identities.
 - **Tests:** unit role/action/state matrix, integration with PostgreSQL runtime role, reuse a connection after commit/rollback across A/B, deny cross-tenant child writes, exercise step-up, expiry, reset, concurrent invitation acceptance and old session revocation. E2E invite → login → workspace switch → suspend, keyboard navigation and mobile/desktop light/dark views. Attach CI install/build and migration rehearsal.
 
+The Security Center can launch real Keycloak password changes and TOTP setup under AUTH-04/08 and §5.13. The provider actions require fresh authentication and rotate the initiating core session after a verified callback. Recovery contacts and mandatory factor policy for privileged roles remain part of the Foundation gate.
+
+AUTH-03 adds an optional Keycloak password recovery entry for signed-out users. Password recovery leaves the account authentication decision to a subsequent standard sign-in. The deployed recovery address and MFA policies remain part of Foundation acceptance.
+
+AUTH-05 adds signed Keycloak back-channel logout for bound provider sessions and an optional browser logout from Forma through Keycloak. Both flows require staging qualification with the deployed realm.
+
+AUTH-05 and AUTH-08 add audited bulk revocation of other active Forma sessions in the Security Center. The action requires recent authentication, with an account-bound OIDC step-up when needed.
+
+AUTH-07 adds optional ingress-bound throttling for Forma's public OIDC sign-in, invitation start and password recovery start routes. Staging must verify the trusted header boundary and the provider's password and abuse controls.
+
+AUTH-02 and ADM-02 support issuing, listing, cancelling and accepting workspace invitation links with a matching verified OIDC email. Optional delivery uses a transactional PostgreSQL outbox and a workspace-delegated SMTP worker. Keycloak operators can onboard accounts through the provider's required-action email for verification and first password setup. AC-01 still requires staging acceptance of both emails and the full invitation journey. AUTH-06 adds the avatar palette and localized profile controls and header dates.
+
 ### Phase 2 — Productivity
 
 - **Scope:** DASH-01–03, NOTE-01–05, CAL-01–04, TASK-01–05, PROJ-01–04, FILE-01–05, §5.10 Notifications, §5.11 Search and base §5.12 Analytics. Finish Finance and Meetings links in their owning phases.
@@ -47,9 +59,19 @@ Phase 0 ends with a recorded decision. Phase 1 establishes trusted identity, ten
 2. **Assignment, history and in-app delivery (TASK-01/04, §5.10).** Implement versioned reassignment with an activity record and a transactional notification. Verify simultaneous reassignments, retry deduplication, recipient visibility and removal of access. Preserve independent permissions for private task notes.
 3. **Calendar views and shared events (CAL-01–04).** Extend personal deadlines to day and week views. Reuse project grants for events, invitations and RSVP. Check all-day boundaries, daylight-saving transitions and revocation before delivering event details.
 
-The first shared-calendar increment delivers single-day project events, roster invitations, personal RSVP and pending-invitation links. The subsequent delivery adds descriptions, versioned edits, cancellation, date reconfirmation and individually acknowledged participant updates. Timed events now retain the source IANA zone and project the interval into each participant’s profile timezone. The dashboard now delivers timed reminders and a shared inbox for calendar notices, task assignments and open deadlines from their due date. The inbox also exposes identity-scoped account security notices. The verification register records exercised access, retry, revocation and read-state scenarios. Approval notices depend on the Finance workflow in Phase 3.
+The first shared-calendar increment delivers single-day project events, roster invitations, personal RSVP and pending-invitation links. Project leads and delegates can select participants from the active project roster when creating an event. The organizer always participates. The subsequent delivery adds descriptions, versioned edits, cancellation, date reconfirmation and individually acknowledged participant updates. Timed events now retain the source IANA zone and project the interval into each participant’s profile timezone. The dashboard now delivers timed reminders and a shared inbox for calendar notices, task assignments and open deadlines from their due date. The inbox also exposes identity-scoped account security notices. The verification register records exercised access, retry, revocation and read-state scenarios. Approval notices depend on the Finance workflow in Phase 3.
 
 Task links use the Notes, Calendar and Storage read policies under TASK-05 and CAL-04. Project navigation uses the task's existing project reference. Meeting references enter with Phase 4.
+
+Task creation and versioned details support descriptions, start dates, tags and checklists under TASK-01/02. Authorized task readers can post comments. The task editor can upload attachments through Storage. The uploader controls sharing separately from task visibility.
+
+TASK-03 adds assignee and unassigned filters to the authorized shared-task list in the project team panel.
+
+PROJ-01 project details now expose the lead, code, description, status and dates. PROJ-03/04 adds a project overview with authorized tasks, notes, events and files, progress from visible active and completed tasks, and recent activity. Meetings and Finance references enter with their owning phases.
+
+CAL-01/02 adds workspace-wide events and personal, all-project, single-project and company calendar filters. Publishing, editing and cancellation require a live publisher grant. Workspace members can view these events, and publication-time invitees can RSVP and receive changes. Operational assignment of publisher grants belongs to scoped workspace administration in Phase 3.
+
+The P0 workspace search under §5.11 queries authorized notes, tasks, projects and file metadata through one paginated endpoint with a type filter. DASH-03 and §5.12 add timestamped counters for visible projects, personal workload, delegated storage usage and authorized membership or invitation metrics, with links to the corresponding views.
 
 The Owner approved the project lead and explicitly delegated manager policy on 18 November 2026 (PROJ-02, TASK-01/04, AC-03/04). Only the lead grants or revokes delegation. Existing personal tasks remain private unless their owner explicitly shares them through the task sharing endpoint.
 
@@ -67,6 +89,22 @@ The Owner approved the project lead and explicitly delegated manager policy on 1
 - **Sequence:** approve finance and retention policies → enact scoped roles and lifecycle commands → implement expense revision, evidence and decision → expose authorized reports → complete suspension, offboarding and restore drills. Keep restore credentials outside the Owner UI.
 - **Acceptance:** AC-09, AC-21 and AC-24 pass. Duplicate submissions and simultaneous decisions yield one valid transition. The requester cannot approve their own expense even with a delegated role. Approved amounts retain history. Restore only A, reconcile current grants and deletion holds before exposure, leave B intact. Restored data cannot reinstate a revoked membership or stale link.
 - **Tests:** use exact amounts and two currencies, receipt ACL and revision tests, invited/active/suspended counts, two-tenant Admin/Owner visibility and last-Owner concurrency. Restore DB and matching objects in isolation, compare manifest/checksums and unaffected-tenant digests, verify ACLs with real identities. Capture RPO/RTO timestamps.
+
+FIN-01 and the personal portion of FIN-04 include private drafts, versioned edits, date and currency filters and exact totals by currency in enabled workspaces. DEC-10 still gates receipt and cost-center policy, submission, approval, reimbursements and administrative reporting.
+
+ADM-01 includes a delegated workspace membership list with team, name, role and state filters and registered, active and suspended counts. Pending invitations are counted in the invitation inventory. ADM-05 adds a delegated byte breakdown by Notes, Tasks and file library, with published, reserved and trashed use shown beside the quota and trend.
+
+WS-05 and ADM-05/06 add versioned storage quota administration with a delegated ceiling, a charged-byte floor and a transactional audit record.
+
+WS-05 and ADM-06 add audited, revisioned Calendar and Notes enablement per workspace and per delegated module. AUTH-06 and §5.10 extend personal in-app preferences to calendar notices and task assignments.
+
+WS-05 adds an audited workspace timezone setting with a separate delegation. Calendar uses it to pre-fill the source timezone when creating a timed company event.
+
+CAL-02, WS-05 and ADM-04 include a scoped company calendar publisher administration panel. The command requires recent MFA, an explicit per-target delegation and the expected revision. It audits each change. Production delegation provisioning and staging acceptance remain open.
+
+ADM-02 suspension, reactivation and terminal workspace revocation use per-member lifecycle grants, recent MFA, optimistic revisions and transactional audit entries. The ADM-07 viewer reads these entries through a separate delegation, with page-level MFA and workspace checks. Transfer of company resources during offboarding, workspace security anomalies and acceptance of the provider's production MFA mapping remain part of the management and Foundation gates.
+
+ADM-07 also includes a separately delegated viewer for module, company calendar publishing, quota and timezone changes. It reads the four configuration audit sources through a single paginated workspace projection.
 
 ### Phase 4 — Meetings
 

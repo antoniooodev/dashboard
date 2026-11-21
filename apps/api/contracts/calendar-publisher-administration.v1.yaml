@@ -1,0 +1,98 @@
+openapi: 3.1.0
+info:
+  title: Forma company calendar publisher administration
+  version: 1.0.0
+  description: Versioned company calendar publisher access under CAL-02, WS-05 and ADM-04. Changes are recorded in the workspace audit ledger.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/admin/calendar-publishers:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: listCalendarPublishers
+      description: Lists up to 50 workspace members named by the operator's current publisher administration delegations. Recent MFA is required. Ordering uses the membership UUID.
+      parameters:
+        - in: query
+          name: after
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Delegated target inventory with a cursor for the next page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members, next]
+                properties:
+                  members:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: "#/components/schemas/Publisher" }
+                  next: { type: [string, "null"], format: uuid }
+        "400": { description: Invalid workspace or cursor. }
+        "401": { description: Active session required. }
+        "403":
+          { description: Calendar access or current delegation unavailable. }
+        "428": { description: Recent multifactor authentication required. }
+  /workspaces/{workspace}/admin/calendar-publishers/{member}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - in: path
+        name: member
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: changeCalendarPublisher
+      description: Sets the publisher grant for an explicitly delegated workspace member. Granting requires an active target. Existing grants may be revoked for inactive targets. A retry by the same operator can return the immediately effective revision without writing another audit event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublisherState" }
+      responses:
+        "200":
+          description: Effective publisher grant and revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublisherState" }
+        "400": { description: Invalid target or grant state. }
+        "401": { description: Active session required. }
+        "403":
+          {
+            description: Calendar access or current delegation unavailable,
+            or target is unavailable for this change.,
+          }
+        "409": { description: The requested revision no longer applies. }
+        "428": { description: Recent multifactor authentication required. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    Workspace:
+      in: path
+      name: workspace
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    PublisherState:
+      type: object
+      required: [enabled, revision]
+      properties:
+        enabled: { type: boolean, description: Stored publisher grant. }
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
+    Publisher:
+      allOf:
+        - $ref: "#/components/schemas/PublisherState"
+        - type: object
+          required: [id, name, eligible]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            eligible:
+              {
+                type: boolean,
+                description: Target membership and identity are active.,
+              }

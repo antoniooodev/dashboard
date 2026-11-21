@@ -15,6 +15,27 @@ export interface Project {
   total: number;
   completed: number;
 }
+export const projectStatusLabels = {
+  planned: "Pianificato",
+  active: "Attivo",
+  on_hold: "In pausa",
+  completed: "Completato",
+  cancelled: "Annullato",
+  archived: "Archiviato",
+} as const;
+export interface ProjectDetails extends Pick<
+  Project,
+  "id" | "name" | "category" | "color"
+> {
+  code: string;
+  description: string;
+  status: keyof typeof projectStatusLabels;
+  starts_on: string | null;
+  ends_on: string | null;
+  lead_name: string | null;
+  can_edit: boolean;
+  version: number;
+}
 export const statusLabels = {
   backlog: "Da pianificare",
   todo: "Da fare",
@@ -24,6 +45,7 @@ export const statusLabels = {
   cancelled: "Annullata",
 } as const;
 export type TaskStatus = keyof typeof statusLabels;
+export type TaskFilter = "Aperte" | "Completate" | "In scadenza" | "Tutte";
 export const priorities = ["Urgente", "Alta", "Media", "Bassa"] as const;
 export interface Task {
   shared: boolean;
@@ -38,6 +60,20 @@ export interface Task {
 }
 export function isOpenTask(task: Task) {
   return !task.done && task.status !== "cancelled";
+}
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  checked: boolean;
+}
+export interface TaskDetails extends Pick<
+  Task,
+  "id" | "title" | "project_id" | "due" | "priority" | "shared" | "version"
+> {
+  description: string;
+  starts_on: string | null;
+  tags: string[];
+  checklist: ChecklistItem[];
 }
 export interface EventTiming {
   starts_at: string | null;
@@ -78,20 +114,43 @@ export interface CalendarEvent extends EventTiming {
   last_day: string;
   description: string;
   cancelled: boolean;
+  can_edit: boolean;
   event_version: number;
   id: string;
   title: string;
-  project_id: string;
+  visibility: "project" | "workspace";
+  project_id: string | null;
   event_day: string;
-  response: "pending" | "accepted" | "tentative" | "declined";
-  version: number;
+  response: "pending" | "accepted" | "tentative" | "declined" | null;
+  version: number | null;
 }
 export interface Day {
   day: string;
   opened: number;
   closed: number;
 }
+export type MembershipStatus = "active" | "suspended" | "revoked";
+
 export interface Overview {
+  metrics: {
+    snapshotAt: string;
+    projects: number | null;
+    tasks: {
+      open: number;
+      completed: number;
+      dueSoon: number;
+      dueFrom: string;
+      dueThrough: string;
+    } | null;
+    storage: { usedBytes: string; quotaBytes: string } | null;
+    members: {
+      registered: number;
+      active: number;
+      suspended: number;
+      revoked: number;
+    } | null;
+    pendingInvitations: number | null;
+  };
   calendarUpdates: (EventTiming &
     Pick<
       CalendarEvent,
@@ -101,20 +160,34 @@ export interface Overview {
     Pick<CalendarEvent, "id" | "title" | "event_day" | "project_id">)[];
   assignments: { id: string; title: string; occurred_at: string }[];
   canCreateProject: boolean;
+  canPublishWorkspaceEvent: boolean;
+  canReadMemberDirectory: boolean;
+  canReadMembershipAudit: boolean;
+  canReadWorkspaceSettingsAudit: boolean;
+  canManageInvitations: boolean;
+  canManageCalendarPublishers: boolean;
+  canManageWorkspaceModules: boolean;
+  canManageWorkspaceTimezone: boolean;
+  workspaceTimezone: string;
   modules: {
     projects: boolean;
     tasks: boolean;
     calendar: boolean;
     notes: boolean;
     storage: boolean;
+    finance: boolean;
   };
   projects: Project[];
   tasks: Task[];
   trend: Day[];
 }
 export interface Profile {
+  language: "it" | "en";
+  avatar_color: "violet" | "blue" | "teal" | "amber";
   event_reminders: boolean;
   task_deadline_notices: boolean;
+  calendar_notices: boolean;
+  task_assignment_notices: boolean;
   timezone: string;
   version: number;
   name: string;

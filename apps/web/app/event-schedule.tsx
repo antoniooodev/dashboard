@@ -6,6 +6,7 @@ type Occurrence = "" | "earlier" | "later";
 interface WallTime {
   local: string;
   occurrence: Occurrence;
+  occurrenceZone?: string;
 }
 
 function resolveTime(value: WallTime, zone: string) {
@@ -22,7 +23,8 @@ function resolveTime(value: WallTime, zone: string) {
     first.epochMilliseconds !== last.epochMilliseconds
       ? [first.offset, last.offset]
       : [];
-  if (choices.length && !value.occurrence)
+  const occurrence = value.occurrenceZone === zone ? value.occurrence : "";
+  if (choices.length && !occurrence)
     return {
       error: "Scegli quale occorrenza dell’orario usare.",
       choices,
@@ -31,7 +33,7 @@ function resolveTime(value: WallTime, zone: string) {
   return {
     error: "",
     choices,
-    instant: (value.occurrence === "later" ? last : first)
+    instant: (occurrence === "later" ? last : first)
       .toInstant()
       .toString({ smallestUnit: "second" }),
   };
@@ -46,6 +48,7 @@ function originalTime(
   const plain = z.toPlainDateTime();
   return {
     local: plain.toString({ smallestUnit: "second" }),
+    occurrenceZone: zone,
     occurrence:
       plain.toZonedDateTime(zone, { disambiguation: "earlier" })
         .epochMilliseconds === z.epochMilliseconds
@@ -78,16 +81,15 @@ export function EventScheduleFields({
 }) {
   const [timed, setTimed] = useState(Boolean(event?.starts_at));
   const [date, setDate] = useState(day);
-  const [source, setSource] = useState(event?.time_zone ?? zone);
+  const [editedSource, setSource] = useState<string | null>(null);
+  const source = editedSource ?? event?.time_zone ?? zone;
   const [start, setStart] = useState(() =>
     originalTime(event?.starts_at, source, day + "T09:00"),
   );
   const [end, setEnd] = useState(() =>
     originalTime(event?.ends_at, source, day + "T10:00"),
   );
-  const [zones] = useState(() =>
-    Array.from(new Set(["UTC", zone, ...Intl.supportedValuesOf("timeZone")])),
-  );
+  const zones = new Set(["UTC", zone, ...Intl.supportedValuesOf("timeZone")]);
   const a = timeField(start, source),
     b = timeField(end, source);
   const invalidZone = !/^[A-Za-z][A-Za-z0-9_+/-]*$/.test(source);
@@ -139,9 +141,13 @@ export function EventScheduleFields({
             Occorrenza · {label}
             <select
               required
-              value={value.occurrence}
+              value={value.occurrenceZone === source ? value.occurrence : ""}
               onChange={(e) =>
-                setValue({ ...value, occurrence: e.target.value as Occurrence })
+                setValue({
+                  ...value,
+                  occurrence: e.target.value as Occurrence,
+                  occurrenceZone: source,
+                })
               }
             >
               <option value="">Scegli l’orario</option>
@@ -185,7 +191,7 @@ export function EventScheduleFields({
             />
           </label>
           <datalist id="event-zones">
-            {zones.map((z) => (
+            {Array.from(zones, (z) => (
               <option value={z} key={z} />
             ))}
           </datalist>

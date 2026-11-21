@@ -1,0 +1,136 @@
+import type { PoolClient } from "pg";
+
+type Modules = {
+  tasks: boolean;
+  notes: boolean;
+  calendar: boolean;
+  storage: boolean;
+};
+
+export async function readProjectOverview(
+  db: PoolClient,
+  workspace: string,
+  project: string,
+  modules: Modules,
+) {
+  const {
+    rows: [result],
+  } = await db.query(
+    `WITH selected_project AS (
+       SELECT workspace_id,id FROM projects WHERE workspace_id=$1 AND id=$2
+     ), scoped_tasks AS MATERIALIZED (
+       SELECT t.workspace_id,t.id,t.title,t.completed_at,t.uncompleted_status,t.created_at,
+         coalesce(NOT t.shared OR t.assignee_id=app_user_id(),false) AS editable
+       FROM selected_project p JOIN tasks t ON t.workspace_id=p.workspace_id AND t.project_id=p.id
+       WHERE $3::boolean
+     ), linked AS MATERIALIZED (
+       SELECT DISTINCT l.kind,l.resource_id
+       FROM scoped_tasks t JOIN task_links l ON l.workspace_id=t.workspace_id AND l.task_id=t.id
+     ), scoped_notes AS MATERIALIZED (
+       SELECT n.workspace_id,n.id,n.title,n.updated_at
+       FROM visible_note_pages n
+       WHERE $4::boolean AND n.workspace_id=$1 AND NOT n.archived AND (
+         EXISTS (SELECT 1 FROM visible_project_notes p
+           WHERE p.workspace_id=n.workspace_id AND p.project_id=$2 AND p.id=n.id)
+         OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='note' AND l.resource_id=n.id)
+       )
+     ), scoped_events AS MATERIALIZED (
+       SELECT e.id,e.title,e.event_day,e.changed_at,e.cancelled
+       FROM calendar_entries e
+       WHERE $5::boolean AND e.workspace_id=$1 AND (
+         e.project_id=$2 OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='event' AND l.resource_id=e.id)
+       )
+     ), scoped_files AS (
+       SELECT a.id,a.filename AS title,'/api/v1/workspaces/' || a.workspace_id ||
+         CASE WHEN a.task_id IS NOT NULL THEN '/tasks/' || a.task_id || '/attachments/'
+           WHEN a.folder_id IS NOT NULL THEN '/storage/folders/' || a.folder_id || '/files/'
+           ELSE '/notes/' || a.page_id || '/attachments/'
+         END || a.id AS "downloadPath"
+       FROM note_attachments a
+       WHERE $6::boolean AND a.workspace_id=$1 AND a.ready AND a.trashed_at IS NULL AND (
+         EXISTS (SELECT 1 FROM scoped_tasks t WHERE t.id=a.task_id)
+         OR EXISTS (SELECT 1 FROM storage_folders f
+           WHERE f.workspace_id=a.workspace_id AND f.id=a.folder_id AND (
+             (f.scope='project' AND f.project_id=$2)
+             OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='file' AND l.resource_id=a.id)
+           ))
+         OR EXISTS (SELECT 1 FROM visible_note_pages n
+           WHERE n.workspace_id=a.workspace_id AND n.id=a.page_id AND NOT n.archived AND (
+             EXISTS (SELECT 1 FROM scoped_notes p WHERE p.id=n.id)
+             OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='file' AND l.resource_id=a.id)
+           ))
+       )
+     ), resources AS MATERIALIZED (
+       SELECT 'task'::text AS kind,id,title,NULL::date AS day,false AS cancelled,
+         jsonb_build_object('kind','task','id',id,'title',title,'editable',editable) AS item
+       FROM scoped_tasks
+       UNION ALL
+       SELECT 'note',id,title,NULL,false,jsonb_build_object('kind','note','id',id,'title',title)
+       FROM scoped_notes
+       UNION ALL
+       SELECT 'event',id,title,event_day,cancelled,
+         jsonb_build_object('kind','event','id',id,'title',title,'day',event_day)
+       FROM scoped_events
+       UNION ALL
+       SELECT 'file',id,title,NULL,false,
+         jsonb_build_object('kind','file','id',id,'title',title,'downloadPath',"downloadPath")
+       FROM scoped_files
+     ), ranked AS (
+       SELECT kind,item,row_number() OVER (PARTITION BY kind ORDER BY day,title,id) AS position
+       FROM resources WHERE NOT cancelled
+     ), activity AS (
+       SELECT 'task_created'::text AS kind,t.created_at AS at,'task'::text AS target,t.id,t.id::text AS change
+       FROM scoped_tasks t
+       UNION ALL
+       SELECT 'task_status',h.changed_at,'task',t.id,t.id || ':' || h.task_version
+       FROM scoped_tasks t JOIN task_status_history h ON h.workspace_id=t.workspace_id AND h.task_id=t.id
+       UNION ALL
+       SELECT 'task_assignment',a.occurred_at,'task',t.id,t.id || ':' || a.version
+       FROM scoped_tasks t JOIN assignment_events a ON a.workspace_id=t.workspace_id AND a.task_id=t.id
+       UNION ALL
+       SELECT 'task_comment',c.created_at,'task',t.id,c.id::text
+       FROM scoped_tasks t JOIN task_comments c ON c.workspace_id=t.workspace_id AND c.task_id=t.id
+       UNION ALL
+       SELECT 'note_updated',updated_at,'note',id,id::text FROM scoped_notes
+       UNION ALL
+       SELECT CASE WHEN cancelled THEN 'event_cancelled' ELSE 'event_updated' END,
+         changed_at,'event',id,id::text FROM scoped_events WHERE changed_at IS NOT NULL
+     ), recent AS (
+       SELECT a.kind,a.at AS "occurredAt",a.kind || ':' || a.change AS id,r.item AS resource
+       FROM activity a JOIN resources r ON r.kind=a.target AND r.id=a.id
+       ORDER BY a.at DESC,a.kind,a.change LIMIT 10
+     ), metrics AS (
+       SELECT count(*) FILTER (WHERE completed_at IS NOT NULL)::int AS completed,
+         count(*) FILTER (WHERE completed_at IS NOT NULL OR uncompleted_status<>'cancelled')::int AS total
+       FROM scoped_tasks
+     )
+     SELECT
+       (SELECT jsonb_build_object('completed',completed,'total',total,
+         'percentage',coalesce(round(completed*100.0/nullif(total,0)),0)) FROM metrics) AS progress,
+       (SELECT coalesce(jsonb_object_agg(g.kind,g.items),'{}') FROM (
+         SELECT kind,jsonb_agg(item ORDER BY position) AS items FROM ranked WHERE position<=20 GROUP BY kind
+       ) g) AS resources,
+       (SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r."occurredAt" DESC,r.kind,r.id),'[]') FROM recent r) AS activity
+     FROM selected_project`,
+    [
+      workspace,
+      project,
+      modules.tasks,
+      modules.notes,
+      modules.calendar,
+      modules.storage,
+    ],
+  );
+
+  if (!result) return null;
+  return {
+    progress: result.progress,
+    resources: {
+      tasks: result.resources.task ?? [],
+      notes: result.resources.note ?? [],
+      events: result.resources.event ?? [],
+      files: result.resources.file ?? [],
+    },
+    activity: result.activity,
+  };
+}

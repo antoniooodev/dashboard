@@ -1,0 +1,95 @@
+openapi: 3.1.0
+info:
+  title: Forma workspace module administration
+  version: 1.0.0
+  description: Delegated Calendar and Notes enablement under WS-05 and ADM-06.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/admin/modules:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: listWorkspaceModuleSettings
+      description: Lists supported module settings covered by the current operator's explicit workspace delegations. Recent MFA is required.
+      responses:
+        "200":
+          description: Delegated module settings ordered by module.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [modules]
+                properties:
+                  modules:
+                    type: array
+                    maxItems: 2
+                    items: { $ref: "#/components/schemas/ModuleSetting" }
+        "400": { description: Invalid workspace identifier. }
+        "401": { description: Active session required. }
+        "403":
+          { description: Active workspace membership and delegation required. }
+        "428": { description: Recent multifactor authentication required. }
+  /workspaces/{workspace}/admin/modules/{module}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - in: path
+        name: module
+        required: true
+        schema: { $ref: "#/components/schemas/Module" }
+    put:
+      operationId: changeWorkspaceModuleSetting
+      description: Sets module enablement at the requested revision. Each actual change increments the module revision and appends an audit event. Repeating the current state at its revision, or retrying the immediately committed change as the same operator, returns the stored revision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModuleState" }
+      responses:
+        "200":
+          description: Committed or current module setting.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModuleSetting" }
+        "400": { description: Invalid workspace, module, state or revision. }
+        "401": { description: Active session required. }
+        "403":
+          {
+            description: Active workspace membership and requested module delegation required.,
+          }
+        "409": { description: The requested revision no longer applies. }
+        "422":
+          { description: Calendar activation requires the Projects module. }
+        "428": { description: Recent multifactor authentication required. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    Workspace:
+      in: path
+      name: workspace
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    Module:
+      type: string
+      enum: [calendar, notes]
+    ModuleState:
+      type: object
+      required: [enabled, revision]
+      properties:
+        enabled:
+          { type: boolean, description: Stored workspace module enablement. }
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
+    ModuleSetting:
+      allOf:
+        - $ref: "#/components/schemas/ModuleState"
+        - type: object
+          required: [module, can_enable]
+          properties:
+            module: { $ref: "#/components/schemas/Module" }
+            can_enable:
+              type: boolean
+              description: The module's activation dependencies are satisfied.

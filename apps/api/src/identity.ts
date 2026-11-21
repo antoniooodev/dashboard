@@ -5,6 +5,7 @@ import {
   BadRequestException,
   Delete,
   HttpCode,
+  HttpException,
   Param,
   ParseUUIDPipe,
   ConflictException,
@@ -16,6 +17,7 @@ import {
   ForbiddenException,
   UnauthorizedException,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
 import type { PoolClient } from "pg";
@@ -23,6 +25,9 @@ import { randomBytes } from "node:crypto";
 import * as oidc from "openid-client";
 import { currentUser, digest, pool, transaction } from "./database.js";
 import { createFixtures } from "./fixtures.js";
+import { invitationEmail } from "./invitation-email.js";
+import { providerClaim, verifyProviderLogout } from "./oidc-logout.js";
+import { limitAuthFlow } from "./auth-flow-limits.js";
 
 export const origin = process.env.PUBLIC_ORIGIN || "http://127.0.0.1:3000";
 export const local =
@@ -46,6 +51,23 @@ export function cookie(req: Request, name: string) {
   );
 }
 export const session = (req: Request) => cookie(req, "forma_session");
+async function lockAccountSession(db: PoolClient, token: string) {
+  if (!token) throw new UnauthorizedException();
+  const {
+    rows: [sessionOwner],
+  } = await db.query<{ user_id: string }>(
+    "SELECT user_id FROM sessions WHERE digest=$1",
+    [digest(token)],
+  );
+  if (!sessionOwner) throw new UnauthorizedException();
+  // Serialize revocations before authenticating and locking the current session.
+  await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,9064))", [
+    sessionOwner.user_id,
+  ]);
+  const user = await currentUser(db, token);
+  if (user.id !== sessionOwner.user_id) throw new UnauthorizedException();
+  return user;
+}
 function browserFamily(req: Request) {
   const ua = req.get("user-agent") || "";
   for (const [pattern, name] of [
@@ -63,12 +85,21 @@ async function issue(
   user: string,
   req: Request,
   authTime: number | null,
+  membershipMfa: boolean,
+  providerSid: string | null = null,
 ) {
   const token = randomBytes(32).toString("hex");
   await db.query("SELECT set_config('app.user_id',$1,true)", [user]);
   await db.query(
-    "INSERT INTO sessions(digest,user_id,expires_at,browser_family,authenticated_at) VALUES($1,$2,now()+interval '8 hours',$3,to_timestamp($4))",
-    [digest(token), user, browserFamily(req), authTime],
+    "INSERT INTO sessions(digest,user_id,expires_at,browser_family,authenticated_at,membership_mfa,provider_sid_digest) VALUES($1,$2,now()+interval '8 hours',$3,to_timestamp($4),$5,$6)",
+    [
+      digest(token),
+      user,
+      browserFamily(req),
+      authTime,
+      membershipMfa,
+      providerSid,
+    ],
   );
   await db.query(
     "INSERT INTO account_events(user_id,kind) VALUES($1,'signed_in')",
@@ -91,11 +122,104 @@ function configuration() {
   return provider;
 }
 const callback = origin + "/api/v1/auth/callback";
+const accountActionsEnabled =
+  !local && process.env.OIDC_ACCOUNT_ACTIONS === "keycloak";
+const accountRecoveryEnabled =
+  !local && process.env.OIDC_ACCOUNT_RECOVERY === "keycloak";
+const providerLogoutEnabled =
+  !local && process.env.OIDC_BACKCHANNEL_LOGOUT === "keycloak";
+const upstreamLogoutEnabled =
+  !local && process.env.OIDC_RP_LOGOUT === "keycloak";
+const membershipMfaAcr = process.env.OIDC_MEMBERSHIP_MFA_ACR?.trim();
+export const membershipAdminEnabled = local || Boolean(membershipMfaAcr);
+
+async function upstreamLogoutUrl() {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const config = await Promise.race([
+      configuration(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 3000);
+      }),
+    ]);
+    if (!config) return null;
+    const url = oidc.buildEndSessionUrl(config, {
+      client_id: config.clientMetadata().client_id,
+      post_logout_redirect_uri: new URL("/", origin).href,
+    });
+    const issuer = new URL(config.serverMetadata().issuer);
+    return url.protocol === "https:" &&
+      url.origin === issuer.origin &&
+      url.pathname ===
+        issuer.pathname.replace(/\/$/, "") + "/protocol/openid-connect/logout"
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function startLogin(
+  fresh: boolean,
+  {
+    accountAction,
+    initiator,
+    acr,
+    invitation,
+    recovery = false,
+  }: {
+    accountAction?: "UPDATE_PASSWORD" | "CONFIGURE_TOTP";
+    initiator?: string;
+    acr?: string;
+    invitation?: string;
+    recovery?: boolean;
+  } = {},
+) {
+  const config = await configuration();
+  const verifier = oidc.randomPKCECodeVerifier(),
+    state = oidc.randomState(),
+    nonce = oidc.randomNonce();
+  const url = oidc.buildAuthorizationUrl(config, {
+    ...(fresh ? { max_age: "0", prompt: "login" } : {}),
+    ...(accountAction && { kc_action: accountAction }),
+    ...(acr && { acr_values: acr }),
+    redirect_uri: callback,
+    scope: invitation ? "openid profile email" : "openid profile",
+    response_type: "code",
+    state,
+    nonce,
+    code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
+    code_challenge_method: "S256",
+  });
+  if (recovery) {
+    if (
+      url.origin !== new URL(process.env.OIDC_ISSUER!).origin ||
+      !url.pathname.endsWith("/protocol/openid-connect/auth")
+    )
+      throw new ServiceUnavailableException("Account recovery unavailable");
+    url.pathname = url.pathname.replace(/\/auth$/, "/forgot-credentials");
+  }
+  await pool.query(
+    "INSERT INTO login_flows(digest,verifier,nonce,expires_at,fresh,initiator_digest,invitation_digest,recovery) VALUES($1,$2,$3,now()+interval '5 minutes',$4,$5,$6,$7)",
+    [
+      digest(state),
+      verifier,
+      nonce,
+      fresh,
+      initiator ?? null,
+      invitation ?? null,
+      recovery,
+    ],
+  );
+  return { state, url };
+}
 
 @Controller()
 export class IdentityController {
   @Get("auth/mode") mode() {
-    return { local };
+    return { local, canRecoverAccount: accountRecoveryEnabled };
   }
 
   @Post("auth/local") async startLocal(
@@ -104,7 +228,13 @@ export class IdentityController {
   ) {
     if (!local) throw new NotFoundException();
     const token = await transaction(async (db) =>
-      issue(db, await createFixtures(db), req, Math.floor(Date.now() / 1000)),
+      issue(
+        db,
+        await createFixtures(db),
+        req,
+        Math.floor(Date.now() / 1000),
+        true,
+      ),
     );
     res
       .cookie("forma_session", token, { ...cookieOptions, maxAge: 8 * 3600000 })
@@ -130,7 +260,7 @@ export class IdentityController {
       )
         throw new ForbiddenException();
       await db.query("DELETE FROM sessions WHERE digest=$1", [digest(old)]);
-      return issue(db, user.id, req, Math.floor(Date.now() / 1000));
+      return issue(db, user.id, req, Math.floor(Date.now() / 1000), true);
     });
     res
       .cookie("forma_session", token, { ...cookieOptions, maxAge: 8 * 3600000 })
@@ -139,31 +269,58 @@ export class IdentityController {
   }
 
   @Get("auth/login") async login(
+    @Req() req: Request,
     @Res() res: Response,
     @Query("fresh") fresh?: string,
+    @Query("membership") membership?: string,
+    @Query("bind") bind?: string,
   ) {
     if (local) throw new NotFoundException();
-    const config = await configuration();
-    const verifier = oidc.randomPKCECodeVerifier(),
-      state = oidc.randomState(),
-      nonce = oidc.randomNonce();
-    const url = oidc.buildAuthorizationUrl(config, {
-      ...(fresh === "1" ? { max_age: "0", prompt: "login" } : {}),
-      redirect_uri: callback,
-      scope: "openid profile",
-      response_type: "code",
-      state,
-      nonce,
-      code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
-      code_challenge_method: "S256",
+    await limitAuthFlow("login", req, res);
+    if (bind === "1" && fresh !== "1") throw new BadRequestException();
+    const token = session(req);
+    if (bind === "1") await transaction((db) => currentUser(db, token, false));
+    const { state, url } = await startLogin(fresh === "1", {
+      acr: fresh === "1" && membership === "1" ? membershipMfaAcr : undefined,
+      initiator: bind === "1" ? digest(token) : undefined,
     });
-    await pool.query(
-      "INSERT INTO login_flows(digest,verifier,nonce,expires_at,fresh) VALUES($1,$2,$3,now()+interval '5 minutes',$4)",
-      [digest(state), verifier, nonce, fresh === "1"],
-    );
     res
       .cookie("forma_login", state, { ...cookieOptions, maxAge: 300000 })
       .redirect(url.href);
+  }
+
+  @Get("auth/recovery") async recover(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!accountRecoveryEnabled) throw new NotFoundException();
+    await limitAuthFlow("recovery", req, res);
+    const { state, url } = await startLogin(true, { recovery: true });
+    res
+      .cookie("forma_login", state, { ...cookieOptions, maxAge: 300000 })
+      .redirect(url.href);
+  }
+
+  @Post("auth/invitation") async invitationLogin(
+    @Req() req: Request,
+    @Body() body: { token?: unknown },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (local) throw new NotFoundException();
+    await limitAuthFlow("invitation", req, res);
+    if (typeof body?.token !== "string" || !/^[0-9a-f]{64}$/.test(body.token))
+      throw new BadRequestException();
+    const invitation = digest(body.token);
+    const {
+      rows: [result],
+    } = await pool.query(
+      "SELECT can_start_workspace_invitation($1) AS allowed",
+      [invitation],
+    );
+    if (!result.allowed) throw new ForbiddenException();
+    const { state, url } = await startLogin(true, { invitation });
+    res.cookie("forma_login", state, { ...cookieOptions, maxAge: 300000 });
+    return { authorizationUrl: url.href };
   }
 
   @Get("auth/callback") async callback(
@@ -175,13 +332,21 @@ export class IdentityController {
       url = new URL(req.originalUrl, origin);
     if (!state || state !== url.searchParams.get("state"))
       throw new UnauthorizedException();
+    const previousSession = session(req);
+    const previousDigest = digest(previousSession);
     const flow = (
       await pool.query(
-        "DELETE FROM login_flows WHERE digest=$1 AND expires_at>now() RETURNING verifier,nonce,fresh",
-        [digest(state)],
+        `DELETE FROM login_flows WHERE digest=$1 AND expires_at>now()
+         AND (initiator_digest IS NULL OR initiator_digest=$2)
+         RETURNING verifier,nonce,fresh,initiator_digest,invitation_digest,recovery`,
+        [digest(state), previousDigest],
       )
     ).rows[0];
     if (!flow) throw new UnauthorizedException();
+    if (flow.recovery) {
+      res.clearCookie("forma_login", cookieOptions).redirect("/");
+      return;
+    }
     const config = await configuration();
     const tokens = await oidc
       .authorizationCodeGrant(config, url, {
@@ -196,25 +361,114 @@ export class IdentityController {
       });
     const claims = tokens.claims();
     if (!claims) throw new UnauthorizedException();
+    const providerSid =
+      providerLogoutEnabled && providerClaim(claims.sid)
+        ? digest(claims.sid)
+        : null;
+    if (providerLogoutEnabled && !providerSid)
+      throw new UnauthorizedException("Missing provider session");
     const token = await transaction(async (db) => {
-      const user = (
-        await db.query("SELECT id FROM active_oidc_identity($1,$2)", [
-          claims.iss,
-          claims.sub,
-        ])
-      ).rows[0];
-      if (!user) throw new ForbiddenException();
+      if (
+        providerSid &&
+        !(
+          await db.query(
+            "SELECT provider_session_can_start($1,$2,$3) AS allowed",
+            [claims.iss, claims.sub, providerSid],
+          )
+        ).rows[0].allowed
+      )
+        throw new UnauthorizedException();
+      let userId: string | null | undefined;
+      if (flow.invitation_digest) {
+        const email =
+          claims.email_verified === true && invitationEmail(claims.email);
+        if (!email) throw new ForbiddenException();
+        const name =
+          typeof claims.name === "string"
+            ? claims.name.replaceAll("\0", "").trim().slice(0, 80)
+            : "";
+        userId = (
+          await db.query(
+            "SELECT accept_workspace_invitation($1,$2,$3,$4,$5) AS id",
+            [
+              flow.invitation_digest,
+              claims.iss,
+              claims.sub,
+              email,
+              name || "New member",
+            ],
+          )
+        ).rows[0].id;
+      } else {
+        userId = (
+          await db.query("SELECT id FROM active_oidc_identity($1,$2)", [
+            claims.iss,
+            claims.sub,
+          ])
+        ).rows[0]?.id;
+      }
+      if (!userId) throw new ForbiddenException();
+      if (flow.initiator_digest) {
+        const rotated = await db.query(
+          `DELETE FROM sessions WHERE digest=$1 AND user_id=$2
+           AND expires_at>now() AND last_active_at>now()-interval '30 minutes'`,
+          [previousDigest, userId],
+        );
+        if (!rotated.rowCount) throw new UnauthorizedException();
+      }
       return issue(
         db,
-        user.id,
+        userId,
         req,
         typeof claims.auth_time === "number" ? claims.auth_time : null,
+        Boolean(membershipMfaAcr && claims.acr === membershipMfaAcr),
+        providerSid,
       );
     });
     res
       .clearCookie("forma_login", cookieOptions)
       .cookie("forma_session", token, { ...cookieOptions, maxAge: 8 * 3600000 })
       .redirect("/");
+  }
+
+  @Post("auth/backchannel-logout") async backchannelLogout(
+    @Req() req: Request,
+    @Body() body: { logout_token?: unknown } | undefined,
+    @Res() res: Response,
+  ) {
+    if (!providerLogoutEnabled) throw new NotFoundException();
+    const token = body?.logout_token;
+    if (
+      !req.is("application/x-www-form-urlencoded") ||
+      typeof token !== "string" ||
+      token.length > 8192 ||
+      !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)
+    ) {
+      res.status(400).json({ error: "invalid_request" });
+      return;
+    }
+    const config = await configuration().catch(() => {
+      throw new ServiceUnavailableException("OIDC discovery unavailable");
+    });
+    const metadata = config.serverMetadata();
+    const logout = await verifyProviderLogout(
+      token,
+      metadata.issuer,
+      config.clientMetadata().client_id,
+      metadata.jwks_uri,
+    ).catch(() => {
+      throw new ServiceUnavailableException("OIDC signing keys unavailable");
+    });
+    if (!logout) {
+      res.status(400).json({ error: "invalid_request" });
+      return;
+    }
+    await pool.query("SELECT end_provider_session($1,$2,$3)", [
+      metadata.issuer,
+      logout.principal,
+      digest(logout.sid),
+    ]);
+    res.status(200).end();
   }
 
   @Get("me") me(@Req() req: Request) {
@@ -226,7 +480,9 @@ export class IdentityController {
       );
       const pref = (
         await db.query(
-          "SELECT display_name,timezone,event_reminders,task_deadline_notices,version FROM profile_preferences WHERE user_id=$1",
+          `SELECT display_name,timezone,event_reminders,task_deadline_notices,language,avatar_color,version,
+             calendar_notices,task_assignment_notices
+           FROM profile_preferences WHERE user_id=$1`,
           [user.id],
         )
       ).rows[0];
@@ -235,6 +491,10 @@ export class IdentityController {
         timezone: pref?.timezone ?? "UTC",
         event_reminders: pref?.event_reminders ?? true,
         task_deadline_notices: pref?.task_deadline_notices ?? true,
+        calendar_notices: pref?.calendar_notices ?? true,
+        task_assignment_notices: pref?.task_assignment_notices ?? true,
+        language: pref?.language ?? "it",
+        avatar_color: pref?.avatar_color ?? "violet",
         version: pref?.version ?? 0,
         workspaces: result.rows,
       };
@@ -249,6 +509,10 @@ export class IdentityController {
       timezone?: unknown;
       event_reminders?: unknown;
       task_deadline_notices?: unknown;
+      calendar_notices?: unknown;
+      task_assignment_notices?: unknown;
+      language?: unknown;
+      avatar_color?: unknown;
       version?: number;
     },
   ) {
@@ -262,6 +526,16 @@ export class IdentityController {
         typeof body.event_reminders !== "boolean") ||
       (body.task_deadline_notices !== undefined &&
         typeof body.task_deadline_notices !== "boolean") ||
+      (body.calendar_notices !== undefined &&
+        typeof body.calendar_notices !== "boolean") ||
+      (body.task_assignment_notices !== undefined &&
+        typeof body.task_assignment_notices !== "boolean") ||
+      (body.language !== undefined &&
+        body.language !== "it" &&
+        body.language !== "en") ||
+      (body.avatar_color !== undefined &&
+        (typeof body.avatar_color !== "string" ||
+          !["violet", "blue", "teal", "amber"].includes(body.avatar_color))) ||
       !Number.isSafeInteger(body.version) ||
       (body.version ?? -1) < 0
     )
@@ -287,17 +561,33 @@ export class IdentityController {
       const result =
         version === 0
           ? await db.query(
-              "INSERT INTO profile_preferences(user_id,display_name,timezone,event_reminders,task_deadline_notices) VALUES($1,$2,$3,coalesce($4,true),coalesce($5,true)) ON CONFLICT DO NOTHING RETURNING version,event_reminders,task_deadline_notices",
+              `INSERT INTO profile_preferences(user_id,display_name,timezone,event_reminders,task_deadline_notices,
+                   language,avatar_color,calendar_notices,task_assignment_notices)
+               VALUES($1,$2,$3,coalesce($4,true),coalesce($5,true),coalesce($6,'it'),coalesce($7,'violet'),
+                   coalesce($8,true),coalesce($9,true))
+               ON CONFLICT DO NOTHING RETURNING version,event_reminders,task_deadline_notices,language,avatar_color,
+                   calendar_notices,task_assignment_notices`,
               [
                 user.id,
                 name,
                 timezone,
                 body.event_reminders,
                 body.task_deadline_notices,
+                body.language,
+                body.avatar_color,
+                body.calendar_notices,
+                body.task_assignment_notices,
               ],
             )
           : await db.query(
-              "UPDATE profile_preferences SET display_name=$2,timezone=$3,event_reminders=coalesce($5,event_reminders),task_deadline_notices=coalesce($6,task_deadline_notices),version=version+1 WHERE user_id=$1 AND version=$4 RETURNING version,event_reminders,task_deadline_notices",
+              `UPDATE profile_preferences
+               SET display_name=$2,timezone=$3,event_reminders=coalesce($5,event_reminders),
+                   task_deadline_notices=coalesce($6,task_deadline_notices),language=coalesce($7,language),
+                   avatar_color=coalesce($8,avatar_color),calendar_notices=coalesce($9,calendar_notices),
+                   task_assignment_notices=coalesce($10,task_assignment_notices),version=version+1
+               WHERE user_id=$1 AND version=$4
+               RETURNING version,event_reminders,task_deadline_notices,language,avatar_color,
+                   calendar_notices,task_assignment_notices`,
               [
                 user.id,
                 name,
@@ -305,6 +595,10 @@ export class IdentityController {
                 version,
                 body.event_reminders,
                 body.task_deadline_notices,
+                body.language,
+                body.avatar_color,
+                body.calendar_notices,
+                body.task_assignment_notices,
               ],
             );
       if (!result.rowCount) throw new ConflictException();
@@ -337,6 +631,7 @@ export class IdentityController {
         : undefined;
       if (notice && !selected) throw new NotFoundException();
       return {
+        canManageCredentials: accountActionsEnabled,
         sessions: sessions.rows,
         events: events.rows,
         ...(selected && { selected }),
@@ -344,12 +639,35 @@ export class IdentityController {
     });
   }
 
+  @Post("me/security/actions/:action") async credentialAction(
+    @Req() req: Request,
+    @Param("action") action: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (!accountActionsEnabled) throw new NotFoundException();
+    const token = session(req);
+    await transaction((db) => currentUser(db, token));
+    const providerAction =
+      action === "password"
+        ? "UPDATE_PASSWORD"
+        : action === "authenticator"
+          ? "CONFIGURE_TOTP"
+          : null;
+    if (!providerAction) throw new BadRequestException();
+    const { state, url } = await startLogin(true, {
+      accountAction: providerAction,
+      initiator: digest(token),
+    });
+    res.cookie("forma_login", state, { ...cookieOptions, maxAge: 300000 });
+    return { authorizationUrl: url.href };
+  }
+
   @Delete("me/sessions/:id")
   @HttpCode(204)
   async revoke(@Req() req: Request, @Param("id", ParseUUIDPipe) id: string) {
     const token = session(req);
     await transaction(async (db) => {
-      const user = await currentUser(db, token);
+      const user = await lockAccountSession(db, token);
       const result = await db.query(
         "DELETE FROM sessions WHERE id=$1 AND user_id=$2 AND digest<>$3 AND expires_at>now() RETURNING id",
         [id, user.id, digest(token)],
@@ -373,15 +691,52 @@ export class IdentityController {
     });
   }
 
-  @Post("auth/logout") async logout(@Req() req: Request, @Res() res: Response) {
-    await transaction(async (db) => {
+  @Post("me/sessions/revoke-others")
+  @HttpCode(200)
+  revokeOtherSessions(@Req() req: Request) {
+    const token = session(req);
+    return transaction(async (db) => {
+      const user = await lockAccountSession(db, token);
+      const activeDigest = digest(token);
+      const confirmation = await db.query(
+        `SELECT 1 FROM sessions WHERE digest=$1 AND user_id=$2
+           AND authenticated_at BETWEEN now()-interval '10 minutes' AND now()`,
+        [activeDigest, user.id],
+      );
+      if (!confirmation.rowCount)
+        throw new HttpException("Recent authentication required", 428);
+      const { rowCount } = await db.query(
+        `DELETE FROM sessions WHERE user_id=$1 AND digest<>$2
+          AND expires_at>now() AND last_active_at>now()-interval '30 minutes'`,
+        [user.id, activeDigest],
+      );
+      if (rowCount)
+        await db.query(
+          "INSERT INTO account_events(user_id,kind) VALUES($1,'session_revoked')",
+          [user.id],
+        );
+      return { revoked: rowCount ?? 0 };
+    });
+  }
+
+  @Post("auth/logout") async logout(
+    @Req() req: Request,
+    @Body("provider") provider: unknown,
+    @Res() res: Response,
+  ) {
+    const requestedLogin = cookie(req, "forma_login");
+    const active = await transaction(async (db) => {
+      if (requestedLogin)
+        await db.query("DELETE FROM login_flows WHERE digest=$1", [
+          digest(requestedLogin),
+        ]);
       const {
         rows: [ended],
       } = await db.query(
-        "DELETE FROM sessions WHERE digest=$1 RETURNING user_id",
+        "DELETE FROM sessions WHERE digest=$1 RETURNING user_id,expires_at>now() AND last_active_at>now()-interval '30 minutes' AS active",
         [digest(session(req))],
       );
-      if (!ended) return;
+      if (!ended) return false;
       await db.query("SELECT set_config('app.user_id',$1,true)", [
         ended.user_id,
       ]);
@@ -389,7 +744,15 @@ export class IdentityController {
         "INSERT INTO account_events(user_id,kind) VALUES($1,'signed_out')",
         [ended.user_id],
       );
+      return Boolean(ended.active);
     });
-    res.clearCookie("forma_session", cookieOptions).status(204).end();
+    res
+      .clearCookie("forma_session", cookieOptions)
+      .clearCookie("forma_login", cookieOptions);
+    if (active && upstreamLogoutEnabled && provider === true) {
+      res.status(200).json({ providerLogoutUrl: await upstreamLogoutUrl() });
+      return;
+    }
+    res.status(204).end();
   }
 }

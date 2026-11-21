@@ -2,7 +2,6 @@ import {
   BadRequestException,
   Body,
   ConflictException,
-  ForbiddenException,
   Put,
   Controller,
   Get,
@@ -15,26 +14,11 @@ import {
   Query,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { field, uuid, reserveCreation } from "./creation.js";
-import { inWorkspace } from "./database.js";
-import { session } from "./identity.js";
-
-function taskFields(body: unknown) {
-  const title = field(body, "title", 160),
-    project = field(body, "project_id", 36),
-    due = field(body, "due", 10),
-    priority = field(body, "priority", 8);
-  const date = new Date(due + "T12:00:00Z");
-  if (
-    !uuid.test(project) ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(due) ||
-    Number.isNaN(date.valueOf()) ||
-    date.toISOString().slice(0, 10) !== due ||
-    !["Alta", "Media", "Bassa", "Urgente"].includes(priority)
-  )
-    throw new BadRequestException();
-  return { title, project, due, priority };
-}
+import { reserveCreation } from "./creation.js";
+import { digest, inWorkspace } from "./database.js";
+import { membershipAdminEnabled, session } from "./identity.js";
+import { directoryCountColumns } from "./member-directory.js";
+import { taskFields } from "./task-fields.js";
 
 @Controller("workspaces/:workspace")
 export class DashboardController {
@@ -42,8 +26,9 @@ export class DashboardController {
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
   ) {
+    const token = session(req);
     return inWorkspace(
-      session(req),
+      token,
       workspace,
       "overview",
       async (db, user, modules) => {
@@ -55,7 +40,11 @@ export class DashboardController {
         GROUP BY p.workspace_id,p.id ORDER BY p.name`,
           [workspace, user],
         );
-        const tasks = await db.query(
+        const tasks = await db.query<{
+          done: boolean;
+          status: string;
+          due: string;
+        }>(
           `SELECT id,title,project_id,due,priority,shared,completed_at IS NOT NULL AS done,version,
         CASE WHEN completed_at IS NULL THEN uncompleted_status ELSE 'done' END AS status
         FROM tasks WHERE workspace_id=$1 AND (NOT shared OR assignee_id=$2) ORDER BY (completed_at IS NOT NULL),due,title,id`,
@@ -70,13 +59,14 @@ export class DashboardController {
         );
         const invitations = await db.query(
           `SELECT id,title,greatest(event_day,current_date) AS event_day,project_id,starts_at,ends_at,time_zone FROM calendar_entries
-           WHERE workspace_id=$1 AND NOT cancelled AND response='pending' AND (ends_at>now() OR (ends_at IS NULL AND event_day>=current_date))
+           WHERE workspace_id=$1 AND calendar_notices_enabled() AND NOT cancelled AND response='pending'
+             AND (ends_at>now() OR (ends_at IS NULL AND event_day>=current_date))
            ORDER BY event_day,starts_at NULLS FIRST,title,id LIMIT 20`,
           [workspace],
         );
         const calendarUpdates = await db.query(
           `SELECT id,title,event_day,cancelled,event_version,starts_at,ends_at,time_zone FROM calendar_entries
-           WHERE workspace_id=$1 AND event_version>read_revision AND changed_by<>$2
+           WHERE workspace_id=$1 AND calendar_notices_enabled() AND event_version>read_revision AND changed_by<>$2
            ORDER BY changed_at DESC,id LIMIT 20`,
           [workspace, user],
         );
@@ -86,9 +76,42 @@ export class DashboardController {
           [workspace],
         );
         const permission = await db.query(
-          "SELECT may_create_projects FROM memberships WHERE workspace_id=$1 AND user_id=$2",
-          [workspace, user],
+          `SELECT may_create_projects,can_publish_workspace_event(workspace_id) AS may_publish_calendar,
+            can_read_workspace_members(workspace_id) AS may_read_members,
+            can_read_workspace_membership_audit(workspace_id) AS may_read_membership_audit,
+            can_read_workspace_settings_audit(workspace_id) AS may_read_settings_audit,
+            can_manage_workspace_invitations(workspace_id) AS may_manage_invitations,
+            can_manage_calendar_publishers(workspace_id) AS may_manage_calendar_publishers,
+            can_manage_workspace_modules(workspace_id) AS may_manage_workspace_modules,
+            can_manage_workspace_timezone(workspace_id) AS may_manage_workspace_timezone,
+            workspace_default_timezone(workspace_id) AS workspace_timezone,
+            CASE WHEN $3::boolean THEN workspace_pending_invitation_count(workspace_id,$4) END AS pending_invitations,
+            now() AS snapshot_at,current_date AS due_from,current_date+6 AS due_through
+           FROM memberships WHERE workspace_id=$1 AND user_id=$2`,
+          [workspace, user, membershipAdminEnabled, digest(token)],
         );
+        const snapshot = permission.rows[0];
+        const openTasks = tasks.rows.filter(
+          (task) => !task.done && task.status !== "cancelled",
+        );
+        const storage = modules.storage
+          ? ((
+              await db.query(
+                `SELECT used_bytes::text AS "usedBytes",quota_bytes::text AS "quotaBytes"
+                 FROM managed_attachment_usage($1)`,
+                [workspace],
+              )
+            ).rows[0] ?? null)
+          : null;
+        const members = snapshot.may_read_members
+          ? ((
+              await db.query(
+                `SELECT ${directoryCountColumns} FROM workspace_member_directory
+                 WHERE workspace_id=$1 HAVING can_read_workspace_members($1)`,
+                [workspace],
+              )
+            ).rows[0] ?? null)
+          : null;
         return {
           projects: projects.rows,
           tasks: tasks.rows,
@@ -96,52 +119,45 @@ export class DashboardController {
           invitations: invitations.rows,
           calendarUpdates: calendarUpdates.rows,
           trend: modules.tasks ? trend.rows : [],
+          metrics: {
+            snapshotAt: snapshot.snapshot_at,
+            projects: modules.projects ? projects.rows.length : null,
+            tasks: modules.tasks
+              ? {
+                  open: openTasks.length,
+                  completed: tasks.rows.filter((task) => task.done).length,
+                  dueSoon: openTasks.filter(
+                    (task) =>
+                      task.due >= snapshot.due_from &&
+                      task.due <= snapshot.due_through,
+                  ).length,
+                  dueFrom: snapshot.due_from,
+                  dueThrough: snapshot.due_through,
+                }
+              : null,
+            storage,
+            members,
+            pendingInvitations: snapshot.pending_invitations,
+          },
           modules,
-          canCreateProject:
-            modules.projects && permission.rows[0].may_create_projects,
+          canCreateProject: modules.projects && snapshot.may_create_projects,
+          canPublishWorkspaceEvent:
+            modules.calendar && snapshot.may_publish_calendar,
+          canReadMemberDirectory: snapshot.may_read_members,
+          canReadMembershipAudit:
+            membershipAdminEnabled && snapshot.may_read_membership_audit,
+          canReadWorkspaceSettingsAudit:
+            membershipAdminEnabled && snapshot.may_read_settings_audit,
+          canManageInvitations:
+            membershipAdminEnabled && snapshot.may_manage_invitations,
+          canManageCalendarPublishers:
+            membershipAdminEnabled && snapshot.may_manage_calendar_publishers,
+          canManageWorkspaceModules:
+            membershipAdminEnabled && snapshot.may_manage_workspace_modules,
+          canManageWorkspaceTimezone:
+            membershipAdminEnabled && snapshot.may_manage_workspace_timezone,
+          workspaceTimezone: snapshot.workspace_timezone,
         };
-      },
-    );
-  }
-
-  @Post("projects") project(
-    @Req() req: Request,
-    @Param("workspace", ParseUUIDPipe) workspace: string,
-    @Body() body: unknown,
-  ) {
-    const name = field(body, "name", 100),
-      category = field(body, "category", 60),
-      color = field(body, "color", 12);
-    if (!["violet", "teal", "blue", "amber"].includes(color))
-      throw new BadRequestException();
-    return inWorkspace(
-      session(req),
-      workspace,
-      "projects",
-      async (db, user) => {
-        if (
-          !(
-            await db.query(
-              "SELECT 1 FROM memberships WHERE workspace_id=$1 AND user_id=$2 AND may_create_projects",
-              [workspace, user],
-            )
-          ).rowCount
-        )
-          throw new ForbiddenException();
-        const { id, replay } = await reserveCreation(
-          db,
-          workspace,
-          user,
-          "project",
-          req.get("idempotency-key"),
-          [name, category, color],
-        );
-        if (!replay)
-          await db.query(
-            "INSERT INTO projects(workspace_id,id,name,category,color) VALUES($1,$2,$3,$4,$5)",
-            [workspace, id, name, category, color],
-          );
-        return { id };
       },
     );
   }
@@ -151,7 +167,22 @@ export class DashboardController {
     @Param("workspace", ParseUUIDPipe) workspace: string,
     @Body() body: unknown,
   ) {
-    const { title, project, due, priority } = taskFields(body);
+    const {
+      title,
+      project,
+      due,
+      priority,
+      description = "",
+      startsOn = null,
+      tags = [],
+      checklist = [],
+    } = taskFields(body);
+    const fingerprint = [title, project, due, priority];
+    // Keep receipts from clients that submitted the original task fields replayable.
+    if (description || startsOn || tags.length || checklist.length)
+      fingerprint.push(
+        JSON.stringify({ description, startsOn, tags, checklist }),
+      );
     return inWorkspace(session(req), workspace, "tasks", async (db, user) => {
       const { id, replay } = await reserveCreation(
         db,
@@ -159,13 +190,25 @@ export class DashboardController {
         user,
         "task",
         req.get("idempotency-key"),
-        [title, project, due, priority],
+        fingerprint,
       );
       if (replay) return { id };
       const result = await db.query(
-        `INSERT INTO tasks(workspace_id,owner_id,project_id,title,due,priority,id)
-        SELECT workspace_id,$1,id,$2,$3,$4,$7 FROM projects WHERE workspace_id=$5 AND id=$6 RETURNING id`,
-        [user, title, due, priority, workspace, project, id],
+        `INSERT INTO tasks(workspace_id,owner_id,project_id,title,due,priority,id,description,starts_on,tags,checklist)
+        SELECT workspace_id,$1,id,$2,$3,$4,$7,$8,$9,$10,$11 FROM projects WHERE workspace_id=$5 AND id=$6 RETURNING id`,
+        [
+          user,
+          title,
+          due,
+          priority,
+          workspace,
+          project,
+          id,
+          description,
+          startsOn,
+          tags,
+          JSON.stringify(checklist),
+        ],
       );
       if (!result.rowCount) throw new NotFoundException();
       return result.rows[0];
@@ -266,13 +309,39 @@ export class DashboardController {
     });
   }
 
+  @Get("tasks/:id/details") details(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return inWorkspace(session(req), workspace, "tasks", async (db) => {
+      const {
+        rows: [details],
+      } = await db.query(
+        "SELECT id,title,project_id,due,priority,shared,version,description,starts_on,tags,checklist FROM tasks WHERE workspace_id=$1 AND id=$2",
+        [workspace, id],
+      );
+      if (!details) throw new NotFoundException();
+      return details;
+    });
+  }
+
   @Put("tasks/:id/details") edit(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: { version?: number },
   ) {
-    const { title, project, due, priority } = taskFields(body);
+    const {
+      title,
+      project,
+      due,
+      priority,
+      description,
+      startsOn,
+      tags,
+      checklist,
+    } = taskFields(body);
     if (!Number.isSafeInteger(body.version)) throw new BadRequestException();
     return inWorkspace(session(req), workspace, "tasks", async (db) => {
       if (
@@ -284,10 +353,40 @@ export class DashboardController {
         ).rowCount
       )
         throw new NotFoundException();
-      const result = await db.query(
-        "UPDATE tasks SET title=$3,project_id=$4,due=$5,priority=$6,version=version+1 WHERE workspace_id=$1 AND id=$2 AND (NOT shared OR assignee_id=app_user_id()) AND version=$7 AND (NOT shared OR project_id=$4) RETURNING version",
-        [workspace, id, title, project, due, priority, body.version],
-      );
+      const result = await db
+        .query(
+          `UPDATE tasks SET title=$3,project_id=$4,due=$5,priority=$6,version=version+1,
+          description=coalesce($8,description),starts_on=CASE WHEN $9 THEN $10 ELSE starts_on END,
+          tags=coalesce($11,tags),checklist=coalesce($12,checklist)
+        WHERE workspace_id=$1 AND id=$2 AND (NOT shared OR assignee_id=app_user_id())
+          AND version=$7 AND (NOT shared OR project_id=$4) RETURNING version`,
+          [
+            workspace,
+            id,
+            title,
+            project,
+            due,
+            priority,
+            body.version,
+            description,
+            startsOn !== undefined,
+            startsOn,
+            tags,
+            checklist === undefined ? null : JSON.stringify(checklist),
+          ],
+        )
+        .catch((cause: unknown) => {
+          if (
+            cause &&
+            typeof cause === "object" &&
+            "constraint" in cause &&
+            cause.constraint === "task_start_before_due"
+          )
+            throw new BadRequestException(
+              "Task start date is after the due date",
+            );
+          throw cause;
+        });
       if (result.rowCount) return result.rows[0];
       if (
         (

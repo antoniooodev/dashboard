@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   ApiError,
@@ -74,6 +74,14 @@ export function DeadlineCalendar({
   renderTask: (task: Task) => React.ReactNode;
 }) {
   const [mode, setMode] = useState<(typeof modes)[number]>("Mese");
+  const [scope, setScope] = useState("all");
+  const scopeId = useId();
+  const workspaceOnly = calendarEnabled && scope === "workspace";
+  const personalOnly = calendarEnabled && scope === "personal";
+  const projectOnly =
+    calendarEnabled && !workspaceOnly && !personalOnly && scope !== "all";
+  const projectId = projectOnly && projects.has(scope) ? scope : null;
+  const showEvents = calendarEnabled && !personalOnly;
   const active = new Date(selected + "T00:00:00Z");
   const month = active.getUTCMonth();
   const monthStart = new Date(active);
@@ -115,7 +123,7 @@ export function DeadlineCalendar({
   } | null>(null);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (!calendarEnabled) return;
+    if (!showEvents) return;
     const abort = new AbortController();
     request<CalendarEvent[]>(path, { signal: abort.signal }).then(
       (events) => {
@@ -130,11 +138,9 @@ export function DeadlineCalendar({
       },
     );
     return () => abort.abort();
-  }, [calendarEnabled, path, refresh, expire, retry]);
+  }, [showEvents, path, refresh, expire, retry]);
   const current =
-    calendarEnabled && load?.path === path && load.refresh === refresh
-      ? load
-      : null;
+    showEvents && load?.path === path && load.refresh === refresh ? load : null;
   const byDay = new Map<string, (Task | CalendarEvent)[]>();
   function addItem(day: string, item: Task | CalendarEvent) {
     const bucket = byDay.get(day);
@@ -142,6 +148,12 @@ export function DeadlineCalendar({
     else byDay.set(day, [item]);
   }
   for (const event of current?.events ?? []) {
+    if (workspaceOnly && event.visibility !== "workspace") continue;
+    if (
+      projectOnly &&
+      (!event.project_id || (projectId && event.project_id !== projectId))
+    )
+      continue;
     const firstDay = event.event_day > from ? event.event_day : from;
     const lastDay = event.last_day < to ? event.last_day : to;
     for (
@@ -151,7 +163,9 @@ export function DeadlineCalendar({
     )
       addItem(isoDay(date), event);
   }
-  for (const task of tasks) addItem(task.due, task);
+  if (!workspaceOnly)
+    for (const task of tasks)
+      if (!projectId || task.project_id === projectId) addItem(task.due, task);
   const clock = new Intl.DateTimeFormat("it-IT", {
     timeZone: zone,
     hour: "2-digit",
@@ -179,7 +193,10 @@ export function DeadlineCalendar({
         >
           <strong>{item.title}</strong>
           <small>
-            {projects.get(item.project_id)?.name} ·{" "}
+            {item.project_id
+              ? (projects.get(item.project_id)?.name ?? "Progetto")
+              : "Aziendale"}{" "}
+            ·{" "}
             {item.cancelled
               ? "Evento annullato"
               : item.starts_at
@@ -187,7 +204,7 @@ export function DeadlineCalendar({
                 : "Evento di un giorno"}
           </small>
         </button>
-        {!item.cancelled && (
+        {!item.cancelled && item.response !== null && (
           <select
             className="task-status-control"
             aria-label={"Partecipazione a " + item.title}
@@ -241,9 +258,30 @@ export function DeadlineCalendar({
           </button>
         ))}
       </div>
-      {calendarEnabled && !current && (
-        <p role="status">Caricamento degli eventi…</p>
+      {calendarEnabled && (
+        <div className="priority-filter">
+          <label htmlFor={scopeId}>Calendario</label>
+          <select
+            id={scopeId}
+            className="task-status-control"
+            value={projectOnly && !projectId ? "project" : scope}
+            onChange={(event) => setScope(event.target.value)}
+          >
+            <option value="all">Tutti gli impegni</option>
+            <option value="personal">Scadenze personali</option>
+            <optgroup label="Progetti">
+              <option value="project">Tutti i progetti</option>
+              {[...projects.values()].map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </optgroup>
+            <option value="workspace">Eventi aziendali</option>
+          </select>
+        </div>
       )}
+      {showEvents && !current && <p role="status">Caricamento degli eventi…</p>}
       {current?.failed && (
         <p role="alert" className="error">
           Caricamento degli eventi non riuscito.{" "}
@@ -328,7 +366,9 @@ export function DeadlineCalendar({
                                 <i
                                   className={
                                     "dot " +
-                                    projects.get(items[0].project_id)?.color
+                                    (items[0].project_id
+                                      ? projects.get(items[0].project_id)?.color
+                                      : "blue")
                                   }
                                 />
                                 <span>{chipTitle(items[0], day)}</span>
@@ -373,7 +413,7 @@ export function DeadlineCalendar({
               </section>
             ))}
             {!monthDays.length &&
-              (!calendarEnabled || (current && !current.failed)) && (
+              (!showEvents || (current && !current.failed)) && (
                 <p className="empty">Nessun impegno in questo mese.</p>
               )}
           </div>
@@ -395,7 +435,7 @@ export function DeadlineCalendar({
           <div className="list">
             {selectedItems.length
               ? selectedItems.map(renderItem)
-              : (!calendarEnabled || (current && !current.failed)) && (
+              : (!showEvents || (current && !current.failed)) && (
                   <p className="empty">Nessun impegno per questo giorno.</p>
                 )}
           </div>

@@ -1,0 +1,102 @@
+openapi: 3.1.0
+info:
+  title: Forma dashboard metrics
+  version: 1.1.0
+  description: Operational indicators in the workspace overview for DASH-03 and SRS §5.12 P0.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/overview:
+    parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getDashboardOverview
+      responses:
+        "200":
+          description: Existing workspace overview with current authorized metrics.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [metrics]
+                properties:
+                  metrics: { $ref: "#/components/schemas/Metrics" }
+        "400": { description: Invalid workspace ID. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace unavailable to the caller. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  schemas:
+    Metrics:
+      type: object
+      required:
+        [snapshotAt, projects, tasks, storage, members, pendingInvitations]
+      properties:
+        snapshotAt: { type: string, format: date-time }
+        projects:
+          type: [integer, "null"]
+          minimum: 0
+          description: Count of projects visible to the current user. Null when Projects is disabled.
+        tasks:
+          description: Counts from the same workload as the task views. Null when Tasks is disabled.
+          oneOf:
+            - $ref: "#/components/schemas/Workload"
+            - type: "null"
+        storage:
+          description: Tenant totals in bytes through the Storage management delegation. Null when unavailable to the caller.
+          oneOf:
+            - $ref: "#/components/schemas/Storage"
+            - type: "null"
+        members:
+          description: Current workspace membership totals through the directory delegation. Null without the delegation.
+          oneOf:
+            - $ref: "#/components/schemas/Members"
+            - type: "null"
+        pendingInvitations:
+          type: [integer, "null"]
+          minimum: 0
+          description: Unaccepted, uncancelled, unexpired invitations from active issuers with a current invitation grant. Null when invitation administration, its delegation or recent multifactor authentication is unavailable.
+    Workload:
+      type: object
+      required: [open, completed, dueSoon, dueFrom, dueThrough]
+      properties:
+        open:
+          type: integer
+          minimum: 0
+          description: All workload tasks except completed and cancelled tasks.
+        completed: { type: integer, minimum: 0 }
+        dueSoon:
+          type: integer
+          minimum: 0
+          description: Open tasks due on or between dueFrom and dueThrough.
+        dueFrom:
+          type: string
+          format: date
+          description: Current civil date in the viewer's saved timezone.
+        dueThrough:
+          type: string
+          format: date
+          description: Six calendar days after dueFrom.
+    Storage:
+      type: object
+      required: [usedBytes, quotaBytes]
+      properties:
+        usedBytes: { type: string, pattern: "^[0-9]+$" }
+        quotaBytes: { type: string, pattern: "^[0-9]+$" }
+    Members:
+      type: object
+      required: [registered, active, suspended, revoked]
+      properties:
+        registered:
+          type: integer
+          minimum: 0
+          description: All workspace memberships in the directory, including suspended and revoked records.
+        active: { type: integer, minimum: 0 }
+        suspended: { type: integer, minimum: 0 }
+        revoked: { type: integer, minimum: 0 }

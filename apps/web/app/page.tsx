@@ -8,8 +8,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  CircleCheck,
-  ClipboardList,
   Compass,
   FolderClosed,
   FolderKanban,
@@ -23,16 +21,22 @@ import {
   NotebookPen,
   Files,
   Plus,
+  Receipt,
   Search,
   ShieldCheck,
   Sparkles,
   Sun,
+  Users,
   X,
 } from "lucide-react";
 import { WorkspaceTeams } from "./workspace-teams";
-import { ProfileForm } from "./profile-form";
-import { SecurityCenter } from "./security-center";
-import { EventScheduleFields } from "./event-schedule";
+import {
+  WorkspaceAdministration,
+  type AdministrationEntry,
+} from "./workspace-administration";
+import { ProfileAvatar, ProfileForm } from "./profile-form";
+import { SecurityCenter, securityReturn } from "./security-center";
+import { CalendarCreateForm } from "./calendar-create-form";
 import { CalendarEventDetail } from "./calendar-event-detail";
 import { Notifications } from "./notifications";
 import { EventReminders } from "./event-reminders";
@@ -41,10 +45,16 @@ import { TaskViews } from "./task-views";
 import { ProjectTeam, FreshLogin } from "./project-team";
 import { TaskHistory } from "./task-history";
 import { TaskLinks } from "./task-links";
+import { TaskDetailsFields } from "./task-details-fields";
+import { TaskConversation } from "./task-conversation";
+import { ProjectDetails, ProjectForm } from "./project-details";
 import { StorageLibrary } from "./storage-library";
-import { NotePages, WorkspaceDocumentResults } from "./note-pages";
+import { Expenses } from "./expenses";
+import { NotePages } from "./note-pages";
+import { WorkspaceSearch } from "./workspace-search";
 import { TaskNotes } from "./task-notes";
 import { ActivityPanel } from "./activity";
+import { DashboardMetrics } from "./dashboard-metrics";
 import {
   ApiError,
   displayDay,
@@ -58,6 +68,9 @@ import {
   type Overview,
   type Project,
   type Task,
+  type TaskDetails,
+  type TaskFilter,
+  type ChecklistItem,
 } from "./model";
 
 const pages = [
@@ -67,17 +80,21 @@ const pages = [
   ["Agenda", CalendarDays],
   ["Note", NotebookPen],
   ["File", Files],
+  ["Spese", Receipt],
 ] as const;
 type Page = (typeof pages)[number][0];
 type Modal =
   | "notifications"
+  | "memberDirectory"
   | "eventDetail"
   | "event"
   | "team"
+  | "taskDiscussion"
   | "notes"
   | "edit"
   | "task"
   | "project"
+  | "projectDetails"
   | "search"
   | null;
 const projectIcons = {
@@ -109,10 +126,12 @@ async function loadProfile() {
 }
 function Overlay({
   title,
+  titleLanguage,
   close,
   children,
 }: {
   title: string;
+  titleLanguage?: Profile["language"];
   close: () => void;
   children: React.ReactNode;
 }) {
@@ -133,8 +152,13 @@ function Overlay({
     >
       <div className="dialog-inner">
         <header>
-          <h2>{title}</h2>
-          <button className="icon-btn" onClick={close} aria-label="Chiudi">
+          <h2 lang={titleLanguage}>{title}</h2>
+          <button
+            className="icon-btn"
+            onClick={close}
+            lang={titleLanguage}
+            aria-label={titleLanguage === "en" ? "Close" : "Chiudi"}
+          >
             <X size={19} />
           </button>
         </header>
@@ -148,6 +172,21 @@ export default function Dashboard() {
     [auth, setAuth] = useState<"loading" | "ready" | "login" | "failed">(
       "loading",
     );
+  const [canRecoverAccount, setCanRecoverAccount] = useState(false);
+  useEffect(() => {
+    if (auth !== "login") return;
+    const controller = new AbortController();
+    void request<{ canRecoverAccount: boolean }>("auth/mode", {
+      signal: controller.signal,
+    }).then(
+      (mode) => {
+        if (!controller.signal.aborted)
+          setCanRecoverAccount(mode.canRecoverAccount);
+      },
+      () => {},
+    );
+    return () => controller.abort();
+  }, [auth]);
   const [workspace, setWorkspace] = useState(""),
     [page, setPage] = useState<Page>("Panoramica"),
     [data, setData] = useState<Overview | null>(null);
@@ -157,12 +196,13 @@ export default function Dashboard() {
     [project, setProject] = useState("");
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [filter, setFilter] = useState("Aperte"),
-    [query, setQuery] = useState(""),
-    [searchType, setSearchType] = useState("all"),
-    [searchLimit, setSearchLimit] = useState(30),
+    [filter, setFilter] = useState<TaskFilter>("Aperte"),
     [refresh, setRefresh] = useState(0);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [administrationEntry, setAdministrationEntry] =
+    useState<AdministrationEntry>({ section: "members" });
+  const [showStorageUsage, setShowStorageUsage] = useState(false);
   const [security, setSecurity] = useState<{ notice?: string } | null>(null);
   const expire = useCallback(() => {
     setProfileOpen(false);
@@ -174,8 +214,18 @@ export default function Dashboard() {
     creationKey.current = crypto.randomUUID();
   }, [modal, workspace]);
   const [teamProjectId, setTeamProjectId] = useState("");
+  const [detailsProjectId, setDetailsProjectId] = useState("");
+  const [discussion, setDiscussion] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [needsFresh, setNeedsFresh] = useState(false);
   const [eventId, setEventId] = useState("");
+  function openAdministration(entry: AdministrationEntry) {
+    setAdministrationEntry(entry);
+    setNav(false);
+    setModal("memberDirectory");
+  }
   function openEvent(id: string) {
     setEventId(id);
     setError("");
@@ -184,6 +234,31 @@ export default function Dashboard() {
   const [requestedNote, setRequestedNote] = useState("");
   const [calendarDate, setCalendarDate] = useState("");
   const [editing, setEditing] = useState<Task | null>(null);
+  const [taskDetails, setTaskDetails] = useState<TaskDetails | "failed" | null>(
+    null,
+  );
+  const [detailAttempt, setDetailAttempt] = useState(0);
+  const editingId = editing?.id;
+  useEffect(() => {
+    if (modal !== "edit" || !editingId) return;
+    const abort = new AbortController();
+    request<TaskDetails>(
+      "workspaces/" + workspace + "/tasks/" + editingId + "/details",
+      {
+        signal: abort.signal,
+      },
+    ).then(
+      (details) => {
+        if (!abort.signal.aborted) setTaskDetails(details);
+      },
+      (failure: unknown) => {
+        if (abort.signal.aborted) return;
+        if (failure instanceof ApiError && failure.status === 401) expire();
+        else setTaskDetails("failed");
+      },
+    );
+    return () => abort.abort();
+  }, [modal, workspace, editingId, detailAttempt, expire]);
   const sidebar = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -244,6 +319,10 @@ export default function Dashboard() {
             "",
         );
         setAuth("ready");
+        if (sessionStorage.getItem(securityReturn)) {
+          sessionStorage.removeItem(securityReturn);
+          setSecurity({});
+        }
       },
       (e) => {
         if (active)
@@ -292,11 +371,13 @@ export default function Dashboard() {
               ? result.modules.storage
               : previous === "Note"
                 ? result.modules.notes
-                : previous === "Progetti"
-                  ? result.modules.projects
-                  : previous === "Agenda"
-                    ? result.modules.tasks || result.modules.calendar
-                    : result.modules.tasks)
+                : previous === "Spese"
+                  ? result.modules.finance
+                  : previous === "Progetti"
+                    ? result.modules.projects
+                    : previous === "Agenda"
+                      ? result.modules.tasks || result.modules.calendar
+                      : result.modules.tasks)
               ? previous
               : "Panoramica",
           );
@@ -327,9 +408,6 @@ export default function Dashboard() {
         !document.querySelector("dialog[open]")
       ) {
         e.preventDefault();
-        setQuery("");
-        setSearchType("all");
-        setSearchLimit(30);
         setRequestedNote("");
         setModal("search");
       }
@@ -339,11 +417,11 @@ export default function Dashboard() {
   }, [data, security, modal, profileOpen, nav]);
   function navigate(next: Page, id = "") {
     setPage(next);
+    setShowStorageUsage(false);
     setRequestedNote("");
     setProject(id);
     setNav(false);
     setModal(null);
-    setQuery("");
     window.scrollTo(0, 0);
   }
   function switchWorkspace(id: string) {
@@ -352,6 +430,7 @@ export default function Dashboard() {
     setTeamProjectId("");
     setNeedsFresh(false);
     setCalendarDate("");
+    setFilter("Aperte");
     setEditing(null);
     setData(null);
     setError("");
@@ -403,11 +482,13 @@ export default function Dashboard() {
         setRefresh((n) => n + 1);
       } else if (e instanceof ApiError && e.status === 409) {
         setError(
-          method === "POST"
-            ? "La richiesta è già stata utilizzata con dati diversi. Riapri il modulo."
-            : route.startsWith("calendar/")
-              ? "L’evento o la risposta sono cambiati. Verifica i dati aggiornati e riprova."
-              : "L’attività è cambiata. Riaprila per modificare la versione aggiornata.",
+          route === "projects"
+            ? "Il codice è già in uso o la richiesta è stata già registrata. Verifica i dati oppure riapri il modulo."
+            : method === "POST"
+              ? "La richiesta è già stata utilizzata con dati diversi. Riapri il modulo."
+              : route.startsWith("calendar/")
+                ? "L’evento o la risposta sono cambiati. Verifica i dati aggiornati e riprova."
+                : "L’attività è cambiata. Riaprila per modificare la versione aggiornata.",
         );
         setRefresh((r) => r + 1);
       } else if (
@@ -423,13 +504,25 @@ export default function Dashboard() {
     }
   }
   async function logout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
     try {
-      await request("auth/logout", { method: "POST" });
+      const result = await request<
+        { providerLogoutUrl: string | null } | undefined
+      >("auth/logout", {
+        method: "POST",
+        body: JSON.stringify({ provider: true }),
+      });
       sessionStorage.setItem("signed-out", "1");
       firstVisit = undefined;
-      location.assign("/");
+      location.assign(
+        result
+          ? (result.providerLogoutUrl ?? "/?logout=provider-unavailable")
+          : "/",
+      );
     } catch {
       setError("Disconnessione non riuscita. Riprova.");
+      setLoggingOut(false);
     }
   }
   async function login() {
@@ -462,9 +555,21 @@ export default function Dashboard() {
         ) : auth === "login" ? (
           <>
             <h1>Accedi al workspace</h1>
+            {new URLSearchParams(location.search).get("logout") ===
+              "provider-unavailable" && (
+              <p role="status">
+                La sessione Forma è terminata. La disconnessione dal servizio di
+                accesso non è disponibile.
+              </p>
+            )}
             <button className="primary" onClick={login}>
               Accedi <ArrowRight size={16} />
             </button>
+            {canRecoverAccount && (
+              <a className="recovery-link" href="/api/v1/auth/recovery">
+                Hai dimenticato la password?
+              </a>
+            )}
           </>
         ) : (
           <>
@@ -478,16 +583,18 @@ export default function Dashboard() {
     tasks = data?.tasks || [],
     byId = new Map(projects.map((p) => [p.id, p]));
   const active = profile?.workspaces.find((w) => w.id === workspace);
-  const done = projects.reduce((n, p) => n + p.completed, 0);
+  const profileLanguage = profile?.language ?? "it";
+  const profileTitle =
+    profileLanguage === "en" ? "Personal profile" : "Profilo personale";
+  const showContentModal =
+    modal && modal !== "notifications" && modal !== "memberDirectory";
   const due = tasks.filter(isOpenTask),
     today = new Intl.DateTimeFormat("sv-SE", {
       timeZone: profile?.timezone ?? "UTC",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
-    }).format(new Date()),
-    weekEnd = new Date(today + "T12:00:00Z");
-  weekEnd.setUTCDate(weekEnd.getUTCDate() + 6);
+    }).format(new Date());
   const teamProject = byId.get(teamProjectId);
   const selected = byId.get(project),
     scoped = tasks.filter((t) => !project || t.project_id === project);
@@ -495,23 +602,15 @@ export default function Dashboard() {
     page === "Progetti" || !projects.length || !data?.modules.tasks;
   const canCreate =
     data && (createProject ? data.canCreateProject : data.modules.tasks);
-  const searched = query.trim().toLocaleLowerCase("it");
-  const searchTasks =
-    searchType !== "all" && searchType !== "tasks"
-      ? []
-      : tasks.filter((t) => t.title.toLocaleLowerCase("it").includes(searched));
-  const searchProjects =
-    searchType !== "all" && searchType !== "projects"
-      ? []
-      : projects.filter((p) =>
-          p.name.toLocaleLowerCase("it").includes(searched),
-        );
   function openTask(task: Task, section: "edit" | "notes") {
     setNeedsFresh(false);
+    setTaskDetails(null);
     setEditing(task);
     setError("");
     setModal(section);
   }
+  const editDetails =
+    modal === "edit" && taskDetails !== "failed" ? taskDetails : null;
   function taskRow(t: Task) {
     return (
       <div className={"task-row " + (t.done ? "done" : "")} key={t.id}>
@@ -567,6 +666,21 @@ export default function Dashboard() {
         }}
       >
         Team
+      </button>
+    );
+  }
+  function projectDetailsButton(p: Project) {
+    return (
+      <button
+        className="secondary"
+        aria-label={"Scheda di " + p.name}
+        onClick={() => {
+          setDetailsProjectId(p.id);
+          setError("");
+          setModal("projectDetails");
+        }}
+      >
+        Scheda
       </button>
     );
   }
@@ -696,11 +810,13 @@ export default function Dashboard() {
                   ? data?.modules.storage
                   : title === "Note"
                     ? data?.modules.notes
-                    : title === "Progetti"
-                      ? data?.modules.projects
-                      : title === "Agenda"
-                        ? data?.modules.tasks || data?.modules.calendar
-                        : data?.modules.tasks),
+                    : title === "Spese"
+                      ? data?.modules.finance
+                      : title === "Progetti"
+                        ? data?.modules.projects
+                        : title === "Agenda"
+                          ? data?.modules.tasks || data?.modules.calendar
+                          : data?.modules.tasks),
             )
             .map(([title, Icon]) => (
               <button
@@ -745,6 +861,18 @@ export default function Dashboard() {
           </>
         )}
         <div className="side-bottom">
+          {(data?.canReadMemberDirectory ||
+            data?.canReadMembershipAudit ||
+            data?.canReadWorkspaceSettingsAudit ||
+            data?.canManageInvitations ||
+            data?.canManageCalendarPublishers ||
+            data?.canManageWorkspaceModules ||
+            data?.canManageWorkspaceTimezone) && (
+            <button onClick={() => openAdministration({ section: "members" })}>
+              <Users size={17} />
+              Amministrazione workspace
+            </button>
+          )}
           <button
             onClick={() => {
               setNav(false);
@@ -760,21 +888,31 @@ export default function Dashboard() {
             {dark ? "chiaro" : "scuro"}
           </button>
           <div className="profile">
-            <span className="avatar">
-              {profile?.name.slice(0, 2).toUpperCase()}
-            </span>
+            <ProfileAvatar
+              name={profile?.name ?? ""}
+              color={profile?.avatar_color ?? "violet"}
+            />
             <button
               className="open-profile"
-              title="Modifica profilo personale"
+              title={
+                profileLanguage === "en"
+                  ? "Edit personal profile"
+                  : "Modifica profilo personale"
+              }
               onClick={() => {
                 setNav(false);
                 setProfileOpen(true);
               }}
             >
               <strong>{profile?.name}</strong>
-              <small>Profilo personale</small>
+              <small lang={profileLanguage}>{profileTitle}</small>
             </button>
-            <button aria-label="Esci" title="Esci" onClick={logout}>
+            <button
+              aria-label="Esci"
+              title="Esci"
+              onClick={logout}
+              disabled={loggingOut}
+            >
               <LogOut size={16} />
             </button>
           </div>
@@ -812,9 +950,6 @@ export default function Dashboard() {
             className="search-trigger"
             disabled={!data}
             onClick={() => {
-              setQuery("");
-              setSearchType("all");
-              setSearchLimit(30);
               setRequestedNote("");
               setModal("search");
             }}
@@ -827,15 +962,18 @@ export default function Dashboard() {
         <main className="content">
           <div className="page-heading">
             <div>
-              <div className="dayline">
+              <div className="dayline" lang={profileLanguage}>
                 <i />
-                {new Date().toLocaleDateString("it-IT", {
-                  timeZone: profile?.timezone ?? "UTC",
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                })}
+                {new Date().toLocaleDateString(
+                  profileLanguage === "en" ? "en-GB" : "it-IT",
+                  {
+                    timeZone: profile?.timezone ?? "UTC",
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  },
+                )}
               </div>
               <h1>
                 {selected && page === "Le mie attività" ? selected.name : page}
@@ -844,23 +982,31 @@ export default function Dashboard() {
                 {page === "Panoramica"
                   ? "Progetti, attività e scadenze del tuo workspace."
                   : page === "Agenda"
-                    ? "Scadenze personali e inviti agli eventi di progetto."
+                    ? "Scadenze personali, eventi di progetto ed eventi aziendali."
                     : page === "File"
                       ? "Cartelle personali, di progetto e del workspace."
                       : page === "Note"
                         ? "Le tue pagine e quelle condivise con te nel workspace."
-                        : page === "Progetti"
-                          ? "Avanzamento delle tue attività per progetto."
-                          : selected
-                            ? "Le tue attività in questo progetto."
-                            : "Gestisci le attività assegnate a te."}
+                        : page === "Spese"
+                          ? "Gestisci le tue bozze di spesa in questo workspace."
+                          : page === "Progetti"
+                            ? "Avanzamento delle tue attività per progetto."
+                            : selected
+                              ? "Le tue attività in questo progetto."
+                              : "Gestisci le attività assegnate a te."}
               </p>
             </div>
             <div className="heading-actions">
-              {page === "Le mie attività" && selected && teamButton(selected)}
+              {page === "Le mie attività" && selected && (
+                <>
+                  {projectDetailsButton(selected)}
+                  {teamButton(selected)}
+                </>
+              )}
               {page === "Agenda" &&
                 data?.modules.calendar &&
-                projects.some((p) => p.can_manage) && (
+                (data.canPublishWorkspaceEvent ||
+                  projects.some((p) => p.can_manage)) && (
                   <button
                     className="secondary"
                     onClick={() => {
@@ -872,15 +1018,18 @@ export default function Dashboard() {
                     Nuovo evento
                   </button>
                 )}
-              {page !== "File" && page !== "Note" && canCreate && (
-                <button
-                  className="primary"
-                  onClick={() => setModal(createProject ? "project" : "task")}
-                >
-                  <Plus size={17} />
-                  {createProject ? "Nuovo progetto" : "Nuova attività"}
-                </button>
-              )}
+              {page !== "File" &&
+                page !== "Note" &&
+                page !== "Spese" &&
+                canCreate && (
+                  <button
+                    className="primary"
+                    onClick={() => setModal(createProject ? "project" : "task")}
+                  >
+                    <Plus size={17} />
+                    {createProject ? "Nuovo progetto" : "Nuova attività"}
+                  </button>
+                )}
             </div>
           </div>
           {error && !modal && (
@@ -906,61 +1055,22 @@ export default function Dashboard() {
               {!data.modules.projects && (
                 <p>Nessun modulo operativo attivo in questo workspace.</p>
               )}
-              <div className="metrics">
-                {(
-                  [
-                    [
-                      FolderKanban,
-                      "Progetti",
-                      projects.length,
-                      "Nel workspace",
-                      "violet",
-                    ],
-                    [
-                      ClipboardList,
-                      "Attività aperte",
-                      due.length,
-                      "Da completare",
-                      "blue",
-                    ],
-                    [
-                      CircleCheck,
-                      "Completate",
-                      done,
-                      "Attività personali",
-                      "teal",
-                    ],
-                    [
-                      CalendarDays,
-                      "In scadenza",
-                      due.filter(
-                        (t) =>
-                          t.due >= today &&
-                          t.due <= weekEnd.toISOString().slice(0, 10),
-                      ).length,
-                      "Nei prossimi 7 giorni",
-                      "amber",
-                    ],
-                  ] as const
-                )
-                  .filter(([Icon]) =>
-                    Icon === FolderKanban
-                      ? data.modules.projects
-                      : data.modules.tasks,
-                  )
-                  .map(([Icon, label, value, detail, color]) => (
-                    <div className="metric" key={label}>
-                      <div>
-                        <span className={"metric-icon " + color}>
-                          <Icon size={17} />
-                        </span>
-                        <span>{label}</span>
-                      </div>
-                      <strong>{value}</strong>
-                      <small>{detail}</small>
-                    </div>
-                  ))}
-              </div>
+              {data.metrics && (
+                <DashboardMetrics
+                  metrics={data.metrics}
+                  timezone={profile?.timezone ?? "UTC"}
+                  openAdministration={openAdministration}
+                  openProjects={() => navigate("Progetti")}
+                  openTasks={(value) => {
+                    navigate("Le mie attività");
+                    setFilter(value);
+                  }}
+                  openStorage={() => {
+                    navigate("File");
+                    setShowStorageUsage(true);
+                  }}
+                />
+              )}
               {data.modules.calendar &&
                 data.modules.projects &&
                 profile?.event_reminders && (
@@ -1052,7 +1162,10 @@ export default function Dashboard() {
                         <span className="row-body">
                           <strong>{event.title}</strong>
                           <small>
-                            {byId.get(event.project_id)?.name} ·{" "}
+                            {event.project_id
+                              ? byId.get(event.project_id)?.name
+                              : "Aziendale"}{" "}
+                            ·{" "}
                             {scheduleLabel(event, profile?.timezone ?? "UTC") ||
                               displayDay(event.event_day)}
                           </small>
@@ -1154,6 +1267,8 @@ export default function Dashboard() {
               key={workspace}
               refresh={refresh}
               expire={expire}
+              openUsage={showStorageUsage}
+              quotaChanged={() => setRefresh((r) => r + 1)}
             />
           )}
           {data?.modules.notes && page === "Note" && (
@@ -1165,12 +1280,23 @@ export default function Dashboard() {
               expire={expire}
             />
           )}
+          {data?.modules.finance && page === "Spese" && (
+            <Expenses
+              key={workspace}
+              workspace={workspace}
+              today={today}
+              expire={expire}
+            />
+          )}
           {data && page === "Progetti" && (
             <section className="card list">
               {projects.map((p) => (
                 <div className="project-team-row" key={p.id}>
                   {projectRow(p)}
-                  {teamButton(p)}
+                  <div className="project-team-actions">
+                    {projectDetailsButton(p)}
+                    {teamButton(p)}
+                  </div>
                 </div>
               ))}
               {!projects.length && (
@@ -1213,6 +1339,7 @@ export default function Dashboard() {
               busy={busy}
               filter={filter}
               setFilter={setFilter}
+              deadlineRange={data.metrics?.tasks ?? null}
               renderTask={taskRow}
               openTask={openTask}
               changeStatus={(task, status) =>
@@ -1227,7 +1354,11 @@ export default function Dashboard() {
         </main>
       </div>
       {profileOpen && profile && (
-        <Overlay title="Profilo personale" close={() => setProfileOpen(false)}>
+        <Overlay
+          title={profileTitle}
+          titleLanguage={profileLanguage}
+          close={() => setProfileOpen(false)}
+        >
           <ProfileForm
             profile={profile}
             onExpired={expire}
@@ -1297,26 +1428,60 @@ export default function Dashboard() {
           />
         </Overlay>
       )}
-      {modal && modal !== "notifications" && data && (
+      {modal === "memberDirectory" && workspace && (
+        <Overlay
+          title="Amministrazione workspace"
+          close={() => {
+            setModal(null);
+            setRefresh((r) => r + 1);
+          }}
+        >
+          <WorkspaceAdministration
+            key={workspace}
+            workspace={workspace}
+            name={active?.name ?? "questo workspace"}
+            timezone={profile?.timezone ?? "UTC"}
+            canReadMembers={Boolean(data?.canReadMemberDirectory)}
+            canReadAudit={Boolean(data?.canReadMembershipAudit)}
+            canReadSettingsAudit={Boolean(data?.canReadWorkspaceSettingsAudit)}
+            canManageInvitations={Boolean(data?.canManageInvitations)}
+            canManageCalendarPublishers={Boolean(
+              data?.canManageCalendarPublishers,
+            )}
+            canManageWorkspaceModules={Boolean(data?.canManageWorkspaceModules)}
+            canManageWorkspaceTimezone={Boolean(
+              data?.canManageWorkspaceTimezone,
+            )}
+            modulesChanged={() => setRefresh((r) => r + 1)}
+            initialEntry={administrationEntry}
+            expire={expire}
+          />
+        </Overlay>
+      )}
+      {showContentModal && data && (
         <Overlay
           title={
             modal === "eventDetail"
               ? "Dettagli evento"
               : modal === "event"
-                ? "Nuovo evento di progetto"
+                ? "Nuovo evento"
                 : modal === "team"
                   ? teamProject
                     ? "Team · " + teamProject.name
                     : "Team"
-                  : modal === "notes"
-                    ? "Note attività"
-                    : modal === "edit"
-                      ? "Modifica attività"
-                      : modal === "task"
-                        ? "Nuova attività"
-                        : modal === "project"
-                          ? "Nuovo progetto"
-                          : "Cerca nel workspace"
+                  : modal === "taskDiscussion"
+                    ? (discussion?.title ?? "Attività")
+                    : modal === "notes"
+                      ? "Note attività"
+                      : modal === "edit"
+                        ? "Modifica attività"
+                        : modal === "task"
+                          ? "Nuova attività"
+                          : modal === "projectDetails"
+                            ? "Scheda progetto"
+                            : modal === "project"
+                              ? "Nuovo progetto"
+                              : "Cerca nel workspace"
           }
           close={() => setModal(null)}
         >
@@ -1345,56 +1510,19 @@ export default function Dashboard() {
           ) : modal === "eventDetail" ? (
             <p>Il calendario non è disponibile.</p>
           ) : modal === "event" ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void mutate(
-                  "calendar/events",
-                  Object.fromEntries(new FormData(e.currentTarget)),
-                );
-              }}
-            >
-              <label>
-                Titolo evento
-                <input name="title" required maxLength={160} autoFocus />
-              </label>
-              <label>
-                Progetto
-                <select name="project_id" required>
-                  {projects
-                    .filter((p) => p.can_manage)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <EventScheduleFields
-                day={calendarDate || today}
-                zone={profile?.timezone ?? "UTC"}
-              />
-              <label>
-                Descrizione
-                <textarea name="description" rows={3} maxLength={2000} />
-              </label>
-              <p>
-                I membri attuali del team riceveranno un invito nella loro
-                Agenda.
-              </p>
-              <footer>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => setModal(null)}
-                >
-                  Annulla
-                </button>
-                <button className="primary" disabled={busy}>
-                  Crea e invita il team
-                </button>
-              </footer>
-            </form>
+            <CalendarCreateForm
+              key={workspace}
+              workspace={workspace}
+              projects={projects.filter((entry) => entry.can_manage)}
+              canPublishWorkspace={data.canPublishWorkspaceEvent}
+              day={calendarDate || today}
+              zone={profile?.timezone ?? "UTC"}
+              workspaceZone={data.workspaceTimezone ?? "UTC"}
+              busy={busy}
+              expire={expire}
+              create={(fields) => void mutate("calendar/events", fields)}
+              close={() => setModal(null)}
+            />
           ) : modal === "team" ? (
             teamProject?.can_manage ? (
               <ProjectTeam
@@ -1402,6 +1530,11 @@ export default function Dashboard() {
                 path={"workspaces/" + workspace + "/projects/" + teamProject.id}
                 expire={expire}
                 changed={() => setRefresh((r) => r + 1)}
+                openDiscussion={(task) => {
+                  setDiscussion(task);
+                  setError("");
+                  setModal("taskDiscussion");
+                }}
               />
             ) : (
               <p>
@@ -1411,6 +1544,19 @@ export default function Dashboard() {
                     ? "Per gestire questo team occorre prima assegnare un responsabile al progetto."
                     : "La gestione del team è riservata al responsabile del progetto e ai suoi delegati."}
               </p>
+            )
+          ) : modal === "taskDiscussion" ? (
+            discussion && (
+              <TaskConversation
+                key={workspace + discussion.id}
+                path={"workspaces/" + workspace + "/tasks/" + discussion.id}
+                timezone={profile?.timezone ?? "UTC"}
+                expire={expire}
+                refresh={refresh}
+                storage={data.modules.storage}
+                canUpload={false}
+                expanded
+              />
             )
           ) : modal === "notes" && editing ? (
             <TaskNotes
@@ -1422,82 +1568,102 @@ export default function Dashboard() {
               expire={expire}
             />
           ) : modal === "search" ? (
-            <>
-              <label className="search-field">
-                <Search size={18} />
-                <input
-                  aria-label="Cerca nel workspace"
-                  maxLength={160}
-                  autoFocus
-                  placeholder="Cerca nel workspace…"
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setSearchLimit(30);
-                  }}
-                />
-              </label>
-              <label>
-                Tipo di risultato
-                <select
-                  value={searchType}
-                  onChange={(e) => {
-                    setSearchType(e.target.value);
-                    setSearchLimit(30);
+            <WorkspaceSearch
+              key={workspace}
+              workspace={workspace}
+              modules={data.modules}
+              refresh={refresh}
+              expire={expire}
+              openProject={(id) => {
+                setDetailsProjectId(id);
+                setError("");
+                setModal("projectDetails");
+              }}
+              openNote={(id) => {
+                navigate("Note");
+                setRequestedNote(id);
+              }}
+              renderTask={(task) =>
+                task.editable ? (
+                  taskRow(task)
+                ) : (
+                  <button
+                    type="button"
+                    className="agenda-row"
+                    key={task.id}
+                    onClick={() => {
+                      setDiscussion(task);
+                      setError("");
+                      setModal("taskDiscussion");
+                    }}
+                  >
+                    <span className="row-body">
+                      <strong>{task.title}</strong>
+                      <small>
+                        {byId.get(task.project_id)?.name} ·{" "}
+                        {displayDay(task.due)}
+                      </small>
+                    </span>
+                  </button>
+                )
+              }
+            />
+          ) : modal === "project" ? (
+            <ProjectForm
+              busy={busy}
+              onSave={(draft) => void mutate("projects", draft)}
+              onCancel={() => setModal(null)}
+            />
+          ) : modal === "projectDetails" ? (
+            <ProjectDetails
+              key={workspace + detailsProjectId}
+              path={
+                "workspaces/" +
+                workspace +
+                "/projects/" +
+                detailsProjectId +
+                "/details"
+              }
+              expire={expire}
+              changed={() => setRefresh((r) => r + 1)}
+              timezone={profile?.timezone ?? "UTC"}
+              openResource={(resource) => {
+                if (resource.kind === "note") {
+                  navigate("Note");
+                  setRequestedNote(resource.id);
+                } else if (resource.kind === "event") {
+                  setCalendarDate(resource.day);
+                  navigate("Agenda");
+                  openEvent(resource.id);
+                } else if (resource.kind === "task") {
+                  const task = tasks.find((item) => item.id === resource.id);
+                  if (task && resource.editable) openTask(task, "edit");
+                  else {
+                    setDiscussion(resource);
+                    setError("");
+                    setModal("taskDiscussion");
+                  }
+                }
+              }}
+            />
+          ) : modal === "edit" && !editDetails ? (
+            taskDetails === "failed" ? (
+              <p role="alert">
+                Impossibile caricare l’attività.{" "}
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    setTaskDetails(null);
+                    setDetailAttempt((n) => n + 1);
                   }}
                 >
-                  <option value="all">Tutti</option>
-                  {data.modules.notes && <option value="notes">Pagine</option>}
-                  {data.modules.storage && <option value="files">File</option>}
-                  {data.modules.projects && (
-                    <option value="projects">Progetti</option>
-                  )}
-                  {data.modules.tasks && (
-                    <option value="tasks">Attività</option>
-                  )}
-                </select>
-              </label>
-              <div className="results">
-                {searchProjects.map(projectRow)}
-                {searchTasks.slice(0, searchLimit).map(taskRow)}
-                {searchTasks.length > searchLimit && (
-                  <button
-                    className="secondary"
-                    onClick={() => setSearchLimit((n) => n + 30)}
-                  >
-                    Mostra altre attività
-                  </button>
-                )}
-                {(data.modules.notes &&
-                  ["all", "notes"].includes(searchType)) ||
-                (data.modules.storage &&
-                  ["all", "files"].includes(searchType)) ? (
-                  <WorkspaceDocumentResults
-                    notes={
-                      data.modules.notes &&
-                      ["all", "notes"].includes(searchType)
-                    }
-                    files={
-                      data.modules.storage &&
-                      ["all", "files"].includes(searchType)
-                    }
-                    workspace={workspace}
-                    query={query}
-                    otherwiseEmpty={
-                      !searchProjects.length && !searchTasks.length
-                    }
-                    expire={expire}
-                    open={(id) => {
-                      navigate("Note");
-                      setRequestedNote(id);
-                    }}
-                  />
-                ) : (
-                  !searchProjects.length &&
-                  !searchTasks.length && <p>Nessun risultato.</p>
-                )}
-              </div>
-            </>
+                  Riprova
+                </button>
+              </p>
+            ) : (
+              <p role="status">Caricamento attività…</p>
+            )
           ) : (
             <form
               onSubmit={(e) => {
@@ -1505,104 +1671,112 @@ export default function Dashboard() {
                 const fields = Object.fromEntries(
                   new FormData(e.currentTarget),
                 );
-                if (modal === "edit" && editing)
+                const startsOn = String(fields.starts_on);
+                if (startsOn && startsOn > String(fields.due)) {
+                  setError("La data d’inizio deve essere entro la scadenza.");
+                  return;
+                }
+                const tags = String(fields.tags)
+                  .split(",")
+                  .map((tag) => tag.trim())
+                  .filter(Boolean);
+                if (
+                  tags.length > 12 ||
+                  tags.some((tag) => tag.length > 32) ||
+                  new Set(tags.map((tag) => tag.toLowerCase())).size !==
+                    tags.length
+                ) {
+                  setError(
+                    "Usa fino a 12 tag distinti, con al massimo 32 caratteri ciascuno.",
+                  );
+                  return;
+                }
+                const checklist = JSON.parse(
+                  String(fields.checklist),
+                ) as ChecklistItem[];
+                if (checklist.some((item) => !item.text.trim())) {
+                  setError("Inserisci un testo per ogni voce della checklist.");
+                  return;
+                }
+                const task = {
+                  ...fields,
+                  starts_on: startsOn || null,
+                  tags,
+                  checklist,
+                };
+                if (editDetails)
                   void mutate(
-                    "tasks/" + editing.id + "/details",
+                    "tasks/" + editDetails.id + "/details",
                     {
-                      ...fields,
-                      project_id: fields.project_id ?? editing.project_id,
-                      version: editing.version,
+                      ...task,
+                      project_id: fields.project_id ?? editDetails.project_id,
+                      version: editDetails.version,
                     },
                     "PUT",
                   );
-                else
-                  void mutate(
-                    modal === "project" ? "projects" : "tasks",
-                    fields,
-                  );
+                else void mutate("tasks", task);
               }}
             >
               <label>
-                {modal === "project" ? "Nome progetto" : "Titolo attività"}
+                Titolo attività
                 <input
-                  name={modal === "project" ? "name" : "title"}
-                  defaultValue={modal === "edit" ? editing?.title : ""}
+                  name="title"
+                  defaultValue={editDetails?.title ?? ""}
                   autoFocus
                   required
-                  maxLength={modal === "project" ? 100 : 160}
+                  maxLength={160}
                 />
               </label>
-              {modal === "project" ? (
-                <>
-                  <label>
-                    Area
-                    <input name="category" required maxLength={60} />
-                  </label>
-                  <label>
-                    Colore
-                    <select name="color">
-                      <option value="violet">Viola</option>
-                      <option value="blue">Blu</option>
-                      <option value="teal">Verde</option>
-                      <option value="amber">Ambra</option>
-                    </select>
-                  </label>
-                </>
-              ) : (
-                <>
-                  <label>
-                    Progetto
-                    <select
-                      name="project_id"
-                      disabled={modal === "edit" && editing?.shared}
-                      defaultValue={
-                        (modal === "edit" && editing?.project_id) ||
-                        project ||
-                        projects[0]?.id
-                      }
-                      required
-                    >
-                      {projects.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="form-pair">
-                    <label>
-                      Scadenza
-                      <input
-                        type="date"
-                        name="due"
-                        defaultValue={
-                          (modal === "edit" && editing?.due) ||
-                          (page === "Agenda" && calendarDate) ||
-                          today
-                        }
-                        required
-                      />
-                    </label>
-                    <label>
-                      Priorità
-                      <select
-                        name="priority"
-                        defaultValue={
-                          (modal === "edit" && editing?.priority) || "Media"
-                        }
-                      >
-                        {priorities.map((priority) => (
-                          <option key={priority}>{priority}</option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                </>
-              )}
-              {modal === "edit" &&
-                editing &&
-                !editing.shared &&
-                byId.get(editing.project_id)?.joined && (
+              <label>
+                Progetto
+                <select
+                  name="project_id"
+                  disabled={editDetails?.shared}
+                  defaultValue={
+                    editDetails?.project_id || project || projects[0]?.id
+                  }
+                  required
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="form-pair">
+                <label>
+                  Scadenza
+                  <input
+                    type="date"
+                    name="due"
+                    defaultValue={
+                      editDetails?.due ||
+                      (page === "Agenda" && calendarDate) ||
+                      today
+                    }
+                    required
+                  />
+                </label>
+                <label>
+                  Priorità
+                  <select
+                    name="priority"
+                    defaultValue={editDetails?.priority || "Media"}
+                  >
+                    {priorities.map((priority) => (
+                      <option key={priority}>{priority}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <TaskDetailsFields
+                key={editDetails?.id ?? "new"}
+                details={editDetails ?? undefined}
+              />
+              {editDetails &&
+                !editDetails.shared &&
+                byId.get(editDetails.project_id)?.joined && (
                   <div className="task-sharing">
                     <p>
                       Condividi questa attività con i gestori del progetto per
@@ -1615,8 +1789,8 @@ export default function Dashboard() {
                       disabled={busy || needsFresh}
                       onClick={() =>
                         mutate(
-                          "tasks/" + editing.id + "/share",
-                          { version: editing.version },
+                          "tasks/" + editDetails.id + "/share",
+                          { version: editDetails.version },
                           "PUT",
                         )
                       }
@@ -1625,15 +1799,15 @@ export default function Dashboard() {
                     </button>
                   </div>
                 )}
-              {modal === "edit" && editing && (
+              {editDetails && (
                 <TaskHistory
-                  shared={editing.shared}
-                  key={workspace + editing.id}
+                  shared={editDetails.shared}
+                  key={workspace + editDetails.id}
                   path={
                     "workspaces/" +
                     workspace +
                     "/tasks/" +
-                    editing.id +
+                    editDetails.id +
                     "/history"
                   }
                   timezone={profile?.timezone ?? "UTC"}
@@ -1651,22 +1825,31 @@ export default function Dashboard() {
                 <button className="primary" disabled={busy}>
                   {busy
                     ? "Salvataggio…"
-                    : modal === "project"
-                      ? "Crea progetto"
-                      : modal === "edit"
-                        ? "Salva modifiche"
-                        : "Crea attività"}
+                    : modal === "edit"
+                      ? "Salva modifiche"
+                      : "Crea attività"}
                 </button>
               </footer>
             </form>
           )}
-          {modal === "edit" && editing && (
+          {editDetails && (
+            <TaskConversation
+              key={workspace + "/" + editDetails.id}
+              path={"workspaces/" + workspace + "/tasks/" + editDetails.id}
+              timezone={profile?.timezone ?? "UTC"}
+              expire={expire}
+              refresh={refresh}
+              storage={data.modules.storage}
+              canUpload
+            />
+          )}
+          {editDetails && (
             <TaskLinks
-              key={workspace + editing.id}
+              key={workspace + editDetails.id}
               workspace={workspace}
-              task={editing.id}
+              task={editDetails.id}
               modules={data.modules}
-              project={byId.get(editing.project_id)}
+              project={byId.get(editDetails.project_id)}
               expire={expire}
               openProject={(id) => navigate("Le mie attività", id)}
               openNote={(id) => {

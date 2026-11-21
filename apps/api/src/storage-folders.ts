@@ -15,7 +15,7 @@ import {
 import type { Request } from "express";
 import { uuid } from "./creation.js";
 import { inWorkspace } from "./database.js";
-import { session } from "./identity.js";
+import { membershipAdminEnabled, session } from "./identity.js";
 
 @Controller("workspaces/:workspace/storage/folders")
 export class StorageFoldersController {
@@ -36,15 +36,14 @@ export class StorageFoldersController {
           [w, user],
         )
       ).rows;
-      const canViewUsage = Boolean(
-        (
-          await db.query(
-            "SELECT 1 FROM workspace_storage_managers WHERE workspace_id=$1 AND user_id=$2",
-            [w, user],
-          )
-        ).rowCount,
+      const {
+        rows: [capabilities],
+      } = await db.query(
+        `SELECT EXISTS(SELECT FROM workspace_storage_managers WHERE workspace_id=$1 AND user_id=$2) AS "canViewUsage",
+          $3::boolean AND can_manage_storage_quota($1) AS "canManageQuota"`,
+        [w, user, membershipAdminEnabled],
       );
-      return { folders, projects, canViewUsage };
+      return { folders, projects, ...capabilities };
     });
   }
   @Put(":id") save(
@@ -180,10 +179,10 @@ export class StorageUsageController {
           `WITH changes AS (
         SELECT day::text AS day,delta_bytes::text AS delta_bytes,sum(delta_bytes) OVER(ORDER BY day)::text AS used_bytes
         FROM storage_usage_days WHERE workspace_id=$1
-      ) SELECT u.used_bytes,u.quota_bytes,coalesce((
+      ) SELECT u.used_bytes,u.quota_bytes,u.categories,coalesce((
         SELECT jsonb_agg(to_jsonb(c) ORDER BY day DESC) FROM changes c
         WHERE c.day::date >= (now() AT TIME ZONE 'UTC')::date-29
-      ),'[]'::jsonb) AS days FROM managed_attachment_usage($1) u`,
+      ),'[]'::jsonb) AS days FROM managed_attachment_usage_details($1) u`,
           [w],
         )
       ).rows[0];

@@ -1,0 +1,177 @@
+openapi: 3.1.0
+info:
+  title: Forma task comments and attachments
+  version: 1.0.0
+  description: Task discussion and scanned Storage attachments under TASK-02 and FILE-01–05.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/tasks/{task}/comments:
+    parameters:
+      - $ref: '#/components/parameters/Workspace'
+      - $ref: '#/components/parameters/Task'
+    get:
+      operationId: listTaskComments
+      description: Lists the most recent visible task comments. A cursor outside the task yields an empty page.
+      parameters:
+        - in: query
+          name: before
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: A page of up to 20 comments and a nullable next cursor.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items: {$ref: '#/components/schemas/Comment'}
+                  next: {type: [string, 'null'], format: uuid}
+        '404': {$ref: '#/components/responses/Hidden'}
+    post:
+      operationId: postTaskComment
+      description: Appends one comment as the currently authenticated task reader.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: {type: string, minLength: 1, maxLength: 4000}
+      responses:
+        '201': {description: Returns the new or previously created comment ID.}
+        '400': {description: Invalid body or idempotency key.}
+        '404': {$ref: '#/components/responses/Hidden'}
+        '409': {description: Idempotency key reused with another task or comment.}
+  /workspaces/{workspace}/tasks/{task}/attachments:
+    parameters:
+      - $ref: '#/components/parameters/Workspace'
+      - $ref: '#/components/parameters/Task'
+    get:
+      operationId: listTaskAttachments
+      responses:
+        '200': {description: Storage availability and visible attachments. A file includes its own sharing revision and whether the caller may manage it.}
+        '404': {$ref: '#/components/responses/Hidden'}
+  /workspaces/{workspace}/tasks/{task}/attachments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Workspace'
+      - $ref: '#/components/parameters/Task'
+      - $ref: '#/components/parameters/File'
+    get:
+      operationId: downloadTaskAttachment
+      responses:
+        '200': {description: Digest-verified file as a download.}
+        '404': {$ref: '#/components/responses/Hidden'}
+    put:
+      operationId: uploadTaskAttachment
+      description: The task editor uploads a private file with a client-generated UUID. Retrying this ID with the same bytes and name reuses the reservation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [filename, data]
+              properties:
+                filename: {type: string, maxLength: 120}
+                data: {type: string, contentEncoding: base64, description: UTF-8 text or PNG, up to 2 MiB before encoding.}
+      responses:
+        '200': {description: File published after validation and scanning.}
+        '400': {description: Invalid input, unsupported content or rejected scan.}
+        '404': {$ref: '#/components/responses/Hidden'}
+        '409': {description: Upload ID is already reserved for a different file.}
+        '413': {description: Workspace storage quota reached.}
+    delete:
+      operationId: trashTaskAttachment
+      description: The uploader moves a published file to trash or removes an incomplete reservation. Trashing clears any sharing grant.
+      responses:
+        '200': {description: Operation completed or file already unavailable for removal.}
+        '404': {$ref: '#/components/responses/Hidden'}
+  /workspaces/{workspace}/tasks/{task}/attachments/{id}/sharing:
+    parameters:
+      - $ref: '#/components/parameters/Workspace'
+      - $ref: '#/components/parameters/Task'
+      - $ref: '#/components/parameters/File'
+    put:
+      operationId: shareTaskAttachment
+      description: An uploader with current task access controls whether other authorized task readers can download the file.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shared, revision]
+              properties:
+                shared: {type: boolean}
+                revision: {type: integer, minimum: 0}
+      responses:
+        '200': {description: Current sharing revision.}
+        '404': {$ref: '#/components/responses/Hidden'}
+        '409': {description: Stale sharing revision.}
+        '428': {description: Recent authentication is required.}
+  /workspaces/{workspace}/tasks/{task}/attachments/{id}/restore:
+    parameters:
+      - $ref: '#/components/parameters/Workspace'
+      - $ref: '#/components/parameters/Task'
+      - $ref: '#/components/parameters/File'
+    post:
+      operationId: restoreTaskAttachment
+      responses:
+        '201': {description: Restored as a private attachment.}
+        '404': {$ref: '#/components/responses/Hidden'}
+  /workspaces/{workspace}/tasks/{task}/attachments/{id}/purge:
+    parameters:
+      - $ref: '#/components/parameters/Workspace'
+      - $ref: '#/components/parameters/Task'
+      - $ref: '#/components/parameters/File'
+    delete:
+      operationId: purgeTaskAttachment
+      responses:
+        '200': {description: Eligible file removed or already absent.}
+        '404': {$ref: '#/components/responses/Hidden'}
+        '409': {description: Retention policy prevents deletion.}
+        '428': {description: Recent authentication is required.}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: forma_session}
+  parameters:
+    Workspace:
+      in: path
+      name: workspace
+      required: true
+      schema: {type: string, format: uuid}
+    Task:
+      in: path
+      name: task
+      required: true
+      schema: {type: string, format: uuid}
+    File:
+      in: path
+      name: id
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    Hidden: {description: Resource unavailable to the caller.}
+  schemas:
+    Comment:
+      type: object
+      required: [id, body, author, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        body: {type: string}
+        author: {type: string}
+        created_at: {type: string, format: date-time}

@@ -7,9 +7,9 @@
 | Phase | Status | Evidence or outstanding gate |
 |---|---|---|
 | 0 · Discovery | Full P0 architecture and sequence approved | [Architecture and decision register](ARCHITECTURE.md), [scope reconciliation and acceptance plan](PLANS.md). Workload, staffing and policy inputs pending. |
-| 1 · Foundation | In progress | Local Git initialized on `main`. Private GitHub repository created at [antoniooodev/dashboard](https://github.com/antoniooodev/dashboard). Restricted PostgreSQL runtime, session checks and responsive shell implemented. Real Keycloak OIDC and enrolled TOTP verified locally. Privileged-role enforcement, invitations and recovery pending. |
-| 2 · Productivity | In progress | Overview, project teams, personal tasks, versioned private note pages, scoped search, project events and calendar notifications have local evidence. Structured page editing has local evidence. Shared note ACLs, attachments, files and full module gates remain open. |
-| 3 · Management | Recovery rehearsal started | A cold core restore passed locally on synthetic data. Selective online recovery, Finance and scoped administration remain open. |
+| 1 · Foundation | In progress | Local Git initialized on `main`. Private GitHub repository created at [antoniooodev/dashboard](https://github.com/antoniooodev/dashboard). Restricted PostgreSQL runtime, session checks and responsive shell implemented. Keycloak OIDC, password change, TOTP and verified-email invitation acceptance have local evidence. Privileged-role enforcement, automatic invitation delivery, initial account setup and recovery pending. |
+| 2 · Productivity | In progress | Project and task workflows, structured notes and sharing, scanned files, workspace search, calendar scopes, notifications and operational dashboard indicators have local evidence. Cross-module Finance and Meetings references and full module gates remain open. |
+| 3 · Management | In progress | A cold core restore, the delegated member directory and the delegated storage breakdown have local evidence. Selective online recovery, Finance and administrative write operations remain open. |
 | 4 · Meetings | Not started | Capacity, revocation and media integration decisions pending. |
 | 5 · Personal Vault | Not started | Engine evaluation, offboarding policy and independent security gates pending. |
 | 6 · MVP release | Not started | Depends on verified P0 scope and operational readiness. |
@@ -293,3 +293,212 @@ AUTH-05, §5.10 and §5.13 P0. Working tree based on `a794e02`, 20 November 2026
 | Build, identity, contract and recovery | Lint, formatting, type checking, optimized build, real Keycloak OIDC/TOTP including notice listing and detail with no workspace membership, and cold core and object restore passed. The Notifications OpenAPI document parsed with its internal references resolved. |
 
 Approval notices depend on the approved Finance workflow and policy inputs under DEC-10. Additional upstream account events depend on their owning Identity capabilities. Staging acceptance remains open. [Notifications API v1.2](apps/api/contracts/notifications.v1.yaml)
+
+### Task descriptions, start dates, tags and checklists
+
+TASK-01/02, WS-03/05 and AC-03/05. Tasks working tree based on `0ed9a32`, 20 November 2026. Migration 036 adds optional civil start dates and bounded descriptions, tags and ordered checklist items. The editor fetches the task details and revision together. The normal create and edit forms save all four fields. Old create receipts remain replayable and older update clients preserve omitted values. A start date cannot follow the due date. Checklist changes participate in the same optimistic task revision as other details.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime role, SeaweedFS and ClamAV, `pnpm test` | All 32 scenarios passed. Covered legacy creation and edits, idempotency, invalid dates and input, concurrent saves, same-tenant and cross-tenant reads, assignment changes, and a project manager's denied direct SQL edit after handing off a shared task. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | Created a task with all four fields, reopened it, checked and removed checklist items, and verified the persisted result. Desktop and mobile accessibility checks and the full browser regression passed. |
+| Build, identity, contract and recovery | Lint, formatting, type checking, optimized build, real Keycloak OIDC/TOTP and the cold core and object restore regression passed. The versioned Task Details OpenAPI document parsed with its internal references resolved. |
+
+Task comments and direct attachment uploads remain open. Staging acceptance is pending. [Task Details API v1](apps/api/contracts/task-details.v1.yaml)
+
+### Task comments and direct attachments
+
+TASK-02, FILE-01–05, WS-03/05 and AC-03/04/05. Tasks and Storage working tree based on `0ed9a32`, 20 November 2026. Migrations 037–038 add paginated, append-only comments and direct task attachments. Current task readers can participate from the task editor or the project roster's shared-task view. Current task editors can upload validated TXT or PNG up to 2 MiB. Files stay private to the uploader until they explicitly share them with current task readers after fresh authentication. An uploader who retains task access can manage their own files after handoff. Trashing revokes sharing, and a restored file is private. The existing quota, scanning, digest verification and retention worker apply to the new file parent.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime role, SeaweedFS and ClamAV, `pnpm test` | All 33 scenarios passed. Covered concurrent comment retries, pagination, same-workspace and cross-workspace denial, task handoff, independent file grants, stale share revisions, revocation, trash and restore. The delegated worker removed a task object and verified that its storage key was gone. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | Posted from the task editor and the project team, uploaded and downloaded an attachment, and verified the sharing control and desktop/mobile accessibility. The full browser regression passed. |
+| Build, identity, contract and recovery | Lint, formatting, type checking, optimized build and real Keycloak OIDC/TOTP passed. The versioned contract parsed with its internal references resolved. The cold recovery drill restored a task comment and private attachment and denied the same-workspace peer. |
+
+Staging acceptance remains open. [Task Conversation API v1](apps/api/contracts/task-conversation.v1.yaml)
+
+### Project metadata and planning dates
+
+PROJ-01, PROJ-02, WS-03/05 and AC-03/05. Projects working tree based on `0ed9a32`, 20 November 2026. Migration 039 and Project Details API v1 add project codes, descriptions, status and optional civil start and end dates. Codes are normalized to uppercase and are unique within each workspace. Legacy projects and requests receive deterministic automatic codes. The detail view shows the current lead. The lead can save versioned changes, and the project team retains its independent revision. Status is descriptive, including the archived value.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime role, SeaweedFS and ClamAV, `pnpm test` | All 34 scenarios passed. Covered legacy creation and retries, case normalization, same-workspace duplicate codes, the same code in a second tenant, invalid dates, concurrent edits, API and direct SQL denial for delegates, and independent team revisions. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | Created a project with manual code and dates, corrected an invalid date range, opened its card and edited planning details on mobile. Desktop and mobile accessibility checks and the full browser regression passed. |
+| Build, identity, contract and recovery | Lint, formatting, type checking, optimized build and real Keycloak OIDC/TOTP passed. The OpenAPI contract parsed with its internal references resolved. The cold restore recovered the project metadata and distinguished the lead's edit capability from a same-workspace peer's. |
+
+Staging acceptance remains open. [Project Details API v1](apps/api/contracts/project-details.v1.yaml)
+
+### Project overview and company calendar
+
+PROJ-03/04, CAL-01/02, WS-03/05 and AC-03/04/05. Working tree based on `0ed9a32`, 20 November 2026. The project overview links authorized tasks, notes, events and files to their source views. It computes progress over visible tasks, excluding cancellations. It returns up to 20 items per resource type and 10 recent activities. Migration 042 adds the Notes projection for project-shared pages. Migration 040 adds workspace-wide events and the explicit publishing grant. Active members at publication receive invitations. Members added later can see the event and its changes in the calendar. Only current invitees can RSVP or read participant notices.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime role, SeaweedFS and ClamAV, `pnpm test` | All 36 scenarios passed. Verified live task and linked-resource visibility, progress with cancelled tasks excluded, same-workspace and cross-workspace isolation, project roster revocation, publisher revocation, module disablement, company event edit and cancellation retry, and notice isolation for members who join after publication. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | Opened the project overview, checked progress, recent activity and the file link, and opened a linked note. Published a company event, filtered the daily agenda and opened the event details. The full browser regression passed with desktop and mobile accessibility checks. |
+| Contracts, build, identity and recovery | Both OpenAPI contracts parsed and resolved their local references. Lint, source formatting, type checking, optimized build and real Keycloak OIDC/TOTP passed locally. A cold PostgreSQL and object-store restore recovered the overview and company invitation under the restricted role, preserving the peer's lack of private task access and event edit permission. |
+
+Meeting and expense resources enter with their owning phases. The local fixture provisions a publisher grant for eligible synthetic users. The scoped administration flow for granting and revoking production publisher access and staging acceptance remain open. [Project Overview API v1](apps/api/contracts/project-overview.v1.yaml) · [Calendar Events API v1](apps/api/contracts/calendar-events.v1.yaml)
+
+### Workspace search, calendar scopes and dashboard metrics
+
+§5.11 P0, CAL-01, DASH-03 and §5.12 P0, with WS-03/05 and AC-03/04. Working tree based on `0ed9a32`, 20 November 2026. Search uses live, workspace-scoped text matching for project names, codes and descriptions, task titles, descriptions and tags, page titles, content and tags, and file names and folder metadata. It pages by resource kind and ID and opens canonical resource actions. The agenda exposes personal deadlines, all-project and single-project commitments, and company events across its four views. Dashboard indicators link to visible projects, filtered personal workload or delegated storage usage. Each refresh timestamps the counts. The due-soon period starts on the current civil date in the viewer's saved timezone and covers seven days including that date.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime role, SeaweedFS and ClamAV, `pnpm test` | All 38 scenarios passed. Added tests for typed search cursors, pagination, literal matching, canonical downloads, grant revocation, same-workspace and cross-workspace denial, seven-day boundaries, workload visibility and delegated storage totals. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | The full suite passed, including search pagination and resource navigation, indicators opening the project, due-task and storage views, company event publication, and switching from personal deadlines to all-project, single-project and company scopes. The suite included desktop and mobile accessibility checks. |
+| Focused Chromium | Verified search pagination and navigation from project-code and note-body matches with a mobile axe check. Verified personal, project and company filters in the four calendar views and after a workspace switch. A 97-character project name fits a 390 px mobile viewport. The mobile task list and Kanban respected the KPI date interval. |
+| Static checks, build, identity and recovery | Formatting on changed source files, lint, type checking, the optimized build, real Keycloak OIDC/TOTP and the cold core and object restore regression passed. Both OpenAPI contracts parsed with their local references resolved. |
+
+Active, invited and suspended user counts depend on scoped membership and invitation management. Staging and representative performance acceptance remain open. [Workspace Search API v1](apps/api/contracts/workspace-search.v1.yaml) · [Dashboard Metrics API v1](apps/api/contracts/dashboard-metrics.v1.yaml)
+
+### Member directory, storage usage and provider credential actions
+
+ADM-01/05, FILE-04, AUTH-04/08 and §5.12–5.13 P0, with WS-03 and AC-02/03/04. Working tree based on `0ed9a32`, 20 November 2026. Migration 043 adds a workspace-local directory delegation with optional expiry. The administration panel shows registered, active and suspended membership totals and a name and state filter. Migration 044 adds charged bytes by Notes, Tasks and file library. Within each category the breakdown covers published files, pending reservations and trash. Migration 045 binds Security Center password and authenticator flows to the initiating session. Deployments can enable the actions when using a qualified Keycloak realm.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime role, SeaweedFS and ClamAV, `pnpm test` | All 40 scenarios passed. Checked directory pagination, filters and total counts, expired and revoked directory grants, storage byte reconciliation with quota and trend, private file metadata isolation, same-workspace and cross-workspace denials, and the disabled credential action in local fixture mode. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | The full suite passed with desktop and mobile accessibility checks. Opened the delegated directory, exercised name and state filters, checked its absence for a peer and opened the storage categories beside the existing trend. |
+| Focused Chromium | Verified directory filters, workspace switch, same-workspace peer denial, and mobile accessibility at 390 px. Verified an uploaded file moving from active usage to trash while its charged total and UTC history remained visible. |
+| Keycloak 26.8.2, Java 21 and local TLS, `pnpm test:oidc` | Changed a synthetic password, authenticated with the replacement password and enrolled a new TOTP. Verified fresh provider authentication, denial for a different provisioned account and a missing initiating session, session rotation and callback replay denial. |
+| Contracts, build and recovery | Formatting, lint, type checking and the optimized build passed. The contracts parsed with their local references resolved. The cold core and object restore recovered membership results and category totals for the delegate and denied the same-workspace peer. |
+
+Invitation totals, role and team filters, membership changes, privileged MFA policy, verified recovery contacts and staging acceptance remain open. [Member Directory API v1](apps/api/contracts/member-directory.v1.yaml) · [Storage API v1.1](apps/api/contracts/storage.v1.yaml) · [Account Credential Actions API v1](apps/api/contracts/account-credentials.v1.yaml)
+
+### Workspace membership suspension and reactivation
+
+ADM-02, AUTH-08, AC-02/04 and the mutation audit portion of ADM-07. Working tree based on `0ed9a32`, 20 November 2026. Migration 046 adds a target-specific lifecycle grant, a membership status revision and a restricted append-only audit table. The directory displays the available action per member and asks for explicit confirmation. The status command checks active workspace membership, directory access, the target grant and recent multifactor authentication. OIDC deployments enable the actions by configuring an MFA ACR. The local fixture grants actions only for the synthetic collaborator.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime role, SeaweedFS and ClamAV, `pnpm test` | All 41 scenarios passed. Suspension denied fresh overview, search, note and download requests. Reactivation restored eligible access, and the other workspace stayed accessible on the original session. Checked expired and revoked grants, protected administrators, stale revisions, duplicate concurrent requests, stale or unverified authentication, direct database denial and one audit entry per transition. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | The full suite passed. Suspended and reactivated the synthetic collaborator from the mobile administration panel, verified the status feedback and ran accessibility checks on the confirmation controls. |
+| Keycloak 26.8.2, `pnpm test:oidc` | Verified the membership sign-in request includes the configured ACR and fresh authentication parameters. The test realm's ordinary session had no membership MFA assurance. Regular sign-in, password change, TOTP enrollment and callback security passed. |
+| Build, contracts and recovery | Lint, source formatting, type checking and the optimized build passed. The directory contract parsed with its internal references resolved. The cold core and object restore regression passed with migration 046. |
+
+Invitations, permanent revocation, the workspace audit viewer, the production realm's privileged MFA mapping and staging acceptance remain open. [Member Directory API v1.1](apps/api/contracts/member-directory.v1.yaml)
+
+### Workspace membership audit viewer
+
+ADM-07, AUTH-08, WS-03, SEC-07 and AC-02/03. Working tree based on `0ed9a32`, 20 November 2026. Migration 047 adds a distinct workspace audit delegation and a guarded projection of committed suspensions and reactivations. The administration panel shows the member, actor, change and timestamp in the user's timezone and filters by change type. The endpoint returns pages of up to 50 events newest first. Every request rechecks current membership, delegation and recent MFA, including when following a cursor. The runtime role reads events through the projection. Local audit grants apply only to synthetic workspace owners.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime role, SeaweedFS and ClamAV, `pnpm test` | All 42 scenarios passed. Covered independent writer and auditor grants, same-workspace and cross-workspace denial, filter and cursor validation, paging after a new event, missing or stale MFA, grant expiry and revocation, and denial of direct audit deletion. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | The full suite passed. The mobile panel displayed both changes with the actor and member, ordered them newest first and filtered the suspension. Accessibility and horizontal layout checks passed. |
+| Build, contract, identity and recovery | Lint, source formatting, type checking, the optimized build and real Keycloak OIDC/TOTP passed. The OpenAPI contract parsed with its reference resolved. The cold restore preserved the audit entry and denied the same-workspace peer. A recovered session required fresh authentication before reading the entry. |
+
+Invitation expiry, workspace security anomalies, retention policy and staging acceptance remain open. [Workspace Audit API v1](apps/api/contracts/workspace-audit.v1.yaml)
+
+### Terminal workspace membership revocation
+
+ADM-02, ADM-07, AUTH-08 and AC-04. Working tree based on `0ed9a32`, 20 November 2026. Migration 048 adds a terminal revocation timestamp and a separate audit event. The status command accepts revocation from an active or suspended membership with recent MFA, an explicit target grant and a matching revision. The directory counts and filters revoked memberships separately and the audit shows revocations with their actor and timestamp. Revocation removes access to the selected workspace and preserves the membership identity for resource references and history.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime role, SeaweedFS and ClamAV, `pnpm test` | All 43 scenarios passed. Covered grant and workspace denial, missing MFA, stale revisions, duplicate submissions with one audit entry, terminal state under API and SQL reactivation attempts, directory counts, audit filtering, legacy database calls and denial of fresh search, note and download requests. The same session retained access to another workspace. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | The full suite passed. On mobile, cancelled the revocation confirmation, completed revocation, verified the terminal member state and filtered the corresponding entry in the audit. Accessibility checks passed. |
+| Build, contracts, identity and recovery | Lint, source formatting, type checking, the optimized build and real Keycloak OIDC/TOTP passed. Both OpenAPI contracts parsed and resolved local references. The cold restore preserved the revoked state and its audit event and rejected reactivation after fresh authentication. |
+
+Invitation handling, resource transfer and selective restoration against older snapshots remain open with staging acceptance. [Member Directory API v1.2](apps/api/contracts/member-directory.v1.yaml) · [Workspace Audit API v1.1](apps/api/contracts/workspace-audit.v1.yaml)
+
+### Workspace invitations, profile appearance and project assignee filter
+
+AUTH-02/06/08, ADM-01/02, TASK-03, AC-01 and AC-03/04. Working tree based on `0ed9a32`, 20 November 2026. Migration 049 adds a personal avatar palette and an Italian or English preference for the profile and dashboard header dates. Migration 050 adds workspace invitation grants, cancellable 24-hour links and activation with a matching verified OIDC email. The administration panel lists invitation status and pending totals. Acceptance consumes the link and creates the regular membership in one transaction. The project team panel filters previously authorized shared tasks by assignee or unassigned state.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime role, SeaweedFS and ClamAV | All 45 integration scenarios passed. Covered invitation validation, concurrent issuance, cancellation, expiry, issuer grant revocation and token-digest isolation, MFA, same- and cross-workspace authorization, and profile defaults, invalid values, parallel writes and legacy compatibility. |
+| Keycloak 26.8.2, local TLS, `pnpm test:oidc` | A previously unprovisioned Forma identity joined the invited workspace with a matching verified IdP email. The flow rejected a mismatching email, an unverified email, callback replay and reuse of the accepted link. The new member had regular workspace access. |
+| Focused Chromium | Project team filters exercised all, unassigned and named members. Roster removal reset the filter. Mobile layout and axe checks passed. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | The full suite passed. Checked assignee filtering and reset, issued and cancelled a link, opened the invitation entry page and checked fragment removal, and verified the English profile and avatar colour after reload. The suite included desktop and mobile accessibility checks. |
+| Contracts, build and recovery | Lint, source formatting, type checking, the optimized build and the cold core and object restore regression passed. Both OpenAPI contracts parsed with their local references resolved. |
+
+Automatic mail delivery, initial password and email verification acceptance in the deployed IdP, remaining dashboard localization and staging acceptance remain open. [Workspace Invitations API v1](apps/api/contracts/workspace-invitations.v1.yaml) · [Profile API v1](apps/api/contracts/profile.v1.yaml)
+
+### Invitation email, member team filter and calendar participants
+
+AUTH-02, ADM-01, CAL-02 and AC-01/04. Working tree based on `0ed9a32`, 20 November 2026. Migration 051 adds team options and filtering to the delegated membership directory. Workspace totals retain their original scope. Migration 053 adds optional transactional email for invitation links. A workspace-delegated SMTP worker revalidates queued invitations before sending, retries temporary failures and records delivery. The organizer can select active participants when creating a project event. The organizer always receives an invitation. Existing clients that omit the selection still invite the active roster.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime, SeaweedFS and ClamAV | All 47 integration tests passed. Covered combined member filters, 50-item pagination, unchanged workspace totals and cross-tenant and grant checks. Covered selected calendar recipients, restricted event reads and RSVP, rejection of invalid recipients and idempotent retries. |
+| Real SMTP on loopback with synthetic addresses and a dedicated restricted PostgreSQL login | The worker delivered the exact issued link, retried a temporary SMTP failure without duplicate sends during concurrent worker runs, recorded a permanent failure and skipped cancelled, expired and issuer-revoked invitations. Jobs outside the worker's delegation were inaccessible. |
+| Keycloak 26.8.2 with local TLS | Passed the verified-email invitation acceptance, credential actions, replay rejection and logout regression. |
+| Focused Chromium on desktop and mobile | The directory filter combined team, status and name while preserving workspace counts. The calendar selector kept the organizer selected, cleared custom selection on scope change and persisted exactly the selected member and organizer. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | The full suite passed. Covered filtering the membership directory by a real team, creating a project event with the manual selector, the existing invitation link flow, responsive layouts and accessibility checks. |
+| Build, contracts and recovery | The optimized build, lint, typecheck, changed-source formatting and OpenAPI local reference checks passed. The cold core and object restore regression passed. |
+
+AC-01 still requires the deployed SMTP service and the IdP's initial password and email verification journey. The directory role filter and staging acceptance remain open. [Workspace Invitations API v1.1](apps/api/contracts/workspace-invitations.v1.yaml) · [Member Directory API v1.3](apps/api/contracts/member-directory.v1.yaml) · [Calendar Events API v1.1](apps/api/contracts/calendar-events.v1.yaml)
+
+### Workspace role filtering, calendar publisher administration and initial enrolment
+
+ADM-01/04, CAL-02, WS-05, AUTH-02 and AC-01/04. Working tree based on `0ed9a32`, 21 November 2026. Migration 054 adds explicit workspace-local Admin records and the directory role filter. The directory combines role with name, status and team and preserves workspace totals. Migration 055 adds scoped issuance and revocation of company calendar publisher grants. The operator needs a current per-target delegation, an enabled Calendar module and recent MFA. Each versioned change has an audit entry. The invitation page and email guide recipients who still need to configure their IdP account.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime, SeaweedFS and ClamAV | All 48 integration tests passed. The calendar test exercised cross-tenant and target denial, MFA, expiry, disabled modules, a concurrent retry, conflict handling and publication followed by revocation. The published event remained readable. Further creation, editing and cancellation were denied. Audit entries matched the committed changes. |
+| Focused PostgreSQL and desktop/mobile Chromium directory test | The same identity could be Admin in one workspace and User in another. Narrow delegations did not confer the Admin classification. An explicit Admin target was protected from delegated lifecycle edits. Role combined with team, status, name and pagination. The scoped projection and UI retained workspace counts. |
+| Focused Chromium calendar panel at 390 px | An operator granted and revoked publication for the delegated member. The confirmation and status feedback were visible. The panel fit the viewport and the publication tab was absent in the second workspace without a delegation. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | The full suite passed, including local role filters, calendar publication grant and revocation, membership revocation, invitation instructions, responsive layouts and automated accessibility checks. |
+| Real Keycloak 26.8.2 with TLS and loopback SMTP | A synthetic provider account with no password received the Keycloak required-action email, verified the address and set its first password. Direct Forma sign-in failed before membership. The separately delivered Forma invitation then granted ordinary access to the invited workspace. An unverified or mismatched email and a repeated invitation or callback were rejected. The provider administration client was separate from Forma's sign-in client. |
+| Build, contracts and recovery | Lint, type checking, changed-source formatting, the optimized build and both OpenAPI reference checks passed. The cold core and object restore regression passed. |
+
+Both email paths and the deployed MFA mapping still require staging acceptance. The migration owner provisions explicit Admin classifications and publisher-management delegations. Operators can then grant and revoke the publication capability for their assigned targets in the panel. [Member Directory API v1.4](apps/api/contracts/member-directory.v1.yaml) · [Calendar Publisher Administration API v1](apps/api/contracts/calendar-publisher-administration.v1.yaml) · [Keycloak onboarding instructions](README.md#deployment-boundary)
+
+### Membership indicators, storage quota administration and password recovery
+
+AUTH-03, ADM-05/06, WS-05, DASH-03, §5.12 P0 and AC-01/04. Working tree based on `0ed9a32`, 21 November 2026. Migration 056 adds scoped workspace metrics for memberships and pending invitations. The cards open the authorized directory or invitation panel. Migration 057 adds delegated quota changes with recent MFA, a configured ceiling, optimistic revisions and transactional audit. The quota floor includes charged uploads, reservations and trash. Migration 058 identifies Keycloak recovery flows separately from sign-in. The recovery return consumes its state and navigates to Forma. Normal OIDC sign-in issues a session.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime, SeaweedFS and ClamAV | All 49 integration tests passed. Membership and invitation indicators used their respective grants. Pending invitation counts excluded unavailable invitations and were omitted after MFA expiry. The quota test covered a second workspace, usage-only recipients, invalid or stale MFA, grant expiry, delegation ceilings, concurrent reservations, lower limits, retries and audit consistency. |
+| Keycloak 26.8.2 with TLS and loopback SMTP | The provider gave the same acknowledgement for known and unknown identifiers and sent mail only for the eligible synthetic account. Recovery preserved the existing membership and required a new normal sign-in. The previous password, consumed reset link and expired reset link were rejected. Initial enrolment and invitation acceptance continued to pass. |
+| Full and focused Chromium | The full suite passed with object storage enabled. The new checks covered opening the active, suspended and invitation views from the overview and saving and reopening a quota from the mobile file library. The focused metrics test verified the invitation count following issuance. Responsive and automated accessibility checks passed. |
+| Build, contracts and recovery | Lint, typecheck, changed-source formatting, optimized build, OpenAPI reference checks and cold core and object restore passed. |
+
+Staging still needs the deployed Keycloak recovery address, mail and MFA policies. Revocation of existing Forma sessions in response to provider-side reset remains part of the back-channel integration. [Account Credential Actions API v1.1](apps/api/contracts/account-credentials.v1.yaml) · [Dashboard Metrics API v1.1](apps/api/contracts/dashboard-metrics.v1.yaml) · [Storage API v1.2](apps/api/contracts/storage.v1.yaml)
+
+### Provider session revocation, module settings and notification preferences
+
+AUTH-05/06, WS-05, ADM-06, §5.10 P0 and AC-01/04. Working tree based on `0ed9a32`, 21 November 2026. Migration 059 binds new Forma sessions to the upstream session when Keycloak back-channel logout is enabled. Signed logout requests end the matching issuer, subject and provider session. Migration 060 adds audited Calendar and Notes enablement for individually delegated workspace operators with recent MFA. Migration 061 adds independent personal preferences for Calendar notifications and assignment notices. Both sources default to enabled and preserve acknowledgement history.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime, SeaweedFS and ClamAV | All 51 integration tests passed. Module checks exercised a same-workspace peer, a second workspace, missing MFA, expired delegation, concurrent retries and append-only revisioned audit. Calendar detail and Notes detail/search respected disablement and existing resources were available after re-enabling. Preference checks exercised scoped lists, cursors and acknowledgement, older profile payloads, independent sources and the original task and event access paths. |
+| Real Keycloak 26.8.2 with TLS and loopback SMTP | Password recovery with the provider's option to sign out other sessions sent a genuine signed callback. Forma rejected the prior session, preserved another user's session and recorded one security event. A valid duplicate preserved the new session, a modified signature failed, and a request from an unrelated browser origin was rejected. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | The complete suite passed. It exercised mobile Notes module disablement and re-enablement and saved both notification preferences through the personal profile. The settings persisted after reload and language switch. Responsive and automated accessibility checks passed. |
+| Build, contracts and recovery | Lint, typecheck, changed-source formatting, the optimized build, frozen dependency install, OpenAPI local reference checks and the cold core and object restore passed. |
+
+The deployed Keycloak client and its logout delivery require staging qualification. Forma sessions receive a provider binding at sign-in once the feature is enabled. Forma-initiated upstream SSO logout remains open. [Account Credential Actions API v1.2](apps/api/contracts/account-credentials.v1.yaml) · [Workspace Module Administration API](apps/api/contracts/workspace-module-administration.v1.yaml) · [Profile API v1.1](apps/api/contracts/profile.v1.yaml)
+
+### Browser logout, workspace timezone and authentication issuance limits
+
+AUTH-05/07, SEC-01, WS-05 and AC-01/04. Working tree based on `0ed9a32`, 21 November 2026. Forma's **Esci** action can initiate Keycloak browser logout after invalidating the local session and pending sign-in. Migration 063 adds delegated workspace timezones and an append-only change audit. The configured zone pre-fills the source timezone for new timed company events. Migration 064 adds optional shared authentication issuance limits keyed by an address verified by the trusted gateway.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime, SeaweedFS and ClamAV | All 53 integration tests passed. Timezone checks covered tenant isolation, UTC defaults, IANA validation, MFA, delegation expiry, concurrency and audit. Existing timed events retained their stored source and the viewer's profile-based display. |
+| Two API processes with real PostgreSQL and disposable TLS OIDC discovery | Each enabled flow enforced the same limit across instances. Covered the trusted-header boundary, independent sources, canonical IP forms, expiry, restricted counter access and HTTP 429 with `Retry-After`. |
+| Keycloak 26.8.2 with TLS and loopback SMTP | Forma ended the local session and pending sign-in before redirecting. Keycloak requested confirmation, terminated the SSO session, returned to the registered URL and then prompted for credentials on a new sign-in. The other identity's session remained available. Recovery, back-channel revocation and existing client logout also passed. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | The full suite passed. The workspace timezone saved on mobile and pre-filled the source for a timed company event. Switching to a project used the profile timezone. Forma's signed-out screen persisted across reload. Responsive and automated accessibility checks passed. |
+| Build, contracts and recovery | Lint, typecheck, the optimized build, OpenAPI local reference checks and cold core and object restore passed. |
+
+Staging qualification still covers the Keycloak logout settings, the trusted gateway header and the provider's credential and abuse policies. [Account Credential Actions API v1.3](apps/api/contracts/account-credentials.v1.yaml) · [Workspace Timezone API](apps/api/contracts/workspace-timezone-administration.v1.yaml)
+
+### Personal expense drafts, workspace settings audit and bulk session revocation
+
+FIN-01 and the personal draft portion of FIN-04, ADM-07, AUTH-05/08. Working tree based on `0ed9a32`, 21 November 2026. Migration 065 adds private drafts in workspaces with Finance enabled. The local Studio Atlas fixture enables the module. Drafts use free-text categories, exact decimal amounts and currency-specific precision, with an API limit of 18 integer digits. Migration 066 adds finite, independent delegations to read module, calendar publisher, storage quota and timezone history. The Security Center can revoke the account's other active Forma sessions after confirming recent authentication.
+
+| Local environment and checks | Evidence |
+|---|---|
+| macOS arm64, Node 22.23.5, PostgreSQL 18.6 restricted runtime, SeaweedFS and ClamAV | All 56 integration tests passed. Draft checks covered retry and revision races, separate totals across currencies, a second tenant, privileged peers, membership revocation and disabled-module reads. Settings audit checks covered all four ledgers, delegation and MFA expiry, raw ledger access and pagination across equal timestamps. Concurrent bulk session revocations preserved the winning session, rejected a stale caller, left an unrelated account active and wrote one event. |
+| Keycloak 26.8.2 with TLS and loopback SMTP | The complete IdP suite passed. A stale Forma session required a new sign-in, the bound callback rotated only the initiating session, and the bulk command ended the other app session while preserving the new one. Provider recovery, back-channel logout and existing credential actions also passed. |
+| Chromium, `TEST_ATTACHMENTS=1 pnpm test:browser` | The complete browser suite passed. The mobile checks created and edited draft expenses, verified EUR and USD totals and filtering, switched settings audit sources and completed remote revocation after fresh authentication. Automated accessibility checks passed. |
+| Build, contracts and recovery | Lint, typecheck, changed-source formatting, the optimized build and local OpenAPI reference checks passed. Cold restore of the synthetic core and object fixtures passed, including isolated tenant access and invalidated sessions. |
+
+DEC-10 still gates receipt policy, cost centers, submission, approval and reimbursements. Administrative expense reporting and the remaining ADM-07 security anomalies are pending. Staging must validate the deployed Keycloak realm, the audit reader grants and the production Finance enablement policy. [Expenses API](apps/api/contracts/expenses.v1.yaml) · [Workspace Settings Audit API](apps/api/contracts/workspace-settings-audit.v1.yaml) · [Account Credential Actions API v1.4](apps/api/contracts/account-credentials.v1.yaml)

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiError, request } from "./model";
 import { NoteAttachments } from "./note-attachments";
 import { FreshLogin } from "./project-team";
+import { StorageQuota } from "./storage-quota";
 
 interface Folder {
   id: string;
@@ -15,6 +16,7 @@ interface Folder {
 }
 interface Directory {
   canViewUsage?: boolean;
+  canManageQuota?: boolean;
   folders: Folder[];
   projects: { id: string; name: string }[];
 }
@@ -23,6 +25,16 @@ const scopes: Record<string, string> = {
   workspace: "Workspace",
   project: "Progetto",
 };
+const categoryLabels = {
+  notes: "Allegati note",
+  tasks: "Allegati attività",
+  library: "File in cartella",
+};
+
+function byteCount(value: string | bigint) {
+  return BigInt(value).toLocaleString("it");
+}
+
 function StorageUsage({
   workspace,
   refresh,
@@ -34,6 +46,13 @@ function StorageUsage({
       used_bytes: string;
       quota_bytes: string;
       days: { day: string; used_bytes: string }[];
+      categories?: {
+        category: keyof typeof categoryLabels;
+        used_bytes: string;
+        active_bytes: string;
+        reserved_bytes: string;
+        trash_bytes: string;
+      }[];
     } | null>(null),
     [error, setError] = useState(false);
   useEffect(() => {
@@ -57,20 +76,46 @@ function StorageUsage({
     );
     return () => abort.abort();
   }, [workspace, refresh]);
+  const used = BigInt(usage?.used_bytes ?? "0");
+  const quota = BigInt(usage?.quota_bytes ?? "0");
   return (
     <section aria-label="Consumo del workspace">
       {error && <p role="alert">Consumo non disponibile.</p>}
       {usage && (
         <>
           <p role="status">
-            {Number(usage.used_bytes).toLocaleString("it")} di{" "}
-            {Number(usage.quota_bytes).toLocaleString("it")} byte utilizzati.{" "}
-            {Number(usage.used_bytes) >= Number(usage.quota_bytes)
+            {byteCount(used)} di {byteCount(quota)} byte utilizzati.{" "}
+            {used >= quota
               ? "Quota raggiunta."
-              : Number(usage.used_bytes) >= Number(usage.quota_bytes) * 0.8
+              : used * 5n >= quota * 4n
                 ? "Soglia dell’80% raggiunta."
                 : ""}
           </p>
+          {usage.categories && (
+            <table className="storage-usage-table">
+              <caption>Consumo per categoria (byte)</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Categoria</th>
+                  <th scope="col">Attivi</th>
+                  <th scope="col">Riservati</th>
+                  <th scope="col">Cestino</th>
+                  <th scope="col">Totale</th>
+                </tr>
+              </thead>
+              <tbody>
+                {usage.categories.map((row) => (
+                  <tr key={row.category}>
+                    <th scope="row">{categoryLabels[row.category]}</th>
+                    <td>{byteCount(row.active_bytes)}</td>
+                    <td>{byteCount(row.reserved_bytes)}</td>
+                    <td>{byteCount(row.trash_bytes)}</td>
+                    <td>{byteCount(row.used_bytes)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
           {usage.days.length > 0 && (
             <table>
               <caption>
@@ -86,7 +131,7 @@ function StorageUsage({
                 {usage.days.map((d) => (
                   <tr key={d.day}>
                     <td>{d.day}</td>
-                    <td>{Number(d.used_bytes).toLocaleString("it")}</td>
+                    <td>{byteCount(d.used_bytes)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -101,10 +146,14 @@ export function StorageLibrary({
   workspace,
   expire,
   refresh,
+  openUsage = false,
+  quotaChanged,
 }: {
   workspace: string;
   expire: () => void;
   refresh: number;
+  openUsage?: boolean;
+  quotaChanged: () => void;
 }) {
   const path = "workspaces/" + workspace + "/storage/folders";
   const [directory, setDirectory] = useState<Directory>({
@@ -117,8 +166,9 @@ export function StorageLibrary({
     [busy, setBusy] = useState(false),
     [fresh, setFresh] = useState(false),
     [reload, setReload] = useState(0);
-  const [showUsage, setShowUsage] = useState(false),
+  const [showUsage, setShowUsage] = useState(openUsage),
     [usageRefresh, setUsageRefresh] = useState(0);
+  const [showQuota, setShowQuota] = useState(false);
   const current = directory.folders.find((f) => f.id === selected);
   useEffect(() => {
     const abort = new AbortController();
@@ -203,6 +253,24 @@ export function StorageLibrary({
             <StorageUsage
               workspace={workspace}
               refresh={refresh + reload + usageRefresh}
+            />
+          )}
+        </>
+      )}
+      {directory.canManageQuota && (
+        <>
+          <button
+            className="secondary"
+            aria-expanded={showQuota}
+            onClick={() => setShowQuota(!showQuota)}
+          >
+            Gestisci quota
+          </button>
+          {showQuota && (
+            <StorageQuota
+              workspace={workspace}
+              expire={expire}
+              changed={quotaChanged}
             />
           )}
         </>

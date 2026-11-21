@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
 import pg from "pg";
-import { S3Client } from "@aws-sdk/client-s3";
+import { HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { purgeRetainedFiles } from "../scripts/storage-retention.mjs";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { startLocalDatabase } from "../scripts/local-database.mjs";
@@ -214,6 +214,15 @@ test("Migration 012 preserves private note revisions and establishes leads only 
   }
 });
 test("AC-03 · overview, mutations and RLS require both membership and correct resource scope", async () => {
+  assert.deepEqual(await (await api("auth/mode")).json(), {
+    local: true,
+    canRecoverAccount: false,
+  });
+  assert.equal((await api("auth/recovery")).status, 404);
+  assert.equal(
+    (await api("auth/backchannel-logout", null, "POST")).status,
+    404,
+  );
   const route = "workspaces/" + workspace;
   assert.equal((await api(route + "/overview")).status, 401);
   assert.equal((await api(route + "/overview", tokenB)).status, 403);
@@ -440,6 +449,124 @@ test("CAL-01/02/03 · all-day invitations follow the roster at creation and indi
   assert.equal(
     (await client.query("SELECT id FROM calendar_events")).rowCount,
     0,
+  );
+});
+test("CAL-02 · a project event may invite a subset of its active roster", async () => {
+  const root = "workspaces/" + workspace;
+  const selected = await signup();
+  const selectedId = (
+    await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+      createHash("sha256").update(selected.split("=")[1]).digest("hex"),
+    ])
+  ).rows[0].user_id;
+  await client.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [workspace, selectedId],
+  );
+  const project = await (
+    await api(root + "/projects", tokenA, "POST", {
+      name: "Selected participants",
+      category: "QA",
+      color: "blue",
+    })
+  ).json();
+  for (const [version, member] of [userB, selectedId].entries()) {
+    assert.equal(
+      (
+        await api(
+          root + "/projects/" + project.id + "/members/" + member,
+          tokenA,
+          "PUT",
+          {
+            role: "member",
+            version,
+          },
+        )
+      ).status,
+      200,
+    );
+  }
+  const rosterPath = "/calendar/projects/" + project.id + "/participants";
+  const roster = await (await api(root + rosterPath, tokenA)).json();
+  assert.deepEqual(
+    new Set(roster.map(({ id }) => id)),
+    new Set([userA, userB, selectedId]),
+  );
+  assert.deepEqual(
+    roster.filter(({ organizer }) => organizer).map(({ id }) => id),
+    [userA],
+  );
+  assert.equal((await api(root + rosterPath, tokenB)).status, 403);
+  assert.equal(
+    (await api("workspaces/" + second + rosterPath, tokenA)).status,
+    404,
+  );
+  const route = root + "/calendar/events";
+  const key = randomUUID();
+  const create = (participant_ids) =>
+    fetch(origin + "/api/v1/" + route, {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Cookie: tokenA,
+        "Content-Type": "application/json",
+        "Idempotency-Key": key,
+      },
+      body: JSON.stringify({
+        project_id: project.id,
+        title: "Subset",
+        event_day: "2027-03-30",
+        participant_ids,
+      }),
+    });
+  assert.equal((await create([randomUUID()])).status, 400);
+  assert.equal(
+    (await create([selectedId, selectedId.toUpperCase()])).status,
+    400,
+  );
+  const created = await create([selectedId]);
+  assert.equal(created.status, 201);
+  const { id } = await created.json();
+  assert.equal(
+    (await (await create([userA, selectedId.toUpperCase()])).json()).id,
+    id,
+  );
+  assert.equal((await create([userB])).status, 409);
+  assert.equal((await api(route + "/" + id, selected)).status, 200);
+  assert.equal((await api(route + "/" + id, tokenB)).status, 404);
+  assert.equal(
+    (await (await api(route + "/" + id, tokenA)).json()).can_edit,
+    true,
+  );
+  const rsvp = { response: "accepted", version: 1 };
+  assert.equal(
+    (await api(route + "/" + id + "/rsvp", selected, "PUT", rsvp)).status,
+    200,
+  );
+  assert.equal(
+    (await api(route + "/" + id + "/rsvp", tokenB, "PUT", rsvp)).status,
+    404,
+  );
+  const solo = await api(route, tokenA, "POST", {
+    project_id: project.id,
+    title: "Solo",
+    event_day: "2027-03-31",
+    participant_ids: [],
+  });
+  assert.equal(solo.status, 201);
+  const soloPath = route + "/" + (await solo.json()).id;
+  assert.equal((await api(soloPath, tokenA)).status, 200);
+  assert.equal((await api(soloPath, selected)).status, 404);
+  assert.equal(
+    (
+      await api(route, tokenA, "POST", {
+        visibility: "workspace",
+        title: "Invalid",
+        event_day: "2027-03-31",
+        participant_ids: [],
+      })
+    ).status,
+    400,
   );
 });
 test("CAL-02/03 · invited managers revise events, participants reconfirm dates and read scoped notices", async () => {
@@ -1452,6 +1579,11 @@ test("PROJ-01 and TASK-02 · delegated creation and owner-only versioned editing
 });
 test("AUTH-05 · personal inventory and remote revocation", async () => {
   const current = await (await api("me/security", tokenA)).json();
+  assert.equal(current.canManageCredentials, false);
+  assert.equal(
+    (await api("me/security/actions/password", tokenA, "POST")).status,
+    404,
+  );
   assert.equal(current.sessions.length, 1);
   assert.equal(current.sessions[0].current, true);
   assert.deepEqual(
@@ -1475,6 +1607,83 @@ test("AUTH-05 · personal inventory and remote revocation", async () => {
   const after = await (await api("me/security", tokenA)).json();
   assert.equal(after.events[0].kind, "session_revoked");
   assert.equal(after.sessions.length, 1);
+});
+
+test("AUTH-05 and AUTH-08 · bulk session revocation requires fresh authentication and preserves one current session", async () => {
+  const token = await signup();
+  const tokenDigest = (cookie) =>
+    createHash("sha256").update(cookie.split("=")[1]).digest("hex");
+  const {
+    rows: [{ user_id: account }],
+  } = await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+    tokenDigest(token),
+  ]);
+  const seedSession = async () => {
+    const cookie = "forma_session=" + randomBytes(32).toString("hex");
+    await client.query(
+      `INSERT INTO sessions(user_id,digest,expires_at,authenticated_at)
+       VALUES($1,$2,now()+interval '1 hour',now())`,
+      [account, tokenDigest(cookie)],
+    );
+    return cookie;
+  };
+  const peer = await seedSession();
+  const other = await seedSession();
+  const idle = await seedSession();
+  const revoke = (cookie, from = origin) =>
+    api("me/sessions/revoke-others", cookie, "POST", undefined, from);
+  const config = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const owner = new pg.Client({
+    host: "127.0.0.1",
+    port: 54318,
+    user: "local_owner",
+    database: "postgres",
+    password: config.admin,
+  });
+  await owner.connect();
+  try {
+    await owner.query(
+      "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE digest=$1",
+      [tokenDigest(token)],
+    );
+    await owner.query(
+      "UPDATE sessions SET last_active_at=now()-interval '31 minutes' WHERE digest=$1",
+      [tokenDigest(idle)],
+    );
+    assert.equal((await revoke(null)).status, 401);
+    assert.equal(
+      (await revoke(token, "https://unrelated.example.invalid")).status,
+      403,
+    );
+    assert.equal((await revoke(token)).status, 428);
+    assert.equal((await api("me", peer)).status, 200);
+    assert.equal((await api("me", other)).status, 200);
+    await owner.query(
+      "UPDATE sessions SET authenticated_at=now() WHERE digest=$1",
+      [tokenDigest(token)],
+    );
+  } finally {
+    await owner.end();
+  }
+  const results = await Promise.all([revoke(token), revoke(peer)]);
+  assert.deepEqual(results.map(({ status }) => status).sort(), [200, 401]);
+  const winner = results.findIndex(({ status }) => status === 200);
+  assert.deepEqual(await results[winner].json(), { revoked: 2 });
+  const remaining = winner === 0 ? token : peer;
+  assert.equal((await api("me", winner === 0 ? peer : token)).status, 401);
+  assert.equal((await api("me", other)).status, 401);
+  assert.equal((await api("me", idle)).status, 401);
+  assert.equal((await api("me", tokenB)).status, 200);
+  assert.deepEqual(await (await revoke(remaining)).json(), { revoked: 0 });
+  const security = await (await api("me/security", remaining)).json();
+  assert.equal(security.sessions.length, 1);
+  assert.equal(security.sessions[0].current, true);
+  assert.equal(
+    security.events.filter((event) => event.kind === "session_revoked").length,
+    1,
+  );
 });
 
 test("Create requests survive concurrent retries and reject conflicting payloads", async () => {
@@ -2637,6 +2846,28 @@ test("FILE-05 · delegated retention worker rechecks holds and resumes after int
       (await (await api(folder + "/files", token)).json()).files,
       [],
     );
+    const overview = await (
+      await api("workspaces/" + home.id + "/overview", token)
+    ).json();
+    const task = overview.tasks[0].id;
+    const taskFileId = randomUUID();
+    const taskFile =
+      "workspaces/" + home.id + "/tasks/" + task + "/attachments/" + taskFileId;
+    const head = () =>
+      objects.send(
+        new HeadObjectCommand({
+          Bucket: process.env.S3_BUCKET,
+          Key: [home.id, "tasks", task, taskFileId].join("/"),
+        }),
+      );
+    assert.equal((await api(taskFile, token, "PUT", payload)).status, 200);
+    assert.ok((await head()).ContentLength > 0);
+    assert.equal((await api(taskFile, token, "DELETE")).status, 200);
+    assert.equal(await run(), 1);
+    await assert.rejects(
+      head(),
+      (failure) => failure.$metadata?.httpStatusCode === 404,
+    );
     const failed = folder + "/files/" + randomUUID();
     const signature = [
       "X5O!P%@AP[4",
@@ -2668,6 +2899,7 @@ test("FILE-05 · delegated retention worker rechecks holds and resumes after int
       [home.id],
     );
     assert.deepEqual(events.rows, [
+      { worker: "qa_storage_worker" },
       { worker: "qa_storage_worker" },
       { worker: "qa_storage_worker" },
     ]);
@@ -3330,6 +3562,2382 @@ test("AUTH-05 / §5.10 and §5.13 P0 · account notices are private, paged and r
   assert.deepEqual(
     (await list()).items.slice(0, 3).map((n) => n.kind),
     ["signed_out", "session_revoked", "signed_in"],
+  );
+});
+
+test("TASK-01/02 · task metadata supports old clients, versioned edits and current assignment", async () => {
+  const owner = await signup();
+  const [home, other] = (await (await api("me", owner)).json()).workspaces;
+  const base = "workspaces/" + home.id;
+  await client.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [home.id, userB],
+  );
+  const project = await api(base + "/projects", owner, "POST", {
+    name: "Metadata project",
+    category: "QA",
+    color: "blue",
+  });
+  assert.equal(project.status, 201);
+  const { id: project_id } = await project.json();
+  const core = {
+    title: "Task metadata",
+    project_id,
+    due: "2028-03-04",
+    priority: "Media",
+  };
+  const checklist = [
+    { id: randomUUID(), text: "Review notes", checked: false },
+    { id: randomUUID(), text: "Validate results", checked: true },
+  ];
+  const metadata = {
+    description: "First line\nSecond line",
+    starts_on: "2028-02-29",
+    tags: ["QA", "Release"],
+    checklist,
+  };
+  const create = (body, key = randomUUID()) =>
+    fetch(origin + "/api/v1/" + base + "/tasks", {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Cookie: owner,
+        "Content-Type": "application/json",
+        "Idempotency-Key": key,
+      },
+      body: JSON.stringify(body),
+    });
+  const legacyKey = randomUUID();
+  const legacyCreation = await create(core, legacyKey);
+  assert.equal(legacyCreation.status, 201);
+  const legacyTask = await legacyCreation.json();
+  const defaults = {
+    description: "",
+    starts_on: null,
+    tags: [],
+    checklist: [],
+  };
+  assert.deepEqual(
+    await (await create({ ...core, ...defaults }, legacyKey)).json(),
+    legacyTask,
+  );
+  const legacy = await (
+    await api(base + "/tasks/" + legacyTask.id + "/details", owner)
+  ).json();
+  for (const [field, value] of Object.entries(defaults))
+    assert.deepEqual(legacy[field], value);
+  const key = randomUUID();
+  const draft = { ...core, ...metadata };
+  const response = await create(draft, key);
+  assert.equal(response.status, 201);
+  const { id } = await response.json();
+  const path = base + "/tasks/" + id + "/details";
+  assert.deepEqual(await (await create(draft, key)).json(), { id });
+  assert.equal((await create({ ...draft, tags: ["Other"] }, key)).status, 409);
+  const get = async (actor = owner) => {
+    const result = await api(path, actor);
+    assert.equal(result.status, 200);
+    return result.json();
+  };
+  assert.deepEqual(await get(), { ...draft, id, shared: false, version: 1 });
+  assert.equal((await api(path, tokenB)).status, 404);
+  assert.equal(
+    (await api("workspaces/" + other.id + "/tasks/" + id + "/details", owner))
+      .status,
+    404,
+  );
+  const write = (body, actor = owner) => api(path, actor, "PUT", body);
+  for (const invalid of [
+    { starts_on: "2027-02-29" },
+    { starts_on: "0000-01-01" },
+    { starts_on: "2028-03-05" },
+    { tags: ["QA", "qa"] },
+    { tags: ["invalid,tag"] },
+    { checklist: [{ ...checklist[0], checked: "false" }] },
+    { checklist: [checklist[0], checklist[0]] },
+    { description: "x".repeat(4001) },
+  ])
+    assert.equal(
+      (await write({ ...core, ...invalid, version: 1 })).status,
+      400,
+    );
+  assert.equal(
+    (await write({ ...core, due: "2028-02-28", version: 1 })).status,
+    400,
+  );
+  assert.equal(
+    (await write({ ...core, title: "Legacy update", version: 1 })).status,
+    200,
+  );
+  assert.deepEqual(await get(), {
+    ...draft,
+    title: "Legacy update",
+    id,
+    shared: false,
+    version: 2,
+  });
+  const contenders = await Promise.all(
+    ["One", "Two"].map((description) =>
+      write({
+        ...core,
+        description,
+        due: "2028-02-28",
+        starts_on: null,
+        checklist: [{ ...checklist[0], checked: true }],
+        version: 2,
+      }),
+    ),
+  );
+  assert.deepEqual(
+    contenders.map((result) => result.status).sort(),
+    [200, 409],
+  );
+  const latest = await get();
+  assert.equal(latest.starts_on, null);
+  assert.equal(latest.version, 3);
+  assert.deepEqual(latest.tags, metadata.tags);
+  assert.deepEqual(latest.checklist, [{ ...checklist[0], checked: true }]);
+
+  const team = base + "/projects/" + project_id;
+  assert.equal(
+    (
+      await api(team + "/members/" + userB, owner, "PUT", {
+        role: "member",
+        version: 0,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await api(base + "/tasks/" + id + "/share", owner, "PUT", { version: 3 }))
+      .status,
+    200,
+  );
+  assert.equal(
+    (
+      await api(team + "/assignments/" + id, owner, "PUT", {
+        assignee_id: userB,
+        version: 4,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await write({ ...core, description: "Manager edit", version: 5 })).status,
+    404,
+  );
+  const {
+    rows: [{ user_id: ownerId }],
+  } = await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+    createHash("sha256").update(owner.split("=")[1]).digest("hex"),
+  ]);
+  await client.query("BEGIN");
+  try {
+    await client.query(
+      "SELECT set_config('app.workspace_id',$1,true),set_config('app.user_id',$2,true)",
+      [home.id, ownerId],
+    );
+    await assert.rejects(
+      client.query(
+        "UPDATE tasks SET description='Manager edit' WHERE workspace_id=$1 AND id=$2",
+        [home.id, id],
+      ),
+      { code: "42501" },
+    );
+  } finally {
+    await client.query("ROLLBACK");
+  }
+  assert.equal((await get(tokenB)).description, latest.description);
+  assert.equal(
+    (
+      await write(
+        {
+          ...core,
+          description: "Assignee edit",
+          tags: [],
+          checklist: [],
+          version: 5,
+        },
+        tokenB,
+      )
+    ).status,
+    200,
+  );
+  const edited = await get(tokenB);
+  assert.deepEqual(
+    [edited.description, edited.tags, edited.checklist],
+    ["Assignee edit", [], []],
+  );
+  assert.equal(
+    (
+      await api(team + "/members/" + userB, owner, "PUT", {
+        role: "removed",
+        version: 1,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await api(path, tokenB)).status, 404);
+});
+
+test("TASK-02 · comments and separately shared attachments follow live task access", async () => {
+  const owner = await signup();
+  const [home, other] = (await (await api("me", owner)).json()).workspaces;
+  const base = "workspaces/" + home.id;
+  await client.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [home.id, userB],
+  );
+  const project = await api(base + "/projects", owner, "POST", {
+    name: "Conversation project",
+    category: "QA",
+    color: "blue",
+  });
+  assert.equal(project.status, 201);
+  const { id: project_id } = await project.json();
+  const created = await api(base + "/tasks", owner, "POST", {
+    title: "Review task",
+    project_id,
+    due: "2027-08-01",
+    priority: "Media",
+  });
+  assert.equal(created.status, 201);
+  const { id } = await created.json();
+  const task = base + "/tasks/" + id;
+  const comments = task + "/comments";
+  const files = task + "/attachments";
+  const fileId = randomUUID();
+  const file = files + "/" + fileId;
+  const team = base + "/projects/" + project_id;
+  const roster = (role, version) =>
+    api(team + "/members/" + userB, owner, "PUT", { role, version });
+  const post = (body, actor = owner, key = randomUUID()) =>
+    fetch(origin + "/api/v1/" + comments, {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Cookie: actor,
+        "Content-Type": "application/json",
+        "Idempotency-Key": key,
+      },
+      body: JSON.stringify({ body }),
+    });
+  const key = randomUUID();
+  const attempts = await Promise.all([
+    post("First comment", owner, key),
+    post("First comment", owner, key),
+  ]);
+  assert.deepEqual(
+    attempts.map((r) => r.status),
+    [201, 201],
+  );
+  const [first, retry] = await Promise.all(attempts.map((r) => r.json()));
+  assert.equal(first.id, retry.id);
+  assert.equal((await post("Different text", owner, key)).status, 409);
+  assert.equal((await post("   ")).status, 400);
+  assert.equal((await api(comments, tokenB)).status, 404);
+  assert.equal((await post("No private access", tokenB)).status, 404);
+  assert.equal(
+    (await api("workspaces/" + other.id + "/tasks/" + id + "/comments", owner))
+      .status,
+    404,
+  );
+  for (let index = 1; index <= 20; index++)
+    assert.equal((await post("Additional comment " + index)).status, 201);
+  const page = await (await api(comments, owner)).json();
+  assert.equal(page.items.length, 20);
+  const previous = await (
+    await api(comments + "?before=" + page.next, owner)
+  ).json();
+  assert.deepEqual(
+    previous.items.map((comment) => comment.id),
+    [first.id],
+  );
+
+  const payload = {
+    filename: "review.txt",
+    data: Buffer.from("Task attachment fixture").toString("base64"),
+  };
+  const storage = Boolean(process.env.S3_ENDPOINT);
+  if (storage) {
+    assert.equal((await api(file, owner, "PUT", payload)).status, 200);
+    assert.equal((await api(file, owner, "PUT", payload)).status, 200);
+    assert.equal(
+      await (await api(file, owner)).text(),
+      "Task attachment fixture",
+    );
+  } else {
+    assert.deepEqual(await (await api(files, owner)).json(), {
+      enabled: false,
+      files: [],
+    });
+    assert.equal((await api(file, owner, "PUT", payload)).status, 404);
+  }
+  assert.equal((await api(files, tokenB)).status, 404);
+  assert.equal((await api(file, tokenB)).status, 404);
+  assert.equal(
+    (
+      await api(
+        "workspaces/" + other.id + "/tasks/" + id + "/attachments/" + fileId,
+        owner,
+      )
+    ).status,
+    404,
+  );
+  assert.equal((await roster("member", 0)).status, 200);
+  assert.equal(
+    (await api(task + "/share", owner, "PUT", { version: 1 })).status,
+    200,
+  );
+  assert.equal(
+    (
+      await api(team + "/assignments/" + id, owner, "PUT", {
+        assignee_id: userB,
+        version: 2,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await post("Reply after assignment", tokenB)).status, 201);
+  assert.equal(
+    (await (await api(comments, owner)).json()).items[0].body,
+    "Reply after assignment",
+  );
+  assert.equal((await post("Manager follow-up", owner)).status, 201);
+  assert.equal(
+    (await (await api(comments, tokenB)).json()).items[0].body,
+    "Manager follow-up",
+  );
+  if (storage) {
+    assert.deepEqual((await (await api(files, tokenB)).json()).files, []);
+    assert.equal((await api(file, tokenB)).status, 404);
+    assert.equal(
+      (await api(files + "/" + randomUUID(), owner, "PUT", payload)).status,
+      404,
+    );
+    const share = (shared, revision, actor = owner) =>
+      api(file + "/sharing", actor, "PUT", { shared, revision });
+    assert.equal((await share(true, 0)).status, 200);
+    assert.equal((await share(true, 0, tokenB)).status, 404);
+    assert.equal(
+      await (await api(file, tokenB)).text(),
+      "Task attachment fixture",
+    );
+    assert.equal(
+      (await (await api(files, tokenB)).json()).files[0].can_manage,
+      false,
+    );
+    assert.equal((await api(file, tokenB, "DELETE")).status, 200);
+    assert.equal((await api(file, owner)).status, 200);
+    assert.equal((await share(false, 0)).status, 409);
+    assert.equal((await share(false, 1)).status, 200);
+    assert.equal((await api(file, tokenB)).status, 404);
+    assert.equal((await share(true, 2)).status, 200);
+    assert.equal((await api(file, owner, "DELETE")).status, 200);
+    assert.equal((await api(file, tokenB)).status, 404);
+    assert.equal((await api(file + "/restore", owner, "POST")).status, 201);
+    assert.equal((await api(file, tokenB)).status, 404);
+    assert.equal((await share(true, 4)).status, 200);
+  }
+  assert.equal((await roster("removed", 1)).status, 200);
+  assert.equal((await api(comments, tokenB)).status, 404);
+  assert.equal((await post("No access after revocation", tokenB)).status, 404);
+  assert.equal((await api(files, tokenB)).status, 404);
+  assert.equal((await api(file, tokenB)).status, 404);
+});
+
+test("PROJ-01 · project details preserve legacy creation and require the current lead and revision", async () => {
+  const lead = await signup();
+  const [home, other] = (await (await api("me", lead)).json()).workspaces;
+  const base = "workspaces/" + home.id + "/projects";
+  await client.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [home.id, userB],
+  );
+  const core = { name: "Project metadata", category: "QA", color: "blue" };
+  const metadata = {
+    code: "qa_17",
+    description: "Scope and delivery",
+    status: "planned",
+    starts_on: "2028-02-29",
+    ends_on: "2028-03-03",
+  };
+  const create = (body, key, path = base) =>
+    fetch(origin + "/api/v1/" + path, {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Cookie: lead,
+        "Content-Type": "application/json",
+        "Idempotency-Key": key,
+      },
+      body: JSON.stringify(body),
+    });
+  const legacyKey = randomUUID();
+  const legacy = await create(core, legacyKey);
+  assert.equal(legacy.status, 201);
+  const { id: legacyId } = await legacy.json();
+  const defaults = {
+    description: "",
+    status: "active",
+    starts_on: null,
+    ends_on: null,
+  };
+  assert.deepEqual(
+    await (await create({ ...core, ...defaults }, legacyKey)).json(),
+    { id: legacyId },
+  );
+  const auto = await (
+    await api(base + "/" + legacyId + "/details", lead)
+  ).json();
+  assert.equal(auto.code, "PRJ-" + legacyId.replaceAll("-", "").toUpperCase());
+  assert.equal(auto.status, "active");
+  const key = randomUUID();
+  const created = await create({ ...core, ...metadata }, key);
+  assert.equal(created.status, 201);
+  const { id } = await created.json();
+  assert.deepEqual(
+    await (await create({ ...core, ...metadata, code: "QA_17" }, key)).json(),
+    { id },
+  );
+  assert.equal(
+    (await create({ ...core, ...metadata, code: "QA_18" }, key)).status,
+    409,
+  );
+  const failedKey = randomUUID();
+  assert.equal((await create({ ...core, ...metadata }, failedKey)).status, 409);
+  const retried = await create(
+    { ...core, ...metadata, code: "QA_18" },
+    failedKey,
+  );
+  assert.equal(retried.status, 201);
+  assert.equal(
+    (
+      await create(
+        { ...core, ...metadata },
+        randomUUID(),
+        "workspaces/" + other.id + "/projects",
+      )
+    ).status,
+    201,
+  );
+  const path = base + "/" + id + "/details";
+  const get = async (actor = lead) => {
+    const response = await api(path, actor);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const original = await get();
+  assert.deepEqual(original, {
+    id,
+    ...core,
+    ...metadata,
+    code: "QA_17",
+    version: 1,
+    lead_name: "Studio",
+    can_edit: true,
+  });
+  assert.equal((await get(tokenB)).can_edit, false);
+  assert.equal((await api(path, tokenA)).status, 403);
+  assert.equal(
+    (await api("workspaces/" + other.id + "/projects/" + id + "/details", lead))
+      .status,
+    404,
+  );
+  const team = base + "/" + id;
+  const write = (body, actor = lead) =>
+    api(path, actor, "PUT", { ...core, ...metadata, version: 1, ...body });
+  assert.equal((await write({}, tokenB)).status, 403);
+  assert.equal(
+    (
+      await api(team + "/members/" + userB, lead, "PUT", {
+        role: "delegate",
+        version: 0,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await get(tokenB)).can_edit, false);
+  assert.equal((await write({}, tokenB)).status, 403);
+  await client.query("BEGIN");
+  try {
+    await client.query(
+      "SELECT set_config('app.workspace_id',$1,true),set_config('app.user_id',$2,true)",
+      [home.id, userB],
+    );
+    assert.equal(
+      (
+        await client.query(
+          "UPDATE projects SET description='Denied' WHERE workspace_id=$1 AND id=$2",
+          [home.id, id],
+        )
+      ).rowCount,
+      0,
+    );
+  } finally {
+    await client.query("ROLLBACK");
+  }
+  for (const invalid of [
+    { status: "unknown" },
+    { code: "invalid code" },
+    { starts_on: "2027-02-29" },
+    { ends_on: "2028-02-28" },
+    { description: "x".repeat(4001) },
+  ])
+    assert.equal((await write(invalid)).status, 400);
+  assert.equal((await write({ code: "qa_18" })).status, 409);
+  const races = await Promise.all(
+    ["on_hold", "completed"].map((status) => write({ status })),
+  );
+  assert.deepEqual(races.map((response) => response.status).sort(), [200, 409]);
+  assert.equal((await get()).version, 2);
+  assert.equal(
+    (await write({ starts_on: null, ends_on: null, version: 2 })).status,
+    200,
+  );
+  const final = await get();
+  assert.deepEqual(
+    [final.starts_on, final.ends_on, final.version],
+    [null, null, 3],
+  );
+  assert.equal((await (await api(team + "/team", lead)).json()).version, 1);
+});
+
+test("PROJ-03/04 · project progress and resources use live visibility before counting", async () => {
+  const lead = await signup();
+  const [home, other] = (await (await api("me", lead)).json()).workspaces;
+  const root = "workspaces/" + home.id;
+  await client.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [home.id, userB],
+  );
+  const create = async (path, body) => {
+    const response = await api(root + path, lead, "POST", body);
+    assert.equal(response.status, 201);
+    return (await response.json()).id;
+  };
+  const project = await create("/projects", {
+    name: "Resource rollup",
+    category: "QA",
+    color: "blue",
+  });
+  const projectPath = root + "/projects/" + project;
+  const target = projectPath + "/overview";
+  const task = (title) =>
+    create("/tasks", {
+      title,
+      project_id: project,
+      priority: "Alta",
+      due: "2027-08-04",
+    });
+  const done = await task("Completed work");
+  const cancelled = await task("Cancelled work");
+  const action = async (id, status) =>
+    api(root + "/tasks/" + id, lead, "PATCH", { version: 1, status });
+  assert.equal((await action(done, "done")).status, 200);
+  assert.equal((await action(cancelled, "cancelled")).status, 200);
+  const privateNote = await create("/notes", {
+    title: "Private linked note",
+    content: "Protected text",
+  });
+  const projectNote = await create("/notes", {
+    title: "Shared project note",
+    content: "Project text",
+  });
+  const team = projectPath + "/members/" + userB;
+  assert.equal(
+    (await api(team, lead, "PUT", { role: "member", version: 0 })).status,
+    200,
+  );
+  assert.equal(
+    (
+      await api(root + "/notes/" + projectNote + "/sharing", lead, "PUT", {
+        scope: "project",
+        project_id: project,
+        revision: 0,
+      })
+    ).status,
+    200,
+  );
+  const linked = await fetch(
+    origin + "/api/v1/" + root + "/tasks/" + done + "/links",
+    {
+      method: "POST",
+      headers: {
+        Cookie: lead,
+        Origin: origin,
+        "Content-Type": "application/json",
+        "Idempotency-Key": randomUUID(),
+      },
+      body: JSON.stringify({ kind: "note", resource_id: privateNote }),
+    },
+  );
+  assert.equal(linked.status, 204);
+  const event = await create("/calendar/events", {
+    title: "Project review",
+    project_id: project,
+    event_day: "2027-08-04",
+  });
+  const fileId = randomUUID();
+  if (process.env.S3_ENDPOINT) {
+    const folder = root + "/storage/folders/" + randomUUID();
+    assert.equal(
+      (
+        await api(folder, lead, "PUT", {
+          name: "Rollup folder",
+          scope: "project",
+          project_id: project,
+          access_mode: "read",
+          revision: 0,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await api(folder + "/files/" + fileId, lead, "PUT", {
+          filename: "review.txt",
+          data: Buffer.from("Project rollup fixture").toString("base64"),
+        })
+      ).status,
+      200,
+    );
+  }
+  const read = async (actor) => {
+    const response = await api(target, actor);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const own = await read(lead);
+  assert.deepEqual(own.progress, { completed: 1, total: 1, percentage: 100 });
+  assert.ok(
+    own.resources.tasks.some((entry) => entry.id === done && entry.editable),
+  );
+  assert.deepEqual(
+    own.resources.notes.map((entry) => entry.id).sort(),
+    [privateNote, projectNote].sort(),
+  );
+  assert.ok(
+    own.resources.events.some(
+      (entry) => entry.id === event && entry.day === "2027-08-04",
+    ),
+  );
+  if (process.env.S3_ENDPOINT)
+    assert.ok(own.resources.files.some((entry) => entry.id === fileId));
+  assert.ok(own.activity.length > 0);
+  const peer = await read(tokenB);
+  assert.deepEqual(peer.progress, { completed: 0, total: 0, percentage: 0 });
+  assert.deepEqual(peer.resources.tasks, []);
+  assert.deepEqual(
+    peer.resources.notes.map((entry) => entry.id),
+    [projectNote],
+  );
+  assert.doesNotMatch(
+    JSON.stringify(peer),
+    /Private linked note|Completed work/,
+  );
+  assert.ok(peer.resources.events.some((entry) => entry.id === event));
+  assert.equal(
+    (
+      await api(
+        "workspaces/" + other.id + "/projects/" + project + "/overview",
+        lead,
+      )
+    ).status,
+    404,
+  );
+  assert.equal((await api(target, tokenA)).status, 403);
+  assert.equal(
+    (await api(team, lead, "PUT", { role: "removed", version: 1 })).status,
+    200,
+  );
+  const revoked = await read(tokenB);
+  assert.deepEqual(revoked.resources.notes, []);
+  assert.deepEqual(revoked.resources.events, []);
+  assert.deepEqual(revoked.resources.files, []);
+});
+
+test("CAL-01/02 · workspace events require a publisher grant and live workspace access", async () => {
+  const organizer = await signup();
+  const [home, other] = (await (await api("me", organizer)).json()).workspaces;
+  const root = "workspaces/" + home.id;
+  const late = await signup();
+  const identity = async (token) =>
+    (
+      await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+        createHash("sha256").update(token.split("=")[1]).digest("hex"),
+      ])
+    ).rows[0].user_id;
+  const joinWorkspace = (id) =>
+    client.query(
+      "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+      [home.id, id],
+    );
+  await joinWorkspace(userB);
+  const calendar = root + "/calendar/events";
+  const day = "2027-09-05";
+  const draft = {
+    visibility: "workspace",
+    title: "Company review",
+    event_day: day,
+    description: "",
+  };
+  const overview = async (actor) =>
+    await (await api(root + "/overview", actor)).json();
+  assert.equal((await overview(organizer)).canPublishWorkspaceEvent, true);
+  assert.equal((await overview(tokenB)).canPublishWorkspaceEvent, false);
+  assert.equal((await api(calendar, tokenB, "POST", draft)).status, 403);
+  assert.equal(
+    (
+      await api(calendar, organizer, "POST", {
+        ...draft,
+        project_id: randomUUID(),
+      })
+    ).status,
+    400,
+  );
+  const published = await api(calendar, organizer, "POST", draft);
+  assert.equal(published.status, 201);
+  const { id } = await published.json();
+  const path = calendar + "/" + id;
+  const detail = async (actor) => {
+    const response = await api(path, actor);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const invitation = await detail(tokenB);
+  assert.deepEqual(
+    [
+      invitation.visibility,
+      invitation.project_id,
+      invitation.response,
+      invitation.can_edit,
+    ],
+    ["workspace", null, "pending", false],
+  );
+  assert.ok(
+    (await overview(tokenB)).invitations.some(
+      (entry) => entry.id === id && entry.project_id === null,
+    ),
+  );
+  assert.equal(
+    (
+      await api(path + "/rsvp", tokenB, "PUT", {
+        response: "accepted",
+        version: invitation.version,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await api(path, late)).status, 403);
+  const lateId = await identity(late);
+  await joinWorkspace(lateId);
+  const lateView = await detail(late);
+  assert.equal(lateView.response, null);
+  const listing = await (
+    await api(calendar + "?from=" + day + "&to=" + day, late)
+  ).json();
+  assert.ok(listing.some((entry) => entry.id === id));
+  assert.equal(
+    (
+      await api(path + "/rsvp", late, "PUT", {
+        response: "accepted",
+        version: 1,
+      })
+    ).status,
+    404,
+  );
+  assert.equal(
+    (await api("workspaces/" + other.id + "/calendar/events/" + id, organizer))
+      .status,
+    404,
+  );
+  assert.equal(
+    (
+      await api(path, organizer, "PUT", {
+        ...draft,
+        title: "Revised company review",
+        version: 1,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await detail(late)).title, "Revised company review");
+  const cancel = { version: 2, cancelled: true };
+  assert.equal((await api(path, organizer, "PUT", cancel)).status, 200);
+  assert.equal((await api(path, organizer, "PUT", cancel)).status, 200);
+  assert.equal((await detail(tokenB)).cancelled, true);
+  const history = async (actor) => {
+    const response = await api(root + "/calendar/notifications", actor);
+    assert.equal(response.status, 200);
+    return (await response.json()).items.filter((row) => row.event_id === id);
+  };
+  assert.deepEqual(
+    (await history(tokenB)).map((row) => row.kind),
+    ["cancelled", "updated", "invitation"],
+  );
+  assert.deepEqual(await history(late), []);
+
+  const config = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const admin = new pg.Client({
+    host: "127.0.0.1",
+    port: 54318,
+    database: "postgres",
+    user: "local_owner",
+    password: config.admin,
+  });
+  await admin.connect();
+  try {
+    await admin.query(
+      "DELETE FROM workspace_calendar_publishers WHERE workspace_id=$1 AND user_id=$2",
+      [home.id, await identity(organizer)],
+    );
+    assert.equal((await detail(organizer)).can_edit, false);
+    assert.equal((await api(path, organizer, "PUT", cancel)).status, 403);
+    await admin.query(
+      "UPDATE memberships SET active=false WHERE workspace_id=$1 AND user_id=$2",
+      [home.id, lateId],
+    );
+    assert.equal((await api(path, late)).status, 403);
+    await admin.query(
+      "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='calendar'",
+      [home.id],
+    );
+    assert.equal((await api(path, tokenB)).status, 403);
+  } finally {
+    await admin.end();
+  }
+});
+
+test("DASH-03 / §5.12 P0 · metrics follow current workload, civil dates and storage delegation", async () => {
+  const owner = await signup(),
+    peer = await signup();
+  const profile = await (await api("me", owner)).json();
+  const [home, other] = profile.workspaces;
+  const zone = "Pacific/Kiritimati";
+  assert.equal(
+    (
+      await api("me/profile", owner, "PUT", {
+        name: profile.name,
+        timezone: zone,
+        version: profile.version,
+      })
+    ).status,
+    200,
+  );
+  const base = "workspaces/" + home.id;
+  const getOverview = async (token) => {
+    const response = await api(base + "/overview", token);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const baseline = await getOverview(owner);
+  assert.deepEqual(baseline.metrics.members, {
+    registered: 2,
+    active: 2,
+    suspended: 0,
+    revoked: 0,
+  });
+  assert.equal(baseline.metrics.pendingInvitations, 0);
+  const inviteRoute = base + "/admin/invitations";
+  const invitation = await api(inviteRoute, owner, "POST", {
+    email: "metric-invite@example.invalid",
+  });
+  assert.equal(invitation.status, 201);
+  const pendingId = (await invitation.json()).id;
+  assert.equal((await getOverview(owner)).metrics.pendingInvitations, 1);
+  assert.equal(
+    (await api(inviteRoute + "/" + pendingId, owner, "DELETE")).status,
+    204,
+  );
+  assert.equal((await getOverview(owner)).metrics.pendingInvitations, 0);
+  const { dueFrom, dueThrough } = baseline.metrics.tasks;
+  const shift = (day, days) => {
+    const date = new Date(day + "T12:00:00Z");
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
+  assert.equal(
+    dueFrom,
+    new Intl.DateTimeFormat("sv-SE", {
+      timeZone: zone,
+      dateStyle: "short",
+    }).format(new Date(baseline.metrics.snapshotAt)),
+  );
+  assert.equal(dueThrough, shift(dueFrom, 6));
+  const create = async (due) => {
+    const response = await api(base + "/tasks", owner, "POST", {
+      project_id: baseline.projects[0].id,
+      title: "Metric scope fixture",
+      due,
+      priority: "Media",
+    });
+    assert.equal(response.status, 201);
+    return (await response.json()).id;
+  };
+  await create(shift(dueFrom, -1));
+  await create(dueFrom);
+  await create(dueThrough);
+  await create(shift(dueThrough, 1));
+  for (const status of ["done", "cancelled"]) {
+    const id = await create(dueFrom);
+    assert.equal(
+      (await api(base + "/tasks/" + id, owner, "PATCH", { version: 1, status }))
+        .status,
+      200,
+    );
+  }
+  const latest = await getOverview(owner);
+  assert.equal(latest.metrics.projects, latest.projects.length);
+  assert.deepEqual(latest.metrics.tasks, {
+    open: baseline.metrics.tasks.open + 4,
+    completed: baseline.metrics.tasks.completed + 1,
+    dueSoon: baseline.metrics.tasks.dueSoon + 2,
+    dueFrom,
+    dueThrough,
+  });
+  assert.equal((await api(base + "/overview", peer)).status, 403);
+  const {
+    rows: [session],
+  } = await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+    createHash("sha256").update(peer.split("=")[1]).digest("hex"),
+  ]);
+  await client.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [home.id, session.user_id],
+  );
+  const peerView = await getOverview(peer);
+  assert.equal(peerView.metrics.projects, latest.metrics.projects);
+  assert.deepEqual(
+    [
+      peerView.metrics.tasks.open,
+      peerView.metrics.tasks.completed,
+      peerView.metrics.tasks.dueSoon,
+    ],
+    [0, 0, 0],
+  );
+  assert.equal(peerView.metrics.storage, null);
+  assert.equal(peerView.metrics.members, null);
+  assert.equal(peerView.metrics.pendingInvitations, null);
+  assert.equal(
+    (await api("workspaces/" + other.id + "/overview", peer)).status,
+    403,
+  );
+  if (latest.modules.storage) {
+    const usage = await (await api(base + "/storage/usage", owner)).json();
+    assert.deepEqual(latest.metrics.storage, {
+      usedBytes: usage.used_bytes,
+      quotaBytes: usage.quota_bytes,
+    });
+    assert.equal((await api(base + "/storage/usage", peer)).status, 403);
+  } else {
+    assert.equal(latest.metrics.storage, null);
+  }
+});
+
+test("WS-05 and ADM-06 · delegated module changes revoke access and restore existing resources", async () => {
+  const operator = await signup(),
+    peer = await signup();
+  const [home, alternate] = (await (await api("me", operator)).json())
+    .workspaces;
+  const base = "workspaces/" + home.id;
+  const settings = base + "/admin/modules";
+  const list = (token = operator, path = settings) => api(path, token);
+  const toggle = (module, enabled, revision, token = operator) =>
+    api(settings + "/" + module, token, "PUT", { enabled, revision });
+  const configuration = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const db = new pg.Client({
+    host: "127.0.0.1",
+    port: 54318,
+    user: "local_owner",
+    password: configuration.admin,
+    database: "postgres",
+  });
+  const sessionDigest = (token) =>
+    createHash("sha256").update(token.split("=")[1]).digest("hex");
+  await db.connect();
+  try {
+    await db.query(
+      "INSERT INTO memberships(workspace_id,user_id) SELECT $1,user_id FROM sessions WHERE digest=$2",
+      [home.id, sessionDigest(peer)],
+    );
+    assert.equal((await list(null)).status, 401);
+    assert.equal((await list(peer)).status, 403);
+    assert.equal(
+      (await list(peer, "workspaces/" + alternate.id + "/admin/modules"))
+        .status,
+      403,
+    );
+    assert.equal((await toggle("notes", false, 0, peer)).status, 403);
+    assert.deepEqual((await (await list()).json()).modules, [
+      { module: "calendar", enabled: true, revision: 0, can_enable: true },
+      { module: "notes", enabled: true, revision: 0, can_enable: true },
+    ]);
+    assert.equal((await toggle("storage", false, 0)).status, 400);
+    const note = await api(base + "/notes", operator, "POST", {
+      title: "Workspace module canary",
+      content: "Private sample",
+    });
+    assert.equal(note.status, 201);
+    const notePath = base + "/notes/" + (await note.json()).id;
+    const event = await api(base + "/calendar/events", operator, "POST", {
+      title: "Workspace module event",
+      event_day: "2027-03-28",
+      visibility: "workspace",
+    });
+    assert.equal(event.status, 201);
+    const eventPath = base + "/calendar/events/" + (await event.json()).id;
+    assert.equal((await api(eventPath, peer)).status, 200);
+    const search = async () =>
+      (
+        await (
+          await api(base + "/search?q=module%20canary&type=notes", operator)
+        ).json()
+      ).items;
+    assert.equal((await search()).length, 1);
+    const attempts = await Promise.all([
+      toggle("calendar", false, 0),
+      toggle("calendar", false, 0),
+    ]);
+    assert.deepEqual(
+      attempts.map((response) => response.status),
+      [200, 200],
+    );
+    for (const response of attempts)
+      assert.equal((await response.json()).revision, 1);
+    assert.equal((await toggle("calendar", true, 0)).status, 409);
+    assert.equal((await api(eventPath, peer)).status, 403);
+    assert.equal((await toggle("notes", false, 0)).status, 200);
+    assert.equal((await api(notePath, operator)).status, 403);
+    assert.deepEqual(await search(), []);
+    assert.equal((await toggle("notes", true, 1)).status, 200);
+    assert.equal((await api(notePath, operator)).status, 200);
+    assert.equal((await toggle("calendar", true, 1)).status, 200);
+    assert.equal((await api(eventPath, peer)).status, 200);
+    await db.query("UPDATE sessions SET membership_mfa=false WHERE digest=$1", [
+      sessionDigest(operator),
+    ]);
+    assert.equal((await list()).status, 428);
+    assert.equal((await toggle("calendar", false, 2)).status, 428);
+    await db.query("UPDATE sessions SET membership_mfa=true WHERE digest=$1", [
+      sessionDigest(operator),
+    ]);
+    await db.query(
+      "UPDATE workspace_module_delegations SET expires_at=now() WHERE workspace_id=$1 AND module='notes'",
+      [home.id],
+    );
+    assert.deepEqual(
+      (await (await list()).json()).modules.map(({ module }) => module),
+      ["calendar"],
+    );
+    assert.equal((await toggle("notes", false, 2)).status, 403);
+    const audit = await db.query(
+      "SELECT module,revision,enabled FROM workspace_module_changes WHERE workspace_id=$1 ORDER BY module,revision",
+      [home.id],
+    );
+    assert.deepEqual(audit.rows, [
+      { module: "calendar", revision: 1, enabled: false },
+      { module: "calendar", revision: 2, enabled: true },
+      { module: "notes", revision: 1, enabled: false },
+      { module: "notes", revision: 2, enabled: true },
+    ]);
+    await assert.rejects(client.query("DELETE FROM workspace_module_changes"), {
+      code: "42501",
+    });
+  } finally {
+    await db.end();
+  }
+});
+
+test("§5.11 P0 · workspace search filters live permissions before pagination", async () => {
+  const owner = await signup();
+  const [home, alternate] = (await (await api("me", owner)).json()).workspaces;
+  const base = "workspaces/" + home.id;
+  const marker = "SearchNeedle_42";
+  const find = (actor, options) =>
+    api(base + "/search?" + new URLSearchParams(options), actor);
+  await client.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [home.id, userB],
+  );
+  const project = await api(base + "/projects", owner, "POST", {
+    name: "Catalog project",
+    category: "QA",
+    color: "blue",
+    code: marker,
+  });
+  assert.equal(project.status, 201);
+  const projectId = (await project.json()).id;
+  const task = await api(base + "/tasks", owner, "POST", {
+    title: "Unlisted task",
+    project_id: projectId,
+    due: "2027-08-15",
+    priority: "Media",
+    tags: [marker],
+  });
+  assert.equal(task.status, 201);
+  const taskId = (await task.json()).id;
+  const note = await api(base + "/notes", owner, "POST", {
+    title: "Unlisted page",
+    content: marker,
+  });
+  assert.equal(note.status, 201);
+  const noteId = (await note.json()).id;
+  if (process.env.S3_ENDPOINT) {
+    for (const parent of ["notes/" + noteId, "tasks/" + taskId]) {
+      const fileId = randomUUID();
+      const path = base + "/" + parent + "/attachments/" + fileId;
+      assert.equal(
+        (
+          await api(path, owner, "PUT", {
+            filename: marker + ".txt",
+            data: Buffer.from("Search fixture").toString("base64"),
+          })
+        ).status,
+        200,
+      );
+      const fileResults = await (
+        await find(owner, { q: marker, type: "files" })
+      ).json();
+      assert.equal(
+        fileResults.items.find((item) => item.id === fileId).downloadPath,
+        "/api/v1/" + path,
+      );
+      assert.equal(await (await api(path, owner)).text(), "Search fixture");
+      assert.equal((await api(path, tokenB)).status, 404);
+    }
+    assert.deepEqual(
+      (await (await find(tokenB, { q: marker, type: "files" })).json()).items,
+      [],
+    );
+  }
+  const kinds = (result) => result.items.map((entry) => entry.kind);
+  const own = await find(owner, { q: marker.toLowerCase() });
+  assert.equal(own.status, 200);
+  assert.deepEqual(kinds(await own.json()), [
+    "project",
+    "task",
+    "note",
+    ...(process.env.S3_ENDPOINT ? ["file", "file"] : []),
+  ]);
+  assert.deepEqual(kinds(await (await find(tokenB, { q: marker })).json()), [
+    "project",
+  ]);
+  assert.equal(
+    (await api("workspaces/" + alternate.id + "/search", tokenB)).status,
+    403,
+  );
+  assert.equal((await find(owner, { type: "vault" })).status, 400);
+  assert.equal((await find(owner, { after: "invalid" })).status, 400);
+  assert.equal((await find(owner, { q: "\0" })).status, 400);
+  assert.deepEqual((await (await find(owner, { q: "%" })).json()).items, []);
+  const before = await (await find(owner, { type: "tasks" })).json();
+  assert.equal(before.items.length, 30);
+  assert.ok(before.next);
+  const after = await (
+    await find(owner, { type: "tasks", after: before.next })
+  ).json();
+  assert.ok(after.items.length > 0);
+  assert.ok(
+    after.items.every(
+      (entry) => !before.items.some((first) => entry.id === first.id),
+    ),
+  );
+  assert.equal(
+    (await find(owner, { type: "notes", after: before.next })).status,
+    400,
+  );
+  const grant = base + "/notes/" + noteId + "/sharing";
+  assert.equal(
+    (await api(grant, owner, "PUT", { scope: "workspace", revision: 0 }))
+      .status,
+    200,
+  );
+  assert.deepEqual(kinds(await (await find(tokenB, { q: marker })).json()), [
+    "project",
+    "note",
+  ]);
+  assert.equal(
+    (await api(grant, owner, "PUT", { scope: "private", revision: 1 })).status,
+    200,
+  );
+  assert.deepEqual(kinds(await (await find(tokenB, { q: marker })).json()), [
+    "project",
+  ]);
+});
+
+test("ADM-01 / §5.12 · delegated membership inventory is isolated and rechecks grants", async () => {
+  const manager = await signup(),
+    peer = await signup();
+  const [home, alternate] = (await (await api("me", manager)).json())
+    .workspaces;
+  const managerId = (
+    await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+      createHash("sha256").update(manager.split("=")[1]).digest("hex"),
+    ])
+  ).rows[0].user_id;
+  const peerId = (
+    await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+      createHash("sha256").update(peer.split("=")[1]).digest("hex"),
+    ])
+  ).rows[0].user_id;
+  const route = "workspaces/" + home.id + "/admin/members";
+  const overview = "workspaces/" + home.id + "/overview";
+  const config = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const owner = new pg.Client({
+    host: "127.0.0.1",
+    port: 54318,
+    user: "local_owner",
+    password: config.admin,
+    database: "postgres",
+  });
+  await owner.connect();
+  try {
+    await owner.query(
+      "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+      [home.id, peerId],
+    );
+    await owner.query("INSERT INTO workspace_team_managers VALUES($1,$2)", [
+      home.id,
+      peerId,
+    ]);
+    await owner.query(
+      `WITH seeded AS (
+         INSERT INTO identities(issuer,subject,name)
+         SELECT 'directory-test',gen_random_uuid()::text,'Inventory fixture ' || n
+         FROM generate_series(1,54) n RETURNING id,name
+       )
+       INSERT INTO memberships(workspace_id,user_id,active)
+       SELECT $1,id,name<>'Inventory fixture 54' FROM seeded`,
+      [home.id],
+    );
+    const team = randomUUID(),
+      emptyTeam = randomUUID(),
+      otherTeam = randomUUID();
+    await owner.query(
+      "INSERT INTO workspace_teams(workspace_id,id,name) VALUES ($1,$2,'Delivery'),($1,$3,'Empty'),($4,$5,'Alternate team')",
+      [home.id, team, emptyTeam, alternate.id, otherTeam],
+    );
+    await owner.query(
+      `INSERT INTO workspace_team_members(workspace_id,team_id,user_id)
+       SELECT m.workspace_id,$2,m.user_id FROM memberships m
+       JOIN identities i ON i.id=m.user_id WHERE m.workspace_id=$1 AND i.issuer='directory-test'`,
+      [home.id, team],
+    );
+    await owner.query(
+      `INSERT INTO workspace_admin_roles(workspace_id,user_id)
+       SELECT m.workspace_id,m.user_id FROM memberships m JOIN identities i ON i.id=m.user_id
+       WHERE m.workspace_id=$1 AND i.issuer='directory-test' AND i.name='Inventory fixture 54'`,
+      [home.id],
+    );
+    const unscoped = await client.query(
+      "SELECT count(*)::int AS visible FROM workspace_member_directory",
+    );
+    assert.equal(unscoped.rows[0].visible, 0);
+    assert.equal((await api(route)).status, 401);
+    assert.equal((await api(route, peer)).status, 403);
+    assert.equal(
+      (await api("workspaces/" + alternate.id + "/admin/members", peer)).status,
+      403,
+    );
+    const capabilities = async (token) =>
+      (await (await api(overview, token)).json()).canReadMemberDirectory;
+    assert.equal(await capabilities(manager), true);
+    assert.equal(await capabilities(peer), false);
+    const first = await (await api(route, manager)).json();
+    assert.deepEqual(first.counts, {
+      registered: 57,
+      active: 56,
+      suspended: 1,
+      revoked: 0,
+    });
+    assert.equal(first.members.length, 50);
+    assert.equal(first.next, first.members.at(-1).id);
+    assert.deepEqual(first.teams, [
+      { id: team, name: "Delivery" },
+      { id: emptyTeam, name: "Empty" },
+    ]);
+    const teamPath = route + "?team=" + team;
+    const teamFirst = await (await api(teamPath, manager)).json();
+    assert.deepEqual(teamFirst.counts, first.counts);
+    assert.equal(teamFirst.members.length, 50);
+    const teamNext = await (
+      await api(teamPath + "&after=" + teamFirst.next, manager)
+    ).json();
+    assert.equal(teamNext.members.length, 4);
+    assert.equal(teamNext.next, null);
+    assert.ok(
+      [...teamFirst.members, ...teamNext.members].every(({ name }) =>
+        name.startsWith("Inventory fixture "),
+      ),
+    );
+    assert.deepEqual(
+      (await (await api(route + "?team=" + emptyTeam, manager)).json()).members,
+      [],
+    );
+    assert.equal(
+      (await api(route + "?team=" + otherTeam, manager)).status,
+      404,
+    );
+    assert.equal((await api(teamPath, peer)).status, 403);
+    assert.deepEqual(Object.keys(first.members[0]).sort(), [
+      "canChangeStatus",
+      "id",
+      "name",
+      "revision",
+      "role",
+      "status",
+    ]);
+    const second = await (
+      await api(route + "?after=" + first.next, manager)
+    ).json();
+    assert.equal(second.members.length, 7);
+    assert.equal(second.next, null);
+    assert.equal(
+      new Set([...first.members, ...second.members].map((row) => row.id)).size,
+      57,
+    );
+    const filtered = await (
+      await api(
+        teamPath + "&status=suspended&role=admin&q=FIXTURE%2054",
+        manager,
+      )
+    ).json();
+    assert.deepEqual(filtered.counts, first.counts);
+    assert.deepEqual(
+      filtered.members.map(({ name, status, role }) => [name, status, role]),
+      [["Inventory fixture 54", "suspended", "admin"]],
+    );
+    assert.deepEqual(
+      (
+        await (
+          await api(teamPath + "&role=user&q=FIXTURE%2054", manager)
+        ).json()
+      ).members,
+      [],
+    );
+    assert.deepEqual(
+      (await (await api(route + "?q=%25", manager)).json()).members,
+      [],
+    );
+    for (const invalid of [
+      "status=invited",
+      "after=wrong",
+      "q=%00",
+      "team=wrong",
+      "role=owner",
+    ]) {
+      assert.equal((await api(route + "?" + invalid, manager)).status, 400);
+    }
+    const other = await (
+      await api("workspaces/" + alternate.id + "/admin/members", manager)
+    ).json();
+    assert.deepEqual(other.counts, {
+      registered: 1,
+      active: 1,
+      suspended: 0,
+      revoked: 0,
+    });
+    await owner.query(
+      "UPDATE workspace_member_directory_readers SET expires_at=now()-interval '1 second' WHERE workspace_id=$1 AND user_id=$2",
+      [home.id, managerId],
+    );
+    assert.equal(
+      (await api(teamPath + "&after=" + teamFirst.next, manager)).status,
+      403,
+    );
+    assert.equal(await capabilities(manager), false);
+    await owner.query(
+      "UPDATE workspace_member_directory_readers SET expires_at=NULL WHERE workspace_id=$1 AND user_id=$2",
+      [home.id, managerId],
+    );
+    await owner.query(
+      "DELETE FROM workspace_member_directory_readers WHERE workspace_id=$1 AND user_id=$2",
+      [home.id, managerId],
+    );
+    assert.equal((await api(route, manager)).status, 403);
+    assert.equal(
+      (await api("workspaces/" + alternate.id + "/admin/members", manager))
+        .status,
+      200,
+    );
+  } finally {
+    await owner.end();
+  }
+});
+
+test("ADM-05 / FILE-04 · delegated usage reconciles category and lifecycle byte totals", async () => {
+  const manager = await signup();
+  const [home, other] = (await (await api("me", manager)).json()).workspaces;
+  const root = "workspaces/" + home.id;
+  const usagePath = root + "/storage/usage";
+  if (!process.env.S3_ENDPOINT) {
+    assert.equal((await api(usagePath, manager)).status, 403);
+    return;
+  }
+  await client.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [home.id, userB],
+  );
+  const note = await api(root + "/notes", tokenB, "POST", {
+    title: "Private note fixture",
+    content: "Private note content",
+  });
+  assert.equal(note.status, 201);
+  const noteId = (await note.json()).id;
+  const taskId = (await (await api(root + "/overview", manager)).json())
+    .tasks[0].id;
+  const folderId = randomUUID();
+  const folder = root + "/storage/folders/" + folderId;
+  assert.equal(
+    (
+      await api(folder, manager, "PUT", {
+        name: "Breakdown fixture",
+        scope: "personal",
+        access_mode: "read",
+        revision: 0,
+      })
+    ).status,
+    200,
+  );
+  const noteFile = root + "/notes/" + noteId + "/attachments/" + randomUUID();
+  const taskFile = root + "/tasks/" + taskId + "/attachments/" + randomUUID();
+  const libraryFile = folder + "/files/" + randomUUID();
+  const payload = (body) => ({
+    filename: "usage-fixture.txt",
+    data: Buffer.from(body).toString("base64"),
+  });
+  assert.equal(
+    (await api(noteFile, tokenB, "PUT", payload("note"))).status,
+    200,
+  );
+  assert.equal(
+    (await api(taskFile, manager, "PUT", payload("task trash"))).status,
+    200,
+  );
+  assert.equal((await api(taskFile, manager, "DELETE")).status, 200);
+  assert.equal(
+    (await api(libraryFile, manager, "PUT", payload("library bytes"))).status,
+    200,
+  );
+  assert.equal((await api(noteFile, manager)).status, 404);
+  assert.equal((await api(usagePath, tokenB)).status, 403);
+  assert.equal(
+    (await api("workspaces/" + other.id + "/storage/usage", tokenB)).status,
+    403,
+  );
+
+  const {
+    rows: [{ user_id: managerId }],
+  } = await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+    createHash("sha256").update(manager.split("=")[1]).digest("hex"),
+  ]);
+  const config = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const admin = new pg.Client({
+    host: "127.0.0.1",
+    port: 54318,
+    user: "local_owner",
+    password: config.admin,
+    database: "postgres",
+  });
+  await admin.connect();
+  try {
+    await admin.query(
+      "INSERT INTO note_attachments(workspace_id,folder_id,owner_id,id,filename,size_bytes,digest,object_id) VALUES($1,$2,$3,$4,'pending.txt',7,$5,gen_random_uuid())",
+      [home.id, folderId, managerId, randomUUID(), "0".repeat(64)],
+    );
+    await admin.query(
+      "UPDATE note_attachments SET purging=true WHERE workspace_id=$1 AND id=$2",
+      [home.id, taskFile.split("/").at(-1)],
+    );
+    const response = await api(usagePath, manager);
+    assert.equal(response.status, 200);
+    const usage = await response.json();
+    const category = (category, active, reserved, trash) => ({
+      category,
+      used_bytes: String(active + reserved + trash),
+      active_bytes: String(active),
+      reserved_bytes: String(reserved),
+      trash_bytes: String(trash),
+    });
+    assert.deepEqual(usage.categories, [
+      category("notes", 4, 0, 0),
+      category("tasks", 0, 0, 10),
+      category("library", 13, 7, 0),
+    ]);
+    assert.equal(usage.used_bytes, "34");
+    assert.equal(usage.days[0].used_bytes, usage.used_bytes);
+    assert.equal(
+      (await (await api(root + "/overview", manager)).json()).metrics.storage
+        .usedBytes,
+      usage.used_bytes,
+    );
+    assert.doesNotMatch(
+      JSON.stringify(usage),
+      /usage-fixture|Private note|pending\.txt/,
+    );
+    const otherUsage = await (
+      await api("workspaces/" + other.id + "/storage/usage", manager)
+    ).json();
+    assert.deepEqual(
+      otherUsage.categories,
+      ["notes", "tasks", "library"].map((kind) => category(kind, 0, 0, 0)),
+    );
+
+    await admin.query(
+      "DELETE FROM workspace_storage_managers WHERE workspace_id=$1 AND user_id=$2",
+      [home.id, managerId],
+    );
+    assert.equal((await api(usagePath, manager)).status, 403);
+    assert.equal((await api(libraryFile, manager)).status, 200);
+    assert.equal(
+      (await api("workspaces/" + other.id + "/storage/usage", manager)).status,
+      200,
+    );
+  } finally {
+    await admin.end();
+  }
+});
+
+test("ADM-02 / AUTH-08 / AC-04 · delegated membership status is versioned, audited and workspace-local", async () => {
+  let operator = await signup();
+  const member = await signup();
+  const outsider = await signup();
+  const [home, alternate] = (await (await api("me", operator)).json())
+    .workspaces;
+  const originalWorkspaces = (await (await api("me", member)).json())
+    .workspaces;
+  const sessionDigest = (token) =>
+    createHash("sha256").update(token.split("=")[1]).digest("hex");
+  const identity = async (token) =>
+    (
+      await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+        sessionDigest(token),
+      ])
+    ).rows[0].user_id;
+  const operatorId = await identity(operator);
+  const memberId = await identity(member);
+  const outsiderId = await identity(outsider);
+  const base = "workspaces/" + home.id;
+  const directoryPath = base + "/admin/members";
+  const statusPath = directoryPath + "/" + memberId + "/status";
+  const change = (status, revision, actor = operator) =>
+    api(statusPath, actor, "PUT", { status, revision });
+  const inspect = async () =>
+    (await (await api(directoryPath, operator)).json()).members.find(
+      (row) => row.id === memberId,
+    );
+  const config = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const owner = new pg.Client({
+    host: "127.0.0.1",
+    port: 54318,
+    database: "postgres",
+    user: "local_owner",
+    password: config.admin,
+  });
+  await owner.connect();
+  try {
+    await owner.query(
+      "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+      [home.id, memberId],
+    );
+    await owner.query(
+      "INSERT INTO workspace_member_directory_readers(workspace_id,user_id) VALUES($1,$2)",
+      [home.id, memberId],
+    );
+    assert.equal((await change("suspended", 1)).status, 403);
+    assert.equal((await change("suspended", 1, member)).status, 403);
+    await owner.query(
+      "DELETE FROM workspace_member_directory_readers WHERE workspace_id=$1 AND user_id=$2",
+      [home.id, memberId],
+    );
+    await owner.query(
+      "INSERT INTO workspace_membership_lifecycle_grants(workspace_id,operator_id,member_id) VALUES($1,$2,$3)",
+      [home.id, operatorId, memberId],
+    );
+    assert.equal((await inspect()).canChangeStatus, true);
+    assert.equal(
+      (
+        await api(
+          directoryPath + "/" + operatorId + "/status",
+          operator,
+          "PUT",
+          { status: "suspended", revision: 1 },
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await api(
+          directoryPath + "/" + outsiderId + "/status",
+          operator,
+          "PUT",
+          { status: "suspended", revision: 1 },
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await api(
+          "workspaces/" +
+            alternate.id +
+            "/admin/members/" +
+            memberId +
+            "/status",
+          operator,
+          "PUT",
+          { status: "suspended", revision: 1 },
+        )
+      ).status,
+      403,
+    );
+    assert.equal((await change("removed", 1)).status, 400);
+    await assert.rejects(
+      client.query(
+        "UPDATE memberships SET active=false WHERE workspace_id=$1 AND user_id=$2",
+        [home.id, memberId],
+      ),
+      { code: "42501" },
+    );
+    const sql =
+      "SELECT outcome FROM change_membership_status($1,$2,false,1,$3)";
+    assert.equal(
+      (await client.query(sql, [home.id, memberId, sessionDigest(operator)]))
+        .rows[0].outcome,
+      "denied",
+    );
+    await owner.query(
+      "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE digest=$1",
+      [sessionDigest(operator)],
+    );
+    assert.equal((await change("suspended", 1)).status, 428);
+    await client.query("BEGIN");
+    try {
+      await client.query(
+        "SELECT set_config('app.workspace_id',$1,true),set_config('app.user_id',$2,true)",
+        [home.id, operatorId],
+      );
+      assert.equal(
+        (await client.query(sql, [home.id, memberId, sessionDigest(operator)]))
+          .rows[0].outcome,
+        "denied",
+      );
+    } finally {
+      await client.query("ROLLBACK");
+    }
+    const confirmed = await api("auth/local/confirm", operator, "POST");
+    assert.equal(confirmed.status, 204);
+    operator = confirmed.headers.get("set-cookie").split(";")[0];
+    await owner.query(
+      "UPDATE sessions SET membership_mfa=false WHERE digest=$1",
+      [sessionDigest(operator)],
+    );
+    assert.equal((await change("suspended", 1)).status, 428);
+    const verified = await api("auth/local/confirm", operator, "POST");
+    assert.equal(verified.status, 204);
+    operator = verified.headers.get("set-cookie").split(";")[0];
+
+    const note = await api(base + "/notes", member, "POST", {
+      title: "Membership revocation fixture",
+      content: "Synthetic note",
+    });
+    assert.equal(note.status, 201);
+    const notePath = base + "/notes/" + (await note.json()).id;
+    let file;
+    if (process.env.S3_ENDPOINT) {
+      file = notePath + "/attachments/" + randomUUID();
+      assert.equal(
+        (
+          await api(file, member, "PUT", {
+            filename: "membership.txt",
+            data: Buffer.from("Synthetic bytes").toString("base64"),
+          })
+        ).status,
+        200,
+      );
+      assert.equal((await api(file, member)).status, 200);
+    }
+    const attempts = await Promise.all([
+      change("suspended", 1),
+      change("suspended", 1),
+    ]);
+    for (const result of attempts) {
+      assert.equal(result.status, 200);
+      assert.deepEqual(await result.json(), {
+        status: "suspended",
+        revision: 2,
+      });
+    }
+    assert.equal((await inspect()).status, "suspended");
+    for (const path of [
+      base + "/overview",
+      base + "/search",
+      notePath,
+      ...(file ? [file] : []),
+    ])
+      assert.equal((await api(path, member)).status, 403);
+    assert.deepEqual(
+      (await (await api("me", member)).json()).workspaces,
+      originalWorkspaces,
+    );
+    assert.equal(
+      (
+        await api(
+          "workspaces/" + originalWorkspaces[0].id + "/overview",
+          member,
+        )
+      ).status,
+      200,
+    );
+    assert.equal((await api(notePath, operator)).status, 404);
+
+    assert.equal((await change("active", 1)).status, 409);
+    const restored = await change("active", 2);
+    assert.equal(restored.status, 200);
+    assert.deepEqual(await restored.json(), { status: "active", revision: 3 });
+    assert.equal((await api(notePath, member)).status, 200);
+    if (file) assert.equal((await api(file, member)).status, 200);
+    assert.equal((await change("suspended", 1)).status, 409);
+
+    await owner.query(
+      "UPDATE workspace_membership_lifecycle_grants SET expires_at=now()-interval '1 second' WHERE workspace_id=$1 AND operator_id=$2 AND member_id=$3",
+      [home.id, operatorId, memberId],
+    );
+    assert.equal((await inspect()).canChangeStatus, false);
+    assert.equal((await change("suspended", 3)).status, 403);
+    await owner.query(
+      "UPDATE workspace_membership_lifecycle_grants SET expires_at=NULL WHERE workspace_id=$1 AND operator_id=$2 AND member_id=$3",
+      [home.id, operatorId, memberId],
+    );
+    await owner.query(
+      "INSERT INTO workspace_team_managers(workspace_id,user_id) VALUES($1,$2)",
+      [home.id, memberId],
+    );
+    assert.equal((await inspect()).canChangeStatus, false);
+    assert.equal((await change("suspended", 3)).status, 403);
+    await owner.query(
+      "DELETE FROM workspace_team_managers WHERE workspace_id=$1 AND user_id=$2",
+      [home.id, memberId],
+    );
+    await owner.query(
+      "DELETE FROM workspace_membership_lifecycle_grants WHERE workspace_id=$1 AND operator_id=$2 AND member_id=$3",
+      [home.id, operatorId, memberId],
+    );
+    assert.equal((await change("suspended", 3)).status, 403);
+
+    const audit = await owner.query(
+      "SELECT actor_id,revision,active FROM workspace_membership_status_events WHERE workspace_id=$1 AND member_id=$2 ORDER BY revision",
+      [home.id, memberId],
+    );
+    assert.deepEqual(audit.rows, [
+      { actor_id: operatorId, revision: 2, active: false },
+      { actor_id: operatorId, revision: 3, active: true },
+    ]);
+    await assert.rejects(
+      client.query("SELECT * FROM workspace_membership_status_events"),
+      { code: "42501" },
+    );
+  } finally {
+    await owner.end();
+  }
+});
+
+test("ADM-07 / AUTH-08 / SEC-07 · membership audit reads require a live scoped grant and fresh MFA", async () => {
+  const operator = await signup();
+  let auditor = await signup();
+  const [home, other] = (await (await api("me", operator)).json()).workspaces;
+  const primary = "workspaces/" + home.id;
+  const alternate = "workspaces/" + other.id;
+  const directoryPath = primary + "/admin/members";
+  const route = primary + "/admin/audit";
+  const tokenDigest = (token) =>
+    createHash("sha256").update(token.split("=")[1]).digest("hex");
+  const identity = async (token) =>
+    (
+      await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+        tokenDigest(token),
+      ])
+    ).rows[0].user_id;
+  const operatorId = await identity(operator);
+  const auditorId = await identity(auditor);
+  const initial = await (await api(route, operator)).json();
+  assert.deepEqual(initial, { events: [], next: null });
+  const { members } = await (await api(directoryPath, operator)).json();
+  const subject = members.find((entry) => entry.canChangeStatus);
+  assert.ok(subject);
+  const statusPath = directoryPath + "/" + subject.id + "/status";
+  const change = (status, revision, actor = operator) =>
+    api(statusPath, actor, "PUT", { status, revision });
+
+  const config = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const owner = new pg.Client({
+    host: "127.0.0.1",
+    port: 54318,
+    database: "postgres",
+    user: "local_owner",
+    password: config.admin,
+  });
+  await owner.connect();
+  try {
+    await owner.query(
+      "DELETE FROM workspace_membership_audit_readers WHERE workspace_id=$1 AND user_id=$2",
+      [home.id, operatorId],
+    );
+    await owner.query(
+      "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+      [home.id, auditorId],
+    );
+    assert.equal((await api(route, operator)).status, 403);
+    assert.equal((await api(route, auditor)).status, 403);
+    assert.equal((await api(route)).status, 401);
+    await owner.query(
+      "INSERT INTO workspace_membership_audit_readers(workspace_id,user_id) VALUES($1,$2)",
+      [home.id, auditorId],
+    );
+    const overview = await (await api(primary + "/overview", auditor)).json();
+    assert.equal(overview.canReadMembershipAudit, true);
+    assert.equal(overview.canReadMemberDirectory, false);
+    assert.equal((await api(directoryPath, auditor)).status, 403);
+    assert.equal((await change("suspended", 1, auditor)).status, 403);
+
+    for (let revision = 1; revision <= 52; revision++) {
+      const next = revision % 2 ? "suspended" : "active";
+      const updated = await change(next, revision);
+      assert.equal(updated.status, 200);
+      assert.deepEqual(await updated.json(), {
+        status: next,
+        revision: revision + 1,
+      });
+    }
+    const first = await (await api(route, auditor)).json();
+    assert.equal(first.events.length, 50);
+    assert.ok(first.next);
+    assert.equal(first.events[0].revision, 53);
+    assert.equal(first.events[0].status, "active");
+    assert.equal(first.events[0].actor_id, operatorId);
+    assert.equal(first.events[0].member_id, subject.id);
+    assert.equal(first.events[0].member_name, subject.name);
+    assert.deepEqual(Object.keys(first.events[0]).sort(), [
+      "actor_id",
+      "actor_name",
+      "member_id",
+      "member_name",
+      "occurred_at",
+      "revision",
+      "status",
+    ]);
+    assert.ok(Number.isFinite(Date.parse(first.events[0].occurred_at)));
+    assert.equal((await change("suspended", 53)).status, 200);
+    const earlier = route + "?before=" + encodeURIComponent(first.next);
+    const second = await (await api(earlier, auditor)).json();
+    assert.deepEqual(
+      second.events.map((item) => item.revision),
+      [3, 2],
+    );
+    assert.equal(second.next, null);
+    assert.equal(
+      new Set([...first.events, ...second.events].map((item) => item.revision))
+        .size,
+      52,
+    );
+    const filtered = await (
+      await api(route + "?status=suspended", auditor)
+    ).json();
+    assert.equal(filtered.events.length, 27);
+    assert.ok(filtered.events.every((event) => event.status === "suspended"));
+    assert.equal((await api(route + "?status=invalid", auditor)).status, 400);
+    assert.equal((await api(route + "?before=broken", auditor)).status, 400);
+    assert.equal((await api(alternate + "/admin/audit", auditor)).status, 403);
+    assert.equal(
+      (
+        await api(
+          alternate + "/admin/audit?before=" + encodeURIComponent(first.next),
+          operator,
+        )
+      ).status,
+      400,
+    );
+    assert.deepEqual(
+      await (await api(alternate + "/admin/audit", operator)).json(),
+      { events: [], next: null },
+    );
+
+    await owner.query(
+      "UPDATE sessions SET membership_mfa=false WHERE digest=$1",
+      [tokenDigest(auditor)],
+    );
+    assert.equal((await api(earlier, auditor)).status, 428);
+    const refreshed = await api("auth/local/confirm", auditor, "POST");
+    assert.equal(refreshed.status, 204);
+    auditor = refreshed.headers.get("set-cookie").split(";")[0];
+    assert.equal((await api(earlier, auditor)).status, 200);
+    await owner.query(
+      "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE digest=$1",
+      [tokenDigest(auditor)],
+    );
+    assert.equal((await api(route, auditor)).status, 428);
+    await owner.query(
+      "UPDATE workspace_membership_audit_readers SET expires_at=now()-interval '1 second' WHERE workspace_id=$1 AND user_id=$2",
+      [home.id, auditorId],
+    );
+    assert.equal((await api(earlier, auditor)).status, 403);
+    await owner.query(
+      "DELETE FROM workspace_membership_audit_readers WHERE workspace_id=$1 AND user_id=$2",
+      [home.id, auditorId],
+    );
+    assert.equal((await api(route, auditor)).status, 403);
+
+    await owner.query(
+      "INSERT INTO workspace_membership_audit_readers(workspace_id,user_id) VALUES($1,$2)",
+      [home.id, subject.id],
+    );
+    assert.equal((await change("active", 54)).status, 403);
+    await assert.rejects(
+      client.query(
+        "SELECT * FROM read_workspace_membership_audit($1,$2,NULL,NULL,NULL)",
+        [home.id, tokenDigest(auditor)],
+      ),
+      { code: "42501" },
+    );
+    await assert.rejects(
+      client.query(
+        "DELETE FROM workspace_membership_status_events WHERE workspace_id=$1",
+        [home.id],
+      ),
+      { code: "42501" },
+    );
+  } finally {
+    await owner.end();
+  }
+});
+
+test("ADM-02 / ADM-07 / AC-04 · terminal revocation preserves the audit and other workspaces", async () => {
+  const operator = await signup();
+  const member = await signup();
+  const [home, otherOperatorWorkspace] = (
+    await (await api("me", operator)).json()
+  ).workspaces;
+  const otherWorkspaces = (await (await api("me", member)).json()).workspaces;
+  const key = (token) =>
+    createHash("sha256").update(token.split("=")[1]).digest("hex");
+  const identity = async (token) =>
+    (
+      await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+        key(token),
+      ])
+    ).rows[0].user_id;
+  const operatorId = await identity(operator);
+  const memberId = await identity(member);
+  const root = "workspaces/" + home.id;
+  const directoryPath = root + "/admin/members";
+  const auditPath = root + "/admin/audit";
+  const statusPath = directoryPath + "/" + memberId + "/status";
+  const change = (status, revision, actor = operator) =>
+    api(statusPath, actor, "PUT", { status, revision });
+  const config = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const owner = new pg.Client({
+    host: "127.0.0.1",
+    port: 54318,
+    database: "postgres",
+    user: "local_owner",
+    password: config.admin,
+  });
+  await owner.connect();
+  try {
+    await owner.query(
+      "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+      [home.id, memberId],
+    );
+    assert.equal((await change("revoked", 1)).status, 403);
+    assert.equal((await change("revoked", 1, member)).status, 403);
+    await owner.query(
+      "INSERT INTO workspace_membership_lifecycle_grants(workspace_id,operator_id,member_id) VALUES($1,$2,$3)",
+      [home.id, operatorId, memberId],
+    );
+    assert.equal(
+      (
+        await api(
+          "workspaces/" +
+            otherOperatorWorkspace.id +
+            "/admin/members/" +
+            memberId +
+            "/status",
+          operator,
+          "PUT",
+          { status: "revoked", revision: 1 },
+        )
+      ).status,
+      403,
+    );
+    const note = await api(root + "/notes", member, "POST", {
+      title: "Revocation fixture",
+      content: "Scoped synthetic note",
+    });
+    assert.equal(note.status, 201);
+    const notePath = root + "/notes/" + (await note.json()).id;
+    let file;
+    if (process.env.S3_ENDPOINT) {
+      file = notePath + "/attachments/" + randomUUID();
+      assert.equal(
+        (
+          await api(file, member, "PUT", {
+            filename: "revocation.txt",
+            data: Buffer.from("Synthetic file").toString("base64"),
+          })
+        ).status,
+        200,
+      );
+    }
+    assert.equal((await change("suspended", 1)).status, 200);
+    assert.equal((await change("revoked", 1)).status, 409);
+    await owner.query(
+      "UPDATE sessions SET membership_mfa=false WHERE digest=$1",
+      [key(operator)],
+    );
+    assert.equal((await change("revoked", 2)).status, 428);
+    await owner.query(
+      "UPDATE sessions SET membership_mfa=true WHERE digest=$1",
+      [key(operator)],
+    );
+    const duplicate = await Promise.all([
+      change("revoked", 2),
+      change("revoked", 2),
+    ]);
+    for (const result of duplicate) {
+      assert.equal(result.status, 200);
+      assert.deepEqual(await result.json(), { status: "revoked", revision: 3 });
+    }
+    for (const status of ["active", "suspended"])
+      assert.equal((await change(status, 3)).status, 409);
+    await assert.rejects(
+      owner.query(
+        "UPDATE memberships SET active=true,revoked_at=NULL WHERE workspace_id=$1 AND user_id=$2",
+        [home.id, memberId],
+      ),
+      { code: "23514" },
+    );
+
+    const revoked = await (
+      await api(directoryPath + "?status=revoked", operator)
+    ).json();
+    assert.deepEqual(revoked.counts, {
+      registered: 3,
+      active: 2,
+      suspended: 0,
+      revoked: 1,
+    });
+    assert.deepEqual(
+      revoked.members.map(({ id, status, revision, canChangeStatus }) => [
+        id,
+        status,
+        revision,
+        canChangeStatus,
+      ]),
+      [[memberId, "revoked", 3, false]],
+    );
+    assert.deepEqual(
+      (await (await api(directoryPath + "?status=suspended", operator)).json())
+        .members,
+      [],
+    );
+    for (const path of [
+      root + "/overview",
+      root + "/search",
+      notePath,
+      ...(file ? [file] : []),
+    ])
+      assert.equal((await api(path, member)).status, 403);
+    assert.deepEqual(
+      (await (await api("me", member)).json()).workspaces,
+      otherWorkspaces,
+    );
+    assert.equal(
+      (await api("workspaces/" + otherWorkspaces[0].id + "/overview", member))
+        .status,
+      200,
+    );
+
+    const logged = await (await api(auditPath, operator)).json();
+    assert.deepEqual(
+      logged.events.map((event) => [
+        event.actor_id,
+        event.member_id,
+        event.status,
+        event.revision,
+      ]),
+      [
+        [operatorId, memberId, "revoked", 3],
+        [operatorId, memberId, "suspended", 2],
+      ],
+    );
+    const report = await (
+      await api(auditPath + "?status=revoked", operator)
+    ).json();
+    assert.deepEqual(report.events, [logged.events[0]]);
+    await client.query("BEGIN");
+    try {
+      await client.query(
+        "SELECT set_config('app.workspace_id',$1,true),set_config('app.user_id',$2,true)",
+        [home.id, operatorId],
+      );
+      const legacyAudit = await client.query(
+        "SELECT status FROM read_workspace_membership_audit($1,$2,NULL,NULL,NULL)",
+        [home.id, key(operator)],
+      );
+      assert.deepEqual(legacyAudit.rows, [{ status: "suspended" }]);
+      const legacyChange = await client.query(
+        "SELECT outcome FROM change_membership_status($1,$2,true,3,$3)",
+        [home.id, memberId, key(operator)],
+      );
+      assert.equal(legacyChange.rows[0].outcome, "conflict");
+    } finally {
+      await client.query("ROLLBACK");
+    }
+    const demo = (
+      await (await api(directoryPath, operator)).json()
+    ).members.find((row) => row.name === "Collaboratore demo");
+    const direct = await api(
+      directoryPath + "/" + demo.id + "/status",
+      operator,
+      "PUT",
+      { status: "revoked", revision: demo.revision },
+    );
+    assert.equal(direct.status, 200);
+    assert.deepEqual(await direct.json(), {
+      status: "revoked",
+      revision: demo.revision + 1,
+    });
+  } finally {
+    await owner.end();
+  }
+});
+
+test("AUTH-02 / ADM-01/02 · invitation issuance, listing and cancellation stay in the workspace", async () => {
+  const operator = await signup();
+  const peer = await signup();
+  const [home, other] = (await (await api("me", operator)).json()).workspaces;
+  const root = "workspaces/" + home.id;
+  const route = root + "/admin/invitations";
+  const email = "Invitee+QA@example.invalid";
+  const sessionDigest = (token) =>
+    createHash("sha256").update(token.split("=")[1]).digest("hex");
+  const peerIdentity = (
+    await client.query("SELECT user_id FROM sessions WHERE digest=$1", [
+      sessionDigest(peer),
+    ])
+  ).rows[0].user_id;
+  await client.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [home.id, peerIdentity],
+  );
+  assert.equal((await api(route, peer)).status, 403);
+  assert.equal((await api(route, peer, "POST", { email })).status, 403);
+  assert.equal(
+    (await api(route, operator, "POST", { email: "wrong" })).status,
+    400,
+  );
+  const attempts = await Promise.all([
+    api(route, operator, "POST", { email }),
+    api(route, operator, "POST", { email }),
+  ]);
+  assert.deepEqual(attempts.map((result) => result.status).sort(), [201, 409]);
+  const issued = await attempts.find((result) => result.status === 201).json();
+  const url = new URL(issued.url);
+  assert.equal(url.origin, origin);
+  assert.equal(url.pathname, "/invito");
+  assert.match(url.hash, /^#[0-9a-f]{64}$/);
+  const secret = url.hash.slice(1);
+  const secretDigest = createHash("sha256").update(secret).digest("hex");
+  assert.equal(
+    (
+      await client.query(
+        "SELECT can_start_workspace_invitation($1) AS allowed",
+        [secretDigest],
+      )
+    ).rows[0].allowed,
+    true,
+  );
+  assert.equal(
+    (await api("auth/invitation", null, "POST", { token: secret })).status,
+    404,
+  );
+  const listing = await (await api(route, operator)).json();
+  assert.equal(listing.pending, 1);
+  assert.deepEqual(Object.keys(listing.invitations[0]).sort(), [
+    "email",
+    "expiresAt",
+    "id",
+    "issuedAt",
+    "status",
+  ]);
+  assert.equal(listing.invitations[0].email, email.toLowerCase());
+  assert.equal(listing.invitations[0].status, "pending");
+  assert.equal(
+    Date.parse(listing.invitations[0].expiresAt) -
+      Date.parse(listing.invitations[0].issuedAt),
+    86_400_000,
+  );
+  assert.equal(
+    (
+      await api(
+        "workspaces/" + other.id + "/admin/invitations/" + issued.id,
+        operator,
+        "DELETE",
+      )
+    ).status,
+    404,
+  );
+  assert.equal(
+    (await api(route + "/" + issued.id, operator, "DELETE")).status,
+    204,
+  );
+  assert.equal(
+    (
+      await client.query(
+        "SELECT can_start_workspace_invitation($1) AS allowed",
+        [secretDigest],
+      )
+    ).rows[0].allowed,
+    false,
+  );
+  assert.equal(
+    (await (await api(route, operator)).json()).invitations[0].status,
+    "cancelled",
+  );
+  const next = await api(route, operator, "POST", { email });
+  assert.equal(next.status, 201);
+  const { id, url: expirationLink } = await next.json();
+  const config = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const owner = new pg.Client({
+    host: "127.0.0.1",
+    port: 54318,
+    database: "postgres",
+    user: "local_owner",
+    password: config.admin,
+  });
+  await owner.connect();
+  try {
+    await owner.query(
+      "UPDATE workspace_invitations SET expires_at=now()-interval '1 second' WHERE workspace_id=$1 AND id=$2",
+      [home.id, id],
+    );
+    const expired = await (await api(route, operator)).json();
+    assert.equal(expired.pending, 0);
+    assert.equal(
+      expired.invitations.find((invitation) => invitation.id === id).status,
+      "expired",
+    );
+    const canStart = async (link) =>
+      (
+        await client.query(
+          "SELECT can_start_workspace_invitation($1) AS allowed",
+          [
+            createHash("sha256")
+              .update(new URL(link).hash.slice(1))
+              .digest("hex"),
+          ],
+        )
+      ).rows[0].allowed;
+    assert.equal(await canStart(expirationLink), false);
+    const replacement = await api(route, operator, "POST", { email });
+    assert.equal(replacement.status, 201);
+    const { url: replacementLink } = await replacement.json();
+    assert.equal(await canStart(replacementLink), true);
+    const overview = async () =>
+      (await api(root + "/overview", operator)).json();
+    assert.equal((await overview()).metrics.pendingInvitations, 1);
+    await owner.query(
+      "UPDATE sessions SET membership_mfa=false WHERE digest=$1",
+      [sessionDigest(operator)],
+    );
+    assert.equal((await api(route, operator)).status, 428);
+    const stale = await overview();
+    assert.equal(stale.metrics.pendingInvitations, null);
+    assert.ok(stale.metrics.members);
+    await owner.query(
+      "DELETE FROM workspace_invitation_managers g USING sessions s WHERE g.workspace_id=$1 AND g.user_id=s.user_id AND s.digest=$2",
+      [home.id, sessionDigest(operator)],
+    );
+    assert.equal(await canStart(replacementLink), false);
+    assert.equal((await api(route, operator)).status, 403);
+    await assert.rejects(
+      client.query("SELECT token_digest FROM workspace_invitations"),
+      { code: "42501" },
+    );
+  } finally {
+    await owner.end();
+  }
+});
+
+test("AUTH-06 · profile language and avatar are personal and survive legacy writes", async () => {
+  const user = await signup();
+  const peer = await signup();
+  const baseline = await (await api("me", user)).json();
+  const standard = {
+    name: baseline.name,
+    timezone: baseline.timezone,
+    version: baseline.version,
+  };
+  assert.deepEqual(
+    [baseline.language, baseline.avatar_color],
+    ["it", "violet"],
+  );
+  assert.equal(
+    (await api("me/profile", user, "PUT", { ...standard, language: "fr" }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (
+      await api("me/profile", user, "PUT", {
+        ...standard,
+        avatar_color: "custom",
+      })
+    ).status,
+    400,
+  );
+  const preferences = { ...standard, language: "en", avatar_color: "teal" };
+  const writes = await Promise.all([
+    api("me/profile", user, "PUT", preferences),
+    api("me/profile", user, "PUT", preferences),
+  ]);
+  assert.deepEqual(
+    writes.map((response) => response.status).sort(),
+    [200, 409],
+  );
+  const update = await api("me/profile", user, "PUT", {
+    name: "Legacy profile",
+    timezone: baseline.timezone,
+    version: baseline.version + 1,
+  });
+  assert.equal(update.status, 200);
+  const changed = await (await api("me", user)).json();
+  assert.deepEqual(
+    [changed.name, changed.language, changed.avatar_color],
+    ["Legacy profile", "en", "teal"],
+  );
+  const unchanged = await (await api("me", peer)).json();
+  assert.deepEqual(
+    [unchanged.language, unchanged.avatar_color],
+    ["it", "violet"],
   );
 });
 

@@ -1,0 +1,157 @@
+openapi: 3.1.0
+info:
+  title: Forma project overview
+  version: 1.0.0
+  description: Authorized project resources and progress under PROJ-03 and PROJ-04.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/projects/{id}/overview:
+    parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema: { type: string, format: uuid }
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getProjectOverview
+      description: Projects the caller's current visibility. Each resource keeps its own permissions and disabled modules contribute no data.
+      responses:
+        "200":
+          description: Progress, up to 20 visible resources per group, and the 10 most recent visible activity entries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Overview" }
+        "400": { description: Invalid workspace or project ID. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Projects unavailable to the caller. }
+        "404": { description: Project unavailable in the selected workspace. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  schemas:
+    Overview:
+      type: object
+      required: [progress, resources, activity]
+      properties:
+        progress:
+          type: object
+          required: [completed, total, percentage]
+          properties:
+            completed: { type: integer, minimum: 0 }
+            total:
+              {
+                type: integer,
+                minimum: 0,
+                description: Visible project tasks excluding cancelled tasks.,
+              }
+            percentage:
+              {
+                type: integer,
+                minimum: 0,
+                maximum: 100,
+                description: Rounded completed divided by total. Zero when no tasks qualify.,
+              }
+        resources:
+          type: object
+          required: [tasks, notes, events, files]
+          properties:
+            tasks:
+              {
+                type: array,
+                maxItems: 20,
+                items: { $ref: "#/components/schemas/Task" },
+              }
+            notes:
+              {
+                type: array,
+                maxItems: 20,
+                items: { $ref: "#/components/schemas/Note" },
+              }
+            events:
+              {
+                type: array,
+                maxItems: 20,
+                items: { $ref: "#/components/schemas/Event" },
+              }
+            files:
+              {
+                type: array,
+                maxItems: 20,
+                items: { $ref: "#/components/schemas/File" },
+              }
+        activity:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [id, kind, occurredAt, resource]
+            properties:
+              id: { type: string }
+              kind:
+                {
+                  type: string,
+                  enum:
+                    [
+                      task_created,
+                      task_status,
+                      task_assignment,
+                      task_comment,
+                      note_updated,
+                      event_updated,
+                      event_cancelled,
+                    ],
+                }
+              occurredAt: { type: string, format: date-time }
+              resource:
+                oneOf:
+                  - $ref: "#/components/schemas/Task"
+                  - $ref: "#/components/schemas/Note"
+                  - $ref: "#/components/schemas/Event"
+    Resource:
+      type: object
+      required: [id, title, kind]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        kind: { type: string }
+    Task:
+      allOf:
+        - $ref: "#/components/schemas/Resource"
+        - type: object
+          required: [editable]
+          properties:
+            kind: { const: task }
+            editable: { type: boolean }
+    Note:
+      allOf:
+        - $ref: "#/components/schemas/Resource"
+        - type: object
+          properties:
+            kind: { const: note }
+    Event:
+      allOf:
+        - $ref: "#/components/schemas/Resource"
+        - type: object
+          required: [day]
+          properties:
+            kind: { const: event }
+            day: { type: string, format: date }
+    File:
+      allOf:
+        - $ref: "#/components/schemas/Resource"
+        - type: object
+          required: [downloadPath]
+          properties:
+            kind: { const: file }
+            downloadPath:
+              {
+                type: string,
+                format: uri-reference,
+                description: Canonical authenticated download URL.,
+              }

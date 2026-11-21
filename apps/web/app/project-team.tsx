@@ -1,13 +1,30 @@
 import { useEffect, useState } from "react";
 import { ApiError, request } from "./model";
 
-export function FreshLogin({ confirmed }: { confirmed: () => void }) {
+export function FreshLogin({
+  confirmed,
+  membership = false,
+  bindSession = false,
+  description,
+  beforeRedirect,
+}: {
+  confirmed: () => void;
+  membership?: boolean;
+  bindSession?: boolean;
+  description?: string;
+  beforeRedirect?: () => void;
+}) {
   const [error, setError] = useState("");
   async function confirm() {
     try {
       const { local } = await request<{ local: boolean }>("auth/mode");
       if (!local) {
-        location.assign("/api/v1/auth/login?fresh=1");
+        beforeRedirect?.();
+        location.assign(
+          "/api/v1/auth/login?fresh=1" +
+            (membership ? "&membership=1" : "") +
+            (bindSession ? "&bind=1" : ""),
+        );
         return;
       }
       await request("auth/local/confirm", { method: "POST" });
@@ -19,7 +36,10 @@ export function FreshLogin({ confirmed }: { confirmed: () => void }) {
   return (
     <div>
       <p>
-        Per modificare i permessi o le assegnazioni serve un accesso recente.
+        {description ??
+          (membership
+            ? "Per proseguire, conferma l’accesso con autenticazione a più fattori."
+            : "Per modificare i permessi o le assegnazioni serve un accesso recente.")}
       </p>
       <button className="secondary" type="button" onClick={confirm}>
         Conferma accesso
@@ -36,6 +56,7 @@ const labels = {
   outside: "Fuori dal team",
   removed: "Fuori dal team",
 };
+const unassignedFilter = "unassigned";
 interface Person {
   id: string;
   name: string;
@@ -63,10 +84,12 @@ export function ProjectTeam({
   path,
   expire,
   changed,
+  openDiscussion,
 }: {
   path: string;
   expire: () => void;
   changed: () => void;
+  openDiscussion: (task: { id: string; title: string }) => void;
 }) {
   const [team, setTeam] = useState<Team | null>(null);
   const [generation, refresh] = useState(0);
@@ -75,6 +98,7 @@ export function ProjectTeam({
   const [error, setError] = useState(""),
     [status, setStatus] = useState("");
   const [candidate, setCandidate] = useState("");
+  const [assigneeFilter, setAssigneeFilter] = useState("");
   useEffect(() => {
     const recheck = () => refresh((n) => n + 1);
     window.addEventListener("focus", recheck);
@@ -86,12 +110,21 @@ export function ProjectTeam({
       (data) => {
         if (!controller.signal.aborted) {
           setTeam(data);
+          setAssigneeFilter((filter) =>
+            filter === unassignedFilter ||
+            data.people.some(
+              (person) => person.id === filter && person.role !== "outside",
+            )
+              ? filter
+              : "",
+          );
           setBusy(false);
         }
       },
       (e) => {
         if (controller.signal.aborted) return;
         setTeam(null);
+        setAssigneeFilter("");
         setBusy(false);
         if (e instanceof ApiError && e.status === 401) expire();
         else
@@ -135,6 +168,14 @@ export function ProjectTeam({
   const roster = team?.people.filter((p) => p.role !== "outside") ?? [];
   const candidates =
     team?.people.filter((p) => p.role === "outside" && p.active) ?? [];
+  const tasks = team?.tasks ?? [];
+  const visibleTasks = assigneeFilter
+    ? tasks.filter(
+        (task) =>
+          task.assignee_id ===
+          (assigneeFilter === unassignedFilter ? null : assigneeFilter),
+      )
+    : tasks;
   return (
     <div className="project-team">
       {error && (
@@ -238,11 +279,46 @@ export function ProjectTeam({
             </form>
           )}
           <h3>Attività condivise</h3>
-          {team.tasks.length ? (
+          {tasks.length > 0 && (
+            <label className="project-team-assignee-filter">
+              Filtra per assegnatario
+              <select
+                value={assigneeFilter}
+                onChange={(event) => setAssigneeFilter(event.target.value)}
+              >
+                <option value="">Tutti</option>
+                <option value={unassignedFilter}>Da assegnare</option>
+                {roster.map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {person.name}
+                    {!person.active && " · Sospeso"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <p
+            role="status"
+            className={visibleTasks.length ? "visually-hidden" : undefined}
+          >
+            {visibleTasks.length > 0
+              ? `${visibleTasks.length} ${visibleTasks.length === 1 ? "attività condivisa" : "attività condivise"}`
+              : tasks.length > 0
+                ? "Nessuna attività corrisponde al filtro."
+                : "Nessuna attività condivisa."}
+          </p>
+          {visibleTasks.length > 0 && (
             <ul>
-              {team.tasks.map((t) => (
+              {visibleTasks.map((t) => (
                 <li key={t.id}>
-                  <span>{t.title}</span>
+                  <button
+                    className="text-btn"
+                    type="button"
+                    aria-label={"Commenti di " + t.title}
+                    onClick={() => openDiscussion(t)}
+                  >
+                    {t.title}
+                  </button>
                   <select
                     aria-label={"Assegnatario di " + t.title}
                     value={t.assignee_id ?? ""}
@@ -268,8 +344,6 @@ export function ProjectTeam({
                 </li>
               ))}
             </ul>
-          ) : (
-            <p>Nessuna attività condivisa.</p>
           )}
           {team.changes.length > 0 && (
             <details>

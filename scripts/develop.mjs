@@ -33,6 +33,15 @@ const env = {
   NEXT_TELEMETRY_DISABLED: "1",
 };
 const attachmentSettings = {};
+delete env.AUTH_TRUSTED_CLIENT_IP_KEY;
+const invitationMailTokenKey = env.INVITATION_MAIL_TOKEN_KEY;
+for (const key of [
+  "INVITATION_MAIL_TOKEN_KEY",
+  "INVITATION_MAIL_DATABASE_URL",
+  "INVITATION_MAIL_FROM",
+  "INVITATION_SMTP_URL",
+])
+  delete env[key];
 for (const key of [
   "S3_ENDPOINT",
   "S3_BUCKET",
@@ -74,6 +83,7 @@ if (code !== 0) await stop(1);
 launch(["apps/api/dist/main.js"], {
   ...env,
   ...attachmentSettings,
+  INVITATION_MAIL_TOKEN_KEY: invitationMailTokenKey,
   DATABASE_URL: db.url,
 });
 let ready = false;

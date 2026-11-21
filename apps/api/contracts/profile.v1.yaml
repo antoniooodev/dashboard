@@ -1,0 +1,94 @@
+openapi: 3.1.0
+info:
+  title: Forma personal profile
+  version: 1.1.0
+  description: Personal profile preferences under AUTH-06 P0.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /me:
+    get:
+      operationId: getPersonalProfile
+      description: Returns the current account's preferences and active workspace memberships. Accounts without saved preferences receive revision zero and the defaults.
+      responses:
+        "200":
+          description: Current profile.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonalProfile" }
+        "401": { description: Active session required. }
+  /me/profile:
+    put:
+      operationId: updatePersonalProfile
+      description: Updates the caller's own profile at the supplied revision. Omitted personal preferences retain their saved values and use defaults on the initial write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileUpdate" }
+      responses:
+        "200":
+          description: Saved preferences and updated revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Preferences" }
+        "400": { description: Invalid name, timezone, preference or revision. }
+        "401": { description: Active session required. }
+        "403": { description: Invalid request origin. }
+        "409": { description: Profile revision changed. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  schemas:
+    ProfileUpdate:
+      type: object
+      required: [name, timezone, version]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        timezone: { type: string, minLength: 1, maxLength: 80 }
+        version: { type: integer, minimum: 0 }
+        event_reminders: { type: boolean, default: true }
+        task_deadline_notices: { type: boolean, default: true }
+        calendar_notices:
+          {
+            type: boolean,
+            default: true,
+            description: Show calendar invitations and updates in the inbox and overview.,
+          }
+        task_assignment_notices:
+          {
+            type: boolean,
+            default: true,
+            description: Show task assignment notices in the inbox and overview.,
+          }
+        language: { type: string, enum: [it, en], default: it }
+        avatar_color:
+          { type: string, enum: [violet, blue, teal, amber], default: violet }
+    Preferences:
+      allOf:
+        - $ref: "#/components/schemas/ProfileUpdate"
+        - required:
+            [
+              event_reminders,
+              task_deadline_notices,
+              calendar_notices,
+              task_assignment_notices,
+              language,
+              avatar_color,
+            ]
+    PersonalProfile:
+      allOf:
+        - $ref: "#/components/schemas/Preferences"
+        - type: object
+          required: [workspaces]
+          properties:
+            workspaces:
+              type: array
+              items:
+                type: object
+                required: [id, name]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }

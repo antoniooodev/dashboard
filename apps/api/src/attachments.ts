@@ -135,16 +135,37 @@ function decodeFile(body: { filename: string; data: string }) {
   return { bytes, contentType, digest };
 }
 abstract class StoredFilesController {
-  abstract readonly module: "notes" | "storage";
-  abstract readonly parentColumn: "page_id" | "folder_id";
-  async access(db: PoolClient, w: string, id: string, readOnly = false) {
-    if (this.module === "notes") return pageAccess(db, w, id, readOnly);
+  abstract readonly module: "notes" | "storage" | "tasks";
+  abstract readonly parentColumn: "page_id" | "folder_id" | "task_id";
+  async access(
+    db: PoolClient,
+    w: string,
+    id: string,
+    action: "read" | "manage" | "upload" = "manage",
+  ) {
+    if (this.module === "notes")
+      return pageAccess(db, w, id, action === "read");
+    if (this.module === "tasks") {
+      if (
+        !(
+          await db.query(
+            "SELECT 1 FROM tasks WHERE workspace_id=$1 AND id=$2 AND (NOT $3::boolean OR NOT shared OR assignee_id=app_user_id())",
+            [w, id, action === "upload"],
+          )
+        ).rowCount
+      )
+        throw new NotFoundException();
+      return Boolean(
+        storage &&
+        (await db.query("SELECT 1 WHERE storage_enabled($1)", [w])).rowCount,
+      );
+    }
     if (
       !(
         await db.query("SELECT 1 WHERE can_access_folder($1,$2,$3)", [
           w,
           id,
-          !readOnly,
+          action !== "read",
         ])
       ).rowCount
     )
@@ -153,7 +174,11 @@ abstract class StoredFilesController {
   }
   objectKey(w: string, parent: string, id: string) {
     return (
-      this.module === "storage" ? [w, "folders", parent, id] : [w, parent, id]
+      this.module === "storage"
+        ? [w, "folders", parent, id]
+        : this.module === "tasks"
+          ? [w, "tasks", parent, id]
+          : [w, parent, id]
     )
       .join("/")
       .toLowerCase();
@@ -165,7 +190,7 @@ abstract class StoredFilesController {
     @Param("page", ParseUUIDPipe) page: string,
   ) {
     return inWorkspace(session(req), w, this.module, async (db) => {
-      const enabled = await this.access(db, w, page, true);
+      const enabled = await this.access(db, w, page, "read");
       return {
         enabled,
         ...(enabled
@@ -181,7 +206,9 @@ abstract class StoredFilesController {
         files: enabled
           ? (
               await db.query(
-                `SELECT id,filename,size_bytes,file_revision,replacement_for,expected_revision,ready,trashed_at,purging,shared_with_page,sharing_revision FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 ORDER BY filename,id`,
+                `SELECT id,filename,size_bytes,file_revision,replacement_for,expected_revision,ready,trashed_at,purging,shared_with_page,sharing_revision
+                 ${this.module === "tasks" ? ",shared_with_task,owner_id=app_user_id() AS can_manage" : ""}
+                 FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 ORDER BY filename,id`,
                 [w, page],
               )
             ).rows
@@ -199,7 +226,8 @@ abstract class StoredFilesController {
     const { bytes, contentType, digest } = decodeFile(body);
     const token = session(req);
     const ready = await inWorkspace(token, w, this.module, async (db, user) => {
-      if (!(await this.access(db, w, page))) throw new NotFoundException();
+      if (!(await this.access(db, w, page, "upload")))
+        throw new NotFoundException();
       await db.query(
         "SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text,6842))",
         [w],
@@ -213,6 +241,7 @@ abstract class StoredFilesController {
       if (existing) {
         if (
           existing.replacement_for ||
+          (this.module === "tasks" && existing.owner_id !== user) ||
           existing.trashed_at ||
           existing[this.parentColumn] !== page.toLowerCase() ||
           existing.filename !== body.filename ||
@@ -248,7 +277,8 @@ abstract class StoredFilesController {
     });
     if (!ready)
       await inWorkspace(token, w, this.module, async (db) => {
-        if (!(await this.access(db, w, page))) throw new NotFoundException();
+        if (!(await this.access(db, w, page, "upload")))
+          throw new NotFoundException();
         const row = (
           await db.query(
             `SELECT digest,ready,object_id,replacement_for FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND trashed_at IS NULL FOR UPDATE`,
@@ -288,7 +318,7 @@ abstract class StoredFilesController {
     @Param("id", ParseUUIDPipe) id: string,
   ) {
     const file = await inWorkspace(session(req), w, this.module, async (db) => {
-      if (!(await this.access(db, w, page, true)))
+      if (!(await this.access(db, w, page, "read")))
         throw new NotFoundException();
       const row = (
         await db.query(
@@ -345,7 +375,9 @@ abstract class StoredFilesController {
       if (
         (
           await db.query(
-            `UPDATE note_attachments SET trashed_at=coalesce(trashed_at,clock_timestamp()),sharing_revision=sharing_revision+shared_with_page::integer,shared_with_page=false WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND ready`,
+            `UPDATE note_attachments SET trashed_at=coalesce(trashed_at,clock_timestamp()),
+             sharing_revision=sharing_revision+(shared_with_page OR shared_with_task)::integer,shared_with_page=false,shared_with_task=false
+             WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND ready`,
             [w, page, id],
           )
         ).rowCount
@@ -480,6 +512,57 @@ export class AttachmentController extends StoredFilesController {
           sharing_revision:
             row.sharing_revision + Number(row.shared_with_page !== body.shared),
         };
+      },
+      { changeAccess: true },
+    );
+  }
+}
+@Controller("workspaces/:workspace/tasks/:page/attachments")
+export class TaskFilesController extends StoredFilesController {
+  readonly module = "tasks";
+  readonly parentColumn = "task_id";
+
+  @Put(":id/sharing") sharing(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) w: string,
+    @Param("page", ParseUUIDPipe) task: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: { shared: boolean; revision: number },
+  ) {
+    if (
+      typeof body?.shared !== "boolean" ||
+      !Number.isSafeInteger(body.revision) ||
+      body.revision < 0
+    )
+      throw new BadRequestException();
+    return inWorkspace(
+      session(req),
+      w,
+      "tasks",
+      async (db, user) => {
+        if (!(await this.access(db, w, task))) throw new NotFoundException();
+        const {
+          rows: [file],
+        } = await db.query(
+          "SELECT shared_with_task,sharing_revision FROM note_attachments WHERE workspace_id=$1 AND task_id=$2 AND id=$3 AND owner_id=$4 AND ready AND trashed_at IS NULL FOR UPDATE",
+          [w, task, id, user],
+        );
+        if (!file) throw new NotFoundException();
+        if (file.shared_with_task === body.shared)
+          return { revision: file.sharing_revision };
+        if (file.sharing_revision !== body.revision)
+          throw new ConflictException();
+        const {
+          rows: [updated],
+        } = await db.query(
+          "UPDATE note_attachments SET shared_with_task=$4,sharing_revision=sharing_revision+1 WHERE workspace_id=$1 AND task_id=$2 AND id=$3 RETURNING sharing_revision AS revision",
+          [w, task, id, body.shared],
+        );
+        await db.query(
+          "INSERT INTO task_attachment_access_events(workspace_id,task_id,file_id,actor_id,shared) VALUES($1,$2,$3,$4,$5)",
+          [w, task, id, user, body.shared],
+        );
+        return updated;
       },
       { changeAccess: true },
     );

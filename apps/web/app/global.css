@@ -57,7 +57,8 @@ button:disabled {
 }
 button:focus-visible,
 select:focus-visible,
-input:focus-visible {
+input:focus-visible,
+.recovery-link:focus-visible {
   outline: 3px solid #987ee8;
   outline-offset: 3px;
 }
@@ -167,6 +168,26 @@ small {
   background: #eae2fa;
   color: #65459e;
   font-size: 11px;
+}
+.avatar[data-color="blue"] {
+  background: #e0ecfa;
+  color: #244d85;
+}
+.avatar[data-color="teal"] {
+  background: #daf2ed;
+  color: #205e53;
+}
+.avatar[data-color="amber"] {
+  background: #faeccc;
+  color: #704711;
+}
+.profile-avatar-choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.profile-avatar-choice .avatar {
+  flex: none;
 }
 .nav-label,
 .heading-actions {
@@ -367,11 +388,22 @@ h1 {
 .secondary {
   border: 1px solid var(--line);
 }
+.security-credential-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
 .metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
   gap: 14px;
   margin-bottom: 18px;
+}
+.metric-snapshot {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0 0 8px;
 }
 .metric,
 .card {
@@ -383,8 +415,12 @@ h1 {
 }
 .metric {
   padding: 17px 19px;
+  text-align: left;
 }
-.metric > div {
+.metric:hover {
+  border-color: var(--accent);
+}
+.metric-label {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -399,6 +435,7 @@ h1 {
   margin: 11px 0 2px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 .metric small {
   font-size: 11px;
@@ -826,7 +863,9 @@ dialog label {
   font-weight: 560;
 }
 dialog input,
-dialog select {
+dialog select,
+dialog .task-description,
+dialog .project-description {
   width: 100%;
   background: var(--side);
   color: var(--text);
@@ -835,10 +874,136 @@ dialog select {
   border-radius: 6px;
   font-size: 14px;
 }
+.calendar-participants {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+}
+.calendar-participants legend {
+  padding-inline: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.calendar-participants p {
+  margin: 6px 0;
+}
+.calendar-participants label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.calendar-participants input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px;
+  accent-color: var(--accent);
+}
+.calendar-participant-list {
+  max-height: 12rem;
+  overflow: auto;
+  margin-block-start: 4px;
+  padding: 4px;
+}
 .form-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+}
+.member-directory {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.member-directory .form-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.member-directory .form-pair > :first-child {
+  grid-column: 1 / -1;
+}
+.member-directory h3,
+.member-directory dl {
+  margin: 0;
+}
+.member-directory dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.member-directory dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.member-directory dd {
+  margin: 0;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.member-directory table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+.member-directory :is(th, td) {
+  padding: 8px 0;
+  border-block-start: 1px solid var(--line);
+  text-align: start;
+}
+.member-directory :is(th, td):first-child {
+  padding-inline-end: 12px;
+}
+.member-directory > button {
+  justify-self: start;
+}
+.member-directory fieldset button + button {
+  margin-inline-start: 8px;
+}
+.member-directory td:last-child button {
+  padding: 7px 10px;
+}
+.member-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.admin-views {
+  margin-bottom: 14px;
+  width: fit-content;
+}
+.membership-audit td small {
+  display: block;
+}
+.task-checklist {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.task-checklist legend {
+  padding-inline: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.task-checklist-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.task-checklist-item input[type="checkbox"] {
+  width: auto;
+  margin: 4px;
+  accent-color: var(--accent);
+}
+.task-checklist > button {
+  justify-self: start;
 }
 .search-field {
   display: flex;
@@ -870,6 +1035,12 @@ dialog select {
 }
 .entry .brand {
   padding: 3px 0 24px;
+}
+.entry .recovery-link {
+  display: block;
+  width: fit-content;
+  margin-top: 16px;
+  color: var(--accent);
 }
 .entry p {
   display: flex;
@@ -1062,7 +1233,11 @@ dialog select {
 
 .agenda-calendar {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
+}
+.agenda-calendar .priority-filter select {
+  min-width: 0;
 }
 .calendar-header h2::first-letter {
   text-transform: uppercase;
@@ -1493,6 +1668,65 @@ dialog select {
 .task-links-panel {
   margin-top: 15px;
 }
+.task-conversation {
+  margin-top: 15px;
+}
+.task-comments h3 {
+  margin-block: 10px;
+  font-size: 14px;
+}
+.task-comments li p {
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.task-comments time {
+  margin-inline-start: 5px;
+}
+.task-comments form {
+  margin-block: 10px;
+}
+.task-comments form button {
+  justify-self: start;
+}
+.task-conversation fieldset {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px;
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+.task-conversation fieldset button {
+  margin-block-start: 6px;
+}
+.task-conversation fieldset li {
+  display: grid;
+  gap: 6px;
+  padding-block: 6px;
+}
+.task-conversation fieldset li > a {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-width: 24px;
+  min-height: 24px;
+}
+.task-conversation fieldset label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.task-conversation fieldset input[type="checkbox"] {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.task-conversation fieldset li > button {
+  justify-self: start;
+}
 .task-links ul {
   list-style: none;
   padding: 0;
@@ -1547,6 +1781,71 @@ dialog select {
 .project-team-row .secondary {
   flex: none;
 }
+.project-team-actions {
+  display: flex;
+  column-gap: 6px;
+  row-gap: 4px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.project-details {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.project-details > p {
+  white-space: pre-wrap;
+}
+.project-details dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.project-details dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.project-details dd {
+  margin: 4px 0 0;
+}
+.project-details > button {
+  justify-self: start;
+}
+.project-overview section {
+  border-top: 1px solid var(--line);
+  padding-block: 12px;
+}
+.project-overview h3,
+.project-overview h4 {
+  margin-block: 0 6px;
+}
+.project-overview progress {
+  display: block;
+  width: 100%;
+  margin-block: 6px;
+  accent-color: var(--accent);
+}
+.project-overview ul {
+  list-style: none;
+  padding: 0;
+  margin-block: 0 8px;
+}
+.project-overview li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-block: 3px;
+  overflow-wrap: anywhere;
+}
+.project-overview :is(li > a, li > button) {
+  display: inline-flex;
+  align-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  text-align: start;
+  color: var(--accent);
+}
 .project-team ul,
 .project-team ol {
   list-style: none;
@@ -1564,6 +1863,12 @@ dialog select {
 .project-team li select {
   width: auto;
   max-width: 55%;
+}
+.project-team-assignee-filter {
+  max-width: 20rem;
+}
+.project-team-assignee-filter select {
+  min-width: 0;
 }
 .project-team form,
 .project-team details,
@@ -1630,6 +1935,112 @@ dialog select {
 .note-pages textarea {
   width: 100%;
   resize: vertical;
+}
+
+.storage-usage-table {
+  width: 100%;
+  margin-block: 0.75rem;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.storage-usage-table caption,
+.storage-usage-table th:first-child {
+  text-align: start;
+}
+.storage-usage-table th:first-child {
+  width: 32%;
+}
+.storage-usage-table td,
+.storage-usage-table th {
+  padding: 0.35rem 0.2rem;
+  text-align: end;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.expenses {
+  padding: 18px;
+}
+.expenses-heading,
+.expense-filters,
+.expense-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.expenses-heading {
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.expenses-heading h2 {
+  margin: 0;
+}
+.expense-filters label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.expense-filters input,
+dialog .expense-description {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 9px;
+  background: var(--side);
+  color: var(--text);
+}
+.expense-filters input[name="currency"] {
+  width: 100px;
+}
+dialog .expense-description {
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.expense-editor footer {
+  flex-wrap: wrap;
+}
+dialog .expense-description:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.expense-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 16px 0 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--side);
+}
+.expense-totals dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.expense-totals dd {
+  margin: 0;
+  font-weight: 600;
+}
+.expense-totals dd,
+.expense-amount {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.expense-rows {
+  padding: 0;
+  list-style: none;
+}
+.expense-rows li + li {
+  border-top: 1px solid var(--line);
+}
+.expense-amount {
+  max-width: 48%;
+  text-align: end;
 }
 
 .note-blocks .ProseMirror {
