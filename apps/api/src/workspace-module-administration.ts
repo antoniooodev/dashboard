@@ -13,11 +13,18 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { digest, inWorkspace } from "./database.js";
+import {
+  chatConfigured,
+  digest,
+  inWorkspace,
+  isWorkspaceModule,
+} from "./database.js";
+import type { WorkspaceModule } from "./database.js";
 import { membershipAdminEnabled, session } from "./identity.js";
+import { meetingsConfigured } from "./meeting-media.js";
 
 interface ModuleSetting {
-  module: "calendar" | "notes";
+  module: WorkspaceModule;
   enabled: boolean;
   revision: number;
   can_enable: boolean;
@@ -61,7 +68,14 @@ export class WorkspaceModuleAdministrationController {
             [workspace, digest(token)],
           )
           .catch(moduleError);
-        return { modules: rows };
+        return {
+          modules: rows.map((setting) =>
+            (setting.module === "meetings" && !meetingsConfigured) ||
+            (setting.module === "chat" && !chatConfigured)
+              ? { ...setting, can_enable: false }
+              : setting,
+          ),
+        };
       },
       { recordActivity: false },
     );
@@ -74,7 +88,7 @@ export class WorkspaceModuleAdministrationController {
     @Body() body: { enabled?: unknown; revision?: unknown } | null,
   ) {
     if (
-      (module !== "calendar" && module !== "notes") ||
+      !isWorkspaceModule(module) ||
       typeof body?.enabled !== "boolean" ||
       typeof body.revision !== "number" ||
       !Number.isInteger(body.revision) ||
@@ -90,6 +104,10 @@ export class WorkspaceModuleAdministrationController {
       "overview",
       async (db) => {
         if (!membershipAdminEnabled) throw new ForbiddenException();
+        if (module === "chat" && enabled && !chatConfigured)
+          throw new UnprocessableEntityException(
+            "Chat service is not configured",
+          );
         const {
           rows: [setting],
         } = await db
@@ -98,7 +116,16 @@ export class WorkspaceModuleAdministrationController {
             [workspace, digest(token), module, enabled, revision],
           )
           .catch(moduleError);
-        return setting;
+        if (module === "meetings" && !meetingsConfigured) {
+          if (enabled)
+            throw new UnprocessableEntityException(
+              "Meeting media service is not configured",
+            );
+          return { ...setting, can_enable: false };
+        }
+        return module === "chat" && !chatConfigured
+          ? { ...setting, can_enable: false }
+          : setting;
       },
       { changeAccess: true },
     );

@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma notifications
-  version: 1.3.0
-  description: Personal in-app inbox for TASK-02, TASK-04, CAL-03, AUTH-05/06 and SRS §§5.10 and 5.13 P0.
+  version: 1.7.0
+  description: Personal in-app inbox for TASK-02, TASK-04, CAL-03, FIN-03, AUTH-05/06 and SRS §§5.10 and 5.13 P0.
 servers:
   - url: /api/v1
 security:
@@ -13,11 +13,22 @@ paths:
       - $ref: "#/components/parameters/workspace"
     get:
       operationId: listPersonalNotifications
-      description: Returns calendar notices, current assignments and deadlines for open tasks due today or earlier. Live access and the caller's personal notice preferences apply before pagination. Re-enabling a source restores currently authorized notices with their existing read state. Deadlines use the profile's civil date.
+      description: Returns calendar notices, task assignments and deadlines, expense claim notices, storage quota notices and chat updates. Live access and preferences apply before pagination. A chat update includes the conversation title and a message reference visible to the current participant. Storage quota notices are visible to their currently delegated recipients. The current calendar invitation starts the visible calendar history. Finance notices disclose transition type and claim reference to the requester or live assigned approver. Re-enabling a source restores currently authorized notices with their existing read state. Deadlines use the profile's civil date.
       parameters:
+        - $ref: "#/components/parameters/status"
+        - in: query
+          name: source
+          description: Limit results to one source before pagination. The default includes all workspace notification sources.
+          schema:
+            {
+              type: string,
+              enum:
+                [all, calendar, assignment, deadline, finance, storage, chat],
+              default: all,
+            }
         - in: query
           name: before
-          description: Exclusive cursor returned by the previous page. A cursor outside current visibility yields an empty page.
+          description: Exclusive cursor returned by the previous page. For a specific source filter, the cursor must belong to that source. A cursor outside current visibility yields an empty page. Acknowledging the cursor notice preserves its position while it is still visible.
           schema: { type: string }
       responses:
         "200":
@@ -33,7 +44,7 @@ paths:
                     maxItems: 30
                     items: { $ref: "#/components/schemas/Notice" }
                   next: { type: [string, "null"] }
-        "400": { description: Invalid workspace or cursor. }
+        "400": { description: Invalid workspace, status, source or cursor. }
         "401": { description: Invalid session. }
         "403": { description: Inactive workspace membership. }
   /me/notifications/assignment/{id}/read:
@@ -66,10 +77,11 @@ paths:
       operationId: listAccountSecurityNotifications
       description: Personal account notices across workspaces, available without a workspace membership.
       parameters:
+        - $ref: "#/components/parameters/status"
         - in: query
           name: before
           schema: { type: string, format: uuid }
-          description: Exclusive cursor from the previous page. A cursor outside the caller's account returns an empty page.
+          description: Exclusive cursor from the previous page. A cursor outside the caller's account returns an empty page. Acknowledging the cursor notice preserves its position.
       responses:
         "200":
           description: Account events newest first.
@@ -84,8 +96,73 @@ paths:
                     maxItems: 30
                     items: { $ref: "#/components/schemas/AccountNotice" }
                   next: { type: [string, "null"], format: uuid }
-        "400": { description: Invalid cursor. }
+        "400": { description: Invalid status or cursor. }
         "401": { description: Invalid session. }
+  /me/notifications/finance/{id}/read:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: readFinanceNotification
+      responses:
+        "204":
+          {
+            description: Acknowledged the notice for the current recipient. Replays are idempotent.,
+          }
+        "400": { description: Invalid workspace or notice identifier. }
+        "401": { description: Invalid session. }
+        "403":
+          {
+            description: Invalid origin,
+            inactive workspace membership or disabled Finance.,
+          }
+        "404":
+          {
+            description: Notice is outside current visibility or Finance notices are disabled.,
+          }
+  /me/notifications/storage/{id}/read:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: readStorageQuotaNotification
+      responses:
+        "204":
+          {
+            description: Acknowledged by the current delegated recipient. Replays are idempotent.,
+          }
+        "400": { description: Invalid workspace or notice identifier. }
+        "401": { description: Invalid session. }
+        "403":
+          {
+            description: Invalid origin,
+            inactive membership or disabled Storage.,
+          }
+        "404": { description: Notice is outside current visibility. }
+  /me/notifications/chat/{id}/read:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: readChatNotification
+      responses:
+        "204":
+          {
+            description: The participant's read position advanced to this message.,
+          }
+        "401": { description: Invalid session. }
+        "403":
+          { description: Invalid origin, inactive membership or disabled Chat. }
+        "404": { description: The notice is outside current visibility. }
   /me/notifications/security/{id}/read:
     parameters:
       - in: path
@@ -153,6 +230,11 @@ components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: forma_session }
   parameters:
+    status:
+      in: query
+      name: status
+      description: Limit results to unread notices before pagination. The default includes both read and unread notices.
+      schema: { type: string, enum: [all, unread], default: all }
     workspace:
       in: query
       name: workspace
@@ -183,7 +265,11 @@ components:
           is_read,
         ]
       properties:
-        source: { type: string, enum: [calendar, assignment, deadline] }
+        source:
+          {
+            type: string,
+            enum: [calendar, assignment, deadline, finance, storage, chat],
+          }
         id: { type: string, format: uuid }
         resource_id: { type: string, format: uuid }
         title: { type: string }
@@ -197,7 +283,23 @@ components:
         kind:
           {
             type: string,
-            enum: [invitation, updated, cancelled, assigned, due, overdue],
+            enum:
+              [
+                invitation,
+                updated,
+                cancelled,
+                assigned,
+                due,
+                overdue,
+                expense_submitted,
+                expense_approved,
+                expense_rejected,
+                expense_cancelled,
+                expense_reimbursed,
+                storage_warning,
+                storage_full,
+                chat_message,
+              ],
           }
         occurred_at: { type: [string, "null"], format: date-time }
         is_read: { type: boolean }

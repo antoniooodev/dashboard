@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   NotFoundException,
   Param,
@@ -15,7 +16,12 @@ import {
 import type { Request } from "express";
 import { field, reserveCreation, uuid } from "./creation.js";
 import { inWorkspace } from "./database.js";
-import { noteMarkdown, parseNoteDocument } from "./note-document.js";
+import {
+  blocksFromMarkdown,
+  noteHtml,
+  noteMarkdown,
+  parseNoteDocument,
+} from "./note-document.js";
 import { session } from "./identity.js";
 
 interface Draft {
@@ -28,7 +34,7 @@ interface Draft {
   archived?: unknown;
   version?: unknown;
 }
-function values(body: Draft) {
+export function noteDraftValues(body: Draft) {
   const title = field(body, "title", 160);
   if (
     (body.content === undefined
@@ -79,6 +85,17 @@ function values(body: Draft) {
   };
 }
 const columns = "id,parent_id,title,archived,version,updated_at,tags,favorite";
+const historyPageSize = 20;
+
+function parseRevisionNumber(value: unknown) {
+  if (
+    typeof value !== "string" ||
+    !/^[1-9]\d{0,9}$/.test(value) ||
+    Number(value) > 2147483647
+  )
+    throw new BadRequestException();
+  return Number(value);
+}
 
 @Controller("workspaces/:workspace/notes")
 export class NotesController {
@@ -86,6 +103,7 @@ export class NotesController {
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) w: string,
     @Query("q") query?: string,
+    @Query("archived") archive?: string,
   ) {
     if (
       query !== undefined &&
@@ -94,6 +112,10 @@ export class NotesController {
         query.includes("\u0000"))
     )
       throw new BadRequestException();
+    if (archive !== undefined && archive !== "true" && archive !== "false")
+      throw new BadRequestException();
+    const archived =
+      archive === undefined && query === undefined ? null : archive === "true";
     return inWorkspace(
       session(req),
       w,
@@ -101,9 +123,13 @@ export class NotesController {
       async (db) =>
         (
           await db.query(
-            `SELECT ${columns},owned FROM visible_note_pages WHERE workspace_id=$1 AND ($2::text IS NULL OR
-              (NOT archived AND (strpos(lower(title),lower($2))>0 OR strpos(lower(content),lower($2))>0 OR EXISTS(SELECT FROM unnest(tags) tag WHERE strpos(lower(tag),lower($2))>0)))) ORDER BY updated_at DESC,id`,
-            [w, query ?? null],
+            `SELECT ${columns},owned FROM visible_note_pages
+              WHERE workspace_id=$1 AND ($3::boolean IS NULL OR archived=$3)
+                AND ($2::text IS NULL OR strpos(lower(title),lower($2))>0
+                  OR strpos(lower(content),lower($2))>0
+                  OR EXISTS(SELECT FROM unnest(tags) tag WHERE strpos(lower(tag),lower($2))>0))
+              ORDER BY updated_at DESC,id`,
+            [w, query ?? null, archived],
           )
         ).rows,
     );
@@ -113,7 +139,7 @@ export class NotesController {
     @Param("workspace", ParseUUIDPipe) w: string,
     @Body() body: Draft,
   ) {
-    const { title, content, tags, blocks } = values(body);
+    const { title, content, tags, blocks } = noteDraftValues(body);
     if (
       body.favorite !== undefined ||
       body.archived !== undefined ||
@@ -176,11 +202,35 @@ export class NotesController {
       return rows[0];
     });
   }
-  @Get(":id/export") exportMarkdown(
+  @Post("import") importMarkdown(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) w: string,
+    @Body()
+    body: { title?: unknown; markdown?: unknown; parent_id?: unknown } | null,
+  ) {
+    let blocks: unknown;
+    try {
+      blocks = blocksFromMarkdown(body?.markdown);
+    } catch (error) {
+      if (error instanceof RangeError)
+        throw new BadRequestException("Invalid note Markdown file");
+      throw error;
+    }
+    return this.create(req, w, {
+      title: body?.title,
+      parent_id: body?.parent_id,
+      blocks,
+    });
+  }
+
+  @Get(":id/export") exportNote(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) w: string,
     @Param("id", ParseUUIDPipe) id: string,
+    @Query("format") format: unknown,
   ) {
+    if (format !== undefined && format !== "html" && format !== "markdown")
+      throw new BadRequestException();
     return inWorkspace(session(req), w, "notes", async (db) => {
       const {
         rows: [note],
@@ -189,8 +239,14 @@ export class NotesController {
         [w, id],
       );
       if (!note) throw new NotFoundException();
+      const filename = note.title.replace(/[^\p{L}\p{N} _-]/gu, "_");
+      if (format === "html")
+        return {
+          filename: filename + ".html",
+          html: noteHtml(note.title, note.content, note.blocks),
+        };
       return {
-        filename: note.title.replace(/[^\p{L}\p{N} _-]/gu, "_") + ".md",
+        filename: filename + ".md",
         markdown:
           "# " +
           note.title +
@@ -206,7 +262,7 @@ export class NotesController {
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: Draft,
   ) {
-    const { title, content, tags, blocks } = values(body);
+    const { title, content, tags, blocks } = noteDraftValues(body);
     if (
       !Number.isSafeInteger(body.version) ||
       Number(body.version) < 1 ||
@@ -253,6 +309,41 @@ export class NotesController {
       ).rows[0];
     });
   }
+  @Put(":id/parent") move(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) w: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: { parent_id?: unknown; version?: unknown } | null,
+  ) {
+    const parent = body?.parent_id;
+    const version = body?.version;
+    if (
+      (parent !== null && (typeof parent !== "string" || !uuid.test(parent))) ||
+      typeof version !== "number" ||
+      !Number.isInteger(version) ||
+      version < 1 ||
+      version > 2147483647
+    )
+      throw new BadRequestException("Invalid page move");
+
+    return inWorkspace(session(req), w, "notes", async (db) => {
+      try {
+        const { rows } = await db.query(
+          `SELECT ${columns},content,blocks,true AS owned FROM move_note_page($1,$2,$3,$4)`,
+          [w, id, parent, version],
+        );
+        return rows[0];
+      } catch (error) {
+        if (error instanceof Error && "code" in error) {
+          if (error.code === "42501") throw new ForbiddenException();
+          if (error.code === "PT400") throw new BadRequestException();
+          if (error.code === "PT404") throw new NotFoundException();
+          if (error.code === "PT409") throw new ConflictException();
+        }
+        throw error;
+      }
+    });
+  }
   @Get(":id/versions") versions(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) w: string,
@@ -267,18 +358,51 @@ export class NotesController {
       return rows;
     });
   }
+  @Get(":id/history") history(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) w: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Query("before") before?: string,
+  ) {
+    const cursor = before === undefined ? null : parseRevisionNumber(before);
+    return inWorkspace(session(req), w, "notes", async (db, user) => {
+      const { rows } = await db.query(
+        `SELECT version,title,updated_at FROM note_revisions
+         WHERE workspace_id=$1 AND page_id=$2 AND owner_id=$3
+           AND ($4::integer IS NULL OR version<$4)
+         ORDER BY version DESC LIMIT $5`,
+        [w, id, user, cursor, historyPageSize + 1],
+      );
+      if (
+        !rows.length &&
+        !(
+          await db.query(
+            "SELECT 1 FROM note_pages WHERE workspace_id=$1 AND id=$2 AND owner_id=$3",
+            [w, id, user],
+          )
+        ).rowCount
+      )
+        throw new NotFoundException();
+      return {
+        items: rows.slice(0, historyPageSize),
+        next:
+          rows.length > historyPageSize
+            ? rows[historyPageSize - 1].version
+            : null,
+      };
+    });
+  }
   @Get(":id/versions/:version") version(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) w: string,
     @Param("id", ParseUUIDPipe) id: string,
     @Param("version") version: string,
   ) {
-    if (!/^[1-9]\d{0,9}$/.test(version) || Number(version) > 2147483647)
-      throw new BadRequestException();
+    const requestedVersion = parseRevisionNumber(version);
     return inWorkspace(session(req), w, "notes", async (db) => {
       const { rows } = await db.query(
         "SELECT version,title,content,tags,blocks FROM note_revisions WHERE workspace_id=$1 AND page_id=$2 AND version=$3",
-        [w, id, version],
+        [w, id, requestedVersion],
       );
       if (!rows.length) throw new NotFoundException();
       return rows[0];

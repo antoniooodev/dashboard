@@ -6,17 +6,23 @@ import {
   ForbiddenException,
   Get,
   NotFoundException,
+  PayloadTooLargeException,
   Param,
   ParseUUIDPipe,
   Post,
   Put,
   Req,
+  Res,
 } from "@nestjs/common";
-import type { Request } from "express";
-import { field, reserveCreation } from "./creation.js";
+import type { Request, Response } from "express";
+import { field, reserveCreation, uuid } from "./creation.js";
 import { inWorkspace } from "./database.js";
+import { readProjectExpenseTotals } from "./expenses.js";
 import { session } from "./identity.js";
-import { readProjectOverview } from "./project-overview.js";
+import {
+  readProjectOverview,
+  readProjectTaskPlan,
+} from "./project-overview.js";
 
 const statuses = new Set([
   "planned",
@@ -45,10 +51,11 @@ type ProjectInput = {
   status?: unknown;
   starts_on?: unknown;
   ends_on?: unknown;
+  workspace_team_id?: unknown;
   version?: unknown;
 };
 
-function projectFields(body: ProjectInput, editing = false) {
+export function projectFields(body: ProjectInput, editing = false) {
   const name = field(body, "name", 100);
   const category = field(body, "category", 60);
   const color = field(body, "color", 12);
@@ -57,6 +64,7 @@ function projectFields(body: ProjectInput, editing = false) {
   const code = typeof body.code === "string" ? body.code.trim() : null;
   const start = date(body.starts_on);
   const end = date(body.ends_on);
+  const workspaceTeam = body.workspace_team_id;
   if (
     !["violet", "teal", "blue", "amber"].includes(color) ||
     [name, category].some(
@@ -70,6 +78,8 @@ function projectFields(body: ProjectInput, editing = false) {
     !statuses.has(status) ||
     ((body.code !== undefined || editing) &&
       (!code || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,35}$/.test(code))) ||
+    (workspaceTeam != null &&
+      (typeof workspaceTeam !== "string" || !uuid.test(workspaceTeam))) ||
     (start && end && start > end)
   )
     throw new BadRequestException("Invalid project details");
@@ -82,17 +92,24 @@ function projectFields(body: ProjectInput, editing = false) {
     status,
     start,
     end,
+    workspaceTeam:
+      typeof workspaceTeam === "string"
+        ? workspaceTeam.toLowerCase()
+        : workspaceTeam,
   };
 }
 
 function projectWriteError(error: unknown): never {
-  if (
-    error &&
-    typeof error === "object" &&
-    "constraint" in error &&
-    error.constraint === "project_workspace_code"
-  )
-    throw new ConflictException("Project code already in use");
+  if (error && typeof error === "object") {
+    const constraint = "constraint" in error ? error.constraint : undefined;
+    if (
+      ("code" in error && error.code === "PT404") ||
+      constraint === "project_workspace_team"
+    )
+      throw new NotFoundException("Workspace team unavailable");
+    if (constraint === "project_workspace_code")
+      throw new ConflictException("Project code already in use");
+  }
   throw error;
 }
 
@@ -103,13 +120,23 @@ export class ProjectsController {
     @Param("workspace", ParseUUIDPipe) workspace: string,
     @Body() body: ProjectInput,
   ) {
-    const { name, category, color, code, description, status, start, end } =
-      projectFields(body);
+    const {
+      name,
+      category,
+      color,
+      code,
+      description,
+      status,
+      start,
+      end,
+      workspaceTeam,
+    } = projectFields(body);
     const fingerprint = [name, category, color];
     if (code || description || status !== "active" || start || end)
       fingerprint.push(
         JSON.stringify({ code, description, status, start, end }),
       );
+    if (workspaceTeam) fingerprint.push("workspace_team_id", workspaceTeam);
     return inWorkspace(
       session(req),
       workspace,
@@ -132,10 +159,21 @@ export class ProjectsController {
           req.get("idempotency-key"),
           fingerprint,
         );
+        if (
+          replay &&
+          workspaceTeam &&
+          !(
+            await db.query(
+              "SELECT 1 FROM workspace_teams WHERE workspace_id=$1 AND id=$2",
+              [workspace, workspaceTeam],
+            )
+          ).rowCount
+        )
+          throw new NotFoundException("Workspace team unavailable");
         if (!replay)
           await db
             .query(
-              "INSERT INTO projects(workspace_id,id,name,category,color,code,description,status,starts_on,ends_on) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+              "INSERT INTO projects(workspace_id,id,name,category,color,code,description,status,starts_on,ends_on,workspace_team_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
               [
                 workspace,
                 id,
@@ -147,12 +185,26 @@ export class ProjectsController {
                 status,
                 start,
                 end,
+                workspaceTeam ?? null,
               ],
             )
             .catch(projectWriteError);
         return { id };
       },
     );
+  }
+
+  @Get("team-options") teamOptions(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return inWorkspace(session(req), workspace, "projects", async (db) => {
+      const { rows } = await db.query(
+        "SELECT id,name FROM workspace_teams WHERE workspace_id=$1 ORDER BY name,id",
+        [workspace],
+      );
+      return rows;
+    });
   }
 
   @Get(":id/details") details(
@@ -165,8 +217,11 @@ export class ProjectsController {
         rows: [result],
       } = await db.query(
         `SELECT p.id,p.code,p.name,p.category,p.color,p.description,p.status,p.starts_on,p.ends_on,
-          p.details_version AS version,i.name AS lead_name,coalesce(p.lead_id=app_user_id(),false) AS can_edit
-         FROM projects p LEFT JOIN identities i ON i.id=p.lead_id WHERE p.workspace_id=$1 AND p.id=$2`,
+          p.details_version AS version,i.name AS lead_name,coalesce(p.lead_id=app_user_id(),false) AS can_edit,
+          CASE WHEN t.id IS NOT NULL THEN json_build_object('id',t.id,'name',t.name) END AS workspace_team
+         FROM projects p LEFT JOIN identities i ON i.id=p.lead_id
+         LEFT JOIN workspace_teams t ON t.workspace_id=p.workspace_id AND t.id=p.workspace_team_id
+         WHERE p.workspace_id=$1 AND p.id=$2`,
         [workspace, id],
       );
       if (!result) throw new NotFoundException();
@@ -183,12 +238,44 @@ export class ProjectsController {
       session(req),
       workspace,
       "projects",
-      async (db, _user, modules) => {
+      async (db, user, modules) => {
         const result = await readProjectOverview(db, workspace, id, modules);
         if (!result) throw new NotFoundException();
-        return result;
+        const totals = modules.finance
+          ? await readProjectExpenseTotals(db, workspace, id, user)
+          : { expenseTotals: [], claimTotals: [] };
+        return { ...result, ...totals };
       },
     );
+  }
+
+  @Get(":id/task-plan.csv") async exportTaskPlan(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    const plan = await inWorkspace(
+      session(req),
+      workspace,
+      "projects",
+      async (db, _user, modules) => {
+        if (!modules.tasks) throw new ForbiddenException();
+        const report = await readProjectTaskPlan(db, workspace, id);
+        if (!report) throw new NotFoundException();
+        if ("tooLarge" in report)
+          throw new PayloadTooLargeException(
+            "Project task plan exceeds 10000 rows",
+          );
+        return report.csv;
+      },
+      { recordActivity: false },
+    );
+    res.set({
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="forma-project-${id.toLowerCase()}-task-plan.csv"`,
+    });
+    res.send(plan);
   }
 
   @Put(":id/details") edit(
@@ -197,8 +284,17 @@ export class ProjectsController {
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: ProjectInput,
   ) {
-    const { name, category, color, code, description, status, start, end } =
-      projectFields(body, true);
+    const {
+      name,
+      category,
+      color,
+      code,
+      description,
+      status,
+      start,
+      end,
+      workspaceTeam,
+    } = projectFields(body, true);
     const version = body.version;
     if (
       typeof version !== "number" ||
@@ -220,7 +316,8 @@ export class ProjectsController {
           rows: [result],
         } = await db
           .query(
-            `UPDATE projects SET code=$3,name=$4,category=$5,color=$6,description=$7,status=$8,starts_on=$9,ends_on=$10
+            `UPDATE projects SET code=$3,name=$4,category=$5,color=$6,description=$7,status=$8,starts_on=$9,ends_on=$10,
+               workspace_team_id=CASE WHEN $13 THEN $14::uuid ELSE workspace_team_id END
          WHERE workspace_id=$1 AND id=$2 AND details_version=$11 AND lead_id=$12 RETURNING details_version AS version`,
             [
               workspace,
@@ -235,6 +332,8 @@ export class ProjectsController {
               end,
               version,
               user,
+              workspaceTeam !== undefined,
+              workspaceTeam ?? null,
             ],
           )
           .catch(projectWriteError);

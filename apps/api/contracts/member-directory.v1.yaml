@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace member directory
-  version: 1.4.0
+  version: 1.5.0
   description: Scoped directory and membership status under ADM-01/02, AUTH-08 and SRS §5.12 P0.
 servers:
   - url: /api/v1
@@ -84,6 +84,10 @@ paths:
           {
             description: The membership has changed since the displayed revision or has been revoked.,
           }
+        "422":
+          {
+            description: Company resources must be handed over before terminal revocation.,
+          }
         "428": { description: Recent multifactor authentication required. }
 components:
   securitySchemes:
@@ -129,4 +133,14 @@ components:
               role: { type: string, enum: [user, admin] }
               revision: { type: integer, minimum: 1 }
               canChangeStatus: { type: boolean }
+              canOffboard:
+                {
+                  const: true,
+                  description: Present when an additional current handover delegation covers this member.,
+                }
+              canResetCredentials:
+                {
+                  const: true,
+                  description: Present when assisted provider reset is enabled and a current workspace delegation covers this member.,
+                }
         next: { type: [string, "null"], format: uuid }

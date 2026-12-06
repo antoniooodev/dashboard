@@ -1,0 +1,87 @@
+openapi: 3.1.0
+info:
+  title: Workspace departments
+  version: 1.0.0
+  description: Administrative department hierarchy under ADM-04 and AUTH-08.
+servers: [{ url: /api/v1 }]
+security: [{ session: [] }]
+paths:
+  /workspaces/{workspace}/teams/departments:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      operationId: listWorkspaceDepartments
+      description: Lists the current workspace hierarchy for an active, delegated workspace team manager. Departments carry no content permissions.
+      responses:
+        "200":
+          description: Departments ordered by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Department" }
+        "401": { description: Session unavailable. }
+        "403": { description: Workspace or delegation unavailable. }
+  /workspaces/{workspace}/teams/departments/{id}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - {
+          in: path,
+          name: id,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    put:
+      operationId: saveWorkspaceDepartment
+      description: Requires the current team manager delegation and recent multifactor authentication. Creates, renames or moves a department without changing any permissions and records the change alongside its revision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, parent_id, revision]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                parent_id:
+                  type: [string, "null"]
+                  format: uuid
+                  description: An existing department in the same workspace, or null for the root.
+                revision:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+                  description: Use zero to create a department.
+      responses:
+        "200":
+          description: The saved department. Repeating the current state is idempotent.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Department" }
+        "400": { description: Invalid input. }
+        "401": { description: Session unavailable. }
+        "403": { description: Workspace or delegation unavailable. }
+        "404": { description: Parent department unavailable. }
+        "409":
+          description: Conflicting revision, duplicate name or cyclic hierarchy.
+        "428": { description: Recent multifactor authentication required. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    workspace:
+      {
+        in: path,
+        name: workspace,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+  schemas:
+    Department:
+      type: object
+      required: [id, name, parent_id, revision]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        parent_id: { type: [string, "null"], format: uuid }
+        revision: { type: integer, minimum: 1, maximum: 2147483647 }

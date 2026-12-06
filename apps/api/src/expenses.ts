@@ -3,7 +3,9 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
+  HttpException,
   NotFoundException,
   Param,
   ParseUUIDPipe,
@@ -11,17 +13,180 @@ import {
   Put,
   Query,
   Req,
+  StreamableFile,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import { Temporal } from "@js-temporal/polyfill";
 import type { Request } from "express";
-import { field, reserveCreation } from "./creation.js";
-import { inWorkspace } from "./database.js";
+import type { PoolClient } from "pg";
+import writeXlsxFile from "write-excel-file/node";
+import { field, reserveCreation, uuid } from "./creation.js";
+import { digest, inWorkspace } from "./database.js";
 import { session } from "./identity.js";
 
 const currencies = new Set(Intl.supportedValuesOf("currency"));
 const pageSize = 20;
+const reportPageSize = 50;
+const reportCursor =
+  /^([A-Z]{3}):(submitted|approved|rejected|cancelled|reimbursed)$/;
+const claimActions = new Set(["approve", "reject", "cancel", "reimburse"]);
+const expenseStatuses = new Set([
+  "draft",
+  "submitted",
+  "approved",
+  "rejected",
+  "cancelled",
+  "reimbursed",
+]);
 const draftColumns =
-  "id,spent_on,trim_scale(amount)::text AS amount,currency,category,description,revision,'draft' AS status";
+  "e.id,e.spent_on,trim_scale(e.amount)::text AS amount,e.currency,e.category,e.description,e.revision,'draft' AS status";
+const projectColumn =
+  "CASE WHEN p.id IS NOT NULL THEN json_build_object('id',p.id,'name',p.name) END AS project";
+const projectJoin =
+  "LEFT JOIN projects p ON p.workspace_id=e.workspace_id AND p.id=e.project_id";
+const claimColumn =
+  "CASE WHEN c.draft_id IS NOT NULL THEN json_build_object('status',c.status,'revision',c.revision) END AS claim";
+const claimJoin =
+  "LEFT JOIN finance_expense_claims c ON c.workspace_id=e.workspace_id AND c.draft_id=e.id";
+
+type CurrencyTotal = { currency: string; amount: string };
+type ProjectExpenseTotals = {
+  expenseTotals: CurrencyTotal[];
+  claimTotals: (CurrencyTotal & { status: string })[];
+};
+
+export async function readProjectExpenseTotals(
+  db: PoolClient,
+  workspace: string,
+  project: string,
+  owner: string,
+): Promise<ProjectExpenseTotals> {
+  const { rows } = await db.query<CurrencyTotal & { status: string | null }>(
+    `SELECT e.currency,c.status,trim_scale(sum(e.amount))::text AS amount
+     FROM expense_drafts e ${claimJoin}
+     WHERE e.workspace_id=$1 AND e.project_id=$2 AND e.owner_id=$3
+       AND (c.status IS NOT NULL OR NOT e.finance_locked)
+       AND EXISTS (
+         SELECT FROM projects p WHERE p.workspace_id=e.workspace_id AND p.id=e.project_id
+       )
+     GROUP BY e.currency,c.status ORDER BY e.currency,c.status`,
+    [workspace, project, owner],
+  );
+  const totals: ProjectExpenseTotals = { expenseTotals: [], claimTotals: [] };
+  for (const { currency, amount, status } of rows) {
+    if (status) totals.claimTotals.push({ currency, amount, status });
+    else totals.expenseTotals.push({ currency, amount });
+  }
+  return totals;
+}
+
+function visibleDraft<
+  T extends {
+    project: { id: string; name: string } | null;
+    claim?: { status: string; revision: number } | null;
+  },
+>({ project, claim, ...draft }: T) {
+  return { ...draft, ...(project && { project }), ...(claim && { claim }) };
+}
+
+function expenseProject(value: unknown) {
+  if (value === undefined || value === null) return value;
+  if (typeof value !== "string" || !uuid.test(value))
+    throw new BadRequestException("Invalid expense project");
+  return value.toLowerCase();
+}
+
+async function requireExpenseProject(
+  db: PoolClient,
+  workspace: string,
+  project: string | null | undefined,
+) {
+  if (
+    project &&
+    !(
+      await db.query("SELECT 1 FROM projects WHERE workspace_id=$1 AND id=$2", [
+        workspace,
+        project,
+      ])
+    ).rowCount
+  )
+    throw new BadRequestException("Expense project unavailable");
+}
+
+function expenseWriteError(error: unknown): never {
+  if (error instanceof Error) {
+    if ("code" in error && error.code === "PT409")
+      throw new ConflictException("Submitted expenses cannot be edited");
+    if (
+      ("code" in error && error.code === "PT400") ||
+      ("constraint" in error && error.constraint === "expense_draft_project")
+    )
+      throw new BadRequestException("Expense project unavailable");
+  }
+  throw error;
+}
+
+function claimWriteFields(body: unknown, req: Request) {
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    throw new BadRequestException("Invalid claim fields");
+  const revision: unknown = Reflect.get(body, "revision");
+  const key = req.get("idempotency-key");
+  if (
+    typeof revision !== "number" ||
+    !Number.isInteger(revision) ||
+    revision < 1 ||
+    revision > 2147483647 ||
+    !key ||
+    !uuid.test(key)
+  )
+    throw new BadRequestException(
+      "A revision and idempotency key are required",
+    );
+  return { body, revision, key };
+}
+
+function claimError(error: unknown): never {
+  if (error instanceof Error && "code" in error) {
+    if (error.code === "42501") throw new ForbiddenException();
+    if (error.code === "PT400")
+      throw new BadRequestException("Invalid claim fields");
+    if (error.code === "PT404") throw new NotFoundException();
+    if (error.code === "PT409")
+      throw new ConflictException("Claim state or revision changed");
+    if (error.code === "PT422")
+      throw new UnprocessableEntityException(
+        "The claim does not satisfy the current Finance policy",
+      );
+    if (error.code === "PT428")
+      throw new HttpException(
+        "Recent multifactor authentication required",
+        428,
+      );
+  }
+  throw error;
+}
+
+function claimQuery<T = unknown>(
+  req: Request,
+  workspace: string,
+  query: string,
+  parameters: unknown[] | ((storage: boolean) => unknown[]) = [],
+) {
+  const token = session(req);
+  const tenant = workspace.toLowerCase();
+  return inWorkspace(token, tenant, "finance", async (db, _user, modules) => {
+    const values =
+      typeof parameters === "function"
+        ? parameters(modules.storage)
+        : parameters;
+    const {
+      rows: [{ value }],
+    } = await db
+      .query<{ value: T }>(query, [tenant, digest(token), ...values])
+      .catch(claimError);
+    return value;
+  });
+}
 
 function expenseDate(value: unknown) {
   if (
@@ -76,38 +241,356 @@ export class ExpensesController {
     @Query("from") fromInput: unknown,
     @Query("to") toInput: unknown,
     @Query("currency") currencyInput: unknown,
+    @Query("project_id") projectInput: unknown,
+    @Query("q") query: unknown,
+    @Query("status") status: unknown,
     @Query("before", new ParseUUIDPipe({ optional: true })) before?: string,
   ) {
     const from = fromInput === undefined ? null : expenseDate(fromInput);
     const to = toInput === undefined ? null : expenseDate(toInput);
     const currency =
       currencyInput === undefined ? null : expenseCurrency(currencyInput);
+    const project = expenseProject(projectInput) ?? null;
+    if (
+      query !== undefined &&
+      (typeof query !== "string" ||
+        query.length > 160 ||
+        query.includes("\0") ||
+        /\p{Surrogate}/u.test(query))
+    )
+      throw new BadRequestException("Invalid expense search");
+    const search = typeof query === "string" ? query.trim() || null : null;
+    if (
+      status !== undefined &&
+      (typeof status !== "string" || !expenseStatuses.has(status))
+    )
+      throw new BadRequestException("Invalid expense status");
     if (from && to && from > to) throw new BadRequestException();
     return inWorkspace(session(req), workspace, "finance", async (db, user) => {
       const { rows } = await db.query(
         `WITH matching AS (
-           SELECT * FROM expense_drafts WHERE workspace_id=$1 AND owner_id=$2
-             AND ($3::date IS NULL OR spent_on>=$3)
-             AND ($4::date IS NULL OR spent_on<=$4)
-             AND ($5::text IS NULL OR currency=$5)
+           SELECT e.* FROM expense_drafts e ${claimJoin} WHERE e.workspace_id=$1 AND e.owner_id=$2
+             AND ($3::date IS NULL OR e.spent_on>=$3)
+             AND ($4::date IS NULL OR e.spent_on<=$4)
+             AND ($5::text IS NULL OR e.currency=$5)
+             AND ($7::uuid IS NULL OR (e.project_id=$7 AND EXISTS (
+               SELECT FROM projects p WHERE p.workspace_id=e.workspace_id AND p.id=$7
+             )))
+             AND ($9::text IS NULL OR strpos(lower(e.category),lower($9))>0
+               OR strpos(lower(e.description),lower($9))>0)
+             AND ($10::text IS NULL OR coalesce(c.status,'draft')=$10)
          ), page AS (
-           SELECT ${draftColumns},created_at FROM matching
-           WHERE $6::uuid IS NULL OR (created_at,id)<(SELECT created_at,id FROM matching WHERE id=$6)
-           ORDER BY created_at DESC,id DESC LIMIT $7
+           SELECT ${draftColumns},${projectColumn},${claimColumn},e.created_at
+           FROM matching e ${projectJoin} ${claimJoin}
+           WHERE $6::uuid IS NULL OR (e.created_at,e.id)<(SELECT created_at,id FROM matching WHERE id=$6)
+           ORDER BY e.created_at DESC,e.id DESC LIMIT $8
          ), totals AS (
            SELECT currency,trim_scale(sum(amount))::text AS amount FROM matching GROUP BY currency
          )
          SELECT coalesce((SELECT json_agg(to_jsonb(page)-'created_at' ORDER BY created_at DESC,id DESC) FROM page),'[]') AS items,
            coalesce((SELECT json_agg(totals ORDER BY currency) FROM totals),'[]') AS totals`,
-        [workspace, user, from, to, currency, before ?? null, pageSize + 1],
+        [
+          workspace,
+          user,
+          from,
+          to,
+          currency,
+          before ?? null,
+          project,
+          pageSize + 1,
+          search,
+          status ?? null,
+        ],
       );
       const { items, totals } = rows[0];
       return {
-        items: items.slice(0, pageSize),
+        items: items.slice(0, pageSize).map(visibleDraft),
         next: items[pageSize] ? items[pageSize - 1].id : null,
         totals,
       };
     });
+  }
+
+  @Get("project-options") projectOptions(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return inWorkspace(session(req), workspace, "finance", async (db) => {
+      const { rows } = await db.query(
+        "SELECT id,name FROM projects WHERE workspace_id=$1 ORDER BY name,id",
+        [workspace],
+      );
+      return rows;
+    });
+  }
+
+  @Get("claim-options") claimOptions(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return claimQuery(
+      req,
+      workspace,
+      `SELECT options || CASE WHEN options->>'receipt_policy' IN ('optional','required')
+         THEN jsonb_build_object('receipts_available',$3::boolean) ELSE '{}'::jsonb END AS value
+       FROM (SELECT finance_claim_options($1,$2) AS options) claim_policy`,
+      (storage) => [storage],
+    );
+  }
+
+  @Get("report-access") reportAccess(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT jsonb_build_object('can_read',has_finance_report_grant($1,$2)) AS value",
+    );
+  }
+
+  @Get("report") async report(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Query("from") fromInput: unknown,
+    @Query("to") toInput: unknown,
+    @Query("after") afterInput: unknown,
+  ) {
+    const from = fromInput === undefined ? null : expenseDate(fromInput);
+    const to = toInput === undefined ? null : expenseDate(toInput);
+    const after =
+      typeof afterInput === "string" ? reportCursor.exec(afterInput) : null;
+    if ((from && to && from > to) || (afterInput !== undefined && !after))
+      throw new BadRequestException("Invalid expense report filters");
+
+    const rows = await claimQuery<
+      {
+        currency: string;
+        status: string;
+        count: string;
+        amount: string;
+      }[]
+    >(
+      req,
+      workspace,
+      `SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.currency COLLATE "C",r.status COLLATE "C"),'[]') AS value
+         FROM read_finance_report($1,$2,$3,$4,$5,$6) r`,
+      [from, to, after?.[1] ?? null, after?.[2] ?? null],
+    );
+    const items = rows.slice(0, reportPageSize);
+    const last = items.at(-1);
+    return {
+      from,
+      to,
+      items,
+      next:
+        rows.length > reportPageSize && last
+          ? last.currency + ":" + last.status
+          : null,
+    };
+  }
+
+  @Get("monthly-report/workspaces") reportWorkspaces(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT list_finance_report_workspaces($1,$2) AS value",
+    );
+  }
+
+  @Get("monthly-report") async monthlyReport(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Query("from") fromInput: unknown,
+    @Query("to") toInput: unknown,
+    @Query("include") include: unknown,
+    @Query("format") format: unknown,
+  ) {
+    const from = expenseDate(fromInput);
+    const to = expenseDate(toInput);
+    const days = Temporal.PlainDate.from(from).until(to).days;
+    if (
+      days < 0 ||
+      days >= 366 ||
+      (format !== undefined && format !== "csv" && format !== "xlsx")
+    )
+      throw new BadRequestException("Invalid monthly report range or format");
+    if (
+      include !== undefined &&
+      (typeof include !== "string" || include.length > 443)
+    )
+      throw new BadRequestException();
+    const additional = typeof include === "string" ? include.split(",") : [];
+    if (additional.length > 11 || additional.some((id) => !uuid.test(id)))
+      throw new BadRequestException();
+    const scopes = [
+      ...new Set([workspace, ...additional].map((id) => id.toLowerCase())),
+    ];
+    const items = await claimQuery<
+      {
+        month: string;
+        currency: string;
+        status: string;
+        count: string;
+        amount: string;
+      }[]
+    >(
+      req,
+      workspace,
+      "SELECT read_finance_monthly_report($1,$2,$3,$4,$5) AS value",
+      [scopes, from, to],
+    );
+    if (!format) return { from, to, workspace_count: scopes.length, items };
+
+    const cells = items.map(({ month, currency, status, count, amount }) => [
+      month,
+      currency,
+      status,
+      count,
+      amount,
+    ]);
+    const columns = ["month", "currency", "status", "count", "amount"];
+    const body =
+      format === "xlsx"
+        ? new Uint8Array(
+            await writeXlsxFile(
+              [
+                columns.map((value) => ({
+                  value,
+                  fontWeight: "bold" as const,
+                })),
+                ...cells,
+              ],
+              {
+                sheet: "Monthly reimbursements",
+                stickyRowsCount: 1,
+                columns: columns.map(() => ({ width: 18 })),
+              },
+            ).toBuffer(),
+          )
+        : Buffer.from(
+            "\uFEFF" +
+              [columns, ...cells].map((row) => row.join(",")).join("\r\n") +
+              "\r\n",
+          );
+    return new StreamableFile(body, {
+      type:
+        format === "xlsx"
+          ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          : "text/csv; charset=utf-8",
+      disposition: `attachment; filename="finance-${from}-${to}.${format}"`,
+    });
+  }
+
+  @Get("claims") claims(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Query("before", new ParseUUIDPipe({ optional: true })) before?: string,
+  ) {
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT finance_claim_queue($1,$2,$3,$4) AS value",
+      [before ?? null, pageSize],
+    );
+  }
+
+  @Post(":id/claim") submitClaim(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() input: unknown,
+  ) {
+    const { body, revision, key } = claimWriteFields(input, req);
+    const approver: unknown = Reflect.get(body, "approver_id");
+    const center: unknown = Reflect.get(body, "cost_center_code");
+    if (
+      typeof approver !== "string" ||
+      !uuid.test(approver) ||
+      (center != null &&
+        (typeof center !== "string" ||
+          !/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(center)))
+    )
+      throw new BadRequestException("Invalid approver or cost center");
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT submit_finance_claim($1,$3,$2,$4,$5,$6,$7,$8) AS value",
+      (storage) => [
+        id,
+        revision,
+        approver,
+        typeof center === "string" ? center.toUpperCase() : null,
+        key,
+        storage,
+      ],
+    );
+  }
+
+  @Get(":id/claim") claim(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT read_finance_claim($1,$3,$2) AS value",
+      [id],
+    );
+  }
+
+  @Post(":id/claim/reopen") reopenClaim(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() input: unknown,
+  ) {
+    const { body, revision, key } = claimWriteFields(input, req);
+    if (Object.keys(body).length !== 1)
+      throw new BadRequestException("Invalid reopening fields");
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT reopen_finance_claim($1,$3,$2,$4,$5) AS value",
+      [id, revision, key],
+    );
+  }
+
+  @Put(":id/claim") changeClaim(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() input: unknown,
+  ) {
+    const { body, revision, key } = claimWriteFields(input, req);
+    const action: unknown = Reflect.get(body, "action");
+    const rawReason: unknown = Reflect.get(body, "reason");
+    if (
+      typeof action !== "string" ||
+      !claimActions.has(action) ||
+      (rawReason != null &&
+        (typeof rawReason !== "string" ||
+          rawReason.length > 1000 ||
+          rawReason.includes("\0") ||
+          /\p{Surrogate}/u.test(rawReason)))
+    )
+      throw new BadRequestException("Invalid claim action or reason");
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT change_finance_claim($1,$3,$2,$4,$5,$6,$7) AS value",
+      [
+        id,
+        revision,
+        action,
+        typeof rawReason === "string" ? rawReason.trim() || null : null,
+        key,
+      ],
+    );
   }
 
   @Post() create(
@@ -116,22 +599,30 @@ export class ExpensesController {
     @Body() body: unknown,
   ) {
     const fields = draftFields(body);
+    const project = expenseProject(
+      body && typeof body === "object"
+        ? Reflect.get(body, "project_id")
+        : undefined,
+    );
     const key = req.get("idempotency-key");
     if (!key) throw new BadRequestException();
     return inWorkspace(session(req), workspace, "finance", async (db, user) => {
+      await requireExpenseProject(db, workspace, project);
       const { id, replay } = await reserveCreation(
         db,
         workspace,
         user,
         "expense",
         key,
-        fields,
+        project ? [...fields, project] : fields,
       );
       if (!replay)
-        await db.query(
-          "INSERT INTO expense_drafts(workspace_id,id,owner_id,spent_on,amount,currency,category,description) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
-          [workspace, id, user, ...fields],
-        );
+        await db
+          .query(
+            "INSERT INTO expense_drafts(workspace_id,id,owner_id,spent_on,amount,currency,category,description,project_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+            [workspace, id, user, ...fields, project ?? null],
+          )
+          .catch(expenseWriteError);
       return { id };
     });
   }
@@ -143,11 +634,13 @@ export class ExpensesController {
   ) {
     return inWorkspace(session(req), workspace, "finance", async (db, user) => {
       const { rows } = await db.query(
-        `SELECT ${draftColumns} FROM expense_drafts WHERE workspace_id=$1 AND owner_id=$2 AND id=$3`,
+        `SELECT ${draftColumns},${projectColumn},${claimColumn}
+         FROM expense_drafts e ${projectJoin} ${claimJoin}
+         WHERE e.workspace_id=$1 AND e.owner_id=$2 AND e.id=$3`,
         [workspace, user, id],
       );
       if (!rows[0]) throw new NotFoundException();
-      return rows[0];
+      return visibleDraft(rows[0]);
     });
   }
 
@@ -158,19 +651,39 @@ export class ExpensesController {
     @Body() body: unknown,
   ) {
     const fields = draftFields(body);
+    const project = expenseProject(
+      body && typeof body === "object"
+        ? Reflect.get(body, "project_id")
+        : undefined,
+    );
     const revision =
       body && typeof body === "object" ? Reflect.get(body, "revision") : null;
     if (!Number.isInteger(revision) || revision < 1 || revision > 2147483647)
       throw new BadRequestException();
     return inWorkspace(session(req), workspace, "finance", async (db, user) => {
-      const { rows } = await db.query(
-        `UPDATE expense_drafts SET spent_on=$5,amount=$6,currency=$7,category=$8,description=$9,
-           revision=revision+1,updated_at=clock_timestamp()
-         WHERE workspace_id=$1 AND owner_id=$2 AND id=$3 AND revision=$4 AND revision<2147483647
-         RETURNING ${draftColumns}`,
-        [workspace, user, id, revision, ...fields],
-      );
-      if (rows[0]) return rows[0];
+      await requireExpenseProject(db, workspace, project);
+      const { rows } = await db
+        .query(
+          `WITH saved AS (
+             UPDATE expense_drafts SET spent_on=$5,amount=$6,currency=$7,category=$8,description=$9,
+               project_id=CASE WHEN $10::boolean THEN $11::uuid ELSE project_id END,
+               revision=revision+1,updated_at=clock_timestamp()
+             WHERE workspace_id=$1 AND owner_id=$2 AND id=$3 AND revision=$4 AND revision<2147483647
+             RETURNING *
+           )
+           SELECT ${draftColumns},${projectColumn} FROM saved e ${projectJoin}`,
+          [
+            workspace,
+            user,
+            id,
+            revision,
+            ...fields,
+            project !== undefined,
+            project ?? null,
+          ],
+        )
+        .catch(expenseWriteError);
+      if (rows[0]) return visibleDraft(rows[0]);
       const existing = await db.query(
         "SELECT 1 FROM expense_drafts WHERE workspace_id=$1 AND owner_id=$2 AND id=$3",
         [workspace, user, id],

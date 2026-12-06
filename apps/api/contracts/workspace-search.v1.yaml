@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma workspace search
-  version: 1.0.0
-  description: Workspace-scoped text search for SRS §5.11 P0.
+  version: 1.2.0
+  description: Workspace-scoped text search for SRS §5.11 and FILE-07.
 servers:
   - url: /api/v1
 security:
@@ -11,7 +11,7 @@ paths:
   /workspaces/{workspace}/search:
     get:
       operationId: searchWorkspace
-      description: Current membership, module availability and object access govern every page. Disabled modules contribute no results. An empty query lists the same readable resources without text filtering.
+      description: Current membership, module availability and object access govern every page. Disabled modules contribute no results. An empty query lists readable resources without text filtering and omits chat messages.
       parameters:
         - in: path
           name: workspace
@@ -19,14 +19,14 @@ paths:
           schema: { type: string, format: uuid }
         - in: query
           name: q
-          description: Case-insensitive literal substring. Matches project names, codes and descriptions, task titles, descriptions and tags, current note titles, text and tags, and file or folder names.
+          description: Case-insensitive literal substring for project, task, note and file metadata, note text, meeting titles and agendas, and chat message text. A published indexed TXT library file also matches if all query terms occur in its indexed content.
           schema: { type: string, maxLength: 160, default: "" }
         - in: query
           name: type
           schema:
             {
               type: string,
-              enum: [all, projects, tasks, notes, files],
+              enum: [all, projects, tasks, notes, files, meetings, messages],
               default: all,
             }
         - in: query
@@ -51,6 +51,8 @@ paths:
                         - $ref: "#/components/schemas/Task"
                         - $ref: "#/components/schemas/Note"
                         - $ref: "#/components/schemas/File"
+                        - $ref: "#/components/schemas/Meeting"
+                        - $ref: "#/components/schemas/Message"
                   next: { type: [string, "null"] }
         "400": { description: Invalid workspace, text, type or cursor. }
         "401": { description: Active session required. }
@@ -113,3 +115,21 @@ components:
               type: string
               format: uri-reference
               description: Same-origin route that checks authorization again at download time.
+    Meeting:
+      allOf:
+        - $ref: "#/components/schemas/Match"
+        - properties:
+            kind: { const: meeting }
+    Message:
+      allOf:
+        - $ref: "#/components/schemas/Match"
+        - required: [thread_id, sequence, thread_title]
+          properties:
+            kind: { const: message }
+            title:
+              type: string
+              maxLength: 202
+              description: Plain-text excerpt near the first match.
+            thread_id: { type: string, format: uuid }
+            sequence: { type: integer, minimum: 1, maximum: 2147483647 }
+            thread_title: { type: string }

@@ -12,20 +12,51 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
 } from "@nestjs/common";
 import type { Request } from "express";
 import { randomBytes, randomUUID } from "node:crypto";
+import { uuid } from "./creation.js";
 import { digest, inWorkspace } from "./database.js";
 import { membershipAdminEnabled, origin, session } from "./identity.js";
 import { invitationEmail } from "./invitation-email.js";
 import { invitationMailKey, invitationMailSecret } from "./invitation-link.js";
 
 const mailKey = invitationMailKey(process.env.INVITATION_MAIL_TOKEN_KEY);
+const invitationStatuses = [
+  "all",
+  "pending",
+  "accepted",
+  "cancelled",
+  "expired",
+];
+
+function readCursor(before: unknown, workspace: string, status: string) {
+  if (
+    typeof before !== "string" ||
+    before.length > 120 ||
+    !/^[A-Za-z0-9_-]+$/.test(before)
+  )
+    throw new BadRequestException("Invalid invitation cursor");
+  const decoded = Buffer.from(before, "base64url");
+  const [scope, filter, id, extra] = decoded.toString("utf8").split(":");
+  if (
+    decoded.toString("base64url") !== before ||
+    scope !== workspace ||
+    filter !== status ||
+    !uuid.test(id) ||
+    extra !== undefined
+  )
+    throw new BadRequestException("Invalid invitation cursor");
+  return id;
+}
 
 function invitationError(error: unknown): never {
   if (error instanceof Error && "code" in error) {
     if (error.code === "42501") throw new ForbiddenException();
+    if (error.code === "PT400")
+      throw new BadRequestException("Invalid invitation filter or cursor");
     if (error.code === "PT428")
       throw new HttpException(
         "Recent multifactor authentication required",
@@ -42,7 +73,14 @@ export class WorkspaceInvitationsController {
   @Get() list(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Query("status") status: unknown = "all",
+    @Query("before") before?: unknown,
   ) {
+    if (typeof status !== "string" || !invitationStatuses.includes(status))
+      throw new BadRequestException("Invalid invitation status");
+    const scope = workspace.toLowerCase();
+    const cursor =
+      before === undefined ? null : readCursor(before, scope, status);
     const token = session(req);
     return inWorkspace(
       token,
@@ -53,12 +91,26 @@ export class WorkspaceInvitationsController {
         const {
           rows: [row],
         } = await db
-          .query("SELECT list_workspace_invitations($1,$2) AS directory", [
+          .query<{
+            directory: {
+              pending: number;
+              invitations: unknown[];
+              next: string | null;
+            };
+          }>("SELECT read_workspace_invitations($1,$2,$3,$4) AS directory", [
             workspace,
             digest(token),
+            status === "all" ? null : status,
+            cursor,
           ])
           .catch(invitationError);
-        return row.directory;
+        const { next, ...directory } = row.directory;
+        return {
+          ...directory,
+          next: next
+            ? Buffer.from([scope, status, next].join(":")).toString("base64url")
+            : null,
+        };
       },
       { recordActivity: false },
     );

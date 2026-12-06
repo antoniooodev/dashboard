@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma project details
-  version: 1.0.0
+  version: 1.1.0
   description: Project creation and versioned metadata under PROJ-01.
 servers:
   - url: /api/v1
@@ -10,21 +10,21 @@ security:
 paths:
   /workspaces/{workspace}/projects:
     parameters:
-      - $ref: '#/components/parameters/Workspace'
+      - $ref: "#/components/parameters/Workspace"
     post:
       operationId: createProject
-      description: Creates a project with the caller as lead. A missing code is generated automatically. Codes are canonicalized to uppercase and are unique inside the workspace.
+      description: Creates a project with the caller as lead. A missing code is generated automatically. Codes are canonicalized to uppercase and are unique inside the workspace. The optional workspace team is descriptive metadata and must be visible to the caller in the same workspace.
       parameters:
         - in: header
           name: Idempotency-Key
-          schema: {type: string, format: uuid}
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ProjectFields'}
+            schema: { $ref: "#/components/schemas/ProjectFields" }
       responses:
-        '201':
+        "201":
           description: Created or previously created project ID.
           content:
             application/json:
@@ -32,54 +32,97 @@ paths:
                 type: object
                 required: [id]
                 properties:
-                  id: {type: string, format: uuid}
-        '400': {description: Invalid project fields or idempotency key.}
-        '401': {description: Invalid session.}
-        '403': {description: Workspace or project creation is unavailable to the caller.}
-        '409': {description: Duplicate workspace code or incompatible idempotency replay.}
+                  id: { type: string, format: uuid }
+        "400": { description: Invalid project fields or idempotency key. }
+        "401": { description: Invalid session. }
+        "403":
+          {
+            description: Workspace or project creation is unavailable to the caller.,
+          }
+        "404": { description: Workspace team unavailable. }
+        "409":
+          {
+            description: Duplicate workspace code or incompatible idempotency replay.,
+          }
+  /workspaces/{workspace}/projects/team-options:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: listProjectTeamOptions
+      description: Lists the currently visible workspace teams available as project metadata. Each option contains only the ID and name.
+      responses:
+        "200":
+          description: Visible workspace teams in name order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WorkspaceTeam" }
+        "401": { description: Invalid session. }
+        "403":
+          { description: Inactive workspace membership or disabled Projects. }
   /workspaces/{workspace}/projects/{id}/details:
     parameters:
-      - $ref: '#/components/parameters/Workspace'
+      - $ref: "#/components/parameters/Workspace"
       - in: path
         name: id
         required: true
-        schema: {type: string, format: uuid}
+        schema: { type: string, format: uuid }
     get:
       operationId: getProjectDetails
       responses:
-        '200':
+        "200":
           description: Current project metadata visible to the workspace member.
           content:
             application/json:
               schema:
                 allOf:
-                  - $ref: '#/components/schemas/ProjectFields'
+                  - $ref: "#/components/schemas/ProjectFields"
                   - type: object
-                    required: [id, code, description, status, starts_on, ends_on, version, lead_name, can_edit]
+                    required:
+                      [
+                        id,
+                        code,
+                        description,
+                        status,
+                        starts_on,
+                        ends_on,
+                        version,
+                        lead_name,
+                        can_edit,
+                        workspace_team,
+                      ]
                     properties:
-                      id: {type: string, format: uuid}
-                      version: {type: integer, minimum: 1}
-                      lead_name: {type: [string, 'null']}
-                      can_edit: {type: boolean}
-        '401': {description: Invalid session.}
-        '403': {description: Inactive workspace membership or disabled Projects.}
-        '404': {description: Project unavailable in the selected workspace.}
+                      id: { type: string, format: uuid }
+                      version: { type: integer, minimum: 1 }
+                      lead_name: { type: [string, "null"] }
+                      can_edit: { type: boolean }
+                      workspace_team:
+                        description: The associated team if currently visible to the caller. Null represents an unavailable or unassigned team.
+                        oneOf:
+                          - $ref: "#/components/schemas/WorkspaceTeam"
+                          - type: "null"
+        "401": { description: Invalid session. }
+        "403":
+          { description: Inactive workspace membership or disabled Projects. }
+        "404": { description: Project unavailable in the selected workspace. }
     put:
       operationId: updateProjectDetails
-      description: The lead replaces project metadata using the current details version. Status is descriptive and does not change access rules. The team has an independent revision.
+      description: The lead replaces project metadata using the current details version. Omit workspace_team_id to preserve the existing association or use null to remove it. Status and the associated workspace team are descriptive and leave resource access and the project roster unchanged.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               allOf:
-                - $ref: '#/components/schemas/ProjectFields'
+                - $ref: "#/components/schemas/ProjectFields"
                 - type: object
-                  required: [code, description, status, starts_on, ends_on, version]
+                  required:
+                    [code, description, status, starts_on, ends_on, version]
                   properties:
-                    version: {type: integer, minimum: 1}
+                    version: { type: integer, minimum: 1 }
       responses:
-        '200':
+        "200":
           description: Updated project revision.
           content:
             application/json:
@@ -87,31 +130,58 @@ paths:
                 type: object
                 required: [version]
                 properties:
-                  version: {type: integer, minimum: 1}
-        '400': {description: Invalid project fields or revision.}
-        '401': {description: Invalid session.}
-        '403': {description: Origin, workspace, module or project lead check failed.}
-        '404': {description: Project unavailable in the selected workspace.}
-        '409': {description: Duplicate workspace code or stale metadata version.}
+                  version: { type: integer, minimum: 1 }
+        "400": { description: Invalid project fields or revision. }
+        "401": { description: Invalid session. }
+        "403":
+          {
+            description: Origin,
+            workspace,
+            module or project lead check failed.,
+          }
+        "404":
+          {
+            description: Project or selected team unavailable in the workspace.,
+          }
+        "409":
+          { description: Duplicate workspace code or stale metadata version. }
 components:
   securitySchemes:
-    session: {type: apiKey, in: cookie, name: forma_session}
+    session: { type: apiKey, in: cookie, name: forma_session }
   parameters:
     Workspace:
       in: path
       name: workspace
       required: true
-      schema: {type: string, format: uuid}
+      schema: { type: string, format: uuid }
   schemas:
+    WorkspaceTeam:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 100 }
     ProjectFields:
       type: object
       required: [name, category, color]
       properties:
-        name: {type: string, minLength: 1, maxLength: 100}
-        category: {type: string, minLength: 1, maxLength: 60}
-        color: {type: string, enum: [blue, violet, teal, amber]}
-        code: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,35}$'}
-        description: {type: string, maxLength: 4000, default: ''}
-        status: {type: string, enum: [planned, active, on_hold, completed, cancelled, archived], default: active}
-        starts_on: {type: [string, 'null'], format: date, default: null}
-        ends_on: {type: [string, 'null'], format: date, default: null, description: End date must be on or after the start date when both are set.}
+        name: { type: string, minLength: 1, maxLength: 100 }
+        category: { type: string, minLength: 1, maxLength: 60 }
+        color: { type: string, enum: [blue, violet, teal, amber] }
+        code: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,35}$" }
+        description: { type: string, maxLength: 4000, default: "" }
+        status:
+          {
+            type: string,
+            enum: [planned, active, on_hold, completed, cancelled, archived],
+            default: active,
+          }
+        starts_on: { type: [string, "null"], format: date, default: null }
+        ends_on:
+          {
+            type: [string, "null"],
+            format: date,
+            default: null,
+            description: End date must be on or after the start date when both are set.,
+          }
+        workspace_team_id: { type: [string, "null"], format: uuid }

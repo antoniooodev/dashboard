@@ -1,0 +1,140 @@
+openapi: 3.1.0
+info:
+  title: Forma platform governance directory and audit
+  version: 1.1.0
+  description: Minimal scope discovery and authority audit for OWN-02 and OWN-05.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /platform/governance/scopes/{kind}:
+    get:
+      operationId: listPlatformGovernanceScopes
+      description: Lists platform metadata for selecting a delegation scope. Each request requires the current Owner and recent MFA.
+      parameters:
+        - in: path
+          name: kind
+          required: true
+          schema: { enum: [workspace, holding] }
+        - in: query
+          name: q
+          schema: { type: string, maxLength: 160 }
+          description: Literal case-insensitive match on the scope name.
+        - in: query
+          name: after
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Up to 50 scopes, in UUID order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Scope" }
+                  next: { type: [string, "null"], format: uuid }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Session" }
+        "403": { $ref: "#/components/responses/Owner" }
+        "428": { $ref: "#/components/responses/Mfa" }
+  /platform/governance/audit:
+    get:
+      operationId: readPlatformGovernanceAudit
+      description: Lists ownership, delegation, workspace roles, workspace default configuration and lifecycle events. Each page requires the current Owner and recent MFA. The response contains no account contacts, session data or operator credential references.
+      parameters:
+        - in: query
+          name: after
+          schema:
+            {
+              type: string,
+              pattern: "^((?:owner|defaults):[0-9]{10}|(?:delegation|offboarding-delegation|workspace-role):[0-9a-f]{64}|(?:workspace|holding|association):[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}:[0-9]{10})$",
+            }
+      responses:
+        "200":
+          description: Up to 50 events ordered from newest to oldest with a stable cursor.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Event" }
+                  next: { type: [string, "null"] }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Session" }
+        "403": { $ref: "#/components/responses/Owner" }
+        "428": { $ref: "#/components/responses/Mfa" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  responses:
+    Invalid: { description: Invalid filter or cursor. }
+    Session: { description: An active session is required. }
+    Owner: { description: Current platform ownership is required. }
+    Mfa: { description: Recent multifactor authentication is required. }
+  schemas:
+    Scope:
+      type: object
+      required: [id, name, state]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        state: { enum: [draft, active, suspended, archived] }
+    Event:
+      type: object
+      required:
+        [
+          event_key,
+          occurred_at,
+          kind,
+          actor_id,
+          account_id,
+          scope_id,
+          delegation_kind,
+          previous_role,
+          next_role,
+          previous_state,
+          next_state,
+        ]
+      properties:
+        event_key: { type: string }
+        occurred_at: { type: string, format: date-time }
+        kind:
+          enum:
+            [
+              bootstrap,
+              offer,
+              accept,
+              cancel,
+              recovery_requested,
+              recovered,
+              delegation_granted,
+              delegation_revoked,
+              offboarding_delegation_granted,
+              offboarding_delegation_revoked,
+              workspace_role_changed,
+              workspace_defaults_changed,
+              workspace_lifecycle,
+              holding_lifecycle,
+              holding_attached,
+              holding_detached,
+              holding_changed,
+            ]
+        actor_id: { type: [string, "null"], format: uuid }
+        account_id: { type: [string, "null"], format: uuid }
+        scope_id: { type: [string, "null"], format: uuid }
+        delegation_kind: { type: [string, "null"] }
+        offboarding_member_id:
+          type: string
+          format: uuid
+          description: The departing member for an offboarding delegation event.
+        previous_role: { enum: [admin, user, null] }
+        next_role: { enum: [admin, user, null] }
+        previous_state: { enum: [draft, active, suspended, archived, null] }
+        next_state: { enum: [draft, active, suspended, archived, null] }

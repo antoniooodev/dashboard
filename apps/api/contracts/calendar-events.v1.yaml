@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma calendar events
-  version: 1.2.0
-  description: Project and company calendar events under CAL-01/02 and SRS §5.10.
+  version: 1.12.0
+  description: Personal, project and company calendar events under CAL-01/02/03 and SRS §5.10.
 servers:
   - url: /api/v1
 security:
@@ -41,7 +41,9 @@ paths:
     post:
       operationId: createCalendarEvent
       description: |
+        Active members can create personal events visible only to themselves. Personal events have no invitations or RSVP. Calendar reminders follow the organizer's profile preference.
         Project managers can invite a selection of active project participants. Omitting the selection invites the full active project roster, and the organizer always receives an invitation. Workspace publishers can create company events and invite all active workspace members. Members who join later can view the company events and have no invitation for earlier events.
+        A recurrence creates its bounded set of occurrences with the same authorization and invitation rules in a single transaction. Each occurrence keeps its own revision and RSVP.
       parameters:
         - in: header
           name: Idempotency-Key
@@ -61,6 +63,13 @@ paths:
                 required: [id]
                 properties:
                   id: { type: string, format: uuid }
+                  series_id:
+                    {
+                      type: string,
+                      format: uuid,
+                      description: ID of the first occurrence when recurrence is requested.,
+                    }
+                  count: { type: integer, minimum: 2, maximum: 100 }
         "400":
           {
             description: Invalid input,
@@ -76,6 +85,301 @@ paths:
         "404": { description: Project outside current visibility }
         "409":
           { description: Idempotency key already used with different input }
+  /workspaces/{workspace}/calendar/export.ics:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      operationId: exportCalendarPeriod
+      description: Downloads visible active events in an inclusive range of up to 42 days. Each materialized occurrence exports with its own UID and final schedule.
+      parameters:
+        - in: query
+          name: from
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: visibility
+          schema: { $ref: "#/components/schemas/Visibility" }
+        - in: query
+          name: project
+          description: Optional project ID when visibility is project.
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: UTF-8 iCalendar attachment.
+          content:
+            text/calendar:
+              schema: { type: string }
+        "400": { description: Invalid period or filter. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Calendar unavailable. }
+  /workspaces/{workspace}/calendar/import.ics:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    post:
+      operationId: importPersonalCalendar
+      description: Imports ICS events into the current member's personal calendar without invitations. Expands finite daily, weekly, monthly and yearly recurrence rules and handles explicit dates, exclusions, single-occurrence exceptions and THISANDFUTURE range exceptions. Range changes apply to later original recurrence positions while individual exceptions keep their own schedules. Cancelled events are skipped. An unchanged UID is idempotent and a changed UID conflict rolls back the file. Floating times use the current profile time zone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ics]
+              properties:
+                ics:
+                  {
+                    type: string,
+                    description: UTF-8 iCalendar 2.0 data up to 64 KiB with at most 100 VEVENT components and 100 resulting occurrences.,
+                  }
+      responses:
+        "201":
+          description: Counts of new and previously imported events.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [created, existing]
+                properties:
+                  created: { type: integer, minimum: 0 }
+                  existing: { type: integer, minimum: 0 }
+        "400":
+          {
+            description: Invalid ICS data,
+            date or unsupported recurrence or timezone.,
+          }
+        "401": { description: Invalid session. }
+        "403":
+          {
+            description: Invalid origin,
+            unavailable workspace or disabled Calendar.,
+          }
+        "409":
+          {
+            description: A UID was previously imported with different event data.,
+          }
+  /workspaces/{workspace}/calendar/conflicts:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    post:
+      operationId: previewCalendarConflicts
+      description: Returns up to ten active overlapping events organized by the caller or accepted or tentatively accepted by the caller. Checks the draft schedule and its optional recurrence without storing it. All-day dates use the caller's profile time zone. Adjacent times do not overlap.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Schedule"
+                - type: object
+                  properties:
+                    recurrence: { $ref: "#/components/schemas/Recurrence" }
+                    exclude_event_id: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The caller's overlapping events and a result limit indicator.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events, more]
+                properties:
+                  more: { type: boolean }
+                  events:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: object
+                      required:
+                        [
+                          id,
+                          title,
+                          event_day,
+                          last_day,
+                          starts_at,
+                          ends_at,
+                          time_zone,
+                        ]
+                      properties:
+                        id: { type: string, format: uuid }
+                        title: { type: string }
+                        event_day: { type: string, format: date }
+                        last_day: { type: string, format: date }
+                        starts_at: { type: [string, "null"], format: date-time }
+                        ends_at: { type: [string, "null"], format: date-time }
+                        time_zone: { type: [string, "null"] }
+        "400": { description: Invalid schedule, recurrence or event ID. }
+        "401": { description: Invalid session. }
+        "403":
+          {
+            description: Invalid origin,
+            unavailable workspace or disabled Calendar.,
+          }
+  /workspaces/{workspace}/calendar/availability-sharing:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      operationId: listMyCalendarAvailabilitySharing
+      description: Returns the caller's current project memberships and their own availability sharing preferences.
+      responses:
+        "200":
+          description: The caller's availability sharing settings.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [project_id, name, enabled]
+                  properties:
+                    project_id: { type: string, format: uuid }
+                    name: { type: string }
+                    enabled: { type: boolean }
+        "401": { description: Invalid session. }
+        "403":
+          { description: Access to the workspace or Calendar is unavailable. }
+  /workspaces/{workspace}/calendar/projects/{project}/availability-sharing:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - in: path
+        name: project
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: setMyCalendarAvailabilitySharing
+      description: Changes the caller's own project opt-in. Project managers can check availability only while the project membership and opt-in remain current.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AvailabilitySharing" }
+      responses:
+        "200":
+          description: The saved preference.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AvailabilitySharing" }
+        "400": { description: Invalid input. }
+        "401": { description: Invalid session. }
+        "403":
+          { description: Access to the workspace or Calendar is unavailable. }
+        "404": { description: The caller does not belong to this project. }
+  /workspaces/{workspace}/calendar/projects/{project}/availability:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - in: path
+        name: project
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: checkProjectCalendarAvailability
+      description: Project managers can check up to 100 active project invitees for a proposed schedule. The result is a status per participant and omits the underlying appointments. For an edited event, the existing invitations are used unless a replacement list is supplied.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Schedule"
+                - type: object
+                  properties:
+                    recurrence: { $ref: "#/components/schemas/Recurrence" }
+                    exclude_event_id: { type: string, format: uuid }
+                    participant_ids:
+                      type: array
+                      uniqueItems: true
+                      maxItems: 100
+                      items: { type: string, format: uuid }
+      responses:
+        "200":
+          description: A busy status indicates at least one overlap. A free status indicates that all proposed intervals are clear. A not_shared status indicates the member's preference is off.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, status]
+                  properties:
+                    id: { type: string, format: uuid }
+                    name: { type: string }
+                    status: { enum: [busy, free, not_shared] }
+        "400": { description: Invalid draft or participant list. }
+        "401": { description: Invalid session. }
+        "403":
+          {
+            description: Access to the workspace,
+            Calendar or project management is unavailable.,
+          }
+        "404": { description: Project or edited event unavailable. }
+  /workspaces/{workspace}/calendar/events/{id}/series-cancellation:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
+    put:
+      operationId: cancelCalendarOccurrences
+      description: Cancels the selected occurrence and subsequent occurrences in its original series order. The caller needs editing authority over every affected occurrence. The operation is atomic.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: { $ref: "#/components/schemas/Version" }
+      responses:
+        "200":
+          description: Number of occurrences newly cancelled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cancelled]
+                properties:
+                  cancelled: { type: integer, minimum: 0 }
+        "401": { description: Invalid session. }
+        "403": { description: Missing editing authority for an affected event. }
+        "404":
+          {
+            description: The selected occurrence is unavailable or has no series.,
+          }
+        "409": { description: The selected revision has changed. }
+  /workspaces/{workspace}/calendar/events/{id}/participants:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
+    get:
+      operationId: listCalendarEventParticipants
+      description: The organizer can view eligible participants and their invitation selection for the current revision. For company events the organizer needs both live publishing and member directory access. For project events the organizer needs live project management access.
+      responses:
+        "200":
+          description: Active roster with the invitation selection and event revision.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, participants]
+                properties:
+                  version: { $ref: "#/components/schemas/Version" }
+                  participants:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, organizer, invited]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        organizer: { type: boolean }
+                        invited: { type: boolean }
+        "401": { description: Invalid session }
+        "403":
+          { description: Current organizer or required permission unavailable }
+        "404": { description: No visible shared event at this resource ID }
+        "409": { description: Event already cancelled }
   /workspaces/{workspace}/calendar/projects/{project}/participants:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -127,7 +431,8 @@ paths:
     put:
       operationId: changeCalendarEvent
       description: |
-        Edits or cancels an event at the specified revision. Scope stays fixed. Editing a company event requires its original organizer to hold a current workspace publishing grant. A schedule change resets invitation responses.
+        Edits or cancels an event at the specified revision. Scope stays fixed. Personal events are editable by their organizer. Editing a company event requires its original organizer to hold a current workspace publishing grant. A schedule change, including a change to the last day, resets existing invitation responses. The project event organizer with live management access can replace the roster in the same revision. Removed invitees lose event access, and newly added invitees receive the current invitation.
+        For an all-day edit that omits last_day, an unchanged all-day start preserves the previous end. A new start defaults the end to the new start.
       requestBody:
         required: true
         content:
@@ -168,7 +473,7 @@ paths:
               required: [response, version]
               properties:
                 response: { $ref: "#/components/schemas/RSVP" }
-                version: { $ref: "#/components/schemas/Version" }
+                version: { $ref: "#/components/schemas/InvitationVersion" }
       responses:
         "200":
           description: Current viewer response and invitation version.
@@ -179,7 +484,7 @@ paths:
                 required: [response, version]
                 properties:
                   response: { $ref: "#/components/schemas/RSVP" }
-                  version: { $ref: "#/components/schemas/Version" }
+                  version: { $ref: "#/components/schemas/InvitationVersion" }
         "400": { description: Invalid response or version }
         "401": { description: Invalid session }
         "403":
@@ -222,7 +527,10 @@ paths:
             description: Invalid origin,
             inactive workspace membership or disabled Calendar,
           }
-        "404": { description: Invitation outside current visibility or calendar notices are disabled }
+        "404":
+          {
+            description: Invitation outside current visibility or calendar notices are disabled,
+          }
         "409": { description: Stale event revision }
 components:
   securitySchemes:
@@ -244,11 +552,21 @@ components:
       }
   schemas:
     Version: { type: integer, minimum: 1, maximum: 2147483646 }
+    InvitationVersion:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+      description: Opaque invitation version returned by the event or RSVP endpoint.
     RSVP: { type: string, enum: [accepted, tentative, declined] }
     Visibility:
       type: string
-      enum: [project, workspace]
-      description: Company events are visible to all active members of the selected workspace when Calendar is enabled.
+      enum: [project, workspace, personal]
+      description: Calendar must be enabled in the selected workspace. A personal event is visible to its organizer. Company events are visible to all active workspace members.
+    AvailabilitySharing:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
     Schedule:
       oneOf:
         - type: object
@@ -256,6 +574,10 @@ components:
           properties:
             kind: { const: all_day }
             event_day: { type: string, format: date }
+            last_day:
+              type: string
+              format: date
+              description: Inclusive final civil date on or after event_day. Defaults to event_day on creation.
             starts_at: false
             ends_at: false
             time_zone: false
@@ -264,6 +586,7 @@ components:
           properties:
             kind: { const: timed }
             event_day: false
+            last_day: false
             starts_at:
               {
                 type: string,
@@ -277,6 +600,15 @@ components:
                 description: Exclusive UTC end instant after the start,
               }
             time_zone: { type: string, description: IANA time zone }
+    Recurrence:
+      type: object
+      additionalProperties: false
+      required: [frequency, count]
+      description: Timed events retain the original local start time and elapsed duration. Invalid calendar dates or nonexistent local start times are skipped.
+      properties:
+        frequency: { enum: [daily, weekly, monthly, yearly] }
+        interval: { type: integer, minimum: 1, maximum: 30, default: 1 }
+        count: { type: integer, minimum: 2, maximum: 100 }
     CreateEvent:
       allOf:
         - $ref: "#/components/schemas/Schedule"
@@ -285,6 +617,7 @@ components:
           properties:
             title: { type: string, minLength: 1, maxLength: 160 }
             description: { type: string, maxLength: 2000 }
+            recurrence: { $ref: "#/components/schemas/Recurrence" }
           oneOf:
             - required: [project_id]
               properties:
@@ -297,7 +630,7 @@ components:
                   description: Active project members to invite in addition to the organizer. An empty array invites only the organizer. Omitting the field invites the active project roster.
             - required: [visibility]
               properties:
-                visibility: { const: workspace }
+                visibility: { enum: [workspace, personal] }
                 project_id: { type: "null" }
                 participant_ids: false
     ChangeEvent:
@@ -314,9 +647,11 @@ components:
             description: false
             kind: false
             event_day: false
+            last_day: false
             starts_at: false
             ends_at: false
             time_zone: false
+            participant_ids: false
         - allOf:
             - $ref: "#/components/schemas/Schedule"
             - required: [title, description]
@@ -324,6 +659,11 @@ components:
                 cancelled: false
                 title: { type: string, minLength: 1, maxLength: 160 }
                 description: { type: string, maxLength: 2000 }
+                participant_ids:
+                  type: array
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+                  description: Replaces the current invitees with these eligible active project or workspace members and the organizer. An empty array leaves only the organizer. Omitting the field preserves the current invitations. Company event visibility stays workspace-wide.
     Event:
       type: object
       required:
@@ -343,15 +683,29 @@ components:
           response,
           version,
           can_edit,
+          can_manage_participants,
         ]
       properties:
+        meeting_id:
+          {
+            type: string,
+            format: uuid,
+            description: Canonical meeting ID for a meeting-managed entry.,
+          }
         id: { type: string, format: uuid }
+        series_id: { type: string, format: uuid }
+        series_ordinal: { type: integer, minimum: 1 }
+        series_size: { type: integer, minimum: 2, maximum: 100 }
+        series_original_day: { type: string, format: date }
         title: { type: string }
         description: { type: string }
         visibility: { $ref: "#/components/schemas/Visibility" }
         project_id: { type: [string, "null"], format: uuid }
         event_day: { type: string, format: date }
-        last_day: { type: string, format: date }
+        last_day:
+          type: string
+          format: date
+          description: Inclusive final civil date. Timed events use the viewer's timezone.
         starts_at: { type: [string, "null"], format: date-time }
         ends_at: { type: [string, "null"], format: date-time }
         time_zone: { type: [string, "null"] }
@@ -361,11 +715,16 @@ components:
           {
             type: [string, "null"],
             enum: [pending, accepted, tentative, declined, null],
+            description: Null when the viewer has no invitation,
+            including for personal events,
           }
         version:
           {
-            type: [integer, "null"],
-            minimum: 1,
+            anyOf:
+              [
+                { $ref: "#/components/schemas/InvitationVersion" },
+                { type: "null" },
+              ],
             description: Current invitation version for the viewer,
           }
         can_edit:
@@ -373,3 +732,6 @@ components:
             type: boolean,
             description: Current editing permission for the viewer,
           }
+        can_manage_participants:
+          type: boolean
+          description: Current invitation-management permission for the organizer of a shared event.

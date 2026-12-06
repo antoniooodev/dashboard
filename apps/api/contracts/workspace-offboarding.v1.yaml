@@ -1,0 +1,200 @@
+openapi: 3.1.0
+info:
+  title: Forma workspace offboarding
+  version: 1.2.0
+  description: Delegated company handover and terminal local membership revocation under ADM-02 and SRS §9.4 P0.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/admin/members/{member}/offboarding:
+    parameters:
+      - name: workspace
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: member
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: previewWorkspaceOffboarding
+      description: Requires live workspace membership, member directory access, the exact membership lifecycle and handover grants, and recent MFA. Reports counts of transferable company resources and eligibility for an optional successor. Individual resource IDs and content are unavailable.
+      parameters:
+        - name: successor
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: A current company resource handover plan and its fingerprint. Without a successor, eligibility is null and any listed blockers are workspace-wide.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Preview" }
+        "400": { description: Invalid workspace, member or successor identity. }
+        "401": { description: Active session required. }
+        "403": { description: Workspace or target authority unavailable. }
+        "409": { description: The target membership was already revoked. }
+        "428": { description: Recent multifactor authentication required. }
+    put:
+      operationId: completeWorkspaceOffboarding
+      description: Transfers the planned company responsibilities to a distinct eligible existing membership and revokes the departing membership atomically. Use a null successor and the preview obtained without a successor when there are no company responsibilities to transfer. Revocation removes local project and team assignments, Calendar invitations, named note access and applicable local capabilities. It archives the removed Calendar responses and cancels open workspace invitations issued by the departing member, including queued delivery. Global sessions continue to authorize other active memberships. Identical retries return the original result while the caller remains authorized. Use a fresh preview whenever the plan changes.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [successor_id, revision, fingerprint]
+              additionalProperties: false
+              properties:
+                successor_id: { type: [string, "null"], format: uuid }
+                revision: { type: integer, minimum: 1, maximum: 2147483646 }
+                fingerprint: { type: string, pattern: "^[0-9a-f]{64}$" }
+      responses:
+        "200":
+          description: The membership status and committed handover counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, revision, counts]
+                properties:
+                  status: { const: revoked }
+                  revision: { type: integer, minimum: 2 }
+                  counts: { $ref: "#/components/schemas/ResourceCounts" }
+        "400":
+          description: Invalid identities, request key, fingerprint or revision.
+        "401": { description: Active session required. }
+        "403": { description: Workspace or target authority unavailable. }
+        "409":
+          description: The plan changed, a blocker remains or the key was used with a different command.
+        "428": { description: Recent multifactor authentication required. }
+  /platform/offboarding-delegations/{workspace}/{operator}/{member}:
+    parameters:
+      - name: workspace
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: operator
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: member
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: readWorkspaceOffboardingDelegation
+      description: Returns the exact delegation state and revision to the platform Owner after recent MFA.
+      responses:
+        "200":
+          description: The current state, including a null expiry when no delegation exists.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Delegation" }
+        "400":
+          { description: Invalid identifiers or identical operator and member. }
+        "401": { description: Active session required. }
+        "403": { description: Platform Owner authority required. }
+        "404":
+          {
+            description: The operator or member does not belong to this workspace.,
+          }
+        "428": { description: Recent multifactor authentication required. }
+    put:
+      operationId: changeWorkspaceOffboardingDelegation
+      description: The platform Owner grants, renews or withdraws authority for this exact operator and member after recent MFA. Issuance requires an active operator with existing directory and target lifecycle authority. Expiry is limited to 90 days and to the duration of both existing grants. The Owner cannot self-delegate. Changes and their actor are audited, and an identical retry returns the original state.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, expected_expires_at, expires_at]
+              additionalProperties: false
+              properties:
+                revision: { type: integer, minimum: 0, maximum: 2147483647 }
+                expected_expires_at:
+                  { type: [string, "null"], format: date-time }
+                expires_at:
+                  type: [string, "null"]
+                  format: date-time
+                  description: New UTC expiry or null to withdraw the delegation.
+      responses:
+        "200":
+          description: The committed delegation state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Delegation" }
+        "400":
+          { description: Invalid identifiers, request key, revision or expiry. }
+        "401": { description: Active session required. }
+        "403":
+          {
+            description: The action requires the platform Owner and excludes self-delegation.,
+          }
+        "404":
+          {
+            description: The operator or member does not belong to this workspace.,
+          }
+        "409":
+          {
+            description: The delegation state changed or the request key was reused.,
+          }
+        "422":
+          {
+            description: The operator,
+            workspace,
+            target lifecycle authority or expiry is unavailable.,
+          }
+        "428": { description: Recent multifactor authentication required. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  schemas:
+    Delegation:
+      type: object
+      required: [expires_at, revision]
+      properties:
+        expires_at: { type: [string, "null"], format: date-time }
+        revision: { type: integer, minimum: 0 }
+    ResourceCounts:
+      type: object
+      required: [projects, tasks, events, folders]
+      properties:
+        projects: { type: integer, minimum: 0 }
+        tasks: { type: integer, minimum: 0 }
+        events: { type: integer, minimum: 0 }
+        folders: { type: integer, minimum: 0 }
+    Preview:
+      type: object
+      required: [revision, fingerprint, counts, eligible, blockers]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        fingerprint: { type: string, pattern: "^[0-9a-f]{64}$" }
+        counts: { $ref: "#/components/schemas/ResourceCounts" }
+        eligible: { type: [boolean, "null"] }
+        blockers:
+          type: array
+          items:
+            enum:
+              [
+                successor_unavailable,
+                project_membership,
+                calendar_participation,
+                calendar_project_manager,
+                calendar_publisher,
+                modules_unavailable,
+                finance_approvals,
+              ]

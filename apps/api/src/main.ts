@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { Module } from "@nestjs/common";
+import { Module, RequestMethod } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { json, urlencoded } from "express";
 import { providerLogoutPath } from "./oidc-logout.js";
@@ -22,35 +22,83 @@ import {
 } from "./storage-folders.js";
 import { StorageQuotaController } from "./storage-quota.js";
 import {
+  ExpenseReceiptsController,
   FolderFilesController,
   AttachmentController,
   TaskFilesController,
 } from "./attachments.js";
 import { TaskCommentsController } from "./task-comments.js";
+import { NoteCommentsController } from "./note-comments.js";
 import { NotesController } from "./notes.js";
 import { ExpensesController } from "./expenses.js";
 import { CalendarController } from "./calendar.js";
+import { CalendarResourcesController } from "./calendar-resources.js";
 import { CalendarPublisherAdministrationController } from "./calendar-publisher-administration.js";
 import { TaskLinksController } from "./task-links.js";
+import { TaskRelationshipsController } from "./task-relationships.js";
+import { TaskWorkLogsController } from "./task-work-logs.js";
+import { DraftTemplatesController } from "./draft-templates.js";
 import { NotificationsController } from "./notifications.js";
 import { SearchController } from "./search.js";
+import { OperationalHealthController } from "./operational-health.js";
+import {
+  VaultIdentityContextController,
+  vaultIdentityPath,
+} from "./vault-identity-context.js";
+import { PlatformWorkspacesController } from "./platform-workspaces.js";
+import { PlatformOwnershipController } from "./platform-ownership.js";
+import { PlatformDelegationsController } from "./platform-delegations.js";
+import { PlatformOverviewController } from "./platform-overview.js";
+import { PlatformGovernanceDirectoryController } from "./platform-governance-directory.js";
+import { PlatformWorkspaceRolesController } from "./platform-workspace-roles.js";
+import { PlatformWorkspaceDefaultsController } from "./platform-workspace-defaults.js";
+import {
+  PlatformCredentialResetsController,
+  WorkspaceCredentialResetsController,
+} from "./platform-credential-resets.js";
+import {
+  PlatformOffboardingDelegationsController,
+  WorkspaceOffboardingController,
+} from "./workspace-offboarding.js";
+import { MeetingsController } from "./meetings.js";
+import { attachMeetingSignal, validateMeetingSignal } from "./meeting-media.js";
 import { pool } from "./database.js";
 
 @Module({
   controllers: [
     IdentityController,
+    OperationalHealthController,
+    VaultIdentityContextController,
+    PlatformWorkspacesController,
+    PlatformOwnershipController,
+    PlatformDelegationsController,
+    PlatformOverviewController,
+    PlatformGovernanceDirectoryController,
+    PlatformWorkspaceRolesController,
+    PlatformWorkspaceDefaultsController,
+    PlatformCredentialResetsController,
+    WorkspaceCredentialResetsController,
+    WorkspaceOffboardingController,
+    PlatformOffboardingDelegationsController,
     DashboardController,
     ProjectsController,
     TaskLinksController,
+    TaskRelationshipsController,
+    TaskWorkLogsController,
+    DraftTemplatesController,
     TaskCommentsController,
+    NoteCommentsController,
     TaskFilesController,
     NotificationsController,
     SearchController,
     CollaborationController,
     CalendarController,
+    CalendarResourcesController,
+    MeetingsController,
     CalendarPublisherAdministrationController,
     NotesController,
     ExpensesController,
+    ExpenseReceiptsController,
     AttachmentController,
     FolderFilesController,
     StorageFoldersController,
@@ -88,17 +136,28 @@ if (role.role !== "dashboard_runtime" || role.rolsuper || role.rolbypassrls)
 const app = await NestFactory.create(DashboardModule, {
   logger: ["error", "warn"],
 });
-app.setGlobalPrefix("api/v1");
+app.setGlobalPrefix("api/v1", {
+  exclude: [
+    { path: "internal/health/live", method: RequestMethod.ALL },
+    { path: "internal/health/ready", method: RequestMethod.ALL },
+    { path: "internal/vault/v1/identity", method: RequestMethod.POST },
+  ],
+});
 app.use((req: Request, res: Response, next: NextFunction) => {
   res.setHeader("Cache-Control", "private, no-store");
   const providerLogout =
     req.method === "POST" &&
     req.path === providerLogoutPath &&
     req.headers.origin === undefined;
+  const vaultIdentity =
+    req.method === "POST" &&
+    req.path === vaultIdentityPath &&
+    req.headers.origin === undefined;
   if (
     !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
     req.headers.origin !== origin &&
-    !providerLogout
+    !providerLogout &&
+    !vaultIdentity
   ) {
     res.status(403).json({ message: "Origin denied" });
     return;
@@ -116,6 +175,7 @@ app.use(
     "/api/v1/workspaces/:workspace/notes/:page/attachments/:id",
     "/api/v1/workspaces/:workspace/tasks/:page/attachments/:id",
     "/api/v1/workspaces/:workspace/storage/folders/:page/files/:id",
+    "/api/v1/workspaces/:workspace/finance/expenses/:page/receipts/:id",
   ],
   (req: Request, res: Response, next: NextFunction) =>
     parseAttachmentBody(req, res, next),
@@ -126,4 +186,12 @@ app.use(
   (req: Request, res: Response, next: NextFunction) =>
     parseNoteBody(req, res, next),
 );
+const parseCalendarImport = json({ limit: "400kb" });
+app.use(
+  "/api/v1/workspaces/:workspace/calendar/import.ics",
+  (req: Request, res: Response, next: NextFunction) =>
+    parseCalendarImport(req, res, next),
+);
+app.use(validateMeetingSignal);
+attachMeetingSignal(app.getHttpServer());
 await app.listen(Number(process.env.API_PORT || 4311), "127.0.0.1");

@@ -1,0 +1,85 @@
+openapi: 3.1.0
+info:
+  title: Forma project team
+  version: 1.0.0
+  description: Project roster and authorized shared-task filtering under PROJ-02 and TASK-03.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/projects/{project}/team:
+    parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema: { type: string, format: uuid }
+      - in: path
+        name: project
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getProjectTeam
+      description: Reads the project team and shared tasks for its lead or a current delegate.
+      responses:
+        "200":
+          description: The roster, candidates, shared tasks and recent roster changes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectTeam" }
+        "400": { description: Invalid workspace or project ID. }
+        "401": { description: Invalid session. }
+        "403":
+          description: Workspace, Projects or project team management is unavailable to the caller.
+        "404": { description: Project unavailable in the selected workspace. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  schemas:
+    ProjectTeam:
+      type: object
+      required: [lead, version, people, tasks, changes]
+      properties:
+        lead: { type: boolean }
+        version: { type: integer, minimum: 0 }
+        people:
+          type: array
+          items: { $ref: "#/components/schemas/Person" }
+        tasks:
+          type: array
+          description: Shared tasks ordered by title and ID. Empty when the Tasks module is disabled. Assignee, status and priority support combined client-side filters.
+          items: { $ref: "#/components/schemas/SharedTask" }
+        changes:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/RosterChange" }
+    Person:
+      type: object
+      required: [id, name, active, role]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        active: { type: boolean }
+        role: { enum: [lead, delegate, member, outside] }
+    SharedTask:
+      type: object
+      required: [id, title, version, assignee_id, status, priority]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        version: { type: integer, minimum: 1 }
+        assignee_id: { type: [string, "null"], format: uuid }
+        status:
+          { enum: [backlog, todo, in_progress, in_review, done, cancelled] }
+        priority: { enum: [Urgente, Alta, Media, Bassa] }
+    RosterChange:
+      type: object
+      required:
+        [revision, actor_id, member_id, previous_role, role, occurred_at]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        actor_id: { type: string, format: uuid }
+        member_id: { type: string, format: uuid }
+        previous_role: { enum: [lead, member, delegate, removed] }
+        role: { enum: [lead, member, delegate, removed] }
+        occurred_at: { type: string, format: date-time }

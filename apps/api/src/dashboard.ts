@@ -5,6 +5,7 @@ import {
   Put,
   Controller,
   Get,
+  ForbiddenException,
   NotFoundException,
   Param,
   ParseUUIDPipe,
@@ -14,14 +15,139 @@ import {
   Query,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { reserveCreation } from "./creation.js";
+import { Temporal } from "@js-temporal/polyfill";
+import { randomUUID } from "node:crypto";
+import { reserveCreation, uuid } from "./creation.js";
 import { digest, inWorkspace } from "./database.js";
 import { membershipAdminEnabled, session } from "./identity.js";
 import { directoryCountColumns } from "./member-directory.js";
-import { taskFields } from "./task-fields.js";
+import { meetingsConfigured } from "./meeting-media.js";
+import { civilDay, taskFields } from "./task-fields.js";
+import { setTaskParent } from "./task-relationships.js";
+import { expandCalendarSeries, recurrenceRule } from "./calendar-recurrence.js";
+import {
+  requireTaskProjectMembership,
+  shareTaskWithProject,
+} from "./task-sharing.js";
+
+const defaultWidgets = ["activity", "events", "tasks", "deadlines", "projects"];
 
 @Controller("workspaces/:workspace")
 export class DashboardController {
+  @Put("overview/layout") saveLayout(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body() body: { widgets?: unknown; revision?: unknown } | null,
+  ) {
+    const widgets = body?.widgets;
+    const revision = body?.revision;
+    if (
+      !Array.isArray(widgets) ||
+      widgets.length > defaultWidgets.length ||
+      widgets.some((widget) => !defaultWidgets.includes(widget)) ||
+      new Set(widgets).size !== widgets.length ||
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision >= 2147483647
+    )
+      throw new BadRequestException("Invalid dashboard layout");
+
+    return inWorkspace(
+      session(req),
+      workspace,
+      "overview",
+      async (db, user) => {
+        const {
+          rows: [saved],
+        } =
+          revision === 0
+            ? await db.query(
+                `INSERT INTO dashboard_layouts(workspace_id,user_id,widgets) VALUES($1,$2,$3)
+            ON CONFLICT DO NOTHING RETURNING widgets,revision`,
+                [workspace, user, widgets],
+              )
+            : await db.query(
+                `UPDATE dashboard_layouts SET widgets=$3,revision=revision+1
+            WHERE workspace_id=$1 AND user_id=$2 AND revision=$4 AND widgets<>$3 RETURNING widgets,revision`,
+                [workspace, user, widgets, revision],
+              );
+        if (saved) return saved;
+        const {
+          rows: [current],
+        } = await db.query(
+          "SELECT widgets,revision FROM dashboard_layouts WHERE workspace_id=$1 AND user_id=$2 AND widgets=$3",
+          [workspace, user, widgets],
+        );
+        if (!current) throw new ConflictException("Dashboard layout changed");
+        return current;
+      },
+    );
+  }
+
+  @Get("overview/reports") report(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Query("from") fromInput: unknown,
+    @Query("through") throughInput: unknown,
+    @Query("project", new ParseUUIDPipe({ optional: true })) project?: string,
+    @Query("team", new ParseUUIDPipe({ optional: true })) team?: string,
+  ) {
+    const from = Temporal.PlainDate.from(civilDay(fromInput));
+    const through = Temporal.PlainDate.from(civilDay(throughInput));
+    const interval = from.until(through).days;
+    if (interval < 0 || interval >= 366)
+      throw new BadRequestException("Invalid report interval");
+    return inWorkspace(
+      session(req),
+      workspace,
+      "tasks",
+      async (db, _user, modules) => {
+        if (!modules.projects) throw new ForbiddenException();
+        if (
+          project &&
+          !(
+            await db.query(
+              "SELECT 1 FROM projects WHERE workspace_id=$1 AND id=$2",
+              [workspace, project],
+            )
+          ).rowCount
+        )
+          throw new NotFoundException();
+        if (
+          team &&
+          !(
+            await db.query(
+              "SELECT 1 FROM workspace_teams WHERE workspace_id=$1 AND id=$2",
+              [workspace, team],
+            )
+          ).rowCount
+        )
+          throw new NotFoundException();
+        const {
+          rows: [totals],
+        } = await db.query(
+          `SELECT count(*) FILTER(WHERE t.created_at >= $4::date AND t.created_at < $5::date+1)::int AS created,
+                count(*) FILTER(WHERE t.completed_at >= $4::date AND t.completed_at < $5::date+1)::int AS completed,
+                count(*) FILTER(WHERE t.due BETWEEN $4::date AND $5::date)::int AS scheduled,
+                coalesce(sum(t.estimated_minutes) FILTER(WHERE t.due BETWEEN $4::date AND $5::date),0)::text AS estimated_minutes
+           FROM tasks t JOIN projects p ON (p.workspace_id,p.id)=(t.workspace_id,t.project_id)
+          WHERE t.workspace_id=$1 AND ($2::uuid IS NULL OR p.id=$2) AND ($3::uuid IS NULL OR p.workspace_team_id=$3)
+            AND (t.created_at >= $4::date AND t.created_at < $5::date+1
+              OR t.completed_at >= $4::date AND t.completed_at < $5::date+1 OR t.due BETWEEN $4::date AND $5::date)`,
+          [
+            workspace,
+            project ?? null,
+            team ?? null,
+            from.toString(),
+            through.toString(),
+          ],
+        );
+        return totals;
+      },
+    );
+  }
+
   @Get("overview") overview(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
@@ -44,8 +170,11 @@ export class DashboardController {
           done: boolean;
           status: string;
           due: string;
+          milestone: boolean;
+          starts_on: string | null;
+          estimated_minutes: number | null;
         }>(
-          `SELECT id,title,project_id,due,priority,shared,completed_at IS NOT NULL AS done,version,
+          `SELECT id,title,project_id,due,priority,shared,completed_at IS NOT NULL AS done,version,milestone,starts_on,estimated_minutes,
         CASE WHEN completed_at IS NULL THEN uncompleted_status ELSE 'done' END AS status
         FROM tasks WHERE workspace_id=$1 AND (NOT shared OR assignee_id=$2) ORDER BY (completed_at IS NOT NULL),due,title,id`,
           [workspace, user],
@@ -58,18 +187,32 @@ export class DashboardController {
           [workspace, user],
         );
         const invitations = await db.query(
-          `SELECT id,title,greatest(event_day,current_date) AS event_day,project_id,starts_at,ends_at,time_zone FROM calendar_entries
+          `SELECT id,title,CASE WHEN starts_at IS NULL THEN event_day ELSE greatest(event_day,current_date) END AS event_day,
+                  last_day,project_id,starts_at,ends_at,time_zone FROM calendar_entries
            WHERE workspace_id=$1 AND calendar_notices_enabled() AND NOT cancelled AND response='pending'
-             AND (ends_at>now() OR (ends_at IS NULL AND event_day>=current_date))
-           ORDER BY event_day,starts_at NULLS FIRST,title,id LIMIT 20`,
+             AND (ends_at>now() OR (ends_at IS NULL AND last_day>=current_date))
+           ORDER BY greatest(calendar_entries.event_day,current_date),starts_at NULLS FIRST,title,id LIMIT 20`,
           [workspace],
         );
         const calendarUpdates = await db.query(
-          `SELECT id,title,event_day,cancelled,event_version,starts_at,ends_at,time_zone FROM calendar_entries
-           WHERE workspace_id=$1 AND calendar_notices_enabled() AND event_version>read_revision AND changed_by<>$2
+          `SELECT id,title,event_day,last_day,cancelled,event_version,starts_at,ends_at,time_zone FROM calendar_entries
+           WHERE workspace_id=$1 AND calendar_notices_enabled() AND event_version>read_revision
+             AND event_version>invited_revision AND changed_by<>$2
            ORDER BY changed_at DESC,id LIMIT 20`,
           [workspace, user],
         );
+        const upcomingEvents = modules.calendar
+          ? (
+              await db.query(
+                `SELECT id,title,event_day,last_day,project_id,visibility,starts_at,ends_at,time_zone,meeting_id
+                 FROM calendar_entries WHERE workspace_id=$1 AND NOT cancelled
+                   AND response IS DISTINCT FROM 'declined' AND event_day<=current_date+6
+                   AND last_day>=current_date AND (ends_at IS NULL OR ends_at>now())
+                 ORDER BY greatest(event_day,current_date),starts_at NULLS FIRST,title,id LIMIT 5`,
+                [workspace],
+              )
+            ).rows
+          : [];
         const notices = await db.query(
           `SELECT task_id AS id,title,occurred_at FROM visible_assignment_notices
             WHERE workspace_id=$1 ORDER BY occurred_at DESC LIMIT 20`,
@@ -81,6 +224,7 @@ export class DashboardController {
             can_read_workspace_membership_audit(workspace_id) AS may_read_membership_audit,
             can_read_workspace_settings_audit(workspace_id) AS may_read_settings_audit,
             can_manage_workspace_invitations(workspace_id) AS may_manage_invitations,
+            manages_workspace_teams(workspace_id) AS may_manage_teams,
             can_manage_calendar_publishers(workspace_id) AS may_manage_calendar_publishers,
             can_manage_workspace_modules(workspace_id) AS may_manage_workspace_modules,
             can_manage_workspace_timezone(workspace_id) AS may_manage_workspace_timezone,
@@ -112,12 +256,38 @@ export class DashboardController {
               )
             ).rows[0] ?? null)
           : null;
+        const meetingsAvailable = meetingsConfigured && modules.meetings;
+        const canScheduleMeeting =
+          meetingsAvailable &&
+          (projects.rows.some((project) => project.can_manage) ||
+            (snapshot.may_publish_calendar && snapshot.may_read_members));
+        const { meetings: _meetings, chat, ...existingModules } = modules;
+        const {
+          rows: [layout],
+        } = await db.query(
+          "SELECT widgets,revision FROM dashboard_layouts WHERE workspace_id=$1 AND user_id=$2",
+          [workspace, user],
+        );
         return {
+          layout: layout ?? { widgets: defaultWidgets, revision: 0 },
+          ...(meetingsAvailable && { meetingsAvailable }),
+          ...(canScheduleMeeting && { canScheduleMeeting }),
           projects: projects.rows,
-          tasks: tasks.rows,
+          tasks: tasks.rows.map(
+            ({ milestone, starts_on, estimated_minutes, ...task }) => ({
+              ...task,
+              ...(milestone && { milestone }),
+              ...(starts_on && { starts_on }),
+              ...(estimated_minutes !== null && { estimated_minutes }),
+            }),
+          ),
           assignments: notices.rows,
           invitations: invitations.rows,
           calendarUpdates: calendarUpdates.rows,
+          upcomingEvents: upcomingEvents.map(({ meeting_id, ...event }) => ({
+            ...event,
+            ...(meeting_id && { meeting_id }),
+          })),
           trend: modules.tasks ? trend.rows : [],
           metrics: {
             snapshotAt: snapshot.snapshot_at,
@@ -139,7 +309,11 @@ export class DashboardController {
             members,
             pendingInvitations: snapshot.pending_invitations,
           },
-          modules,
+          modules: {
+            ...existingModules,
+            ...(meetingsAvailable && { meetings: true }),
+            ...(chat && { chat: true }),
+          },
           canCreateProject: modules.projects && snapshot.may_create_projects,
           canPublishWorkspaceEvent:
             modules.calendar && snapshot.may_publish_calendar,
@@ -150,6 +324,8 @@ export class DashboardController {
             membershipAdminEnabled && snapshot.may_read_settings_audit,
           canManageInvitations:
             membershipAdminEnabled && snapshot.may_manage_invitations,
+          canManageWorkspaceTeams:
+            membershipAdminEnabled && snapshot.may_manage_teams,
           canManageCalendarPublishers:
             membershipAdminEnabled && snapshot.may_manage_calendar_publishers,
           canManageWorkspaceModules:
@@ -176,43 +352,121 @@ export class DashboardController {
       startsOn = null,
       tags = [],
       checklist = [],
+      milestone = false,
+      estimatedMinutes = null,
     } = taskFields(body);
+    const input = body as {
+      share_with_project?: unknown;
+      parent_id?: unknown;
+      recurrence?: unknown;
+    };
+    const share = input.share_with_project;
+    const parent = input.parent_id;
+    const recurrence = recurrenceRule(input.recurrence);
+    if (share !== undefined && typeof share !== "boolean")
+      throw new BadRequestException("Invalid task sharing");
+    if (
+      parent !== undefined &&
+      (typeof parent !== "string" || !uuid.test(parent))
+    )
+      throw new BadRequestException("Invalid task parent");
     const fingerprint = [title, project, due, priority];
     // Keep receipts from clients that submitted the original task fields replayable.
     if (description || startsOn || tags.length || checklist.length)
       fingerprint.push(
         JSON.stringify({ description, startsOn, tags, checklist }),
       );
-    return inWorkspace(session(req), workspace, "tasks", async (db, user) => {
-      const { id, replay } = await reserveCreation(
-        db,
-        workspace,
-        user,
-        "task",
-        req.get("idempotency-key"),
-        fingerprint,
-      );
-      if (replay) return { id };
-      const result = await db.query(
-        `INSERT INTO tasks(workspace_id,owner_id,project_id,title,due,priority,id,description,starts_on,tags,checklist)
-        SELECT workspace_id,$1,id,$2,$3,$4,$7,$8,$9,$10,$11 FROM projects WHERE workspace_id=$5 AND id=$6 RETURNING id`,
-        [
-          user,
-          title,
-          due,
-          priority,
+    if (share) fingerprint.push("share_with_project");
+    if (milestone) fingerprint.push("milestone");
+    if (estimatedMinutes !== null)
+      fingerprint.push("estimated_minutes", String(estimatedMinutes));
+    if (parent) fingerprint.push("parent", parent.toLowerCase());
+    if (recurrence) fingerprint.push("recurrence", JSON.stringify(recurrence));
+    return inWorkspace(
+      session(req),
+      workspace,
+      "tasks",
+      async (db, user) => {
+        if (share)
+          await requireTaskProjectMembership(db, workspace, project, user);
+        const { id, replay } = await reserveCreation(
+          db,
           workspace,
-          project,
-          id,
-          description,
-          startsOn,
-          tags,
-          JSON.stringify(checklist),
-        ],
-      );
-      if (!result.rowCount) throw new NotFoundException();
-      return result.rows[0];
-    });
+          user,
+          "task",
+          req.get("idempotency-key"),
+          fingerprint,
+        );
+        if (replay) {
+          if (
+            share &&
+            !(
+              await db.query(
+                "SELECT 1 FROM tasks WHERE workspace_id=$1 AND id=$2 AND shared",
+                [workspace, id],
+              )
+            ).rowCount
+          )
+            throw new NotFoundException();
+          return recurrence
+            ? { id, series_id: id, count: recurrence.count }
+            : { id };
+        }
+        const schedule = {
+          day: startsOn ?? due,
+          lastDay: startsOn && startsOn !== due ? due : null,
+          start: null,
+          end: null,
+          zone: null,
+        } as const;
+        const occurrences = recurrence
+          ? expandCalendarSeries(schedule, recurrence).map(
+              (instance) => instance.schedule,
+            )
+          : [schedule];
+        for (const [index, time] of occurrences.entries()) {
+          const taskId = index === 0 ? id : randomUUID();
+          const { rows } = await db.query<{ version: number }>(
+            `INSERT INTO tasks(workspace_id,owner_id,project_id,title,due,priority,id,description,starts_on,tags,checklist,milestone,
+                         series_id,series_ordinal,series_size,estimated_minutes)
+             SELECT workspace_id,$1,id,$2,$3,$4,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16
+             FROM projects WHERE workspace_id=$5 AND id=$6 RETURNING version`,
+            [
+              user,
+              title,
+              time.lastDay ?? time.day,
+              priority,
+              workspace,
+              project,
+              taskId,
+              description,
+              startsOn ? time.day : null,
+              tags,
+              JSON.stringify(checklist),
+              milestone,
+              recurrence ? id : null,
+              recurrence ? index + 1 : null,
+              recurrence?.count ?? null,
+              estimatedMinutes,
+            ],
+          );
+          if (!rows[0]) throw new NotFoundException();
+          if (share)
+            await shareTaskWithProject(
+              db,
+              workspace,
+              taskId,
+              user,
+              rows[0].version,
+            );
+          if (parent) await setTaskParent(db, workspace, taskId, parent, null);
+        }
+        return recurrence
+          ? { id, series_id: id, count: recurrence.count }
+          : { id };
+      },
+      { changeAccess: share === true },
+    );
   }
 
   @Get("tasks/:id/history") history(
@@ -318,11 +572,29 @@ export class DashboardController {
       const {
         rows: [details],
       } = await db.query(
-        "SELECT id,title,project_id,due,priority,shared,version,description,starts_on,tags,checklist FROM tasks WHERE workspace_id=$1 AND id=$2",
+        `SELECT t.id,t.title,t.project_id,t.due,t.priority,t.shared,t.version,t.description,t.starts_on,t.tags,t.checklist,t.milestone,t.estimated_minutes,
+          CASE WHEN visible_series.total=t.series_size THEN t.series_ordinal END AS series_ordinal,
+          CASE WHEN visible_series.total=t.series_size THEN t.series_size END AS series_size
+          FROM tasks t LEFT JOIN LATERAL (
+            SELECT count(*) AS total FROM tasks member WHERE member.workspace_id=t.workspace_id AND member.series_id=t.series_id
+          ) visible_series ON t.series_id IS NOT NULL
+          WHERE t.workspace_id=$1 AND t.id=$2`,
         [workspace, id],
       );
       if (!details) throw new NotFoundException();
-      return details;
+      const {
+        milestone,
+        series_ordinal,
+        series_size,
+        estimated_minutes,
+        ...task
+      } = details;
+      return {
+        ...task,
+        ...(milestone && { milestone }),
+        ...(estimated_minutes !== null && { estimated_minutes }),
+        ...(series_ordinal !== null && { series_ordinal, series_size }),
+      };
     });
   }
 
@@ -341,6 +613,8 @@ export class DashboardController {
       startsOn,
       tags,
       checklist,
+      milestone,
+      estimatedMinutes,
     } = taskFields(body);
     if (!Number.isSafeInteger(body.version)) throw new BadRequestException();
     return inWorkspace(session(req), workspace, "tasks", async (db) => {
@@ -357,7 +631,8 @@ export class DashboardController {
         .query(
           `UPDATE tasks SET title=$3,project_id=$4,due=$5,priority=$6,version=version+1,
           description=coalesce($8,description),starts_on=CASE WHEN $9 THEN $10 ELSE starts_on END,
-          tags=coalesce($11,tags),checklist=coalesce($12,checklist)
+          tags=coalesce($11,tags),checklist=coalesce($12,checklist),milestone=coalesce($13,milestone),
+          estimated_minutes=CASE WHEN $14 THEN $15 ELSE estimated_minutes END
         WHERE workspace_id=$1 AND id=$2 AND (NOT shared OR assignee_id=app_user_id())
           AND version=$7 AND (NOT shared OR project_id=$4) RETURNING version`,
           [
@@ -373,6 +648,9 @@ export class DashboardController {
             startsOn,
             tags,
             checklist === undefined ? null : JSON.stringify(checklist),
+            milestone ?? null,
+            estimatedMinutes !== undefined,
+            estimatedMinutes,
           ],
         )
         .catch((cause: unknown) => {

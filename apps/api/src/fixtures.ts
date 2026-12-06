@@ -102,12 +102,22 @@ export async function createFixtures(db: PoolClient) {
     await db.query("INSERT INTO workspace_modules VALUES ($1,'finance')", [
       workspace,
     ]);
+    if (process.env.LOCAL_MEETINGS_FIXTURES === "1")
+      await db.query(
+        "INSERT INTO workspace_modules(workspace_id,module) VALUES ($1,'meetings')",
+        [workspace],
+      );
+    if (process.env.LOCAL_CHAT_FIXTURES === "1")
+      await db.query(
+        "INSERT INTO workspace_modules(workspace_id,module) VALUES ($1,'chat')",
+        [workspace],
+      );
     await db.query(
       "INSERT INTO workspace_timezone_delegations(workspace_id,user_id) VALUES($1,$2)",
       [workspace, user],
     );
     await db.query(
-      "INSERT INTO workspace_module_delegations(workspace_id,user_id,module) VALUES($1,$2,'calendar'),($1,$2,'notes')",
+      "INSERT INTO workspace_module_delegations(workspace_id,user_id,module) SELECT $1,$2,module FROM workspace_modules WHERE workspace_id=$1",
       [workspace, user],
     );
     const peer = await db.query(

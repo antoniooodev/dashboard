@@ -29,12 +29,30 @@ function validPng(bytes: Buffer) {
   return false;
 }
 
+function validPdf(bytes: Buffer) {
+  if (!/^%PDF-(?:1\.[0-7]|2\.0)[\r\n]/.test(bytes.toString("latin1", 0, 9)))
+    return false;
+  const tailStart = Math.max(0, bytes.length - 1024);
+  const trailer =
+    /(?:^|[\r\n])startxref[ \t]*[\r\n]+(\d{1,7})[ \t]*[\r\n]+%%EOF[ \t\f\r\n]*$/.exec(
+      bytes.toString("latin1", tailStart),
+    );
+  if (!trailer) return false;
+  const reference = Number(trailer[1]);
+  return reference >= 9 && reference < tailStart + trailer.index;
+}
+
 export function attachmentContentType(filename: string, bytes: Buffer) {
-  if (filename.toLowerCase().endsWith(".png")) {
+  const name = filename.toLowerCase();
+  if (name.endsWith(".pdf")) {
+    if (validPdf(bytes)) return "application/pdf";
+    throw new BadRequestException("Invalid PDF file");
+  }
+  if (name.endsWith(".png")) {
     if (validPng(bytes)) return "image/png";
     throw new BadRequestException("Invalid PNG file");
   }
-  if (filename.toLowerCase().endsWith(".txt") && !bytes.includes(0)) {
+  if (name.endsWith(".txt") && !bytes.includes(0)) {
     try {
       new TextDecoder("utf-8", { fatal: true }).decode(bytes);
       return "text/plain";

@@ -17,6 +17,8 @@ import { uuid } from "./creation.js";
 import { inWorkspace } from "./database.js";
 import { membershipAdminEnabled, session } from "./identity.js";
 
+const folderScopes = ["personal", "workspace", "project"];
+
 @Controller("workspaces/:workspace/storage/folders")
 export class StorageFoldersController {
   @Get() list(
@@ -63,7 +65,7 @@ export class StorageFoldersController {
       typeof body?.name !== "string" ||
       !body.name.trim() ||
       body.name.trim().length > 100 ||
-      !["personal", "workspace", "project"].includes(body.scope) ||
+      !folderScopes.includes(body.scope) ||
       !["read", "edit"].includes(body.access_mode) ||
       (body.scope === "personal" && body.access_mode !== "read") ||
       !Number.isSafeInteger(body.revision) ||
@@ -149,18 +151,62 @@ export class StorageUsageController {
     @Param("workspace", ParseUUIDPipe) w: string,
     @Query("q") q: unknown,
     @Query("after") after: unknown,
+    @Query("scope") scope?: unknown,
+  ) {
+    return this.findFiles(req, w, q, after, scope, false);
+  }
+
+  @Get("trash") trash(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) w: string,
+    @Query("q") q: unknown,
+    @Query("after") after: unknown,
+    @Query("scope") scope?: unknown,
+  ) {
+    return this.findFiles(req, w, q === undefined ? "" : q, after, scope, true);
+  }
+
+  private findFiles(
+    req: Request,
+    w: string,
+    q: unknown,
+    after: unknown,
+    scope: unknown,
+    trash: boolean,
   ) {
     if (
       typeof q !== "string" ||
       q.length > 160 ||
+      q.includes("\0") ||
+      (scope !== undefined &&
+        (typeof scope !== "string" || !folderScopes.includes(scope))) ||
       (after !== undefined && (typeof after !== "string" || !uuid.test(after)))
     )
       throw new BadRequestException();
+    const availability = trash
+      ? "a.trashed_at IS NOT NULL AND NOT a.purging AND can_access_folder(a.workspace_id,a.folder_id,true)"
+      : "a.trashed_at IS NULL";
+    const metadata = trash
+      ? `,a.file_revision,a.size_bytes,a.trashed_at,
+         coalesce(NOT p.deletion_hold AND a.trashed_at+make_interval(days=>p.retention_days)<=now(),false) AS can_purge`
+      : "";
+    const policy = trash
+      ? "JOIN workspace_storage_policies p ON p.workspace_id=a.workspace_id"
+      : "";
+    const content = trash
+      ? ""
+      : " OR a.search_document @@ plainto_tsquery('simple',$2)";
     return inWorkspace(session(req), w, "storage", async (db) => {
       const rows = (
         await db.query(
-          "SELECT a.id,a.filename,a.folder_id,f.name AS folder FROM note_attachments a JOIN storage_folders f ON f.workspace_id=a.workspace_id AND f.id=a.folder_id WHERE a.workspace_id=$1 AND a.ready AND a.trashed_at IS NULL AND ($3::uuid IS NULL OR a.id>$3) AND (strpos(lower(a.filename),lower($2))>0 OR strpos(lower(f.name),lower($2))>0) ORDER BY a.id LIMIT 51",
-          [w, q.trim(), after ?? null],
+          `SELECT a.id,a.filename,a.folder_id,f.name AS folder${metadata}
+           FROM note_attachments a JOIN storage_folders f ON f.workspace_id=a.workspace_id AND f.id=a.folder_id
+           ${policy}
+           WHERE a.workspace_id=$1 AND a.ready AND ${availability}
+             AND ($3::uuid IS NULL OR a.id>$3) AND ($4::text IS NULL OR f.scope=$4)
+             AND (strpos(lower(a.filename),lower($2))>0 OR strpos(lower(f.name),lower($2))>0${content})
+           ORDER BY a.id LIMIT 51`,
+          [w, q.trim(), after ?? null, scope ?? null],
         )
       ).rows;
       return {

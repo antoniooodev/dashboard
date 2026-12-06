@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Forma personal expense drafts
-  version: 1.0.0
-  description: Private draft capture and the personal list under FIN-01 and FIN-04. An active workspace membership and the Finance module are required.
+  title: Forma expenses and reimbursement claims
+  version: 1.7.0
+  description: Private capture, delegated reimbursement claims and authorized aggregate reports under FIN-01–04, FIN-06 and ADM-08.
 servers:
   - url: /api/v1
 security:
@@ -25,6 +25,23 @@ paths:
         - in: query
           name: currency
           schema: { $ref: "#/components/schemas/Currency" }
+        - in: query
+          name: project_id
+          description: Restrict the caller's drafts and exact totals to this currently visible workspace project. An unavailable project matches no drafts.
+          schema: { type: string, format: uuid }
+        - in: query
+          name: q
+          description: Literal, case-insensitive text in the draft category or description. Leading and trailing whitespace is ignored. An empty value matches all otherwise eligible drafts.
+          schema: { type: string, maxLength: 160 }
+        - in: query
+          name: status
+          description: Filter the caller's expenses and currency totals by the current reimbursement status. The default includes all statuses.
+          schema:
+            {
+              type: string,
+              enum:
+                [draft, submitted, approved, rejected, cancelled, reimbursed],
+            }
         - in: query
           name: before
           description: Exclusive cursor from the previous response with the same filters.
@@ -69,7 +86,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/Fields" }
+            schema: { $ref: "#/components/schemas/DraftInput" }
       responses:
         "201":
           description: New or previously created draft ID.
@@ -85,6 +102,21 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409":
           { description: The idempotency key was used for different fields. }
+  /workspaces/{workspace}/finance/expenses/project-options:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: listExpenseProjectOptions
+      responses:
+        "200":
+          description: Visible projects in the workspace. Returns an empty array when Projects is disabled.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Project" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /workspaces/{workspace}/finance/expenses/{id}:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -108,7 +140,7 @@ paths:
           application/json:
             schema:
               allOf:
-                - $ref: "#/components/schemas/Fields"
+                - $ref: "#/components/schemas/DraftInput"
                 - type: object
                   required: [revision]
                   properties:
@@ -119,7 +151,296 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: The draft revision changed. }
+        "409":
+          { description: The draft revision changed or its claim locked it. }
+  /workspaces/{workspace}/finance/expenses/claim-options:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: getExpenseClaimOptions
+      responses:
+        "200":
+          description: Current workspace policy and available approvers, cost centers and currency limits. The caller cannot select their own identity.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClaimOptions" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /workspaces/{workspace}/finance/expenses/claims:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: listAssignedExpenseClaims
+      parameters:
+        - in: query
+          name: before
+          description: Exclusive cursor from the previous result in this caller's queue.
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Claims currently visible to the caller as their delegated approver.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items: { $ref: "#/components/schemas/Claim" }
+                  next: { type: [string, "null"], format: uuid }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          {
+            description: The caller lacks an active workspace Finance delegation.,
+          }
+  /workspaces/{workspace}/finance/expenses/report-access:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: getExpenseReportAccess
+      responses:
+        "200":
+          description: Whether the current member has a live report reader grant. Reading the report itself also requires recent multifactor authentication.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [can_read]
+                properties:
+                  can_read: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /workspaces/{workspace}/finance/expenses/report:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: readExpenseReport
+      description: Returns exact counts and totals for submitted claims, grouped by currency and current state. Each claim contributes its immutable submitted amount and expense date. The delegated reader receives no claim or person identifiers and no private drafts.
+      parameters:
+        - in: query
+          name: from
+          description: Inclusive expense date lower bound. Omit for no lower bound.
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          description: Inclusive expense date upper bound. Omit for no upper bound.
+          schema: { type: string, format: date }
+        - in: query
+          name: after
+          description: Exclusive currency and status cursor supplied by the preceding page with the same date filters.
+          schema: { $ref: "#/components/schemas/ReportCursor" }
+      responses:
+        "200":
+          description: Current report page in ascending currency and state order. Date bounds are echoed and do not affect pagination order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, items, next]
+                properties:
+                  from: { type: [string, "null"], format: date }
+                  to: { type: [string, "null"], format: date }
+                  items:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: "#/components/schemas/ReportTotal" }
+                  next:
+                    oneOf:
+                      - $ref: "#/components/schemas/ReportCursor"
+                      - type: "null"
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: The caller lacks workspace access, Finance access or a current report reader grant.
+        "428": { description: Recent multifactor authentication is required. }
+  /workspaces/{workspace}/finance/expenses/monthly-report/workspaces:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: listMonthlyExpenseReportWorkspaces
+      description: Lists the active workspace memberships with Finance enabled and current report grants for this account. Requires the same grant in the path workspace.
+      responses:
+        "200":
+          description: The authorized workspace choices.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name]
+                  properties:
+                    id: { type: string, format: uuid }
+                    name: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /workspaces/{workspace}/finance/expenses/monthly-report:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: readMonthlyExpenseReport
+      description: Aggregates submitted claim snapshots by expense month, currency and current status. The date range is inclusive and must be at most 366 days. The path workspace and all selected workspaces require current membership, Finance, an explicit report grant and recent multifactor authentication. Each download rechecks authorization.
+      parameters:
+        - in: query
+          name: from
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: include
+          description: Up to 11 additional workspace UUIDs separated by commas.
+          schema: { type: string }
+        - in: query
+          name: format
+          schema: { type: string, enum: [csv, xlsx] }
+      responses:
+        "200":
+          description: Monthly aggregate or an attached report with the same authorized rows. Counts and amounts retain their exact decimal representations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, workspace_count, items]
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  workspace_count: { type: integer, minimum: 1, maximum: 12 }
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/ReportTotal"
+                        - type: object
+                          required: [month]
+                          properties:
+                            month:
+                              { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" }
+            text/csv:
+              schema: { type: string }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { description: The report exceeds the monthly group limit. }
+        "428": { description: Recent multifactor authentication is required. }
+  /workspaces/{workspace}/finance/expenses/{id}/claim:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Expense"
+    get:
+      operationId: getExpenseClaim
+      responses:
+        "200": { $ref: "#/components/responses/ClaimDetail" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Claim unavailable to this caller. }
+    post:
+      operationId: submitExpenseClaim
+      parameters:
+        - $ref: "#/components/parameters/ClaimKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, approver_id]
+              properties:
+                revision:
+                  description: Expected revision of the expense draft.
+                  $ref: "#/components/schemas/Revision"
+                approver_id: { type: string, format: uuid }
+                cost_center_code:
+                  { $ref: "#/components/schemas/CostCenterCode" }
+      responses:
+        "201": { $ref: "#/components/responses/ClaimDetail" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ClaimConflict" }
+        "422": { $ref: "#/components/responses/ClaimPolicy" }
+    put:
+      operationId: changeExpenseClaim
+      parameters:
+        - $ref: "#/components/parameters/ClaimKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, action]
+              properties:
+                revision:
+                  description: Expected revision of the claim.
+                  $ref: "#/components/schemas/Revision"
+                action: { $ref: "#/components/schemas/ClaimAction" }
+                reason:
+                  type: [string, "null"]
+                  maxLength: 1000
+                  description: A nonblank reason is required for approval, rejection and reimbursement.
+      responses:
+        "200": { $ref: "#/components/responses/ClaimDetail" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          {
+            description: The caller lacks a current grant for the requested action.,
+          }
+        "404": { description: Claim unavailable to this caller. }
+        "409": { $ref: "#/components/responses/ClaimConflict" }
+        "422": { $ref: "#/components/responses/ClaimPolicy" }
+        "428":
+          {
+            description: Recent multifactor authentication is required for this decision.,
+          }
+  /workspaces/{workspace}/finance/expenses/{id}/claim/reopen:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Expense"
+    post:
+      operationId: reopenExpenseClaim
+      description: The owner can create one successor draft from a rejected or cancelled claim when the workspace permits reopening. The original claim and its evidence remain attached to their existing record. An exact retry returns the same successor and its current claim status.
+      parameters:
+        - $ref: "#/components/parameters/ClaimKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision]
+              properties:
+                revision:
+                  description: Expected revision of the original claim.
+                  $ref: "#/components/schemas/Revision"
+      responses:
+        "201":
+          description: Successor draft identifier and whether it has been submitted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, has_claim]
+                properties:
+                  id: { type: string, format: uuid }
+                  has_claim: { type: boolean }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Claim unavailable in the caller's private scope. }
+        "409": { $ref: "#/components/responses/ClaimConflict" }
+        "422": { $ref: "#/components/responses/ClaimPolicy" }
 components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: forma_session }
@@ -129,6 +450,17 @@ components:
       name: workspace
       required: true
       schema: { type: string, format: uuid }
+    Expense:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
+    ClaimKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      description: Identifies a submission, decision or reopening retry by this actor and claim.
+      schema: { type: string, format: uuid }
   responses:
     Draft:
       description: The caller's private draft at the current revision.
@@ -136,11 +468,22 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Draft" }
     Invalid:
-      { description: Invalid identifiers, filters, fields or idempotency key. }
+      description: Invalid identifiers, filters, fields or idempotency key, or an unavailable project reference.
     Unauthorized: { description: Invalid session. }
     Forbidden:
       { description: Workspace membership or Finance access unavailable. }
     NotFound: { description: Draft unavailable in the caller's private scope. }
+    ClaimDetail:
+      description: Current authorized claim projection with chronological history and permitted actions.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ClaimDetail" }
+    ClaimConflict:
+      {
+        description: The revision or state changed or the key was reused for different fields.,
+      }
+    ClaimPolicy:
+      description: The request does not satisfy workspace Finance policy.
   schemas:
     Currency:
       type: string
@@ -150,6 +493,21 @@ components:
       type: integer
       minimum: 1
       maximum: 2147483647
+    Project:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    DraftInput:
+      allOf:
+        - $ref: "#/components/schemas/Fields"
+        - type: object
+          properties:
+            project_id:
+              type: [string, "null"]
+              format: uuid
+              description: A currently visible project in the same workspace. A null value removes a visible reference. Omitting the field preserves an existing reference on update and creates an unlinked draft on create.
     Fields:
       type: object
       required: [spent_on, amount, currency, category, description]
@@ -169,5 +527,142 @@ components:
           required: [id, revision, status]
           properties:
             id: { type: string, format: uuid }
+            project:
+              description: Present only while the linked project is visible to the draft owner.
+              $ref: "#/components/schemas/Project"
             revision: { $ref: "#/components/schemas/Revision" }
-            status: { const: draft }
+            status:
+              const: draft
+              description: Legacy draft-record type. The optional claim represents the reimbursement state.
+            claim: { $ref: "#/components/schemas/ClaimSummary" }
+    ClaimStatus:
+      type: string
+      enum: [submitted, approved, rejected, cancelled, reimbursed]
+    ReportCursor:
+      type: string
+      pattern: "^[A-Z]{3}:(approved|cancelled|reimbursed|rejected|submitted)$"
+    ReportTotal:
+      type: object
+      additionalProperties: false
+      required: [currency, status, count, amount]
+      properties:
+        currency: { $ref: "#/components/schemas/Currency" }
+        status: { $ref: "#/components/schemas/ClaimStatus" }
+        count: { type: string, pattern: "^[1-9][0-9]*$" }
+        amount: { type: string, pattern: '^(0|[1-9][0-9]*)(\.[0-9]{1,4})?$' }
+    ClaimAction:
+      type: string
+      enum: [approve, reject, cancel, reimburse]
+    CostCenterCode:
+      type: [string, "null"]
+      maxLength: 32
+      pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+    ClaimSummary:
+      type: object
+      required: [status, revision]
+      properties:
+        status: { $ref: "#/components/schemas/ClaimStatus" }
+        revision: { $ref: "#/components/schemas/Revision" }
+    Claim:
+      allOf:
+        - $ref: "#/components/schemas/Fields"
+        - $ref: "#/components/schemas/ClaimSummary"
+        - type: object
+          required:
+            [
+              id,
+              owner_id,
+              owner_name,
+              approver_id,
+              approver_name,
+              cost_center_code,
+              updated_at,
+            ]
+          properties:
+            id: { type: string, format: uuid }
+            owner_id: { type: string, format: uuid }
+            owner_name: { type: string }
+            approver_id: { type: string, format: uuid }
+            approver_name: { type: string }
+            cost_center_code: { $ref: "#/components/schemas/CostCenterCode" }
+            updated_at: { type: string, format: date-time }
+    ClaimDetail:
+      allOf:
+        - $ref: "#/components/schemas/Claim"
+        - type: object
+          required: [history, actions]
+          properties:
+            history:
+              type: array
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/ClaimSummary"
+                  - type: object
+                    required: [actor_id, reason, occurred_at]
+                    properties:
+                      actor_id: { type: string, format: uuid }
+                      reason: { type: [string, "null"], maxLength: 1000 }
+                      occurred_at: { type: string, format: date-time }
+            actions:
+              type: array
+              items: { $ref: "#/components/schemas/ClaimAction" }
+              description: Currently available actions. A write rechecks the authority and recent MFA where required.
+            reopening:
+              type: object
+              description: Present for the owner of a rejected or cancelled claim. The successor remains visible to the owner when reopening is disabled later.
+              required: [can_reopen, draft_id, has_claim]
+              properties:
+                can_reopen: { type: boolean }
+                draft_id: { type: [string, "null"], format: uuid }
+                has_claim: { type: boolean }
+    ClaimOptions:
+      type: object
+      required:
+        [
+          enabled,
+          receipt_policy,
+          cost_center_required,
+          allow_cancel,
+          allow_reimbursement,
+          can_review,
+          approvers,
+          cost_centers,
+          limits,
+        ]
+      properties:
+        enabled: { type: boolean }
+        receipt_policy: { enum: [none, optional, required, null] }
+        receipts_available:
+          type: boolean
+          description: The workspace receipt mode and configured Storage permit the Finance receipt workflow. Present in optional and required modes.
+        cost_center_required: { type: boolean }
+        allow_cancel: { type: boolean }
+        allow_reimbursement: { type: boolean }
+        can_review: { type: boolean }
+        approvers:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+        cost_centers:
+          type: array
+          items:
+            type: object
+            required: [code, name]
+            properties:
+              code: { type: string, pattern: "^[A-Z0-9][A-Z0-9_-]{0,31}$" }
+              name: { type: string }
+        limits:
+          type: array
+          items:
+            type: object
+            required: [currency, max_amount]
+            properties:
+              currency: { $ref: "#/components/schemas/Currency" }
+              max_amount:
+                type: [string, "null"]
+                pattern: '^(0|[1-9][0-9]{0,17})(\.[0-9]{1,4})?$'
+                description: Exact upper bound. Null indicates that the explicitly accepted currency has no configured cap.

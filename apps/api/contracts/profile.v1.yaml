@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma personal profile
-  version: 1.1.0
-  description: Personal profile preferences under AUTH-06 P0.
+  version: 1.9.0
+  description: Personal profile and reminder preferences under AUTH-06 P0 and §5.10 P1.
 servers:
   - url: /api/v1
 security:
@@ -50,6 +50,16 @@ components:
         timezone: { type: string, minLength: 1, maxLength: 80 }
         version: { type: integer, minimum: 0 }
         event_reminders: { type: boolean, default: true }
+        event_reminder_minutes:
+          { type: integer, minimum: 1, maximum: 1440, default: 15 }
+        event_quiet_hours:
+          type: [object, "null"]
+          description: A local time window for suppressing timed event reminders, inclusive at the start and exclusive at the end. An end earlier than the start wraps past midnight. Use null to clear the window.
+          required: [start, end]
+          properties:
+            start:
+              { type: string, pattern: "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" }
+            end: { type: string, pattern: "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" }
         task_deadline_notices: { type: boolean, default: true }
         calendar_notices:
           {
@@ -63,6 +73,12 @@ components:
             default: true,
             description: Show task assignment notices in the inbox and overview.,
           }
+        finance_notices:
+          {
+            type: boolean,
+            default: true,
+            description: Show expense claim notices in the inbox.,
+          }
         language: { type: string, enum: [it, en], default: it }
         avatar_color:
           { type: string, enum: [violet, blue, teal, amber], default: violet }
@@ -72,9 +88,12 @@ components:
         - required:
             [
               event_reminders,
+              event_reminder_minutes,
+              event_quiet_hours,
               task_deadline_notices,
               calendar_notices,
               task_assignment_notices,
+              finance_notices,
               language,
               avatar_color,
             ]
@@ -82,8 +101,31 @@ components:
       allOf:
         - $ref: "#/components/schemas/Preferences"
         - type: object
-          required: [workspaces]
+          required: [account_id, workspaces]
           properties:
+            account_id:
+              type: string
+              format: uuid
+              description: Caller's own stable account reference. It is not an authentication credential.
+            personal_vault_preview_url:
+              type: string
+              format: uri
+              description: Separate loopback Vault origin for the synthetic preview. The Vault authenticates independently.
+            platform_ownership_role:
+              enum: [owner, nominee]
+              description: Present for the current Owner or a current transfer nominee. Governed requests independently require recent MFA.
+            can_manage_platform_workspaces:
+              const: true
+              description: Present when the account has a current platform workspace grant. The platform API requires recent MFA on each request.
+            can_manage_platform_holdings:
+              const: true
+              description: Present when the account has a current platform holding grant. The platform API requires recent MFA on each request.
+            can_read_platform_audit:
+              const: true
+              description: Present when the account has a current platform workspace or holding audit grant. The platform audit API requires recent MFA on each request.
+            can_read_platform_recovery:
+              const: true
+              description: Present when the account has a current workspace recovery reader grant. The platform recovery API requires recent MFA on each request.
             workspaces:
               type: array
               items:

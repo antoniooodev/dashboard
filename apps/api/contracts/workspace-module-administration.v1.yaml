@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma workspace module administration
-  version: 1.0.0
-  description: Delegated Calendar and Notes enablement under WS-05 and ADM-06.
+  version: 1.2.0
+  description: Delegated enablement for the six core workspace modules under WS-05 and ADM-06.
 servers:
   - url: /api/v1
 security:
@@ -25,7 +25,7 @@ paths:
                 properties:
                   modules:
                     type: array
-                    maxItems: 2
+                    maxItems: 6
                     items: { $ref: "#/components/schemas/ModuleSetting" }
         "400": { description: Invalid workspace identifier. }
         "401": { description: Active session required. }
@@ -61,7 +61,9 @@ paths:
           }
         "409": { description: The requested revision no longer applies. }
         "422":
-          { description: Calendar activation requires the Projects module. }
+          {
+            description: Calendar and Tasks require Projects. Meetings requires Calendar and configured media. Storage requires a workspace storage policy.,
+          }
         "428": { description: Recent multifactor authentication required. }
 components:
   securitySchemes:
@@ -75,7 +77,7 @@ components:
   schemas:
     Module:
       type: string
-      enum: [calendar, notes]
+      enum: [calendar, chat, finance, meetings, notes, projects, storage, tasks]
     ModuleState:
       type: object
       required: [enabled, revision]

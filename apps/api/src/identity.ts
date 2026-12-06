@@ -28,12 +28,18 @@ import { createFixtures } from "./fixtures.js";
 import { invitationEmail } from "./invitation-email.js";
 import { providerClaim, verifyProviderLogout } from "./oidc-logout.js";
 import { limitAuthFlow } from "./auth-flow-limits.js";
+import { vaultPreviewUrl } from "./vault-preview.js";
 
 export const origin = process.env.PUBLIC_ORIGIN || "http://127.0.0.1:3000";
 export const local =
   process.env.DASHBOARD_LOCAL === "1" &&
   process.env.NODE_ENV !== "production" &&
   new URL(origin).hostname === "127.0.0.1";
+const personalVaultPreview = vaultPreviewUrl(
+  process.env.PERSONAL_VAULT_PREVIEW_ORIGIN,
+  origin,
+  local,
+);
 const secure = new URL(origin).protocol === "https:";
 const cookieOptions = {
   httpOnly: true,
@@ -126,6 +132,10 @@ const accountActionsEnabled =
   !local && process.env.OIDC_ACCOUNT_ACTIONS === "keycloak";
 const accountRecoveryEnabled =
   !local && process.env.OIDC_ACCOUNT_RECOVERY === "keycloak";
+const recoveryEmailChangeEnabled =
+  accountActionsEnabled &&
+  accountRecoveryEnabled &&
+  process.env.OIDC_RECOVERY_EMAIL_CHANGE === "keycloak";
 const providerLogoutEnabled =
   !local && process.env.OIDC_BACKCHANNEL_LOGOUT === "keycloak";
 const upstreamLogoutEnabled =
@@ -170,7 +180,7 @@ async function startLogin(
     invitation,
     recovery = false,
   }: {
-    accountAction?: "UPDATE_PASSWORD" | "CONFIGURE_TOTP";
+    accountAction?: "UPDATE_PASSWORD" | "CONFIGURE_TOTP" | "UPDATE_EMAIL";
     initiator?: string;
     acr?: string;
     invitation?: string;
@@ -399,6 +409,8 @@ export class IdentityController {
             ],
           )
         ).rows[0].id;
+        // A verified recipient mismatch can commit an audit entry without an account session.
+        if (!userId) return null;
       } else {
         userId = (
           await db.query("SELECT id FROM active_oidc_identity($1,$2)", [
@@ -425,6 +437,7 @@ export class IdentityController {
         providerSid,
       );
     });
+    if (!token) throw new ForbiddenException();
     res
       .clearCookie("forma_login", cookieOptions)
       .cookie("forma_session", token, { ...cookieOptions, maxAge: 8 * 3600000 })
@@ -473,7 +486,8 @@ export class IdentityController {
 
   @Get("me") me(@Req() req: Request) {
     return transaction(async (db) => {
-      const user = await currentUser(db, session(req));
+      const token = session(req);
+      const user = await currentUser(db, token);
       const result = await db.query(
         "SELECT w.id,w.name FROM workspaces w JOIN memberships m ON m.workspace_id=w.id WHERE m.user_id=$1 AND m.active AND w.active ORDER BY w.name DESC",
         [user.id],
@@ -481,22 +495,59 @@ export class IdentityController {
       const pref = (
         await db.query(
           `SELECT display_name,timezone,event_reminders,task_deadline_notices,language,avatar_color,version,
-             calendar_notices,task_assignment_notices
+             calendar_notices,task_assignment_notices,finance_notices,event_reminder_minutes,
+             CASE WHEN event_quiet_start IS NOT NULL THEN jsonb_build_object(
+               'start',left(event_quiet_start::text,5),'end',left(event_quiet_end::text,5)) END AS event_quiet_hours
            FROM profile_preferences WHERE user_id=$1`,
           [user.id],
         )
       ).rows[0];
+      const platform = membershipAdminEnabled
+        ? (
+            await db.query<{
+              workspaces: boolean;
+              holdings: boolean;
+              audit: boolean;
+              recovery: boolean;
+              ownership: "owner" | "nominee" | null;
+            }>(
+              `SELECT has_platform_workspace_grant($1) AS workspaces,
+                 has_platform_holding_grant($1) AS holdings,
+                 has_platform_audit_grant($1) AS audit,
+                 has_platform_recovery_grant($1) AS recovery,
+                 platform_ownership_access($1) AS ownership`,
+              [digest(token)],
+            )
+          ).rows[0]
+        : null;
       return {
+        account_id: user.id,
         name: pref?.display_name ?? user.name,
         timezone: pref?.timezone ?? "UTC",
         event_reminders: pref?.event_reminders ?? true,
+        event_reminder_minutes: pref?.event_reminder_minutes ?? 15,
+        event_quiet_hours: pref?.event_quiet_hours ?? null,
         task_deadline_notices: pref?.task_deadline_notices ?? true,
         calendar_notices: pref?.calendar_notices ?? true,
         task_assignment_notices: pref?.task_assignment_notices ?? true,
+        finance_notices: pref?.finance_notices ?? true,
         language: pref?.language ?? "it",
         avatar_color: pref?.avatar_color ?? "violet",
         version: pref?.version ?? 0,
         workspaces: result.rows,
+        ...(result.rowCount &&
+          personalVaultPreview && {
+            personal_vault_preview_url: personalVaultPreview,
+          }),
+        ...(platform?.workspaces && {
+          can_manage_platform_workspaces: true,
+        }),
+        ...(platform?.holdings && { can_manage_platform_holdings: true }),
+        ...(platform?.audit && { can_read_platform_audit: true }),
+        ...(platform?.recovery && { can_read_platform_recovery: true }),
+        ...(platform?.ownership && {
+          platform_ownership_role: platform.ownership,
+        }),
       };
     });
   }
@@ -508,9 +559,12 @@ export class IdentityController {
       name?: unknown;
       timezone?: unknown;
       event_reminders?: unknown;
+      event_reminder_minutes?: unknown;
+      event_quiet_hours?: { start?: unknown; end?: unknown } | null;
       task_deadline_notices?: unknown;
       calendar_notices?: unknown;
       task_assignment_notices?: unknown;
+      finance_notices?: unknown;
       language?: unknown;
       avatar_color?: unknown;
       version?: number;
@@ -524,12 +578,19 @@ export class IdentityController {
       body.timezone.length > 80 ||
       (body.event_reminders !== undefined &&
         typeof body.event_reminders !== "boolean") ||
+      (body.event_reminder_minutes !== undefined &&
+        (typeof body.event_reminder_minutes !== "number" ||
+          !Number.isInteger(body.event_reminder_minutes) ||
+          body.event_reminder_minutes < 1 ||
+          body.event_reminder_minutes > 1440)) ||
       (body.task_deadline_notices !== undefined &&
         typeof body.task_deadline_notices !== "boolean") ||
       (body.calendar_notices !== undefined &&
         typeof body.calendar_notices !== "boolean") ||
       (body.task_assignment_notices !== undefined &&
         typeof body.task_assignment_notices !== "boolean") ||
+      (body.finance_notices !== undefined &&
+        typeof body.finance_notices !== "boolean") ||
       (body.language !== undefined &&
         body.language !== "it" &&
         body.language !== "en") ||
@@ -540,6 +601,17 @@ export class IdentityController {
       (body.version ?? -1) < 0
     )
       throw new BadRequestException();
+    const quiet = body.event_quiet_hours;
+    const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    if (
+      quiet != null &&
+      (typeof quiet.start !== "string" ||
+        typeof quiet.end !== "string" ||
+        !time.test(quiet.start) ||
+        !time.test(quiet.end) ||
+        quiet.start === quiet.end)
+    )
+      throw new BadRequestException("Invalid quiet hours");
     const name = body.name.trim(),
       timezone = body.timezone,
       version = body.version;
@@ -562,11 +634,14 @@ export class IdentityController {
         version === 0
           ? await db.query(
               `INSERT INTO profile_preferences(user_id,display_name,timezone,event_reminders,task_deadline_notices,
-                   language,avatar_color,calendar_notices,task_assignment_notices)
+                   language,avatar_color,calendar_notices,task_assignment_notices,finance_notices,
+                   event_reminder_minutes,event_quiet_start,event_quiet_end)
                VALUES($1,$2,$3,coalesce($4,true),coalesce($5,true),coalesce($6,'it'),coalesce($7,'violet'),
-                   coalesce($8,true),coalesce($9,true))
+                   coalesce($8,true),coalesce($9,true),coalesce($10,true),coalesce($11,15),$12,$13)
                ON CONFLICT DO NOTHING RETURNING version,event_reminders,task_deadline_notices,language,avatar_color,
-                   calendar_notices,task_assignment_notices`,
+                   calendar_notices,task_assignment_notices,finance_notices,event_reminder_minutes,
+                   CASE WHEN event_quiet_start IS NOT NULL THEN jsonb_build_object(
+                     'start',left(event_quiet_start::text,5),'end',left(event_quiet_end::text,5)) END AS event_quiet_hours`,
               [
                 user.id,
                 name,
@@ -577,6 +652,10 @@ export class IdentityController {
                 body.avatar_color,
                 body.calendar_notices,
                 body.task_assignment_notices,
+                body.finance_notices,
+                body.event_reminder_minutes,
+                quiet?.start ?? null,
+                quiet?.end ?? null,
               ],
             )
           : await db.query(
@@ -584,10 +663,15 @@ export class IdentityController {
                SET display_name=$2,timezone=$3,event_reminders=coalesce($5,event_reminders),
                    task_deadline_notices=coalesce($6,task_deadline_notices),language=coalesce($7,language),
                    avatar_color=coalesce($8,avatar_color),calendar_notices=coalesce($9,calendar_notices),
-                   task_assignment_notices=coalesce($10,task_assignment_notices),version=version+1
+                   task_assignment_notices=coalesce($10,task_assignment_notices),
+                   finance_notices=coalesce($11,finance_notices),event_reminder_minutes=coalesce($12,event_reminder_minutes),
+                   event_quiet_start=CASE WHEN $13 THEN $14::time ELSE event_quiet_start END,
+                   event_quiet_end=CASE WHEN $13 THEN $15::time ELSE event_quiet_end END,version=version+1
                WHERE user_id=$1 AND version=$4
                RETURNING version,event_reminders,task_deadline_notices,language,avatar_color,
-                   calendar_notices,task_assignment_notices`,
+                   calendar_notices,task_assignment_notices,finance_notices,event_reminder_minutes,
+                   CASE WHEN event_quiet_start IS NOT NULL THEN jsonb_build_object(
+                     'start',left(event_quiet_start::text,5),'end',left(event_quiet_end::text,5)) END AS event_quiet_hours`,
               [
                 user.id,
                 name,
@@ -599,6 +683,11 @@ export class IdentityController {
                 body.avatar_color,
                 body.calendar_notices,
                 body.task_assignment_notices,
+                body.finance_notices,
+                body.event_reminder_minutes,
+                quiet !== undefined,
+                quiet?.start ?? null,
+                quiet?.end ?? null,
               ],
             );
       if (!result.rowCount) throw new ConflictException();
@@ -632,6 +721,7 @@ export class IdentityController {
       if (notice && !selected) throw new NotFoundException();
       return {
         canManageCredentials: accountActionsEnabled,
+        ...(recoveryEmailChangeEnabled && { canChangeRecoveryEmail: true }),
         sessions: sessions.rows,
         events: events.rows,
         ...(selected && { selected }),
@@ -644,7 +734,11 @@ export class IdentityController {
     @Param("action") action: string,
     @Res({ passthrough: true }) res: Response,
   ) {
-    if (!accountActionsEnabled) throw new NotFoundException();
+    if (
+      !accountActionsEnabled ||
+      (action === "recovery-email" && !recoveryEmailChangeEnabled)
+    )
+      throw new NotFoundException();
     const token = session(req);
     await transaction((db) => currentUser(db, token));
     const providerAction =
@@ -652,7 +746,9 @@ export class IdentityController {
         ? "UPDATE_PASSWORD"
         : action === "authenticator"
           ? "CONFIGURE_TOTP"
-          : null;
+          : action === "recovery-email"
+            ? "UPDATE_EMAIL"
+            : null;
     if (!providerAction) throw new BadRequestException();
     const { state, url } = await startLogin(true, {
       accountAction: providerAction,

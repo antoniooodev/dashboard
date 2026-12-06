@@ -1,0 +1,112 @@
+openapi: 3.1.0
+info:
+  title: Forma platform ownership
+  version: 1.0.0
+  description: Protected Owner succession for OWN-02, AUTH-08 and AC-04.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /platform/ownership:
+    get:
+      operationId: readPlatformOwnership
+      description: After recent MFA, the sitting Owner and the current nominee may view the pending offer. The endpoint supplies no workspace access or account directory.
+      responses:
+        "200":
+          description: Current ownership state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ownership" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "428": { $ref: "#/components/responses/RecentAuthentication" }
+    put:
+      operationId: changePlatformOwnership
+      description: The sitting Owner can offer the seat to a distinct enabled account or cancel a pending offer. Only that nominee can accept before expiry. Acceptance transfers the seat atomically and preserves independent tenant and operator grants. Exact same-actor retries return the recorded command receipt with recent MFA.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/OfferCommand"
+                - $ref: "#/components/schemas/DecisionCommand"
+      responses:
+        "200":
+          description: Recorded command receipt.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receipt" }
+        "400": { description: Invalid command fields or idempotency key. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          {
+            description: Stale revision,
+            unavailable offer or conflicting idempotency key.,
+          }
+        "422": { description: The requested nominee is ineligible. }
+        "428": { $ref: "#/components/responses/RecentAuthentication" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  responses:
+    Unauthorized: { description: A live session is required. }
+    Forbidden:
+      { description: Platform ownership is unavailable to this account. }
+    RecentAuthentication:
+      { description: Recent multifactor authentication is required. }
+  schemas:
+    Identity:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    Revision:
+      type: integer
+      minimum: 1
+      maximum: 2147483647
+    Ownership:
+      type: object
+      required: [revision, owner, offer, can_offer, can_accept]
+      properties:
+        revision: { $ref: "#/components/schemas/Revision" }
+        owner: { $ref: "#/components/schemas/Identity" }
+        offer:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [nominee, expires_at]
+              properties:
+                nominee: { $ref: "#/components/schemas/Identity" }
+                expires_at: { type: string, format: date-time }
+        can_offer: { type: boolean }
+        can_accept: { type: boolean }
+    OfferCommand:
+      type: object
+      additionalProperties: false
+      required: [action, revision, nominee_id]
+      properties:
+        action: { const: offer }
+        revision: { $ref: "#/components/schemas/Revision" }
+        nominee_id: { type: string, format: uuid }
+    DecisionCommand:
+      type: object
+      additionalProperties: false
+      required: [action, revision]
+      properties:
+        action: { enum: [accept, cancel] }
+        revision: { $ref: "#/components/schemas/Revision" }
+    Receipt:
+      type: object
+      required: [revision, action]
+      properties:
+        revision: { $ref: "#/components/schemas/Revision" }
+        action: { enum: [offer, accept, cancel] }

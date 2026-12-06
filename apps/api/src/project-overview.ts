@@ -1,5 +1,56 @@
 import type { PoolClient } from "pg";
 
+function csvCell(value: unknown) {
+  const cell = value == null ? "" : String(value);
+  const safe =
+    /^[=+@-]/.test(cell.trimStart()) || /^[\t\r\n]/.test(cell)
+      ? "'" + cell
+      : cell;
+  return '"' + safe.replaceAll('"', '""') + '"';
+}
+
+export async function readProjectTaskPlan(
+  db: PoolClient,
+  workspace: string,
+  project: string,
+) {
+  const { rowCount } = await db.query(
+    "SELECT 1 FROM projects WHERE workspace_id=$1 AND id=$2",
+    [workspace, project],
+  );
+  if (!rowCount) return null;
+  const { rows } = await db.query(
+    `SELECT id,title,starts_on,due,
+       CASE WHEN completed_at IS NOT NULL THEN 'done' ELSE uncompleted_status END AS status,
+       priority,milestone,estimated_minutes
+       FROM tasks WHERE workspace_id=$1 AND project_id=$2
+       ORDER BY due,starts_on NULLS FIRST,title,id LIMIT 10001`,
+    [workspace, project],
+  );
+  if (rows.length > 10000) return { tooLarge: true } as const;
+  const columns = [
+    "id",
+    "title",
+    "starts_on",
+    "due",
+    "status",
+    "priority",
+    "milestone",
+    "estimated_minutes",
+  ];
+  return {
+    csv:
+      "\uFEFF" +
+      [
+        columns.join(","),
+        ...rows.map((row) =>
+          columns.map((column) => csvCell(row[column])).join(","),
+        ),
+        "",
+      ].join("\r\n"),
+  };
+}
+
 type Modules = {
   tasks: boolean;
   notes: boolean;
@@ -19,7 +70,7 @@ export async function readProjectOverview(
     `WITH selected_project AS (
        SELECT workspace_id,id FROM projects WHERE workspace_id=$1 AND id=$2
      ), scoped_tasks AS MATERIALIZED (
-       SELECT t.workspace_id,t.id,t.title,t.completed_at,t.uncompleted_status,t.created_at,
+       SELECT t.workspace_id,t.id,t.title,t.completed_at,t.uncompleted_status,t.created_at,t.milestone,
          coalesce(NOT t.shared OR t.assignee_id=app_user_id(),false) AS editable
        FROM selected_project p JOIN tasks t ON t.workspace_id=p.workspace_id AND t.project_id=p.id
        WHERE $3::boolean
@@ -35,7 +86,7 @@ export async function readProjectOverview(
          OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='note' AND l.resource_id=n.id)
        )
      ), scoped_events AS MATERIALIZED (
-       SELECT e.id,e.title,e.event_day,e.changed_at,e.cancelled
+       SELECT e.id,e.title,e.event_day,e.changed_at,e.cancelled,e.meeting_id
        FROM calendar_entries e
        WHERE $5::boolean AND e.workspace_id=$1 AND (
          e.project_id=$2 OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='event' AND l.resource_id=e.id)
@@ -62,14 +113,15 @@ export async function readProjectOverview(
        )
      ), resources AS MATERIALIZED (
        SELECT 'task'::text AS kind,id,title,NULL::date AS day,false AS cancelled,
-         jsonb_build_object('kind','task','id',id,'title',title,'editable',editable) AS item
+         jsonb_build_object('kind','task','id',id,'title',title,'editable',editable)
+         || CASE WHEN milestone THEN '{"milestone":true}'::jsonb ELSE '{}'::jsonb END AS item
        FROM scoped_tasks
        UNION ALL
        SELECT 'note',id,title,NULL,false,jsonb_build_object('kind','note','id',id,'title',title)
        FROM scoped_notes
        UNION ALL
        SELECT 'event',id,title,event_day,cancelled,
-         jsonb_build_object('kind','event','id',id,'title',title,'day',event_day)
+         jsonb_strip_nulls(jsonb_build_object('kind','event','id',id,'title',title,'day',event_day,'meeting_id',meeting_id))
        FROM scoped_events
        UNION ALL
        SELECT 'file',id,title,NULL,false,

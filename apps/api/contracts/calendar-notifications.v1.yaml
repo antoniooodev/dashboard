@@ -1,13 +1,39 @@
 openapi: 3.1.0
 info:
   title: Forma calendar notifications
-  version: 1.1.0
+  version: 1.3.0
   description: Workspace-scoped calendar delivery under CAL-02/03 and SRS §5.10.
 servers:
   - url: /api/v1
 security:
   - session: []
 paths:
+  /workspaces/{workspace}/calendar/reminders:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      operationId: listTimedEventReminders
+      description: Returns authorized personal or accepted timed events starting within the caller's saved lead time. Returns an empty list when reminders are disabled or the profile's local quiet hours are active. Polling does not renew the session idle timeout.
+      responses:
+        "200":
+          description: Visible reminders in scheduled order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                    [id, title, event_day, starts_at, ends_at, time_zone]
+                  properties:
+                    id: { type: string, format: uuid }
+                    title: { type: string }
+                    event_day: { type: string, format: date }
+                    starts_at: { type: string, format: date-time }
+                    ends_at: { type: string, format: date-time }
+                    time_zone: { type: string }
+        "401": { description: Invalid session }
+        "403": { description: Inactive workspace membership or disabled module }
   /workspaces/{workspace}/calendar/notifications:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -21,7 +47,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         "200":
-          description: Newest first. Only other actors' notices for currently visible invitations are included.
+          description: Newest first. The current invitation starts a recipient's visible history. The same event revision can be an updated notice for retained invitees and an invitation for newly added invitees. Removing an invitation removes its notices from the recipient's view.
           content:
             application/json:
               schema:

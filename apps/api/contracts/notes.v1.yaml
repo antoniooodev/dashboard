@@ -1,56 +1,85 @@
 openapi: 3.1.0
 info:
   title: Forma workspace note pages
-  version: 1.3.0
-  description: Workspace pages, private attachments, scoped reading and owner-only history under NOTE-01 through NOTE-05.
-servers: [{url: /api/v1}]
-security: [{session: []}]
+  version: 1.10.0
+  description: Workspace pages, private attachments, scoped reading, page comments, owner-only history and document transfer under NOTE-01–07.
+servers: [{ url: /api/v1 }]
+security: [{ session: [] }]
 paths:
   /workspaces/{workspace}/notes:
     parameters:
-      - $ref: '#/components/parameters/workspace'
+      - $ref: "#/components/parameters/workspace"
     get:
       operationId: listPersonalPages
       parameters:
         - in: query
           name: q
-          description: Case-insensitive literal substring in the title, content or a tag. Providing this parameter limits results to active pages.
-          schema: {type: string, maxLength: 160}
+          description: Case-insensitive literal substring in the title, content or a tag. Results default to active pages when querying and to both states when listing.
+          schema: { type: string, maxLength: 160 }
+        - in: query
+          name: archived
+          description: Select archived pages when true and active pages when false. Current page permissions apply to both states.
+          schema: { type: boolean }
       responses:
-        '200':
+        "200":
           description: Page summaries ordered by last modification and ID.
           content:
             application/json:
-              schema: {type: array, items: {$ref: '#/components/schemas/Summary'}}
-        default: {$ref: '#/components/responses/denied'}
+              schema:
+                { type: array, items: { $ref: "#/components/schemas/Summary" } }
+        default: { $ref: "#/components/responses/denied" }
     post:
       operationId: createPersonalPage
       parameters:
         - in: header
           name: Idempotency-Key
-          schema: {type: string, format: uuid}
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
           application/json:
             schema:
               allOf:
-                - $ref: '#/components/schemas/Content'
+                - $ref: "#/components/schemas/Content"
                 - type: object
                   properties:
-                    parent_id: {type: [string, 'null'], format: uuid}
+                    parent_id: { type: [string, "null"], format: uuid }
       responses:
-        '201': {$ref: '#/components/responses/page'}
-        default: {$ref: '#/components/responses/denied'}
+        "201": { $ref: "#/components/responses/page" }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/notes/import:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    post:
+      operationId: importPersonalPageMarkdown
+      description: Creates a private block document from up to 64 KiB of Markdown, including pipe tables. Import follows ordinary Notes permissions, creation receipts and document size limits. Image alternative text is retained as plain text.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, markdown]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 160 }
+                markdown: { type: string }
+                parent_id: { type: [string, "null"], format: uuid }
+      responses:
+        "201": { $ref: "#/components/responses/page" }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/notes/{id}:
     parameters:
-      - $ref: '#/components/parameters/workspace'
-      - $ref: '#/components/parameters/id'
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
     get:
       operationId: getPersonalPage
       responses:
-        '200': {$ref: '#/components/responses/page'}
-        default: {$ref: '#/components/responses/denied'}
+        "200": { $ref: "#/components/responses/page" }
+        default: { $ref: "#/components/responses/denied" }
     put:
       operationId: updatePersonalPage
       description: Requires the expected current revision. An identical retry returns the current page. Older clients may omit tags and favorite to preserve them.
@@ -60,83 +89,217 @@ paths:
           application/json:
             schema:
               allOf:
-                - $ref: '#/components/schemas/Content'
+                - $ref: "#/components/schemas/Content"
                 - type: object
                   required: [version, archived]
                   properties:
-                    version: {type: integer, minimum: 1}
-                    archived: {type: boolean}
-                    favorite: {type: boolean}
+                    version: { type: integer, minimum: 1 }
+                    archived: { type: boolean }
+                    favorite: { type: boolean }
       responses:
-        '200': {$ref: '#/components/responses/page'}
-        '409': {description: Conflicting revision or archived content edit}
-        default: {$ref: '#/components/responses/denied'}
+        "200": { $ref: "#/components/responses/page" }
+        "409": { description: Conflicting revision or archived content edit }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/notes/{id}/comments:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
+    get:
+      operationId: listNoteComments
+      description: Returns comments for an active page the caller can currently read. Order is newest first.
+      parameters:
+        - in: query
+          name: before
+          schema: { type: string, format: uuid }
+          description: Exclusive cursor returned by the previous page.
+      responses:
+        "200":
+          description: Up to 20 comments and their continuation cursor.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [id, author, body, created_at]
+                      properties:
+                        id: { type: string, format: uuid }
+                        author: { type: string }
+                        body: { type: string }
+                        created_at: { type: string, format: date-time }
+                  next: { type: [string, "null"], format: uuid }
+        default: { $ref: "#/components/responses/denied" }
+    post:
+      operationId: postNoteComment
+      description: Appends a plain-text comment as the current member. Requires live access to read the active page. Identical retries return the same comment ID.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        "201":
+          description: Comment ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+        "409":
+          {
+            description: The key was already used with a different page or comment.,
+          }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/notes/{id}/parent:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
+    put:
+      operationId: movePersonalPage
+      description: Moves an active page and its subtree under another active page of the same owner and workspace. Use null to move to the top level. Sharing and attachments remain attached to their original pages. The operation increments the version and appends a revision, and repeating the current location is idempotent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parent_id, version]
+              properties:
+                parent_id: { type: [string, "null"], format: uuid }
+                version: { type: integer, minimum: 1, maximum: 2147483647 }
+      responses:
+        "200": { $ref: "#/components/responses/page" }
+        "400": { description: Invalid destination or version format. }
+        "404": { description: Page or destination unavailable to this owner. }
+        "409":
+          { description: Stale version or archived page or cyclic hierarchy. }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/notes/{id}/history:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
+    get:
+      operationId: pagePersonalPageHistory
+      description: Lists at most 20 revision summaries for the current owner, newest first. Available for active and archived pages.
+      parameters:
+        - in: query
+          name: before
+          description: Exclusive revision boundary. Omit for the newest revisions or use the previous response's next value for older revisions.
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      responses:
+        "200":
+          description: A page of revision summaries. A null next value indicates the end of the history.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    {
+                      type: array,
+                      maxItems: 20,
+                      items: { $ref: "#/components/schemas/RevisionSummary" },
+                    }
+                  next:
+                    { type: [integer, "null"], minimum: 1, maximum: 2147483647 }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/notes/{id}/versions:
     parameters:
-      - $ref: '#/components/parameters/workspace'
-      - $ref: '#/components/parameters/id'
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
     get:
       operationId: listPersonalPageVersions
+      description: Returns the full history for existing clients. Use the paginated history endpoint for new clients.
       responses:
-        '200':
+        "200":
           description: Version summaries in descending revision order.
           content:
             application/json:
               schema:
                 type: array
-                items:
-                  type: object
-                  required: [title, version, updated_at]
-                  properties:
-                    title: {type: string}
-                    version: {type: integer}
-                    updated_at: {type: string, format: date-time}
-        default: {$ref: '#/components/responses/denied'}
+                items: { $ref: "#/components/schemas/RevisionSummary" }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/notes/{id}/versions/{version}:
     parameters:
-      - $ref: '#/components/parameters/workspace'
-      - $ref: '#/components/parameters/id'
-      - {in: path, name: version, required: true, schema: {type: integer, minimum: 1}}
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
+      - {
+          in: path,
+          name: version,
+          required: true,
+          schema: { type: integer, minimum: 1 },
+        }
     get:
       operationId: getPersonalPageVersion
       description: Recover this content by submitting it with the current expected version through updatePersonalPage.
       responses:
-        '200':
+        "200":
           description: Historical title, text and tags.
           content:
             application/json:
               schema:
                 allOf:
-                  - $ref: '#/components/schemas/Content'
+                  - $ref: "#/components/schemas/Content"
                   - type: object
                     required: [version, tags]
-                    properties: {version: {type: integer}}
-        default: {$ref: '#/components/responses/denied'}
+                    properties: { version: { type: integer } }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/notes/{id}/export:
     parameters:
-      - $ref: '#/components/parameters/workspace'
-      - $ref: '#/components/parameters/id'
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
     get:
       operationId: exportPersonalPage
+      parameters:
+        - in: query
+          name: format
+          schema: { enum: [markdown, html], default: markdown }
       responses:
-        '200':
-          description: Markdown text and suggested filename after a fresh authorization check.
+        "200":
+          description: Document text and suggested filename after a fresh authorization check.
           content:
             application/json:
               schema:
                 type: object
-                required: [filename, markdown]
-                properties: {filename: {type: string}, markdown: {type: string}}
-        default: {$ref: '#/components/responses/denied'}
+                required: [filename]
+                oneOf:
+                  - required: [markdown]
+                  - required: [html]
+                properties:
+                  filename: { type: string }
+                  markdown: { type: string }
+                  html: { type: string }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/notes/{id}/sharing:
     parameters:
-      - $ref: '#/components/parameters/workspace'
-      - $ref: '#/components/parameters/id'
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
     get:
       operationId: getPageAudience
       responses:
-        '200': {description: Owner-only access settings and eligible people, teams and projects.}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          {
+            description: Owner-only access settings and eligible people,
+            teams and projects.,
+          }
+        default: { $ref: "#/components/responses/denied" }
     put:
       operationId: replacePageAudience
       requestBody:
@@ -147,29 +310,42 @@ paths:
               type: object
               required: [scope, revision]
               properties:
-                scope: {enum: [private, named, team, project, workspace]}
-                revision: {type: integer, minimum: 0}
-                readers: {type: array, maxItems: 100, items: {type: string, format: uuid}}
-                project_id: {type: [string, 'null'], format: uuid}
-                team_id: {type: [string, 'null'], format: uuid}
+                scope: { enum: [private, named, team, project, workspace] }
+                revision: { type: integer, minimum: 0 }
+                readers:
+                  {
+                    type: array,
+                    maxItems: 100,
+                    items: { type: string, format: uuid },
+                  }
+                project_id: { type: [string, "null"], format: uuid }
+                team_id: { type: [string, "null"], format: uuid }
       responses:
-        '200': {description: Saved audience and revision.}
-        '428': {description: Recent authentication required.}
-        default: {$ref: '#/components/responses/denied'}
+        "200": { description: Saved audience and revision. }
+        "428": { description: Recent authentication required. }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/notes/{id}/attachments:
     parameters:
-      - $ref: '#/components/parameters/workspace'
-      - $ref: '#/components/parameters/id'
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
     get:
       operationId: listPrivatePageAttachments
       responses:
-        '200': {description: Availability and permitted file metadata. Owners also see pending and trashed files. Explicitly delegated storage managers can read workspace usage.}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          {
+            description: Availability and permitted file metadata. Owners also see pending and trashed files. Explicitly delegated storage managers can read workspace usage.,
+          }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/notes/{id}/attachments/{file}:
     parameters:
-      - $ref: '#/components/parameters/workspace'
-      - $ref: '#/components/parameters/id'
-      - {in: path, name: file, required: true, schema: {type: string, format: uuid}}
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
+      - {
+          in: path,
+          name: file,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     put:
       operationId: uploadPrivatePageFile
       requestBody:
@@ -180,50 +356,82 @@ paths:
               type: object
               required: [filename, data]
               properties:
-                filename: {type: string, maxLength: 120}
-                data: {type: string, contentEncoding: base64, description: UTF-8 text or PNG image up to 2 MiB.}
+                filename: { type: string, maxLength: 120 }
+                data:
+                  {
+                    type: string,
+                    contentEncoding: base64,
+                    description: "UTF-8 text (.txt), PNG (.png), or PDF (.pdf) up to 2 MiB before encoding.",
+                  }
       responses:
-        '200': {description: Scanned and saved. Reusing the file UUID with identical bytes and filename is idempotent.}
-        '413': {description: Quota or payload limit reached.}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          {
+            description: Scanned and saved. Reusing the file UUID with identical bytes and filename is idempotent.,
+          }
+        "413": { description: Quota or payload limit reached. }
+        default: { $ref: "#/components/responses/denied" }
     get:
       operationId: downloadPrivatePageTextFile
       responses:
-        '200': {description: Authorized download with attachment disposition. Readers require an active page grant and an explicit file grant.}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          {
+            description: Authorized download with attachment disposition. Readers require an active page grant and an explicit file grant.,
+          }
+        default: { $ref: "#/components/responses/denied" }
     delete:
       operationId: removePrivatePageAttachment
       responses:
-        '200': {description: Moved a saved file to the trash or removed a pending upload.}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          {
+            description: Moved a saved file to the trash or removed a pending upload.,
+          }
+        default: { $ref: "#/components/responses/denied" }
 
   /workspaces/{workspace}/notes/{id}/attachments/{file}/restore:
     parameters:
-      - $ref: '#/components/parameters/workspace'
-      - $ref: '#/components/parameters/id'
-      - {in: path, name: file, required: true, schema: {type: string, format: uuid}}
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
+      - {
+          in: path,
+          name: file,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     post:
       operationId: restorePageAttachment
       responses:
-        '201': {description: 'Restored a trashed file under its owner.'}
-        default: {$ref: '#/components/responses/denied'}
+        "201": { description: "Restored a trashed file under its owner." }
+        default: { $ref: "#/components/responses/denied" }
 
   /workspaces/{workspace}/notes/{id}/attachments/{file}/purge:
     parameters:
-      - $ref: '#/components/parameters/workspace'
-      - $ref: '#/components/parameters/id'
-      - {in: path, name: file, required: true, schema: {type: string, format: uuid}}
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
+      - {
+          in: path,
+          name: file,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     delete:
       operationId: purgePageAttachment
       responses:
-        '200': {description: 'Removed eligible file after retention, hold and recent authentication checks.'}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          {
+            description: "Removed eligible file after retention, hold and recent authentication checks.",
+          }
+        default: { $ref: "#/components/responses/denied" }
 
   /workspaces/{workspace}/notes/{id}/attachments/{file}/sharing:
     parameters:
-      - $ref: '#/components/parameters/workspace'
-      - $ref: '#/components/parameters/id'
-      - {in: path, name: file, required: true, schema: {type: string, format: uuid}}
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
+      - {
+          in: path,
+          name: file,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
     put:
       operationId: sharePageAttachment
       requestBody:
@@ -233,17 +441,36 @@ paths:
             schema:
               type: object
               required: [shared, revision]
-              properties: {shared: {type: boolean}, revision: {type: integer, minimum: 0}}
+              properties:
+                {
+                  shared: { type: boolean },
+                  revision: { type: integer, minimum: 0 },
+                }
       responses:
-        '200': {description: 'Saved the file grant for current and future readers of the page.'}
-        default: {$ref: '#/components/responses/denied'}
+        "200":
+          {
+            description: "Saved the file grant for current and future readers of the page.",
+          }
+        default: { $ref: "#/components/responses/denied" }
 
 components:
   securitySchemes:
-    session: {type: apiKey, in: cookie, name: forma_session}
+    session: { type: apiKey, in: cookie, name: forma_session }
   parameters:
-    workspace: {in: path, name: workspace, required: true, schema: {type: string, format: uuid}}
-    id: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    workspace:
+      {
+        in: path,
+        name: workspace,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    id:
+      {
+        in: path,
+        name: id,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
   responses:
     page:
       description: Current personal page.
@@ -251,11 +478,18 @@ components:
         application/json:
           schema:
             allOf:
-              - $ref: '#/components/schemas/Summary'
-              - $ref: '#/components/schemas/Content'
+              - $ref: "#/components/schemas/Summary"
+              - $ref: "#/components/schemas/Content"
     denied:
       description: Invalid input (400), expired session (401), inactive workspace or module (403), unavailable resource (404), or conflicting write (409).
   schemas:
+    RevisionSummary:
+      type: object
+      required: [title, version, updated_at]
+      properties:
+        title: { type: string }
+        version: { type: integer }
+        updated_at: { type: string, format: date-time }
     Content:
       type: object
       required: [title]
@@ -263,34 +497,59 @@ components:
         - required: [content]
         - required: [blocks]
           properties:
-            blocks: {$ref: '#/components/schemas/BlockDocument'}
+            blocks: { $ref: "#/components/schemas/BlockDocument" }
       properties:
-        title: {type: string, minLength: 1, maxLength: 160}
-        content: {type: string, maxLength: 50000, description: Plain text or the server-derived text of a structured document.}
+        title: { type: string, minLength: 1, maxLength: 160 }
+        content:
+          {
+            type: string,
+            maxLength: 50000,
+            description: Plain text or the server-derived text of a structured document.,
+          }
         blocks:
           description: Optional structured body. A legacy text update preserves existing blocks when the body text matches. An explicit null selects plain text.
           oneOf:
-            - {$ref: '#/components/schemas/BlockDocument'}
-            - {type: 'null'}
-        tags: {$ref: '#/components/schemas/Tags'}
+            - { $ref: "#/components/schemas/BlockDocument" }
+            - { type: "null" }
+        tags: { $ref: "#/components/schemas/Tags" }
     BlockDocument:
       type: object
       required: [type, content]
       description: ProseMirror document validated against the Notes schema. Up to 5000 nodes, depth 20, 90000 serialized UTF-16 units and 50000 plain-text units. Tables have at most 100 rows and 24 columns with unmerged cells. Link destinations must be absolute HTTP(S) URLs without credentials.
       properties:
-        type: {const: doc}
+        type: { const: doc }
         content:
           type: array
           minItems: 1
-          items: {$ref: '#/components/schemas/BlockNode'}
+          items: { $ref: "#/components/schemas/BlockNode" }
     BlockNode:
       type: object
       required: [type]
       properties:
-        type: {enum: [paragraph, text, hard_break, heading, bullet_list, ordered_list, list_item, checklist, blockquote, code_block, table, table_row, table_header, table_cell]}
-        attrs: {type: object}
-        text: {type: string}
-        content: {type: array, items: {$ref: '#/components/schemas/BlockNode'}}
+        type:
+          {
+            enum:
+              [
+                paragraph,
+                text,
+                hard_break,
+                heading,
+                bullet_list,
+                ordered_list,
+                list_item,
+                checklist,
+                blockquote,
+                code_block,
+                table,
+                table_row,
+                table_header,
+                table_cell,
+              ],
+          }
+        attrs: { type: object }
+        text: { type: string }
+        content:
+          { type: array, items: { $ref: "#/components/schemas/BlockNode" } }
         marks:
           type: array
           maxItems: 1
@@ -298,22 +557,43 @@ components:
             type: object
             required: [type, attrs]
             properties:
-              type: {const: link}
+              type: { const: link }
               attrs:
                 type: object
                 required: [href]
-                properties: {href: {type: string, format: uri, maxLength: 2048}}
-    Tags: {type: array, maxItems: 12, items: {type: string, minLength: 1, maxLength: 40}}
+                properties:
+                  { href: { type: string, format: uri, maxLength: 2048 } }
+    Tags:
+      {
+        type: array,
+        maxItems: 12,
+        items: { type: string, minLength: 1, maxLength: 40 },
+      }
     Summary:
       type: object
-      required: [id, parent_id, title, archived, updated_at, version, tags, favorite, owned]
+      required:
+        [
+          id,
+          parent_id,
+          title,
+          archived,
+          updated_at,
+          version,
+          tags,
+          favorite,
+          owned,
+        ]
       properties:
-        id: {type: string, format: uuid}
-        parent_id: {type: [string, 'null'], format: uuid}
-        title: {type: string}
-        archived: {type: boolean}
-        updated_at: {type: string, format: date-time}
-        version: {type: integer}
-        tags: {$ref: '#/components/schemas/Tags'}
-        favorite: {type: boolean}
-        owned: {type: boolean, description: Whether the current user owns the page.}
+        id: { type: string, format: uuid }
+        parent_id: { type: [string, "null"], format: uuid }
+        title: { type: string }
+        archived: { type: boolean }
+        updated_at: { type: string, format: date-time }
+        version: { type: integer }
+        tags: { $ref: "#/components/schemas/Tags" }
+        favorite: { type: boolean }
+        owned:
+          {
+            type: boolean,
+            description: Whether the current user owns the page.,
+          }
