@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { Monitor } from "lucide-react";
+import {
+  Copy,
+  KeyRound,
+  Mail,
+  Monitor,
+  ShieldCheck,
+  Smartphone,
+} from "lucide-react";
 import { accountEventLabels, ApiError, request } from "./model";
 import { FreshLogin } from "./project-team";
 
@@ -17,6 +24,7 @@ type AccountEvent = {
 };
 interface SecurityData {
   canManageCredentials: boolean;
+  canChangeRecoveryEmail?: true;
   sessions: AccountSession[];
   events: AccountEvent[];
   selected?: AccountEvent;
@@ -30,10 +38,12 @@ const formatTime = (v: string, timezone: string) =>
   });
 
 export function SecurityCenter({
+  accountId,
   onExpired,
   timezone,
   notice,
 }: {
+  accountId?: string;
   onExpired: () => void;
   timezone: string;
   notice?: string;
@@ -108,7 +118,9 @@ export function SecurityCenter({
       setBusy(false);
     }
   }
-  async function manageCredentials(action: "password" | "authenticator") {
+  async function manageCredentials(
+    action: "password" | "authenticator" | "recovery-email",
+  ) {
     setError("");
     setBusy(true);
     try {
@@ -116,6 +128,8 @@ export function SecurityCenter({
         "me/security/actions/" + action,
         { method: "POST" },
       );
+      if (action === "recovery-email")
+        sessionStorage.setItem(securityReturn, "1");
       window.location.assign(authorizationUrl);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) onExpired();
@@ -140,118 +154,216 @@ export function SecurityCenter({
       )}
       {!data && !error && <p role="status">Caricamento sessioni…</p>}
       {data && (
-        <>
-          {data.canManageCredentials && (
-            <fieldset className="security-credential-actions" disabled={busy}>
-              <legend>Credenziali</legend>
-              <button
-                className="secondary"
-                onClick={() => void manageCredentials("password")}
-              >
-                Cambia password
-              </button>
-              <button
-                className="secondary"
-                onClick={() => void manageCredentials("authenticator")}
-              >
-                Configura autenticatore
-              </button>
-            </fieldset>
+        <div className="security-center">
+          {accountId && (
+            <section className="settings-group" aria-labelledby="sec-account">
+              <h3 id="sec-account">Identificativo del mio account</h3>
+              <div className="settings-row">
+                <span className="settings-label">
+                  ID account
+                  <small>
+                    Usalo per ricevere una delega o una proposta di successione.
+                  </small>
+                </span>
+                <span className="account-id-field">
+                  <label className="visually-hidden" htmlFor="sec-account-id">
+                    ID account
+                  </label>
+                  <input
+                    id="sec-account-id"
+                    readOnly
+                    value={accountId}
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      void navigator.clipboard
+                        ?.writeText(accountId)
+                        .then(() => setFeedback("ID account copiato."))
+                        .catch(() => undefined);
+                    }}
+                  >
+                    <Copy size={14} aria-hidden="true" />
+                    Copia
+                  </button>
+                </span>
+              </div>
+            </section>
+          )}
+          {(data.canManageCredentials || data.canChangeRecoveryEmail) && (
+            <section className="settings-group" aria-labelledby="sec-access">
+              <h3 id="sec-access">Accesso</h3>
+              {data.canManageCredentials && (
+                <>
+                  <div className="settings-row">
+                    <span className="settings-label">
+                      <KeyRound size={16} aria-hidden="true" />
+                      Password
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => void manageCredentials("password")}
+                    >
+                      Cambia password
+                    </button>
+                  </div>
+                  <div className="settings-row">
+                    <span className="settings-label">
+                      <Smartphone size={16} aria-hidden="true" />
+                      Autenticatore
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => void manageCredentials("authenticator")}
+                    >
+                      Configura autenticatore
+                    </button>
+                  </div>
+                </>
+              )}
+              {data.canChangeRecoveryEmail && (
+                <div className="settings-row">
+                  <span className="settings-label">
+                    <Mail size={16} aria-hidden="true" />
+                    Email di recupero
+                    <small>
+                      La nuova email diventa attiva dopo la conferma del link.
+                    </small>
+                  </span>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => void manageCredentials("recovery-email")}
+                  >
+                    Cambia email di recupero
+                  </button>
+                </div>
+              )}
+            </section>
           )}
           {data.selected && (
-            <>
-              <h3>Evento della notifica</h3>
-              <div className="task-row">
-                <div className="row-body">
-                  <strong>{accountEventLabels[data.selected.kind]}</strong>
-                  <small>
-                    {formatTime(data.selected.occurred_at, timezone)}
-                  </small>
-                </div>
+            <section className="settings-group" aria-labelledby="sec-selected">
+              <h3 id="sec-selected">Evento della notifica</h3>
+              <div className="settings-row">
+                <span className="settings-label">
+                  <ShieldCheck size={16} aria-hidden="true" />
+                  {accountEventLabels[data.selected.kind]}
+                </span>
+                <small className="settings-meta">
+                  {formatTime(data.selected.occurred_at, timezone)}
+                </small>
               </div>
-            </>
+            </section>
           )}
-          <h3>Sessioni attive</h3>
-          {feedback && <p role="status">{feedback}</p>}
-          {fresh ? (
-            <FreshLogin
-              bindSession
-              description="Conferma l’accesso prima di revocare le altre sessioni."
-              beforeRedirect={() => sessionStorage.setItem(securityReturn, "1")}
-              confirmed={() => {
-                setFresh(false);
-                setRevision((n) => n + 1);
-              }}
-            />
-          ) : confirmOthers ? (
-            <fieldset className="security-credential-actions" disabled={busy}>
-              <legend>Revocare tutte le altre sessioni?</legend>
-              <p>La revoca disconnette gli altri dispositivi da Forma.</p>
-              <button
-                className="danger"
-                type="button"
-                onClick={() => void revokeOthers()}
-              >
-                Conferma revoca delle altre sessioni
-              </button>
-              <button
-                className="secondary"
-                type="button"
-                onClick={() => setConfirmOthers(false)}
-              >
-                Annulla
-              </button>
-            </fieldset>
-          ) : (
-            data.sessions.some((item) => !item.current) && (
-              <button
-                className="secondary"
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setFeedback("");
-                  setConfirmOthers(true);
-                }}
-              >
-                Revoca tutte le altre sessioni
-              </button>
-            )
-          )}
-          {data.sessions.map((s) => (
-            <div className="task-row" key={s.id}>
-              <Monitor size={17} />
-              <div className="row-body">
-                <strong>
-                  {s.browser_family === "Unknown"
-                    ? "Browser"
-                    : s.browser_family}
-                  {s.current ? " · Sessione corrente" : ""}
-                </strong>
-                <small>Scade il {formatTime(s.expires_at, timezone)}</small>
-              </div>
-              {!s.current && (
-                <button
-                  className="secondary"
-                  disabled={busy || confirmOthers}
-                  onClick={() => revoke(s.id)}
-                >
-                  Revoca
-                </button>
-              )}
+          <section className="settings-group" aria-labelledby="sec-sessions">
+            <div className="settings-group-head">
+              <h3 id="sec-sessions">Sessioni attive</h3>
+              {!fresh &&
+                !confirmOthers &&
+                data.sessions.some((item) => !item.current) && (
+                  <button
+                    className="text-btn"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setFeedback("");
+                      setConfirmOthers(true);
+                    }}
+                  >
+                    Revoca tutte le altre sessioni
+                  </button>
+                )}
             </div>
-          ))}
-          <h3>Eventi recenti</h3>
-          {data.events
-            .filter((e) => e.id !== data.selected?.id)
-            .map((e) => (
-              <div key={e.id} className="task-row">
-                <div className="row-body">
-                  <strong>{accountEventLabels[e.kind]}</strong>
-                  <small>{formatTime(e.occurred_at, timezone)}</small>
-                </div>
+            {feedback && (
+              <p role="status" className="settings-feedback">
+                {feedback}
+              </p>
+            )}
+            {fresh && (
+              <FreshLogin
+                bindSession
+                description="Conferma l’accesso prima di revocare le altre sessioni."
+                beforeRedirect={() =>
+                  sessionStorage.setItem(securityReturn, "1")
+                }
+                confirmed={() => {
+                  setFresh(false);
+                  setRevision((n) => n + 1);
+                }}
+              />
+            )}
+            {!fresh && confirmOthers && (
+              <fieldset className="settings-confirm" disabled={busy}>
+                <legend>Revocare tutte le altre sessioni?</legend>
+                <p>La revoca disconnette gli altri dispositivi da Forma.</p>
+                <span className="settings-confirm-actions">
+                  <button
+                    className="secondary"
+                    type="button"
+                    onClick={() => setConfirmOthers(false)}
+                  >
+                    Annulla
+                  </button>
+                  <button
+                    className="danger"
+                    type="button"
+                    onClick={() => void revokeOthers()}
+                  >
+                    Conferma revoca delle altre sessioni
+                  </button>
+                </span>
+              </fieldset>
+            )}
+            {data.sessions.map((s) => (
+              <div className="settings-row" key={s.id}>
+                <span className="settings-label">
+                  <Monitor size={16} aria-hidden="true" />
+                  <span>
+                    {s.browser_family === "Unknown"
+                      ? "Browser"
+                      : s.browser_family}
+                    {s.current && (
+                      <span className="settings-badge">Sessione corrente</span>
+                    )}
+                    <small>Scade il {formatTime(s.expires_at, timezone)}</small>
+                  </span>
+                </span>
+                {!s.current && (
+                  <button
+                    className="secondary"
+                    disabled={busy || confirmOthers}
+                    onClick={() => revoke(s.id)}
+                  >
+                    Revoca
+                  </button>
+                )}
               </div>
             ))}
-        </>
+          </section>
+          <section className="settings-group" aria-labelledby="sec-events">
+            <h3 id="sec-events">Eventi recenti</h3>
+            {data.events
+              .filter((e) => e.id !== data.selected?.id)
+              .map((e) => (
+                <div key={e.id} className="settings-row">
+                  <span className="settings-label">
+                    <i className="settings-dot" aria-hidden="true" />
+                    {accountEventLabels[e.kind]}
+                  </span>
+                  <small className="settings-meta">
+                    {formatTime(e.occurred_at, timezone)}
+                  </small>
+                </div>
+              ))}
+          </section>
+        </div>
       )}
     </section>
   );

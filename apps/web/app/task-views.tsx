@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Columns3, List, Table2, NotebookPen } from "lucide-react";
+import {
+  CircleDot,
+  Columns3,
+  Flag,
+  FolderKanban,
+  GanttChart,
+  List,
+  NotebookPen,
+  Table2,
+} from "lucide-react";
+import { TaskTimeline } from "./task-timeline";
 import {
   displayDay,
   isOpenTask,
@@ -10,11 +20,13 @@ import {
   type TaskFilter,
   type TaskStatus,
 } from "./model";
+import { PropertyChip } from "./composer-ui";
 
 const modes = [
   ["Elenco", List],
   ["Tabella", Table2],
   ["Kanban", Columns3],
+  ["Timeline", GanttChart],
 ] as const;
 const statuses = Object.keys(statusLabels) as TaskStatus[];
 
@@ -30,6 +42,7 @@ export function TaskViews({
   renderTask,
   openTask,
   changeStatus,
+  today,
 }: {
   tasks: Task[];
   projects: Map<string, Project>;
@@ -42,6 +55,7 @@ export function TaskViews({
   renderTask: (task: Task) => ReactNode;
   openTask: (task: Task, section: "edit" | "notes") => void;
   changeStatus: (task: Task, status: TaskStatus) => Promise<void>;
+  today: string;
 }) {
   const [mode, setMode] = useState<(typeof modes)[number][0]>("Elenco");
   const [statusFilter, setStatusFilter] = useState("");
@@ -147,9 +161,12 @@ export function TaskViews({
             </button>
           ))}
         </div>
-        <div className="task-filters">
-          <label className="priority-filter">
-            Progetto
+        <div className="task-filters filter-bar">
+          <PropertyChip
+            icon={<FolderKanban />}
+            label="Progetto"
+            placeholder="Tutti i progetti"
+          >
             <select
               value={project}
               onChange={(e) => selectProject(e.target.value)}
@@ -161,20 +178,23 @@ export function TaskViews({
                 </option>
               ))}
             </select>
-          </label>
+          </PropertyChip>
           {mode === "Kanban" && dueOnly && (
             <button className="secondary" onClick={() => setFilter("Tutte")}>
               Rimuovi filtro scadenze
             </button>
           )}
-          <label className="priority-filter">
-            Stato
+          <PropertyChip
+            icon={<CircleDot />}
+            label="Stato"
+            placeholder="Tutti gli stati"
+          >
             <select
               value={statusFilter}
               onChange={(e) => {
                 const status = e.target.value;
                 setStatusFilter(status);
-                if (status)
+                if (status && !dueOnly)
                   setFilter(
                     status === "done"
                       ? "Completate"
@@ -191,9 +211,12 @@ export function TaskViews({
                 </option>
               ))}
             </select>
-          </label>
-          <label className="priority-filter">
-            Priorità
+          </PropertyChip>
+          <PropertyChip
+            icon={<Flag />}
+            label="Priorità"
+            placeholder="Tutte le priorità"
+          >
             <select
               value={priority}
               onChange={(event) => setPriority(event.target.value)}
@@ -203,7 +226,7 @@ export function TaskViews({
                 <option key={value}>{value}</option>
               ))}
             </select>
-          </label>
+          </PropertyChip>
         </div>
       </div>
       <span role="status" className="visually-hidden">
@@ -318,6 +341,14 @@ export function TaskViews({
           </div>
           {mode === "Elenco" ? (
             <div className="list">{filtered.map(renderTask)}</div>
+          ) : mode === "Timeline" ? (
+            <TaskTimeline
+              tasks={filtered}
+              projects={projects}
+              today={today}
+              busy={busy}
+              open={(task) => openTask(task, "edit")}
+            />
           ) : (
             filtered.length > 0 && (
               <div
@@ -367,7 +398,7 @@ export function TaskViews({
               </div>
             )
           )}
-          {!filtered.length && (
+          {!filtered.length && mode !== "Timeline" && (
             <p className="empty">Nessuna attività in questa vista.</p>
           )}
         </div>

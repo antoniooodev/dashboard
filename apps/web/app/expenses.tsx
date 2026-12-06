@@ -1,7 +1,24 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Plus, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  CalendarDays,
+  ChevronRight,
+  CircleDot,
+  Coins,
+  FolderKanban,
+  Plus,
+  Tag,
+  X,
+} from "lucide-react";
+import { PropertyChip, SearchField } from "./composer-ui";
 import { ApiError, request } from "./model";
+import {
+  claimStatus,
+  ExpenseApprovalQueue,
+  ExpenseClaimDialog,
+} from "./expense-claims";
+import type { ClaimOptions, ClaimSummary, ClaimTarget } from "./expense-claims";
+import { ExpenseReport } from "./expense-report";
 
 interface ExpenseFields {
   spent_on: string;
@@ -11,10 +28,17 @@ interface ExpenseFields {
   description: string;
 }
 
+interface ExpenseProject {
+  id: string;
+  name: string;
+}
+
 interface ExpenseDraft extends ExpenseFields {
   id: string;
+  project?: ExpenseProject;
   revision: number;
   status: "draft";
+  claim?: ClaimSummary;
 }
 
 interface ExpenseList {
@@ -29,7 +53,7 @@ const dateFormat = new Intl.DateTimeFormat("it-IT", {
   timeZone: "UTC",
 });
 
-function formatAmount(amount: string, currency: string) {
+export function formatExpenseAmount(amount: string, currency: string) {
   const [whole, decimal = ""] = amount.split(".");
   const integer = BigInt(whole).toLocaleString("it-IT");
   const fractionDigits = new Intl.NumberFormat("it-IT", {
@@ -42,20 +66,25 @@ function formatAmount(amount: string, currency: string) {
 
 function ExpenseEditor({
   path,
+  projects,
   draftId,
   today,
   expire,
   close,
   saved,
   refresh,
+  composer,
 }: {
   path: string;
+  projects: ExpenseProject[];
   draftId: string | null;
   today: string;
   expire: () => void;
   close: () => void;
   saved: () => void;
   refresh: () => void;
+  /** Composer type tabs, shown when creating a new expense. */
+  composer?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -72,8 +101,15 @@ function ExpenseEditor({
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
-    title.current?.focus();
+    const amount = element?.querySelector<HTMLInputElement>(
+      'input[name="amount"]',
+    );
+    // The Composer starts on the amount; editing keeps the heading focus.
+    if (composer && !draftId && amount) amount.focus();
+    else title.current?.focus();
     return () => element?.close();
+    // Focus is decided once, when the editor opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -113,6 +149,12 @@ function ExpenseEditor({
       category: String(data.get("category")).trim(),
       description: String(data.get("description")).trim(),
     };
+    const project = data.get("project_id");
+    const projectId = project ? String(project) : null;
+    const projectChange =
+      project !== null && projectId !== (draft?.project?.id ?? null)
+        ? { project_id: projectId }
+        : {};
     let headers: HeadersInit | undefined;
     if (!draft) {
       key.current ??= crypto.randomUUID();
@@ -125,7 +167,9 @@ function ExpenseEditor({
         method: draft ? "PUT" : "POST",
         headers,
         body: JSON.stringify(
-          draft ? { ...fields, revision: draft.revision } : fields,
+          draft
+            ? { ...fields, ...projectChange, revision: draft.revision }
+            : { ...fields, ...projectChange },
         ),
         signal,
       });
@@ -146,9 +190,7 @@ function ExpenseEditor({
         );
         if (!draft) refresh();
       } else if (status === 400)
-        setError(
-          "Controlla la data, il codice valuta e i decimali consentiti per l’importo.",
-        );
+        setError("Verifica data, valuta, importo e progetto.");
       else if (status === 403 || status === 404) {
         setDraft(null);
         setError("Bozza non disponibile.");
@@ -166,19 +208,36 @@ function ExpenseEditor({
 
   return (
     <dialog
-      className="expense-editor"
+      className={
+        composer && !draftId
+          ? "expense-editor dialog-top dialog-composer"
+          : "expense-editor"
+      }
       ref={dialog}
       aria-labelledby="expense-editor-title"
       onCancel={(event) => {
         event.preventDefault();
         if (canClose) dismiss();
       }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+        const form = dialog.current?.querySelector("form");
+        if (!form) return;
+        event.preventDefault();
+        form.requestSubmit();
+      }}
     >
       <div className="dialog-inner">
         <header>
-          <h2 id="expense-editor-title" ref={title} tabIndex={-1}>
+          <h2
+            id="expense-editor-title"
+            ref={title}
+            tabIndex={-1}
+            className={composer && !draftId ? "visually-hidden" : undefined}
+          >
             {draftId ? "Modifica bozza" : "Nuova spesa"}
           </h2>
+          {!draftId && composer}
           <button
             className="icon-btn"
             type="button"
@@ -194,34 +253,27 @@ function ExpenseEditor({
         {(draft || !draftId) && (
           <form
             key={draft?.revision}
+            className="composer-form"
             onSubmit={(event) => {
               event.preventDefault();
               void save(new FormData(event.currentTarget));
             }}
           >
-            <label>
-              Data della spesa
-              <input
-                name="spent_on"
-                type="date"
-                defaultValue={draft?.spent_on ?? today}
-                required
-              />
-            </label>
-            <div className="form-pair">
-              <label>
-                Importo
+            <div className="composer-amount-row">
+              <label className="composer-title composer-amount">
+                <span className="visually-hidden">Importo</span>
                 <input
                   name="amount"
                   inputMode="decimal"
+                  placeholder="0,00"
                   defaultValue={draft?.amount.replace(".", ",")}
                   maxLength={23}
                   pattern="[0-9]+([.,][0-9]+)?"
                   required
                 />
               </label>
-              <label>
-                Valuta
+              <label className="pchip pchip-text pchip-currency">
+                <span className="visually-hidden">Valuta</span>
                 <input
                   name="currency"
                   list="expense-currencies"
@@ -231,26 +283,74 @@ function ExpenseEditor({
                 />
               </label>
             </div>
-            <label>
-              Categoria
+            <label className="composer-body">
+              <span className="visually-hidden">Descrizione</span>
+              <textarea
+                name="description"
+                defaultValue={draft?.description}
+                rows={2}
+                maxLength={2000}
+                required
+                placeholder="Per cosa? Per esempio, treno Milano–Roma"
+              />
+            </label>
+            <PropertyChip icon={<CalendarDays />} label="Data della spesa">
+              <input
+                name="spent_on"
+                type="date"
+                defaultValue={draft?.spent_on ?? today}
+                required
+              />
+            </PropertyChip>
+            <label className="pchip pchip-text">
+              <span className="pchip-icon" aria-hidden="true">
+                <Tag />
+              </span>
+              <span className="visually-hidden">Categoria</span>
               <input
                 name="category"
                 defaultValue={draft?.category}
                 maxLength={120}
                 required
+                placeholder="Categoria"
+                list="expense-categories"
               />
             </label>
-            <label>
-              Descrizione
-              <textarea
-                name="description"
-                defaultValue={draft?.description}
-                rows={3}
-                maxLength={2000}
-                required
-              />
-            </label>
+            <datalist id="expense-categories">
+              {[
+                "Viaggi",
+                "Alloggio",
+                "Vitto",
+                "Materiali",
+                "Software",
+                "Formazione",
+              ].map((category) => (
+                <option key={category} value={category} />
+              ))}
+            </datalist>
+            {projects.length > 0 && (
+              <PropertyChip
+                icon={<FolderKanban />}
+                label="Progetto"
+                placeholder="Nessun progetto"
+              >
+                <select
+                  name="project_id"
+                  defaultValue={draft?.project?.id ?? ""}
+                >
+                  <option value="">Nessun progetto</option>
+                  {projects.map((project) => (
+                    <option key={project.id} value={project.id}>
+                      {project.name}
+                    </option>
+                  ))}
+                </select>
+              </PropertyChip>
+            )}
             <footer>
+              <span className="composer-footnote">
+                Le bozze restano solo tue finché non le invii.
+              </span>
               {draftId && conflict && (
                 <button
                   type="button"
@@ -276,26 +376,87 @@ export function Expenses({
   workspace,
   today,
   expire,
+  startWithNewDraft,
+  startProject,
+  requestedClaim,
+  composerTabs,
 }: {
   workspace: string;
   today: string;
   expire: () => void;
+  /** Composer type tabs for a new expense; receives the editor close. */
+  composerTabs?: (closeEditor: () => void) => ReactNode;
+  startWithNewDraft: boolean;
+  startProject: string;
+  requestedClaim: { id: string } | null;
 }) {
   const path = "workspaces/" + workspace + "/finance/expenses";
   const [list, setList] = useState<ExpenseList | null>(null);
-  const [filters, setFilters] = useState("");
+  const [projects, setProjects] = useState<ExpenseProject[]>([]);
+  const [claimOptions, setClaimOptions] = useState<ClaimOptions | null>(null);
+  const [filters, setFilters] = useState(() =>
+    startProject
+      ? new URLSearchParams({ project_id: startProject }).toString()
+      : "",
+  );
+  const [projectFilter, setProjectFilter] = useState(startProject);
   const [cursors, setCursors] = useState<string[]>([]);
-  const [editor, setEditor] = useState<{ id: string | null } | null>(null);
+  const [editor, setEditor] = useState<{ id: string | null } | null>(
+    startWithNewDraft ? { id: null } : null,
+  );
+  const [claimTarget, setClaimTarget] = useState<ClaimTarget | null>(null);
   const [error, setError] = useState("");
   const [filterError, setFilterError] = useState("");
   const [notice, setNotice] = useState("");
   const [refresh, setRefresh] = useState(0);
   const title = useRef<HTMLHeadingElement>(null);
+  const claimOpener = useRef<HTMLElement | null>(null);
   const before = cursors.at(-1);
   const next = list?.next;
   const query = new URLSearchParams(filters);
   if (before) query.set("before", before);
   const queryString = query.toString();
+
+  useEffect(() => {
+    if (!requestedClaim) return;
+    claimOpener.current = null;
+    setEditor(null);
+    setClaimTarget({ kind: "claim", id: requestedClaim.id });
+  }, [requestedClaim]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request<ExpenseProject[]>(path + "/project-options", {
+      signal: controller.signal,
+    }).then(
+      (items) => {
+        if (!controller.signal.aborted) setProjects(items);
+      },
+      (reason) => {
+        if (controller.signal.aborted) return;
+        setProjects([]);
+        if (reason instanceof ApiError && reason.status === 401) expire();
+      },
+    );
+    return () => controller.abort();
+  }, [expire, path, refresh]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request<ClaimOptions>(path + "/claim-options", {
+      signal: controller.signal,
+    }).then(
+      (options) => {
+        if (!controller.signal.aborted) setClaimOptions(options);
+      },
+      (reason) => {
+        if (controller.signal.aborted) return;
+        setClaimOptions(null);
+        if (reason instanceof ApiError && reason.status === 401) expire();
+      },
+    );
+    return () => controller.abort();
+  }, [expire, path, refresh]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -326,155 +487,333 @@ export function Expenses({
     setEditor({ id });
   }
 
+  function openClaim(target: ClaimTarget, opener = document.activeElement) {
+    claimOpener.current = opener instanceof HTMLElement ? opener : null;
+    setNotice("");
+    setClaimTarget(target);
+  }
+
   return (
-    <section className="card" aria-labelledby="expense-list-title">
-      <header className="card-header">
-        <h2 id="expense-list-title" ref={title} tabIndex={-1}>
-          Le mie bozze
-        </h2>
-        <button className="primary" onClick={() => open(null)}>
-          <Plus size={17} aria-hidden="true" /> Nuova spesa
-        </button>
-      </header>
-      <datalist id="expense-currencies">
-        {currencies.map((currency) => (
-          <option key={currency} value={currency} />
-        ))}
-      </datalist>
-      <form
-        className="expense-filters"
-        aria-label="Filtri delle spese"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const values = new FormData(event.currentTarget);
-          const from = String(values.get("from"));
-          const to = String(values.get("to"));
-          const currency = String(values.get("currency")).trim().toUpperCase();
-          if (
-            (from && to && from > to) ||
-            (currency && !currencies.includes(currency))
-          ) {
-            setFilterError(
-              "Verifica l’intervallo delle date e il codice valuta.",
-            );
-            return;
-          }
-          const applied = new URLSearchParams();
-          if (from) applied.set("from", from);
-          if (to) applied.set("to", to);
-          if (currency) applied.set("currency", currency);
-          setFilters(applied.toString());
-          setFilterError("");
-          setNotice("");
-          reload();
-        }}
-      >
-        <label>
-          Dal
-          <input type="date" name="from" />
-        </label>
-        <label>
-          Al
-          <input type="date" name="to" />
-        </label>
-        <label>
-          Valuta del filtro
-          <input name="currency" list="expense-currencies" maxLength={3} />
-        </label>
-        <button className="secondary">Applica filtri</button>
-      </form>
-      {filterError && <p role="alert">{filterError}</p>}
-      {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
-      {!list && !error && !notice && <p role="status">Caricamento spese…</p>}
-      {list && (
-        <>
-          {list.totals.length > 0 && (
-            <dl className="expense-totals" aria-label="Totali per valuta">
-              {list.totals.map((total) => (
-                <div key={total.currency}>
-                  <dt>{total.currency}</dt>
-                  <dd>{formatAmount(total.amount, total.currency)}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {!list.items.length && (
-            <p className="empty">Nessuna bozza per questi filtri.</p>
-          )}
-          <ul className="list">
-            {list.items.map((draft) => (
-              <li key={draft.id}>
-                <button
-                  className="agenda-row"
-                  type="button"
-                  onClick={() => open(draft.id)}
-                >
-                  <span className="row-body">
-                    <strong>{draft.description}</strong>
-                    <small>
-                      {dateFormat.format(
-                        new Date(draft.spent_on + "T00:00:00Z"),
-                      )}{" "}
-                      · {draft.category} · Bozza
-                    </small>
-                  </span>
-                  <span className="expense-amount">
-                    {formatAmount(draft.amount, draft.currency)}{" "}
-                    {draft.currency}
-                  </span>
-                  <ChevronRight size={16} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-          {(before || next) && (
-            <div className="expense-pagination">
-              {before && (
-                <button
-                  className="secondary"
-                  onClick={() => {
-                    title.current?.focus();
-                    setCursors((values) => values.slice(0, -1));
-                  }}
-                >
-                  Pagina precedente
-                </button>
-              )}
-              {next && (
-                <button
-                  className="secondary"
-                  onClick={() => {
-                    title.current?.focus();
-                    setCursors((values) => [...values, next]);
-                  }}
-                >
-                  Pagina successiva
-                </button>
-              )}
-            </div>
-          )}
-        </>
-      )}
-      {editor && (
-        <ExpenseEditor
-          path={path}
-          draftId={editor.id}
-          today={today}
-          expire={expire}
-          close={() => {
-            setEditor(null);
-            title.current?.focus();
+    <>
+      <section className="card" aria-labelledby="expense-list-title">
+        <header className="card-header">
+          <h2 id="expense-list-title" ref={title} tabIndex={-1}>
+            {claimOptions?.enabled || list?.items.some((item) => item.claim)
+              ? "Le mie spese"
+              : "Le mie bozze"}
+          </h2>
+          <button className="primary" onClick={() => open(null)}>
+            <Plus size={17} aria-hidden="true" /> Nuova spesa
+          </button>
+        </header>
+        <datalist id="expense-currencies">
+          {currencies.map((currency) => (
+            <option key={currency} value={currency} />
+          ))}
+        </datalist>
+        <form
+          className="expense-filters filter-bar"
+          aria-label="Filtri delle spese"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const values = new FormData(event.currentTarget);
+            const from = String(values.get("from"));
+            const to = String(values.get("to"));
+            const currency = String(values.get("currency"))
+              .trim()
+              .toUpperCase();
+            const project = values.get("project_id");
+            const status = values.get("status");
+            const search = String(values.get("q")).trim();
+            if (
+              (from && to && from > to) ||
+              (currency && !currencies.includes(currency))
+            ) {
+              setFilterError(
+                "Verifica l’intervallo delle date e il codice valuta.",
+              );
+              return;
+            }
+            const applied = new URLSearchParams();
+            if (from) applied.set("from", from);
+            if (to) applied.set("to", to);
+            if (currency) applied.set("currency", currency);
+            if (project) applied.set("project_id", String(project));
+            if (status) applied.set("status", String(status));
+            if (search) applied.set("q", search);
+            setFilters(applied.toString());
+            setFilterError("");
+            setNotice("");
+            reload();
           }}
-          refresh={reload}
-          saved={() => {
-            title.current?.focus();
-            setEditor(null);
-            setNotice("Bozza salvata.");
+        >
+          <SearchField
+            label="Categoria o descrizione"
+            placeholder="Cerca per categoria o descrizione"
+            name="q"
+            maxLength={160}
+          />
+          <PropertyChip icon={<CalendarDays />} label="Dal" placeholder="Dal">
+            <input type="date" name="from" />
+          </PropertyChip>
+          <PropertyChip icon={<CalendarDays />} label="Al" placeholder="Al">
+            <input type="date" name="to" />
+          </PropertyChip>
+          <label className="pchip pchip-text pchip-currency">
+            <span className="pchip-icon" aria-hidden="true">
+              <Coins />
+            </span>
+            <span className="visually-hidden">Valuta del filtro</span>
+            <input
+              name="currency"
+              list="expense-currencies"
+              maxLength={3}
+              placeholder="Valuta"
+            />
+          </label>
+          {(projects.length > 0 || query.has("project_id")) && (
+            <PropertyChip
+              icon={<FolderKanban />}
+              label="Progetto del filtro"
+              placeholder="Tutti i progetti"
+            >
+              <select
+                name="project_id"
+                value={projectFilter}
+                onChange={(event) => setProjectFilter(event.target.value)}
+              >
+                <option value="">Tutti i progetti</option>
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.name}
+                  </option>
+                ))}
+              </select>
+            </PropertyChip>
+          )}
+          {(claimOptions?.enabled ||
+            list?.items.some((item) => item.claim) ||
+            query.has("status")) && (
+            <PropertyChip
+              icon={<CircleDot />}
+              label="Stato della spesa"
+              placeholder="Tutti gli stati"
+            >
+              <select name="status" defaultValue={query.get("status") ?? ""}>
+                <option value="">Tutti gli stati</option>
+                <option value="draft">Bozza</option>
+                {Object.entries(claimStatus).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </PropertyChip>
+          )}
+          <button className="secondary">Applica filtri</button>
+        </form>
+        {filterError && <p role="alert">{filterError}</p>}
+        {notice && <p role="status">{notice}</p>}
+        {error && <p role="alert">{error}</p>}
+        {!list && !error && !notice && <p role="status">Caricamento spese…</p>}
+        {list && (
+          <>
+            {list.totals.length > 0 && (
+              <dl className="expense-totals" aria-label="Totali per valuta">
+                {list.totals.map((total) => (
+                  <div key={total.currency}>
+                    <dt>{total.currency}</dt>
+                    <dd>{formatExpenseAmount(total.amount, total.currency)}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {!list.items.length && (
+              <p className="empty">
+                {claimOptions?.enabled
+                  ? "Nessuna spesa per questi filtri."
+                  : "Nessuna bozza per questi filtri."}
+              </p>
+            )}
+            <ul className="list">
+              {list.items.map((draft) => (
+                <li
+                  key={draft.id}
+                  className={
+                    claimOptions?.enabled && !draft.claim
+                      ? "project-team-row expense-workflow-row"
+                      : undefined
+                  }
+                >
+                  <button
+                    className="agenda-row"
+                    type="button"
+                    onClick={(event) =>
+                      draft.claim
+                        ? openClaim(
+                            { kind: "claim", id: draft.id },
+                            event.currentTarget,
+                          )
+                        : open(draft.id)
+                    }
+                  >
+                    <span className="row-body">
+                      <strong>{draft.description}</strong>
+                      <small>
+                        {dateFormat.format(
+                          new Date(draft.spent_on + "T00:00:00Z"),
+                        )}{" "}
+                        · {draft.category} ·{" "}
+                        {draft.claim
+                          ? claimStatus[draft.claim.status]
+                          : "Bozza"}
+                        {draft.project && " · " + draft.project.name}
+                      </small>
+                    </span>
+                    <ExpenseProgress status={draft.claim?.status} />
+                    <span className="expense-amount">
+                      {formatExpenseAmount(draft.amount, draft.currency)}{" "}
+                      {draft.currency}
+                    </span>
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                  {claimOptions?.enabled && !draft.claim && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      aria-label={"Richiedi rimborso per " + draft.description}
+                      onClick={(event) =>
+                        openClaim({ kind: "draft", draft }, event.currentTarget)
+                      }
+                    >
+                      Richiedi rimborso
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {(before || next) && (
+              <div className="expense-pagination">
+                {before && (
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      title.current?.focus();
+                      setCursors((values) => values.slice(0, -1));
+                    }}
+                  >
+                    Pagina precedente
+                  </button>
+                )}
+                {next && (
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      title.current?.focus();
+                      setCursors((values) => [...values, next]);
+                    }}
+                  >
+                    Pagina successiva
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+        {editor && (
+          <ExpenseEditor
+            path={path}
+            projects={projects}
+            draftId={editor.id}
+            today={today}
+            expire={expire}
+            close={() => {
+              setEditor(null);
+              title.current?.focus();
+            }}
+            refresh={reload}
+            saved={() => {
+              title.current?.focus();
+              setEditor(null);
+              setNotice("Bozza salvata.");
+              reload();
+            }}
+            composer={composerTabs?.(() => setEditor(null))}
+          />
+        )}
+      </section>
+      {claimOptions?.can_review && (
+        <ExpenseApprovalQueue
+          expire={expire}
+          formatMoney={formatExpenseAmount}
+          open={(id) => openClaim({ kind: "claim", id })}
+          path={path}
+          revision={refresh}
+        />
+      )}
+      <ExpenseReport
+        path={path}
+        today={today}
+        expire={expire}
+        formatMoney={formatExpenseAmount}
+        refresh={refresh}
+      />
+      {claimTarget && (
+        <ExpenseClaimDialog
+          key={
+            claimTarget.kind === "claim" ? claimTarget.id : claimTarget.draft.id
+          }
+          expire={expire}
+          options={claimOptions}
+          path={path}
+          target={claimTarget}
+          formatMoney={formatExpenseAmount}
+          close={() => {
+            setClaimTarget(null);
+            requestAnimationFrame(() => {
+              const destination = claimOpener.current?.isConnected
+                ? claimOpener.current
+                : title.current;
+              destination?.focus();
+            });
+          }}
+          changed={(message) => {
+            setNotice(message);
+            reload();
+          }}
+          openSuccessor={({ id, has_claim }) => {
+            if (has_claim) {
+              setClaimTarget({ kind: "claim", id });
+              return;
+            }
+            setClaimTarget(null);
+            open(id);
             reload();
           }}
         />
       )}
-    </section>
+    </>
+  );
+}
+
+const expenseSteps = ["draft", "submitted", "approved", "reimbursed"];
+
+/**
+ * Four-step track from draft to reimbursement. Decorative: the row text
+ * already states the status.
+ */
+function ExpenseProgress({ status }: { status?: string }) {
+  const stopped = status === "rejected" || status === "cancelled";
+  const reached = stopped ? 2 : expenseSteps.indexOf(status ?? "draft") + 1;
+  return (
+    <span
+      className="expense-progress"
+      data-status={status ?? "draft"}
+      aria-hidden="true"
+    >
+      {expenseSteps.map((step, index) => (
+        <i key={step} data-on={index < reached || undefined} />
+      ))}
+    </span>
   );
 }

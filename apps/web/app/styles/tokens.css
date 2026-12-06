@@ -1,5 +1,5 @@
 /*
- * Forma design tokens.
+ * Forma design tokens, Grafite direction.
  * Every color, size, radius, shadow and duration used by the interface is
  * defined here. Components reference roles (for example --color-text-muted),
  * never raw values.
@@ -10,10 +10,11 @@
 
     /* Typography */
     --font-sans:
-      "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system,
+      "Host Grotesk Variable", ui-sans-serif, system-ui, -apple-system,
       "Segoe UI", sans-serif;
     --font-mono:
-      ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      "Fragment Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
+      monospace;
     --text-xs: 12px;
     --leading-xs: 16px;
     --text-sm: 13px;
@@ -24,15 +25,22 @@
     --leading-md: 22px;
     --text-lg: 18px;
     --leading-lg: 26px;
-    --text-xl: 24px;
-    --leading-xl: 30px;
-    --text-2xl: 28px;
-    --leading-2xl: 34px;
+    --text-xl: 30px;
+    --leading-xl: 36px;
+    --text-2xl: 30px;
+    --leading-2xl: 36px;
+    --text-reading: 16px;
+    --leading-reading: 27px;
+    --reading-w: 680px;
+    /* Uppercase Fragment Mono metadata labels only */
+    --text-label: 11px;
+    --leading-label: 14px;
+    --tracking-label: 0.04em;
     --weight-regular: 400;
     --weight-medium: 500;
     --weight-semibold: 600;
     --tracking-tight: -0.011em;
-    --tracking-tighter: -0.022em;
+    --tracking-tighter: -0.032em;
 
     /* Spacing: 4px grid */
     --space-0-5: 2px;
@@ -53,22 +61,28 @@
     --radius-xs: 4px;
     --radius-sm: 6px;
     --radius-md: 8px;
-    --radius-lg: 12px;
+    --radius-lg: 10px;
     --radius-full: 999px;
 
     /* Control and layout sizes */
     --control-h-sm: 28px;
-    --control-h: 36px;
+    --control-h: 34px;
     --control-h-lg: 40px;
     --icon-btn: 32px;
-    --nav-item-h: 32px;
-    --sidebar-w: 248px;
-    --topbar-h: 56px;
+    --nav-item-h: 30px;
+    --sidebar-w: 232px;
+    /* Strati shell: icon rail, inset sheet and floating layers. */
+    --rail-w: 76px;
+    --sheet-inset: var(--space-2);
+    --radius-sheet: 14px;
+    --radius-float: 12px;
+    --topbar-h: 52px;
     --content-max: 1360px;
     --page-gutter: var(--space-8);
     --card-pad: var(--space-5);
     --dialog-w: 560px;
     --dialog-w-wide: 840px;
+    --side-w-wide: 720px;
 
     /* Motion */
     --dur-press: 90ms;
@@ -82,40 +96,44 @@
     --z-sticky: 10;
     --z-scrim: 20;
     --z-drawer: 30;
+    --z-float: 40;
 
     /* Neutral surfaces */
-    --color-canvas: #f7f7f8;
-    --color-sidebar: #f7f7f8;
+    --color-canvas: #f3f4f5;
+    --color-sidebar: #f3f4f5;
     --color-surface: #ffffff;
-    --color-surface-subtle: #f4f4f5;
-    --color-surface-hover: #efeff1;
-    --color-surface-active: #e9e9ec;
+    --color-surface-subtle: #f0f1f3;
+    --color-surface-hover: #e9ebee;
+    --color-surface-active: #e3e5e8;
     --color-input: #ffffff;
-    --color-overlay: rgb(9 9 11 / 0.42);
+    --color-overlay: rgb(11 12 14 / 0.42);
 
     /* Lines */
-    --color-border: #e4e4e7;
-    --color-border-strong: #d4d4d8;
-    --color-border-input: #c9c9d0;
+    --color-border: #e3e5e8;
+    --color-border-strong: #d3d6db;
+    --color-border-input: #8a9099;
 
     /* Text */
-    --color-text: #18181b;
-    --color-text-secondary: #52525b;
-    --color-text-muted: #686871;
+    --color-text: #0b0c0e;
+    --color-text-secondary: #4a4f57;
+    --color-text-muted: #60656e;
 
-    /* Accent: interactive blue */
-    --color-accent: #2462d8;
-    --color-accent-hover: #1d52bb;
-    --color-accent-contrast: #ffffff;
-    --color-accent-text: #1f5fd1;
-    --color-accent-soft: #eaf1fd;
-    --color-accent-ring: rgb(36 98 216 / 0.22);
-    --color-focus: #2462d8;
+    /*
+     * Signal accent. The fill carries dark text in both themes. Accent text
+     * and focus use a darker shade on light surfaces to keep contrast.
+     */
+    --color-accent: #ff6a3d;
+    --color-accent-hover: #f25a2c;
+    --color-accent-contrast: #0b0c0e;
+    --color-accent-text: #b23a0c;
+    --color-accent-soft: #fdeee8;
+    --color-accent-ring: rgb(194 65 12 / 0.22);
+    --color-focus: #c2410c;
 
     /* Status */
-    --color-success: #157a3a;
+    --color-success: #136f35;
     --color-success-soft: #e7f5ec;
-    --color-warning: #975a07;
+    --color-warning: #8f5507;
     --color-warning-soft: #fcf1dc;
     --color-danger: #c0262d;
     --color-danger-soft: #fdecec;
@@ -123,11 +141,16 @@
     --color-danger-fill-hover: #a51f25;
     --color-on-fill: #ffffff;
 
+    /* Platform governance context (Owner console banner) */
+    --color-platform-bg: #e8eefb;
+    --color-platform-border: #c9d6f3;
+    --color-platform-text: #1e3f8f;
+
     /* Data visualization (validated categorical order: blue, orange) */
     --color-series-1: #2a78d6;
     --color-series-2: #eb6834;
-    --color-grid: #ececef;
-    --color-axis: #c9c9d0;
+    --color-grid: #e9ebee;
+    --color-axis: #c5c9cf;
 
     /* Category colors chosen by users for projects and avatars */
     --cat-violet: #7458d4;
@@ -152,49 +175,60 @@
     --shadow-lg:
       0 24px 48px -12px rgb(16 16 20 / 0.24),
       0 8px 16px -8px rgb(16 16 20 / 0.1);
+    /* Layer 2: menus, popovers, the activity island and selection bars. */
+    --color-float: #ffffff;
+    --color-float-border: #d3d6db;
+    --color-float-hover: #eef0f2;
+    --shadow-float:
+      0 18px 40px -12px rgb(16 16 20 / 0.22),
+      0 2px 6px -2px rgb(16 16 20 / 0.08);
   }
 
   :root[data-theme="dark"] {
     color-scheme: dark;
 
-    --color-canvas: #0c0c0e;
-    --color-sidebar: #0c0c0e;
-    --color-surface: #141417;
-    --color-surface-subtle: #1a1a1e;
-    --color-surface-hover: #202025;
-    --color-surface-active: #27272d;
-    --color-input: #111114;
-    --color-overlay: rgb(0 0 0 / 0.6);
+    --color-canvas: #0b0c0e;
+    --color-sidebar: #0b0c0e;
+    --color-surface: #111316;
+    --color-surface-subtle: #16191c;
+    --color-surface-hover: #1c1f23;
+    --color-surface-active: #22262b;
+    --color-input: #0e1012;
+    --color-overlay: rgb(5 6 7 / 0.72);
 
-    --color-border: #27272c;
-    --color-border-strong: #33333a;
-    --color-border-input: #3a3a42;
+    --color-border: #222529;
+    --color-border-strong: #2c3036;
+    --color-border-input: #5c6168;
 
-    --color-text: #ededf0;
-    --color-text-secondary: #b4b4bd;
-    --color-text-muted: #8f8f99;
+    --color-text: #ecedee;
+    --color-text-secondary: #b4b8be;
+    --color-text-muted: #8e939a;
 
-    --color-accent: #2462d8;
-    --color-accent-hover: #2f6fe8;
-    --color-accent-contrast: #ffffff;
-    --color-accent-text: #7aa7ff;
-    --color-accent-soft: #14203a;
-    --color-accent-ring: rgb(122 167 255 / 0.28);
-    --color-focus: #7aa7ff;
+    --color-accent: #ff6a3d;
+    --color-accent-hover: #ff7e57;
+    --color-accent-contrast: #0b0c0e;
+    --color-accent-text: #ff8a66;
+    --color-accent-soft: #2e1a13;
+    --color-accent-ring: rgb(255 106 61 / 0.24);
+    --color-focus: #ff6a3d;
 
-    --color-success: #4ccf7e;
-    --color-success-soft: #12261a;
-    --color-warning: #f0b54a;
-    --color-warning-soft: #2a2010;
+    --color-success: #4cc38a;
+    --color-success-soft: #12261b;
+    --color-warning: #f2b84b;
+    --color-warning-soft: #2a2212;
     --color-danger: #ff7a75;
     --color-danger-soft: #2c1416;
     --color-danger-fill: #c0262d;
     --color-danger-fill-hover: #d1343b;
 
+    --color-platform-bg: #14213f;
+    --color-platform-border: #263a66;
+    --color-platform-text: #c9d7ff;
+
     --color-series-1: #3987e5;
     --color-series-2: #d95926;
-    --color-grid: #232328;
-    --color-axis: #3a3a42;
+    --color-grid: #1c1f23;
+    --color-axis: #3a3f46;
 
     --cat-violet: #9a85ec;
     --cat-violet-soft: #221d36;
@@ -215,6 +249,11 @@
       0 6px 16px -4px rgb(0 0 0 / 0.55), 0 2px 4px -2px rgb(0 0 0 / 0.4);
     --shadow-lg:
       0 24px 56px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.04);
+    --color-float: #181b1f;
+    --color-float-border: #2a2e34;
+    --color-float-hover: #262a30;
+    --shadow-float:
+      inset 0 1px 0 rgb(255 255 255 / 0.04), 0 18px 40px -12px rgb(0 0 0 / 0.8);
   }
 
   @media (pointer: coarse) {

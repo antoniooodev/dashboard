@@ -1,10 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, projectStatusLabels, request } from "./model";
 import type { ProjectDetails as Details } from "./model";
 import { ProjectOverviewPanel } from "./project-overview";
 import type { ProjectResource } from "./project-overview";
+import { DraftTemplates, type ProjectTemplateFields } from "./draft-templates";
+import {
+  CalendarCheck,
+  CalendarDays,
+  CircleDot,
+  Hash,
+  Palette,
+  Shapes,
+  Users,
+} from "lucide-react";
+import { PropertyChip } from "./composer-ui";
 
 export type { ProjectResource } from "./project-overview";
 
@@ -17,22 +28,61 @@ type ProjectDraft = {
   status: string;
   starts_on: string | null;
   ends_on: string | null;
+  workspace_team_id?: string | null;
 };
 
 export function ProjectForm({
   details,
+  teamsPath,
+  workspace,
+  expire,
   busy,
   onSave,
   onCancel,
+  initialName = "",
 }: {
   details?: Details;
+  teamsPath: string;
+  workspace?: string;
+  expire: () => void;
   busy: boolean;
   onSave: (draft: ProjectDraft) => void;
   onCancel: () => void;
+  /** Name already typed in the Composer. */
+  initialName?: string;
 }) {
   const [validation, setValidation] = useState("");
+  const [template, setTemplate] = useState<{
+    fields: ProjectTemplateFields;
+    key: string;
+  } | null>(null);
+  const [teams, setTeams] = useState<
+    NonNullable<Details["workspace_team"]>[] | null
+  >(null);
+  const [teamError, setTeamError] = useState(false);
+  const [teamAttempt, setTeamAttempt] = useState(0);
+  const initialTeam = details?.workspace_team;
+  const [selectedTeam, setSelectedTeam] = useState(initialTeam?.id ?? "");
+  useEffect(() => {
+    const abort = new AbortController();
+    request<NonNullable<Details["workspace_team"]>[]>(teamsPath, {
+      signal: abort.signal,
+    }).then(
+      (options) => {
+        if (!abort.signal.aborted) setTeams(options);
+      },
+      (failure: unknown) => {
+        if (abort.signal.aborted) return;
+        if (failure instanceof ApiError && failure.status === 401) expire();
+        else setTeamError(true);
+      },
+    );
+    return () => abort.abort();
+  }, [teamsPath, expire, teamAttempt]);
+
   return (
     <form
+      className="composer-form"
       onSubmit={(event) => {
         event.preventDefault();
         if (busy) return;
@@ -62,88 +112,196 @@ export function ProjectForm({
           status: String(data.get("status")),
           starts_on: start || null,
           ends_on: end || null,
+          ...(selectedTeam !== (initialTeam?.id ?? "") && {
+            workspace_team_id: selectedTeam || null,
+          }),
         });
       }}
     >
-      <label>
-        Nome progetto
-        <input
-          name="name"
-          defaultValue={details?.name ?? ""}
-          autoFocus
-          required
-          maxLength={100}
+      {workspace && !details && (
+        <DraftTemplates<ProjectTemplateFields>
+          workspace={workspace}
+          kind="project"
+          expire={expire}
+          draft={(form) => {
+            const name = String(form.get("name") ?? "");
+            return {
+              name,
+              fields: {
+                name,
+                category: form.get("category"),
+                color: form.get("color"),
+                description: form.get("description"),
+              },
+            };
+          }}
+          apply={(fields) => setTemplate({ fields, key: crypto.randomUUID() })}
         />
-      </label>
-      <div className="form-pair">
-        <label>
-          Area
+      )}
+      {(() => {
+        const field = (label: string, control: ReactNode, icon?: ReactNode) => (
+          <PropertyChip label={label} icon={icon}>
+            {control}
+          </PropertyChip>
+        );
+        const text = (label: string, control: ReactNode, icon: ReactNode) => (
+          <label className="pchip pchip-text">
+            <span className="pchip-icon" aria-hidden="true">
+              {icon}
+            </span>
+            <span className="visually-hidden">{label}</span>
+            {control}
+          </label>
+        );
+        const name = (
           <input
+            key={"name/" + template?.key}
+            name="name"
+            defaultValue={details?.name ?? template?.fields.name ?? initialName}
+            placeholder="Nome del progetto"
+            data-autofocus
+            autoFocus
+            required
+            maxLength={100}
+          />
+        );
+        const description = (
+          <textarea
+            key={"description/" + template?.key}
+            name="description"
+            rows={3}
+            maxLength={4000}
+            defaultValue={
+              details?.description ?? template?.fields.description ?? ""
+            }
+            placeholder="Descrivi l’obiettivo in una frase"
+          />
+        );
+        const area = text(
+          "Area",
+          <input
+            key={"category/" + template?.key}
             name="category"
-            defaultValue={details?.category ?? ""}
+            defaultValue={details?.category ?? template?.fields.category ?? ""}
             required
             maxLength={60}
-          />
-        </label>
-        <label>
-          Codice progetto
+            placeholder="Area"
+          />,
+          <Shapes />,
+        );
+        const code = text(
+          "Codice progetto",
           <input
             name="code"
             defaultValue={details?.code ?? ""}
             required={Boolean(details)}
-            placeholder={details ? undefined : "Automatico se vuoto"}
+            placeholder={details ? undefined : "Codice automatico"}
             maxLength={36}
-          />
-        </label>
-      </div>
-      <label>
-        Descrizione progetto
-        <textarea
-          name="description"
-          rows={3}
-          maxLength={4000}
-          defaultValue={details?.description ?? ""}
-        />
-      </label>
-      <div className="form-pair">
-        <label>
-          Stato progetto
+          />,
+          <Hash />,
+        );
+        const team = field(
+          "Team del workspace",
+          <select
+            value={selectedTeam}
+            onChange={(event) => setSelectedTeam(event.target.value)}
+            disabled={!teams || (!teams.length && !initialTeam)}
+          >
+            <option value="">Nessun team</option>
+            {initialTeam && !teams?.some(({ id }) => id === initialTeam.id) && (
+              <option value={initialTeam.id}>{initialTeam.name}</option>
+            )}
+            {teams?.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>,
+          <Users />,
+        );
+        const status = field(
+          "Stato progetto",
           <select name="status" defaultValue={details?.status ?? "active"}>
             {Object.entries(projectStatusLabels).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
             ))}
-          </select>
-        </label>
-        <label>
-          Colore
-          <select name="color" defaultValue={details?.color ?? "violet"}>
+          </select>,
+          <CircleDot />,
+        );
+        const color = field(
+          "Colore",
+          <select
+            key={"color/" + template?.key}
+            name="color"
+            defaultValue={details?.color ?? template?.fields.color ?? "violet"}
+          >
             <option value="violet">Viola</option>
             <option value="blue">Blu</option>
             <option value="teal">Verde</option>
             <option value="amber">Ambra</option>
-          </select>
-        </label>
-      </div>
-      <div className="form-pair">
-        <label>
-          Data d’inizio
+          </select>,
+          <Palette />,
+        );
+        const starts = field(
+          "Data d’inizio",
           <input
             name="starts_on"
             type="date"
             defaultValue={details?.starts_on ?? ""}
-          />
-        </label>
-        <label>
-          Data di fine
+          />,
+          <CalendarDays />,
+        );
+        const ends = field(
+          "Data di fine",
           <input
             name="ends_on"
             type="date"
             defaultValue={details?.ends_on ?? ""}
-          />
-        </label>
-      </div>
+          />,
+          <CalendarCheck />,
+        );
+        const teamMessage =
+          !teams &&
+          (teamError ? (
+            <p role="alert" className="error">
+              Team del workspace non disponibili.{" "}
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => {
+                  setTeamError(false);
+                  setTeamAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Riprova
+              </button>
+            </p>
+          ) : (
+            <p role="status">Caricamento team…</p>
+          ));
+        return (
+          <>
+            <label className="composer-title">
+              <span className="visually-hidden">Nome progetto</span>
+              {name}
+            </label>
+            <label className="composer-body">
+              <span className="visually-hidden">Descrizione progetto</span>
+              {description}
+            </label>
+            {area}
+            {code}
+            {team}
+            {status}
+            {color}
+            {starts}
+            {ends}
+            {teamMessage && <div className="composer-note">{teamMessage}</div>}
+          </>
+        );
+      })()}
       {validation && (
         <p role="alert" className="error">
           {validation}
@@ -172,15 +330,19 @@ function formatDate(date: string | null) {
 
 export function ProjectDetails({
   path,
+  teamsPath,
   expire,
   changed,
   openResource,
+  openExpenses,
   timezone,
 }: {
   path: string;
+  teamsPath: string;
   expire: () => void;
   changed: () => void;
   openResource?: (resource: ProjectResource) => void;
+  openExpenses: () => void;
   timezone?: string;
 }) {
   const [details, setDetails] = useState<Details | null>(null);
@@ -233,6 +395,9 @@ export function ProjectDetails({
         setError(
           "Il codice è già in uso o il progetto è stato aggiornato. Verifica il codice oppure ricarica la scheda.",
         );
+      } else if (failure instanceof ApiError && failure.status === 404) {
+        setConflict(true);
+        setError("Il progetto o il team selezionato non è più disponibile.");
       } else setError("Impossibile salvare le modifiche al progetto.");
     } finally {
       setBusy(false);
@@ -256,6 +421,8 @@ export function ProjectDetails({
         (editing ? (
           <ProjectForm
             details={details}
+            teamsPath={teamsPath}
+            expire={expire}
             busy={busy}
             onSave={(draft) => void save(draft, details.version)}
             onCancel={() => {
@@ -286,6 +453,10 @@ export function ProjectDetails({
                 <dd>{details.lead_name ?? "Da assegnare"}</dd>
               </div>
               <div>
+                <dt>Team del workspace</dt>
+                <dd>{details.workspace_team?.name ?? "—"}</dd>
+              </div>
+              <div>
                 <dt>Data d’inizio</dt>
                 <dd>{formatDate(details.starts_on)}</dd>
               </div>
@@ -309,8 +480,10 @@ export function ProjectDetails({
             )}
             <ProjectOverviewPanel
               path={path.replace(/\/details$/, "/overview")}
+              exportPath={path.replace(/\/details$/, "/task-plan.csv")}
               expire={expire}
               openResource={openResource}
+              openExpenses={openExpenses}
               timezone={timezone}
             />
           </section>

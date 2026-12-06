@@ -10,12 +10,14 @@ type Reminder = Pick<
 export function EventReminders({
   workspace,
   zone,
+  minutes,
   refresh,
   expire,
   open,
 }: {
   workspace: string;
   zone: string;
+  minutes: number;
   refresh: number;
   expire: () => void;
   open: (id: string, day: string) => void;
@@ -58,7 +60,7 @@ export function EventReminders({
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [workspace, refresh, expire]);
+  }, [workspace, refresh, expire, minutes]);
   if (failed)
     return (
       <p role="status">Promemoria eventi temporaneamente non disponibili.</p>
@@ -67,7 +69,11 @@ export function EventReminders({
   return (
     <section className="card assignment-notices" aria-label="Promemoria eventi">
       <header className="card-header">
-        <h2>Eventi nei prossimi 15 minuti</h2>
+        <h2>
+          {minutes === 1
+            ? "Eventi nel prossimo minuto"
+            : `Eventi nei prossimi ${minutes} minuti`}
+        </h2>
       </header>
       <div className="list">
         {events.map((event) => (

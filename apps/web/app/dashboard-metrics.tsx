@@ -5,6 +5,7 @@ import {
   Database,
   FolderKanban,
   Mail,
+  TriangleAlert,
   UserCheck,
   UserMinus,
   Users,
@@ -13,6 +14,7 @@ import {
 import { useId, type ReactNode } from "react";
 import { displayDay, type Overview, type TaskFilter } from "./model";
 import type { AdministrationEntry } from "./workspace-administration";
+import { storageCapacityNotice } from "./storage-capacity";
 
 const bytes = new Intl.NumberFormat("it-IT", {
   notation: "compact",
@@ -26,12 +28,14 @@ function Metric({
   title,
   value,
   detail,
+  warning,
   open,
 }: {
   icon: LucideIcon;
   title: string;
   value: string | number;
   detail: string;
+  warning?: string;
   open: () => void;
 }) {
   return (
@@ -44,6 +48,12 @@ function Metric({
       </span>
       <strong>{value}</strong>
       <small>{detail}</small>
+      {warning && (
+        <small className="metric-warning">
+          <TriangleAlert size={14} aria-hidden="true" />
+          {warning}
+        </small>
+      )}
     </button>
   );
 }
@@ -149,6 +159,7 @@ export function DashboardMetrics({
           title="Spazio utilizzato"
           value={bytes.format(storageUsed)}
           detail={`Quota ${bytes.format(storageQuota)}`}
+          warning={storageCapacityNotice(storageUsed, storageQuota)}
           open={openStorage}
         />
       )}
@@ -187,7 +198,9 @@ export function DashboardMetrics({
           title="Inviti in attesa"
           value={pendingInvitations}
           detail="Inviti validi da accettare"
-          open={() => openAdministration({ section: "invitations" })}
+          open={() =>
+            openAdministration({ section: "invitations", status: "pending" })
+          }
         />
       )}
     </>
