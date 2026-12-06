@@ -14,6 +14,10 @@ import { Secret, TOTP } from "otpauth";
 import { startLocalDatabase } from "../scripts/local-database.mjs";
 import { deliverInvitationMail } from "../scripts/invitation-mail.mjs";
 import { smtpSink } from "./helpers/smtp-sink.mjs";
+import {
+  openRecoveryEmail,
+  verifyRecoveryEmailInBrowser,
+} from "./helpers/recovery-email-browser.mjs";
 
 if (!process.env.KEYCLOAK_HOME)
   throw new Error("Set KEYCLOAK_HOME to an unpacked Keycloak distribution.");
@@ -25,6 +29,8 @@ const callback = origin + "/api/v1/auth/callback",
   subject = randomUUID(),
   otherSubject = randomUUID();
 const username = "synthetic-user",
+  verifiedEmail = "user@example.invalid",
+  replacementEmail = "verified-recovery@example.invalid",
   initialPassword = randomBytes(26).toString("hex"),
   clientSecret = randomBytes(32).toString("hex");
 const enrollmentUsername = "new-member",
@@ -34,6 +40,15 @@ const enrollmentUsername = "new-member",
   enrollmentSecret = randomBytes(32).toString("hex"),
   mailKey = randomBytes(32).toString("hex"),
   mailPassword = randomBytes(32).toString("hex");
+const resetClient = "assisted-reset-fixture",
+  resetSecret = randomBytes(32).toString("hex"),
+  resetPrincipal = randomUUID();
+const assistedResetSubjects = Object.fromEntries(
+  ["local", "shared", "unverified", "out-of-scope"].map((kind) => [
+    kind,
+    randomUUID(),
+  ]),
+);
 let password = initialPassword;
 const otp = new TOTP({ secret: new Secret({ size: 20 }) });
 let lastOtpWindow = -1;
@@ -41,7 +56,8 @@ const children = [];
 const providerLogouts = [];
 const mailbox = smtpSink();
 const recoveryLifespan = 10;
-let cluster, gateway, db;
+const testBrowser = process.env.TEST_OIDC_BROWSER === "1";
+let cluster, gateway, db, browser;
 const cookieJar = new Map();
 let ca;
 function visit(
@@ -249,19 +265,368 @@ function receivedLink(recipient, accepts, after = 0) {
   );
 }
 
-async function setInitialPassword() {
+async function fixtureRealmHeaders(
+  clientId = enrollmentClient,
+  clientCredential = enrollmentSecret,
+) {
   const tokenResponse = await visit(
     issuer + "/protocol/openid-connect/token",
     new URLSearchParams({
       grant_type: "client_credentials",
-      client_id: enrollmentClient,
-      client_secret: enrollmentSecret,
+      client_id: clientId,
+      client_secret: clientCredential,
     }).toString(),
   );
   assert.equal(tokenResponse.status, 200);
-  const headers = {
+  return {
     Authorization: "Bearer " + JSON.parse(tokenResponse.html).access_token,
   };
+}
+
+async function setAssistedResetPermissions() {
+  const headers = await fixtureRealmHeaders();
+  const realm = new URL(issuer).origin + "/admin/realms/dashboard-test";
+  const put = async (path, body, method) =>
+    visit(path, JSON.stringify(body), "application/json", { method, headers });
+  assert.equal(
+    (await put(realm, { adminPermissionsEnabled: true }, "PUT")).status,
+    204,
+  );
+  const clients = await visit(
+    realm + "/clients?clientId=admin-permissions",
+    undefined,
+    undefined,
+    { headers },
+  );
+  assert.equal(clients.status, 200);
+  const [permissions] = JSON.parse(clients.html);
+  assert.ok(permissions?.id);
+  const authz = realm + "/clients/" + permissions.id + "/authz/resource-server";
+  const principalPolicy = await put(
+    authz + "/policy/user",
+    {
+      name: "Assisted reset fixture principal",
+      logic: "POSITIVE",
+      users: [resetPrincipal],
+    },
+    "POST",
+  );
+  assert.equal(principalPolicy.status, 201);
+  const targets = await put(
+    authz + "/permission/scope",
+    {
+      name: "Assisted reset fixture targets",
+      resourceType: "Users",
+      scopes: ["view", "manage"],
+      resources: [
+        assistedResetSubjects.local,
+        assistedResetSubjects.shared,
+        assistedResetSubjects.unverified,
+      ],
+      policies: ["Assisted reset fixture principal"],
+    },
+    "POST",
+  );
+  assert.equal(targets.status, 201);
+  const serviceHeaders = await fixtureRealmHeaders(resetClient, resetSecret);
+  assert.equal(
+    (
+      await visit(
+        realm + "/users/" + assistedResetSubjects.local,
+        undefined,
+        undefined,
+        { headers: serviceHeaders },
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await visit(
+        realm + "/users/" + assistedResetSubjects["out-of-scope"],
+        undefined,
+        undefined,
+        { headers: serviceHeaders },
+      )
+    ).status,
+    403,
+  );
+}
+
+async function verifyAssistedCredentialReset(ownerConfig, operator) {
+  const resetWorkspace = randomUUID();
+  const otherWorkspace = randomUUID();
+  const localSession = randomBytes(32).toString("hex");
+  const targetSession = randomBytes(32).toString("hex");
+  const sessionDigest = (token) =>
+    createHash("sha256").update(token).digest("hex");
+  const owner = new pg.Client(ownerConfig);
+  await owner.connect();
+  try {
+    await owner.query(
+      "INSERT INTO workspaces(id,name,active) VALUES ($1,'Reset fixture',true),($2,'Other reset workspace',false)",
+      [resetWorkspace, otherWorkspace],
+    );
+    const {
+      rows: [{ id: localAdmin }],
+    } = await owner.query(
+      "SELECT id FROM identities WHERE issuer=$1 AND subject=$2",
+      [issuer, otherSubject],
+    );
+    const accounts = {};
+    for (const [kind, target] of Object.entries(assistedResetSubjects)) {
+      const {
+        rows: [{ id }],
+      } = await owner.query(
+        "INSERT INTO identities(issuer,subject,name) VALUES($1,$2,'Reset target') RETURNING id",
+        [issuer, target],
+      );
+      accounts[kind] = id;
+      await owner.query(
+        "INSERT INTO platform_credential_reset_delegations VALUES($1,$2,now()+interval '1 hour')",
+        [operator, id],
+      );
+    }
+    await owner.query(
+      "INSERT INTO memberships(workspace_id,user_id,active) VALUES ($1,$2,true),($1,$3,true),($1,$4,true),($5,$4,false)",
+      [
+        resetWorkspace,
+        localAdmin,
+        accounts.local,
+        accounts.shared,
+        otherWorkspace,
+      ],
+    );
+    await owner.query("INSERT INTO workspace_admin_roles VALUES($1,$2)", [
+      resetWorkspace,
+      localAdmin,
+    ]);
+    await owner.query(
+      "INSERT INTO workspace_member_directory_readers VALUES($1,$2,NULL)",
+      [resetWorkspace, localAdmin],
+    );
+    await owner.query(
+      "INSERT INTO workspace_credential_reset_delegations VALUES($1,$2,$3,now()+interval '1 hour'),($1,$2,$4,now()+interval '1 hour')",
+      [resetWorkspace, localAdmin, accounts.local, accounts.shared],
+    );
+    await owner.query(
+      `INSERT INTO sessions(user_id,digest,expires_at,authenticated_at,membership_mfa)
+      VALUES($1,$2,now()+interval '1 hour',now()-interval '11 minutes',true),($3,$4,now()+interval '1 hour',now(),true)`,
+      [
+        localAdmin,
+        sessionDigest(localSession),
+        accounts.local,
+        sessionDigest(targetSession),
+      ],
+    );
+    const global = origin + "/api/v1/platform/credential-resets/";
+    const localPath = (account) =>
+      origin +
+      "/api/v1/workspaces/" +
+      resetWorkspace +
+      "/admin/members/" +
+      account +
+      "/credential-reset";
+    const post = (path, key, cookie, body = "{}") =>
+      visit(path, body, "application/json", {
+        headers: {
+          "Idempotency-Key": key,
+          ...(cookie ? { Cookie: "forma_session=" + cookie } : {}),
+        },
+      });
+    const access = await visit(global + "access");
+    assert.equal(access.status, 200);
+    assert.deepEqual(JSON.parse(access.html), { enabled: true });
+    const localDirectory = await visit(
+      `${origin}/api/v1/workspaces/${resetWorkspace}/admin/members`,
+      undefined,
+      undefined,
+      { headers: { Cookie: "forma_session=" + localSession } },
+    );
+    assert.equal(localDirectory.status, 200);
+    const { members } = JSON.parse(localDirectory.html);
+    assert.equal(
+      members.find(({ id }) => id === accounts.local).canResetCredentials,
+      true,
+    );
+    assert.equal(
+      members.find(({ id }) => id === accounts.shared).canResetCredentials,
+      undefined,
+    );
+    const from = mailbox.messages.length;
+    assert.equal(
+      (await post(localPath(accounts.local), randomUUID(), localSession))
+        .status,
+      428,
+    );
+    await owner.query(
+      "UPDATE sessions SET authenticated_at=now() WHERE digest=$1",
+      [sessionDigest(localSession)],
+    );
+    assert.equal(
+      (await post(global + accounts.local, randomUUID(), localSession)).status,
+      403,
+    );
+    assert.equal(
+      (await post(localPath(accounts.shared), randomUUID(), localSession))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await post(
+          localPath(accounts.local),
+          randomUUID(),
+          localSession,
+          JSON.stringify({ email: "untrusted@example.invalid" }),
+        )
+      ).status,
+      400,
+    );
+    assert.equal(mailbox.messages.length, from);
+
+    const sharedKey = randomUUID();
+    await owner.query(
+      `INSERT INTO platform_credential_reset_attempts(actor_id,account_id,request_id,occurred_at)
+      VALUES($1,$2,$3,now()-interval '20 minutes')`,
+      [operator, accounts.shared, sharedKey],
+    );
+    const unknown = await post(global + accounts.shared, sharedKey);
+    assert.equal(unknown.status, 201);
+    assert.deepEqual(JSON.parse(unknown.html), { status: "delivery_unknown" });
+    assert.equal(mailbox.messages.length, from);
+
+    const localKey = randomUUID();
+    const duplicate = await Promise.all([
+      post(localPath(accounts.local), localKey, localSession),
+      post(localPath(accounts.local), localKey, localSession),
+    ]);
+    assert.deepEqual(
+      duplicate.map(({ status }) => status),
+      [201, 201],
+    );
+    assert.ok(
+      duplicate.some(
+        (response) => JSON.parse(response.html).status === "accepted",
+      ),
+    );
+    assert.deepEqual(
+      JSON.parse(
+        (await post(localPath(accounts.local), localKey, localSession)).html,
+      ),
+      { status: "accepted" },
+    );
+    assert.equal(
+      (await post(global + accounts.local, randomUUID())).status,
+      409,
+    );
+    assert.equal(mailbox.messages.length, from + 1);
+    receivedLink(
+      "assisted-reset-local@example.invalid",
+      (link) =>
+        link.origin === new URL(issuer).origin &&
+        link.pathname.endsWith("/login-actions/action-token"),
+      from,
+    );
+
+    if (browser) {
+      const context = await browser.newContext({
+        ignoreHTTPSErrors: true,
+        viewport: { width: 390, height: 844 },
+        colorScheme: "dark",
+        reducedMotion: "reduce",
+      });
+      try {
+        await context.addCookies([
+          {
+            name: "forma_session",
+            value: cookieJar.get(origin).get("forma_session"),
+            url: origin,
+          },
+        ]);
+        const page = await context.newPage();
+        await page.goto(origin + "/ruoli-piattaforma");
+        const reset = page.getByRole("region", {
+          name: "Reset password assistito",
+          exact: true,
+        });
+        await reset.getByLabel("ID account per il reset").fill(accounts.shared);
+        await reset
+          .getByRole("button", { name: "Prepara reset", exact: true })
+          .press("Enter");
+        assert.ok(
+          await reset
+            .getByRole("button", { name: "Indietro", exact: true })
+            .evaluate((button) => button === document.activeElement),
+        );
+        const { default: AxeBuilder } = await import("@axe-core/playwright");
+        const audit = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze();
+        assert.deepEqual(
+          audit.violations.map(({ id }) => id),
+          [],
+        );
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+          390,
+        );
+        await reset
+          .getByRole("button", { name: "Invia link di reset", exact: true })
+          .press("Enter");
+        await reset
+          .getByRole("status")
+          .filter({
+            hasText: "Il provider ha accettato l’invio del link di reset.",
+          })
+          .waitFor();
+        console.log(
+          "PASS Chromium assisted reset for a delegated shared account with keyboard, mobile and axe.",
+        );
+      } finally {
+        await context.close();
+      }
+    } else {
+      const shared = await post(global + accounts.shared, randomUUID());
+      assert.equal(shared.status, 201);
+      assert.deepEqual(JSON.parse(shared.html), { status: "accepted" });
+    }
+    for (const kind of ["unverified", "out-of-scope"]) {
+      const rejected = await post(global + accounts[kind], randomUUID());
+      assert.equal(rejected.status, 201);
+      assert.deepEqual(JSON.parse(rejected.html), { status: "rejected" });
+    }
+    assert.deepEqual(
+      mailbox.messages.slice(from).map(({ recipient }) => recipient),
+      [
+        "assisted-reset-local@example.invalid",
+        "assisted-reset-shared@example.invalid",
+      ],
+    );
+    assert.equal(
+      (
+        await owner.query("SELECT 1 FROM sessions WHERE digest=$1", [
+          sessionDigest(targetSession),
+        ])
+      ).rowCount,
+      1,
+    );
+    const { rows: outcomes } =
+      await owner.query(`SELECT a.workspace_id,r.status FROM platform_credential_reset_results r
+      JOIN platform_credential_reset_attempts a ON a.id=r.attempt_id ORDER BY r.occurred_at`);
+    assert.deepEqual(outcomes, [
+      { workspace_id: resetWorkspace, status: "accepted" },
+      { workspace_id: null, status: "accepted" },
+      { workspace_id: null, status: "rejected" },
+      { workspace_id: null, status: "rejected" },
+    ]);
+  } finally {
+    await owner.end();
+  }
+}
+
+async function setInitialPassword() {
+  const headers = await fixtureRealmHeaders();
   const account =
     new URL(issuer).origin +
     "/admin/realms/dashboard-test/users/" +
@@ -378,7 +743,26 @@ try {
       registrationAllowed: false,
       resetPasswordAllowed: true,
       resetCredentialsFlow: "Forma password recovery",
+      eventsEnabled: true,
+      enabledEventTypes: ["UPDATE_EMAIL"],
       actionTokenGeneratedByUserLifespan: recoveryLifespan,
+      requiredActions: [
+        { alias: "UPDATE_PROFILE", name: "Update Profile", priority: 40 },
+        { alias: "VERIFY_EMAIL", name: "Verify Email", priority: 50 },
+        { alias: "CONFIGURE_TOTP", name: "Configure OTP", priority: 54 },
+        { alias: "UPDATE_PASSWORD", name: "Update Password", priority: 57 },
+        {
+          alias: "UPDATE_EMAIL",
+          name: "Update Email",
+          priority: 70,
+          config: { verifyEmail: "true", max_auth_age: "0" },
+        },
+      ].map((action) => ({
+        ...action,
+        providerId: action.alias,
+        enabled: true,
+        defaultAction: false,
+      })),
       authenticatorConfig: [
         {
           alias: "Fresh sign-in after reset",
@@ -430,8 +814,23 @@ try {
           username: "service-account-" + enrollmentClient,
           enabled: true,
           serviceAccountClientId: enrollmentClient,
-          clientRoles: { "realm-management": ["manage-users"] },
+          clientRoles: { "realm-management": ["realm-admin"] },
         },
+        {
+          id: resetPrincipal,
+          username: "service-account-" + resetClient,
+          enabled: true,
+          serviceAccountClientId: resetClient,
+        },
+        ...Object.entries(assistedResetSubjects).map(([kind, id]) => ({
+          id,
+          username: "assisted-reset-" + kind,
+          firstName: "Reset",
+          lastName: "Fixture",
+          email: "assisted-reset-" + kind + "@example.invalid",
+          emailVerified: kind !== "unverified",
+          enabled: true,
+        })),
         ...["invited-member", "unverified-member"].map((name) => ({
           username: name,
           firstName: "Invitation",
@@ -460,7 +859,7 @@ try {
           username,
           firstName: "Synthetic",
           lastName: "User",
-          email: "user@example.invalid",
+          email: verifiedEmail,
           emailVerified: true,
           enabled: true,
           credentials: [
@@ -491,12 +890,22 @@ try {
           defaultClientScopes: ["roles", "kc-admin-api"],
         },
         {
+          clientId: resetClient,
+          secret: resetSecret,
+          publicClient: false,
+          serviceAccountsEnabled: true,
+          standardFlowEnabled: false,
+          directAccessGrantsEnabled: false,
+          defaultClientScopes: ["roles", "kc-admin-api"],
+        },
+        {
           clientId: "dashboard",
           secret: clientSecret,
           publicClient: false,
           standardFlowEnabled: true,
           directAccessGrantsEnabled: false,
           frontchannelLogout: false,
+          baseUrl: origin + "/",
           redirectUris: [callback],
           attributes: {
             "pkce.code.challenge.method": "S256",
@@ -527,6 +936,7 @@ try {
   );
   await ready(provider, issuer + "/.well-known/openid-configuration");
   const enrollmentPassword = await setInitialPassword();
+  await setAssistedResetPermissions();
   cluster = await startLocalDatabase(join(root, "db"), 54445);
   db = new pg.Client({ connectionString: cluster.url });
   await db.connect();
@@ -541,12 +951,31 @@ try {
     OIDC_CLIENT_SECRET: clientSecret,
     OIDC_ACCOUNT_ACTIONS: "keycloak",
     OIDC_ACCOUNT_RECOVERY: "keycloak",
+    OIDC_ASSISTED_PASSWORD_RESET: "keycloak",
+    OIDC_ASSISTED_RESET_CLIENT_ID: resetClient,
+    OIDC_ASSISTED_RESET_CLIENT_SECRET: resetSecret,
+    OIDC_RECOVERY_EMAIL_CHANGE: "keycloak",
     OIDC_BACKCHANNEL_LOGOUT: "keycloak",
     OIDC_RP_LOGOUT: "keycloak",
     OIDC_MEMBERSHIP_MFA_ACR: "workspace-membership-mfa",
     INVITATION_MAIL_TOKEN_KEY: mailKey,
     NODE_EXTRA_CA_CERTS: crt,
   });
+  const web = testBrowser
+    ? launch(
+        process.execPath,
+        [
+          "node_modules/next/dist/bin/next",
+          "start",
+          "apps/web",
+          "--hostname",
+          "127.0.0.1",
+          "--port",
+          "54447",
+        ],
+        {},
+      )
+    : null;
   gateway = https.createServer(
     { key: await readFile(key), cert: ca },
     (req, res) => {
@@ -558,7 +987,7 @@ try {
       const upstream = http.request(
         {
           hostname: "127.0.0.1",
-          port: 54446,
+          port: web && !req.url.startsWith("/api/") ? 54447 : 54446,
           path: req.url,
           method: req.method,
           headers: req.headers,
@@ -584,6 +1013,11 @@ try {
     gateway.once("error", reject).listen(54444, "127.0.0.1", resolve),
   );
   await ready(api, origin + "/api/v1/auth/mode");
+  if (web) {
+    await ready(web, origin);
+    const { chromium } = await import("playwright");
+    browser = await chromium.launch();
+  }
   assert.deepEqual(
     JSON.parse((await visit(origin + "/api/v1/auth/mode")).html),
     {
@@ -611,8 +1045,10 @@ try {
     (await visit(securityActions + "password", "confirm=1")).status,
     401,
   );
-  await db.query(
-    "INSERT INTO identities(issuer,subject,name) VALUES($1,$2,'Synthetic user')",
+  const {
+    rows: [{ id: platformOwnerId }],
+  } = await db.query(
+    "INSERT INTO identities(issuer,subject,name) VALUES($1,$2,'Synthetic user') RETURNING id",
     [issuer, subject],
   );
   const login = await authenticate(true, true);
@@ -634,17 +1070,31 @@ try {
   const me = await visit(origin + "/api/v1/me");
   assert.equal(me.status, 200);
   assert.deepEqual(JSON.parse(me.html), {
+    account_id: platformOwnerId,
     name: "Synthetic user",
     event_reminders: true,
     task_deadline_notices: true,
     calendar_notices: true,
     task_assignment_notices: true,
+    finance_notices: true,
     timezone: "UTC",
     language: "it",
     avatar_color: "violet",
     version: 0,
     workspaces: [],
   });
+  assert.equal(
+    (await visit(origin + "/api/v1/platform/ownership")).status,
+    403,
+  );
+  if (browser) {
+    const { context } = await openRecoveryEmail(
+      browser,
+      origin,
+      cookieJar.get(origin).get("forma_session"),
+    );
+    await context.close();
+  }
   const inbox = await visit(origin + "/api/v1/me/notifications/security");
   assert.equal(inbox.status, 200);
   const {
@@ -658,6 +1108,7 @@ try {
   assert.equal(detail.status, 200);
   assert.equal(JSON.parse(detail.html).selected.kind, "signed_in");
   assert.equal(JSON.parse(detail.html).canManageCredentials, true);
+  assert.equal(JSON.parse(detail.html).canChangeRecoveryEmail, true);
   assert.equal((await visit(login.url)).status, 401);
 
   const boundLoginUrl = origin + "/api/v1/auth/login?fresh=1&bind=1";
@@ -683,6 +1134,7 @@ try {
     password: bootstrap.admin,
   };
   const sessionFixture = new pg.Client(ownerConfig);
+  const taskWorkspace = randomUUID();
   await sessionFixture.connect();
   try {
     const seeded = await sessionFixture.query(
@@ -694,12 +1146,51 @@ try {
       [hash(currentCookie), hash(peerCookie)],
     );
     assert.equal(seeded.rowCount, 1);
+    await sessionFixture.query(
+      "INSERT INTO workspaces(id,name) VALUES($1,'Task step-up fixture')",
+      [taskWorkspace],
+    );
+    await sessionFixture.query(
+      "INSERT INTO workspace_modules(workspace_id,module) VALUES($1,'projects'),($1,'tasks')",
+      [taskWorkspace],
+    );
+    await sessionFixture.query(
+      `INSERT INTO memberships(workspace_id,user_id,may_create_projects)
+       SELECT $1,user_id,true FROM sessions WHERE digest=$2`,
+      [taskWorkspace, hash(currentCookie)],
+    );
   } finally {
     await sessionFixture.end();
   }
   const revokeOtherSessions = () =>
     visit(origin + "/api/v1/me/sessions/revoke-others", "confirm=1");
   assert.equal((await revokeOtherSessions()).status, 428);
+  const taskWorkspacePath = origin + "/api/v1/workspaces/" + taskWorkspace;
+  const project = await visit(
+    taskWorkspacePath + "/projects",
+    JSON.stringify({
+      name: "Step-up project",
+      category: "Test",
+      color: "blue",
+    }),
+    "application/json",
+  );
+  assert.equal(project.status, 201);
+  const { id: projectId } = JSON.parse(project.html);
+  const createTaskBody = JSON.stringify({
+    title: "Task after provider confirmation",
+    description: "The same draft is retried after the session rotates.",
+    project_id: projectId,
+    due: "2030-01-10",
+    priority: "Media",
+    share_with_project: true,
+  });
+  const taskCreationKey = randomUUID();
+  const submitSharedTask = () =>
+    visit(taskWorkspacePath + "/tasks", createTaskBody, "application/json", {
+      headers: { "Idempotency-Key": taskCreationKey },
+    });
+  assert.equal((await submitSharedTask()).status, 428);
   const boundLogin = await visit(boundLoginUrl);
   assert.equal(boundLogin.status, 302);
   const boundAuthorization = new URL(boundLogin.location);
@@ -714,6 +1205,17 @@ try {
   assert.equal((await sessionProfile(peerCookie)).status, 200);
   assert.equal((await visit(boundCallback)).status, 302);
   assert.equal((await sessionProfile(currentCookie)).status, 401);
+  const shared = await submitSharedTask();
+  assert.equal(shared.status, 201);
+  const taskId = JSON.parse(shared.html).id;
+  const replayedTask = await submitSharedTask();
+  assert.equal(replayedTask.status, 201);
+  assert.equal(JSON.parse(replayedTask.html).id, taskId);
+  const sharedDetails = await visit(
+    taskWorkspacePath + "/tasks/" + taskId + "/details",
+  );
+  assert.equal(sharedDetails.status, 200);
+  assert.equal(JSON.parse(sharedDetails.html).shared, true);
   const revoked = await revokeOtherSessions();
   assert.equal(revoked.status, 200);
   assert.deepEqual(JSON.parse(revoked.html), { revoked: 1 });
@@ -786,6 +1288,112 @@ try {
   assert.equal((await visit(origin + "/api/v1/me")).status, 401);
   coreCookies.set("forma_session", updatedSession);
 
+  const realmHeaders = await fixtureRealmHeaders();
+  const realmAdmin = new URL(issuer).origin + "/admin/realms/dashboard-test";
+  async function readRealm(path) {
+    const response = await visit(realmAdmin + path, undefined, undefined, {
+      headers: realmHeaders,
+    });
+    assert.equal(response.status, 200);
+    return JSON.parse(response.html);
+  }
+  const emailProfile = () => readRealm("/users/" + subject);
+  const emailEvents = () =>
+    readRealm("/events?type=UPDATE_EMAIL&user=" + subject);
+  const actionTokenPath =
+    new URL(issuer).pathname + "/login-actions/action-token";
+  const providerEmailLink = (link) =>
+    link.origin === new URL(issuer).origin && link.pathname === actionTokenPath;
+  assert.equal((await emailProfile()).email, verifiedEmail);
+  assert.equal((await emailEvents()).length, 0);
+  const startEmail = mailbox.messages.length;
+  async function pendingLink() {
+    const pending = await emailProfile();
+    assert.equal(pending.email, verifiedEmail);
+    assert.equal(pending.emailVerified, true);
+    assert.equal((await emailEvents()).length, 0);
+    return receivedLink(replacementEmail, providerEmailLink, startEmail);
+  }
+  let verificationLink;
+  if (browser) {
+    verificationLink = await verifyRecoveryEmailInBrowser({
+      browser,
+      origin,
+      issuer,
+      token: updatedSession,
+      username,
+      password,
+      freshOtp,
+      replacementEmail,
+      pendingLink,
+    });
+  } else {
+    const emailAction = await startAction("recovery-email", "UPDATE_EMAIL");
+    const emailForm = await followProviderRedirects(
+      await providerLogin(emailAction, true),
+    );
+    const emailed = await followProviderRedirects(
+      await visit(
+        formAction(emailForm.html, "kc-update-email-form"),
+        new URLSearchParams({ email: replacementEmail }).toString(),
+      ),
+    );
+    assert.equal(emailed.status, 200);
+    verificationLink = await pendingLink();
+    const confirmed = await followProviderRedirects(
+      await visit(verificationLink.href),
+    );
+    assert.equal(confirmed.status, 200);
+    assert.match(confirmed.html, /Email updated/i);
+    assert.ok(
+      [...confirmed.html.matchAll(/href="([^"]+)"/g)].some(
+        ([, href]) => href === origin + "/",
+      ),
+      "Email confirmation can return to the Forma home URL",
+    );
+  }
+  assert.equal((await emailProfile()).email, replacementEmail);
+  assert.equal((await emailProfile()).emailVerified, true);
+  assert.equal((await emailEvents()).length, 1);
+  assert.equal((await visit(verificationLink.href)).status, 400);
+  assert.equal((await emailEvents()).length, 1);
+  assert.equal((await visit(origin + "/api/v1/me")).status, 200);
+  assert.equal(coreCookies.get("forma_session"), updatedSession);
+  const recoverMailbox = mailbox.messages.length;
+  await requestPasswordReset(verifiedEmail);
+  assert.equal(mailbox.messages.length, recoverMailbox);
+  await requestPasswordReset(replacementEmail);
+  receivedLink(replacementEmail, providerEmailLink, recoverMailbox);
+
+  const emailPendingBeforeCancel = mailbox.messages.length;
+  const cancelEmail = await startAction("recovery-email", "UPDATE_EMAIL");
+  const cancelEmailForm = await followProviderRedirects(
+    await providerLogin(cancelEmail, true),
+  );
+  const cancelledCallback = callbackLocation(
+    await followProviderRedirects(
+      await visit(
+        formAction(cancelEmailForm.html, "kc-update-email-form"),
+        "cancel-aia=true",
+      ),
+    ),
+  );
+  assert.equal(
+    new URL(cancelledCallback).searchParams.get("kc_action_status"),
+    "cancelled",
+  );
+  const loginCookie = coreCookies.get("forma_login");
+  coreCookies.delete("forma_session");
+  assert.equal((await visit(cancelledCallback)).status, 401);
+  assert.equal(coreCookies.has("forma_session"), false);
+  assert.equal(coreCookies.get("forma_login"), loginCookie);
+  coreCookies.set("forma_session", updatedSession);
+  assert.equal((await visit(cancelledCallback)).status, 302);
+  assert.equal((await visit(cancelledCallback)).status, 401);
+  assert.equal((await emailProfile()).email, replacementEmail);
+  assert.equal((await emailEvents()).length, 1);
+  assert.equal(mailbox.messages.length, emailPendingBeforeCancel);
+
   const enrollment = await startAction("authenticator", "CONFIGURE_TOTP");
   const enrollmentForm = await followProviderRedirects(
     await providerLogin(enrollment, true),
@@ -845,6 +1453,20 @@ try {
   const owner = new pg.Client(ownerConfig);
   await owner.connect();
   try {
+    await owner.query("SELECT bootstrap_platform_owner($1)", [platformOwnerId]);
+    await owner.query(
+      "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+      [operator],
+    );
+    assert.equal(
+      JSON.parse((await visit(origin + "/api/v1/me")).html)
+        .platform_ownership_role,
+      "owner",
+    );
+    assert.equal(
+      (await visit(origin + "/api/v1/platform/ownership")).status,
+      428,
+    );
     await owner.query(
       "INSERT INTO workspaces(id,name) VALUES($1,'Invitation fixture')",
       [workspace],
@@ -855,6 +1477,10 @@ try {
     );
     await owner.query(
       "INSERT INTO workspace_invitation_managers(workspace_id,user_id) VALUES($1,$2)",
+      [workspace, operator],
+    );
+    await owner.query(
+      "INSERT INTO workspace_settings_audit_readers(workspace_id,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",
       [workspace, operator],
     );
     await owner.query(
@@ -877,6 +1503,10 @@ try {
   } finally {
     await owner.end();
   }
+  const confirmedOwnership = await visit(origin + "/api/v1/platform/ownership");
+  assert.equal(confirmedOwnership.status, 200);
+  assert.equal(JSON.parse(confirmedOwnership.html).owner.id, platformOwnerId);
+  await verifyAssistedCredentialReset(ownerConfig, operator);
   const invitationDirectory =
     origin + "/api/v1/workspaces/" + workspace + "/admin/invitations";
   const invitationEntry = origin + "/api/v1/auth/invitation";
@@ -951,6 +1581,20 @@ try {
 
   const invited = await issueInvitation("invited-member@example.invalid");
   const unverified = await issueInvitation("unverified-member@example.invalid");
+  const auditUrl =
+    origin +
+    "/api/v1/workspaces/" +
+    workspace +
+    "/admin/settings-audit?source=invitation_security";
+  const operatorCookie = cookieJar.get(origin).get("forma_session");
+  const denied = await claimInvitation(invited, "unprovisioned");
+  assert.equal(denied.result.status, 403);
+  assert.ok(
+    !denied.result.cookies.some((cookie) =>
+      cookie.startsWith("forma_session="),
+    ),
+  );
+  assert.equal((await visit(denied.url)).status, 401);
   assert.equal(
     (await claimInvitation(invited, "unprovisioned")).result.status,
     403,
@@ -972,6 +1616,23 @@ try {
     { id: workspace, name: "Invitation fixture" },
   ]);
   assert.equal((await visit(invitationDirectory)).status, 403);
+  assert.equal((await visit(auditUrl)).status, 403);
+  const signal = await visit(auditUrl, undefined, undefined, {
+    headers: { Cookie: "forma_session=" + operatorCookie },
+  });
+  assert.equal(signal.status, 200, signal.html);
+  const { events: inviteEvents, next: auditNext } = JSON.parse(signal.html);
+  assert.equal(inviteEvents.length, 1);
+  assert.equal(auditNext, null);
+  const [inviteEvent] = inviteEvents;
+  assert.deepEqual(inviteEvent, {
+    source: "invitation_security",
+    occurred_at: inviteEvent.occurred_at,
+    actor_name: null,
+    target_name: null,
+    change: { reason: "verified_recipient_mismatch" },
+  });
+  assert.ok(Number.isFinite(Date.parse(inviteEvent.occurred_at)));
   const newlyEnrolled = await claimInvitation(
     enrollmentToken,
     enrollmentUsername,
@@ -990,6 +1651,96 @@ try {
   ]);
   assert.equal((await visit(invitationDirectory)).status, 403);
   const previousMemberSession = cookieJar.get(origin).get("forma_session");
+  const offboardingWorkspace = randomUUID();
+  const offboardingOperator = newMember.account_id;
+  const departingMember = enrolledMember.account_id;
+  const offboardingOperatorDigest = createHash("sha256")
+    .update(unconnectedSession)
+    .digest("hex");
+  const offboardingDb = new pg.Client(ownerConfig);
+  await offboardingDb.connect();
+  try {
+    await offboardingDb.query(
+      "INSERT INTO workspaces(id,name) VALUES($1,'Offboarding OIDC fixture')",
+      [offboardingWorkspace],
+    );
+    await offboardingDb.query(
+      "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2),($1,$3)",
+      [offboardingWorkspace, offboardingOperator, departingMember],
+    );
+    await offboardingDb.query(
+      "INSERT INTO workspace_member_directory_readers(workspace_id,user_id) VALUES($1,$2)",
+      [offboardingWorkspace, offboardingOperator],
+    );
+    await offboardingDb.query(
+      "INSERT INTO workspace_membership_lifecycle_grants(workspace_id,operator_id,member_id) VALUES($1,$2,$3)",
+      [offboardingWorkspace, offboardingOperator, departingMember],
+    );
+    const delegation =
+      origin +
+      "/api/v1/platform/offboarding-delegations/" +
+      [offboardingWorkspace, offboardingOperator, departingMember].join("/");
+    const granted = await visit(
+      delegation,
+      JSON.stringify({
+        revision: 0,
+        expected_expires_at: null,
+        expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      }),
+      "application/json",
+      {
+        method: "PUT",
+        headers: {
+          Cookie: "forma_session=" + operatorCookie,
+          "Idempotency-Key": randomUUID(),
+        },
+      },
+    );
+    assert.equal(granted.status, 200, granted.html);
+    const localRoot = origin + "/api/v1/workspaces/" + offboardingWorkspace;
+    const path =
+      localRoot + "/admin/members/" + departingMember + "/offboarding";
+    const scope = {
+      headers: { Cookie: "forma_session=" + unconnectedSession },
+    };
+    assert.equal((await visit(path, undefined, undefined, scope)).status, 428);
+    // The test realm uses an explicit membership marker for steps that require the deployment ACR.
+    await offboardingDb.query(
+      "UPDATE sessions SET membership_mfa=true,authenticated_at=now() WHERE digest=$1",
+      [offboardingOperatorDigest],
+    );
+    const preview = await visit(path, undefined, undefined, scope);
+    assert.equal(preview.status, 200, preview.html);
+    const { revision, fingerprint } = JSON.parse(preview.html);
+    assert.equal((await visit(localRoot + "/overview")).status, 200);
+    const completed = await visit(
+      path,
+      JSON.stringify({
+        successor_id: null,
+        revision,
+        fingerprint,
+      }),
+      "application/json",
+      {
+        method: "PUT",
+        headers: { ...scope.headers, "Idempotency-Key": randomUUID() },
+      },
+    );
+    assert.equal(completed.status, 200, completed.html);
+    assert.equal((await visit(localRoot + "/overview")).status, 403);
+    assert.equal(
+      (await visit(origin + "/api/v1/workspaces/" + workspace + "/overview"))
+        .status,
+      200,
+    );
+    const after = JSON.parse((await visit(origin + "/api/v1/me")).html);
+    assert.deepEqual(after.workspaces, enrolledMember.workspaces);
+    console.log(
+      "PASS OIDC session retains access to the independent workspace after audited offboarding.",
+    );
+  } finally {
+    await offboardingDb.end();
+  }
   const withSession = (cookie) =>
     visit(origin + "/api/v1/me", undefined, undefined, {
       headers: { Cookie: "forma_session=" + cookie },
@@ -1178,9 +1929,10 @@ try {
   assert.doesNotMatch(expiredReset.html, /id="kc-passwd-update-form"/);
   assert.equal((await visit(origin + "/api/v1/me")).status, 401);
   console.log(
-    "PASS real Keycloak sign-in, recovery, upstream logout and back-channel revocation, enrolment, SMTP invitation and credential actions.",
+    "PASS real Keycloak sign-in, recovery, verified recovery email change, upstream logout and back-channel revocation, enrolment, SMTP invitation and credential actions.",
   );
 } finally {
+  if (browser) await browser.close();
   if (gateway) await new Promise((resolve) => gateway.close(resolve));
   for (const child of children.reverse()) {
     if (child.exitCode === null && child.signalCode === null) {

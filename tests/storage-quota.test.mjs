@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
@@ -13,11 +14,16 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 test("ADM-05/06 and WS-05 · delegated quota changes share reservation locks and record a single audit entry per revision", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-storage-quota-"));
   const origin = "http://127.0.0.1:55581";
-  let child, cluster, owner, reservation;
+  let child, worker, cluster, owner, reservation;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
       const exited = once(child, "exit");
       child.kill();
+      await exited;
+    }
+    if (worker?.exitCode === null && worker.signalCode === null) {
+      const exited = once(worker, "exit");
+      worker.kill();
       await exited;
     }
     await Promise.all([owner?.end(), reservation?.end()]);
@@ -312,4 +318,134 @@ test("ADM-05/06 and WS-05 · delegated quota changes share reservation locks and
   );
   assert.equal((await get()).status, 403);
   assert.equal((await put("50", 2)).status, 403);
+
+  await owner.query(
+    "UPDATE workspace_storage_quota_delegations SET expires_at=NULL WHERE workspace_id=$1",
+    [workspace],
+  );
+  const workerPassword = randomUUID().replaceAll("-", "");
+  const workerDatabase = new URL(cluster.url);
+  workerDatabase.username = "test_storage_worker";
+  workerDatabase.password = workerPassword;
+  await owner.query(`CREATE ROLE test_storage_worker LOGIN PASSWORD '${workerPassword}';
+    GRANT EXECUTE ON FUNCTION next_storage_maintenance_workspace(uuid),check_storage_quota_level(uuid),
+      reserve_retained_file(uuid),lock_retained_object(uuid,uuid),finish_retained_object(uuid,uuid)
+    TO test_storage_worker`);
+  await owner.query(
+    "INSERT INTO storage_retention_delegations VALUES($1,'test_storage_worker')",
+    [workspace],
+  );
+  const deletions = [];
+  const objects = createServer((request, response) => {
+    request.resume();
+    deletions.push([
+      request.method,
+      new URL(request.url, "http://127.0.0.1").pathname,
+    ]);
+    response.writeHead(deletions.length === 1 ? 403 : 204);
+    response.end();
+  });
+  objects.listen(0, "127.0.0.1");
+  await once(objects, "listening");
+  t.after(() => new Promise((resolve) => objects.close(resolve)));
+  worker = spawn(process.execPath, ["services/storage/worker.mjs"], {
+    env: {
+      ...process.env,
+      STORAGE_WORKER_DATABASE_URL: workerDatabase.href,
+      STORAGE_WORKER_HEALTH_PORT: "55582",
+      STORAGE_WORKER_INTERVAL_MS: "1000",
+      S3_ENDPOINT: "http://127.0.0.1:" + objects.address().port,
+      S3_BUCKET: "quota-test",
+      S3_ACCESS_KEY_ID: "synthetic",
+      S3_SECRET_ACCESS_KEY: "synthetic",
+    },
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  const noticesPath = "me/notifications?source=storage&workspace=" + workspace;
+  let notices;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    notices = (await (await api(noticesPath, admin.cookie)).json()).items;
+    if (notices?.length) break;
+    await wait(100);
+  }
+  assert.deepEqual(
+    notices.map(({ kind, is_read }) => [kind, is_read]),
+    [["storage_warning", false]],
+  );
+  assert.deepEqual(
+    (await (await api(noticesPath, peer.cookie)).json()).items,
+    [],
+  );
+  const acknowledge =
+    "me/notifications/storage/" +
+    notices[0].id +
+    "/read?workspace=" +
+    workspace;
+  assert.equal((await api(acknowledge, peer.cookie, "PUT")).status, 404);
+  assert.equal((await api(acknowledge, admin.cookie, "PUT")).status, 204);
+  assert.equal((await api(acknowledge, admin.cookie, "PUT")).status, 204);
+  assert.equal(
+    (await (await api(noticesPath, admin.cookie)).json()).items[0].is_read,
+    true,
+  );
+  assert.equal(
+    (await fetch("http://127.0.0.1:55582/internal/health/ready")).status,
+    200,
+  );
+  assert.equal((await put("47", 2)).status, 200);
+  for (let attempt = 0; attempt < 40; attempt++) {
+    notices = (await (await api(noticesPath, admin.cookie)).json()).items;
+    if (notices.length === 2) break;
+    await wait(100);
+  }
+  assert.deepEqual(
+    notices.map(({ kind, is_read }) => [kind, is_read]),
+    [
+      ["storage_full", false],
+      ["storage_warning", true],
+    ],
+  );
+  await owner.query(
+    "UPDATE workspace_storage_quota_delegations SET expires_at=now() WHERE workspace_id=$1",
+    [workspace],
+  );
+  assert.deepEqual(
+    (await (await api(noticesPath, admin.cookie)).json()).items,
+    [],
+  );
+  assert.equal((await api(acknowledge, admin.cookie, "PUT")).status, 404);
+  const agedFile = randomUUID();
+  const agedObject = randomUUID();
+  await owner.query(
+    `INSERT INTO note_attachments(workspace_id,folder_id,owner_id,id,object_id,filename,size_bytes,digest,reserved_at)
+     VALUES($1,$2,$3,$4,$5,'abandoned.txt',1,'fixture',now()-interval '2 days')`,
+    [workspace, folder, admin.id, agedFile, agedObject],
+  );
+  await wait(1_100);
+  assert.deepEqual(
+    deletions,
+    [],
+    "the workspace deletion hold also applies to the scheduled worker",
+  );
+  await owner.query(
+    "UPDATE workspace_storage_policies SET deletion_hold=false WHERE workspace_id=$1",
+    [workspace],
+  );
+  let retained;
+  for (let attempt = 0; attempt < 75; attempt++) {
+    retained = await owner.query(
+      "SELECT worker,bytes_removed FROM storage_retention_events WHERE workspace_id=$1 AND file_id=$2",
+      [workspace, agedFile],
+    );
+    if (retained.rowCount) break;
+    await wait(100);
+  }
+  const expectedRemoval = [
+    "DELETE",
+    `/quota-test/${workspace}/folders/${folder}/${agedObject}`,
+  ];
+  assert.deepEqual(deletions, [expectedRemoval, expectedRemoval]);
+  assert.deepEqual(retained.rows, [
+    { worker: "test_storage_worker", bytes_removed: 1 },
+  ]);
 });

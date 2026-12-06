@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -44,13 +44,14 @@ test("AUTH-06 and §5.10 · personal notice preferences filter read paths and pr
     },
     stdio: ["ignore", "ignore", "inherit"],
   });
-  function api(path, cookie = "", method = "GET", body) {
+  function api(path, cookie = "", method = "GET", body, headers = {}) {
     return fetch(origin + "/api/v1/" + path, {
       method,
       headers: {
         Origin: origin,
         Cookie: cookie,
         "Content-Type": "application/json",
+        ...headers,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -158,6 +159,57 @@ test("AUTH-06 and §5.10 · personal notice preferences filter read paths and pr
     ({ source }) => source === "assignment",
   );
   assert.equal(assignment.resource_id, task);
+  const filtered = (source, query = "") =>
+    json(inbox + "&source=" + source + query, recipient.cookie);
+  const calendarPage = await filtered("calendar", "&status=unread");
+  assert.equal(calendarPage.items.length, 30);
+  assert.ok(calendarPage.items.every((item) => item.source === "calendar"));
+  assert.match(calendarPage.next, /^calendar:/);
+  const calendarLastPage = await filtered(
+    "calendar",
+    "&status=unread&before=" + calendarPage.next,
+  );
+  assert.equal(calendarLastPage.items.length, 1);
+  assert.equal(calendarLastPage.items[0].source, "calendar");
+  assert.equal(calendarLastPage.next, null);
+  assert.deepEqual(await filtered("assignment"), {
+    items: [assignment],
+    next: null,
+  });
+  assert.deepEqual(
+    (await filtered("deadline")).items.map(({ source, resource_id }) => [
+      source,
+      resource_id,
+    ]),
+    [["deadline", task]],
+  );
+  assert.deepEqual(await filtered("all"), initial);
+  for (const query of [
+    "&source=security",
+    "&source=calendar&source=assignment",
+    "&source=deadline&before=" + calendarPage.next,
+  ])
+    assert.equal((await api(inbox + query, recipient.cookie)).status, 400);
+  assert.deepEqual(await json(inbox + "&source=calendar", peer.cookie), {
+    items: [],
+    next: null,
+  });
+  assert.deepEqual(
+    await json(
+      inbox + "&source=calendar&before=" + calendarPage.next,
+      peer.cookie,
+    ),
+    { items: [], next: null },
+  );
+  assert.equal(
+    (
+      await api(
+        "me/notifications?workspace=" + foreign + "&source=calendar",
+        recipient.cookie,
+      )
+    ).status,
+    403,
+  );
   const ackAssignment = () =>
     api(
       "me/notifications/assignment/" +
@@ -174,7 +226,15 @@ test("AUTH-06 and §5.10 · personal notice preferences filter read paths and pr
       "PUT",
     );
   assert.equal((await ackAssignment()).status, 204);
+  assert.deepEqual(await filtered("assignment", "&status=unread"), {
+    items: [],
+    next: null,
+  });
   assert.equal((await ackCalendar()).status, 200);
+  assert.deepEqual(
+    (await filtered("calendar", "&before=" + calendarPage.next)).items,
+    calendarLastPage.items.map((item) => ({ ...item, is_read: true })),
+  );
   await edit(31);
   const overview = () => read("/overview");
   const activeOverview = await overview();
@@ -215,6 +275,10 @@ test("AUTH-06 and §5.10 · personal notice preferences filter read paths and pr
     (await list()).items.map(({ source }) => source),
     ["deadline"],
   );
+  assert.deepEqual(await filtered("calendar", "&before=" + calendarPage.next), {
+    items: [],
+    next: null,
+  });
   assert.deepEqual(await read(notices + "?before=" + calendar.next), {
     items: [],
     next: null,
@@ -267,5 +331,145 @@ test("AUTH-06 and §5.10 · personal notice preferences filter read paths and pr
       })
     ).status,
     200,
+  );
+
+  await t.test(
+    "FIN-03 · claim notices are private, idempotent and live-scoped",
+    async () => {
+      await owner.query(
+        "INSERT INTO workspace_modules VALUES($1,'finance') ON CONFLICT DO NOTHING",
+        [workspace],
+      );
+      await owner.query(
+        `INSERT INTO finance_workflow_policies(workspace_id,receipt_policy,cost_center_required,allow_cancel,allow_reimbursement)
+       VALUES($1,'none',false,true,false)`,
+        [workspace],
+      );
+      await owner.query(
+        "INSERT INTO finance_allowed_currencies VALUES($1,'EUR',NULL)",
+        [workspace],
+      );
+      await owner.query(
+        `INSERT INTO finance_approver_delegations(workspace_id,user_id,expires_at,can_reimburse)
+       VALUES($1,$2,now()+interval '20 minutes',false)`,
+        [workspace, recipient.id],
+      );
+      const finance = root + "/finance/expenses";
+      const noticePath = inbox + "&source=finance";
+      const empty = { items: [], next: null };
+      const post = (path, cookie, body, key = randomUUID()) =>
+        api(path, cookie, "POST", body, { "Idempotency-Key": key });
+      const draft = await post(finance, organizer.cookie, {
+        spent_on: "2026-11-29",
+        amount: "27.19",
+        currency: "EUR",
+        category: "Synthetic private category",
+        description: "Synthetic confidential expense description",
+      });
+      assert.equal(draft.status, 201);
+      const { id } = await draft.json();
+      const claim = finance + "/" + id + "/claim";
+      const send = { revision: 1, approver_id: recipient.id };
+      const receipt = randomUUID();
+      for (let attempt = 0; attempt < 2; attempt++)
+        assert.equal(
+          (await post(claim, organizer.cookie, send, receipt)).status,
+          201,
+        );
+      const queue = await json(noticePath, recipient.cookie);
+      assert.equal(queue.items.length, 1);
+      const submitted = queue.items[0];
+      assert.deepEqual(Object.keys(submitted).sort(), [
+        "due",
+        "event_day",
+        "id",
+        "is_read",
+        "kind",
+        "occurred_at",
+        "resource_id",
+        "source",
+        "title",
+      ]);
+      assert.equal(submitted.kind, "expense_submitted");
+      assert.equal(submitted.resource_id, id);
+      assert.equal(submitted.title, "Richiesta di rimborso");
+      assert.equal(submitted.is_read, false);
+      assert.deepEqual(await json(noticePath, organizer.cookie), empty);
+      assert.deepEqual(await json(noticePath, peer.cookie), empty);
+      const ack = (notice, caller, scope = workspace) =>
+        api(
+          "me/notifications/finance/" + notice + "/read?workspace=" + scope,
+          caller,
+          "PUT",
+        );
+      assert.equal((await ack(submitted.id, peer.cookie)).status, 404);
+      assert.equal(
+        (await ack(submitted.id, recipient.cookie, foreign)).status,
+        403,
+      );
+      for (let attempt = 0; attempt < 2; attempt++)
+        assert.equal((await ack(submitted.id, recipient.cookie)).status, 204);
+      assert.equal(
+        (await json(noticePath, recipient.cookie)).items[0].is_read,
+        true,
+      );
+      assert.deepEqual(
+        await json(noticePath + "&status=unread", recipient.cookie),
+        empty,
+      );
+
+      assert.equal((await update(4, { finance_notices: "false" })).status, 400);
+      assert.equal((await update(4, { finance_notices: false })).status, 200);
+      const legacy = await (
+        await update(5, { name: "Recipient legacy profile" })
+      ).json();
+      assert.equal(legacy.finance_notices, false);
+      assert.deepEqual(await json(noticePath, recipient.cookie), empty);
+      assert.equal((await ack(submitted.id, recipient.cookie)).status, 404);
+      assert.equal((await api(claim, recipient.cookie)).status, 200);
+      assert.equal((await update(6, { finance_notices: true })).status, 200);
+      assert.equal(
+        (await json(noticePath, recipient.cookie)).items[0].is_read,
+        true,
+      );
+      assert.equal(
+        (
+          await api(
+            claim,
+            recipient.cookie,
+            "PUT",
+            {
+              action: "approve",
+              revision: 1,
+              reason: "Synthetic private approval reason",
+            },
+            { "Idempotency-Key": randomUUID() },
+          )
+        ).status,
+        200,
+      );
+      const applicant = await json(noticePath, organizer.cookie);
+      assert.equal(applicant.items.length, 1);
+      assert.equal(applicant.items[0].kind, "expense_approved");
+      assert.equal(applicant.items[0].is_read, false);
+      assert.ok(!JSON.stringify(applicant).includes("private approval"));
+      await owner.query(
+        "DELETE FROM finance_approver_delegations WHERE workspace_id=$1 AND user_id=$2",
+        [workspace, recipient.id],
+      );
+      assert.deepEqual(await json(noticePath, recipient.cookie), empty);
+      assert.equal((await ack(submitted.id, recipient.cookie)).status, 404);
+      assert.equal((await api(claim, recipient.cookie)).status, 404);
+      assert.equal((await json(noticePath, organizer.cookie)).items.length, 1);
+      await owner.query(
+        "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='finance'",
+        [workspace],
+      );
+      assert.deepEqual(await json(noticePath, organizer.cookie), empty);
+      assert.equal(
+        (await ack(applicant.items[0].id, organizer.cookie)).status,
+        403,
+      );
+    },
   );
 });

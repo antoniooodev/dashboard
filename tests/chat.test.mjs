@@ -1,0 +1,490 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+import { test } from "node:test";
+import pg from "pg";
+import { startLocalDatabase } from "../scripts/local-database.mjs";
+
+test("P1 §16 · workspace chat scopes conversations, notifications and streams to live participants", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "forma-chat-"));
+  const origin = "http://127.0.0.1:55890";
+  const chatOrigin = "http://127.0.0.1:55891";
+  const processes = [];
+  let cluster, admin, chatLogin;
+  t.after(async () => {
+    for (const child of processes) {
+      if (child.exitCode === null && child.signalCode === null) {
+        const stopped = once(child, "exit");
+        child.kill();
+        await stopped;
+      }
+    }
+    await Promise.all([admin?.end(), chatLogin?.end()]);
+    await cluster?.stop();
+    await rm(directory, { recursive: true, force: true });
+  });
+  cluster = await startLocalDatabase(directory, 55889, { enableChat: true });
+  const credentials = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const adminUrl = new URL(cluster.url);
+  adminUrl.username = "local_owner";
+  adminUrl.password = credentials.admin;
+  admin = new pg.Client({ connectionString: adminUrl.href });
+  chatLogin = new pg.Client({ connectionString: cluster.chatUrl });
+  await Promise.all([admin.connect(), chatLogin.connect()]);
+  await assert.rejects(chatLogin.query("SELECT * FROM chat_messages"), {
+    code: "42501",
+  });
+  await assert.rejects(chatLogin.query("SELECT * FROM sessions"), {
+    code: "42501",
+  });
+  function launch(file, env) {
+    const child = spawn(process.execPath, [file], {
+      env: { ...process.env, PUBLIC_ORIGIN: origin, NODE_ENV: "test", ...env },
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+    processes.push(child);
+    return child;
+  }
+  const core = launch("apps/api/dist/main.js", {
+    API_PORT: "55890",
+    DATABASE_URL: cluster.url,
+    DASHBOARD_LOCAL: "1",
+    CHAT_SERVICE_ENABLED: "1",
+    LOCAL_CHAT_FIXTURES: "1",
+  });
+  let service = launch("services/chat/server.mjs", {
+    CHAT_PORT: "55891",
+    CHAT_DATABASE_URL: cluster.chatUrl,
+  });
+  async function ready(child, base) {
+    for (let attempt = 0; attempt < 75; attempt++) {
+      assert.equal(child.exitCode, null);
+      if (
+        await fetch(base + "/internal/health/ready").then(
+          (r) => r.ok,
+          () => false,
+        )
+      )
+        return;
+      await wait(60);
+    }
+    assert.fail("Service readiness timed out");
+  }
+  await Promise.all([ready(core, origin), ready(service, chatOrigin)]);
+  const call = (base, path, cookie, method = "GET", body, site = origin) =>
+    fetch(base + path, {
+      method,
+      headers: {
+        origin: site,
+        cookie: cookie ?? "",
+        "content-type": "application/json",
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const api = (path, actor, method, body) =>
+    call(origin, "/api/v1/" + path, actor?.cookie, method, body);
+  async function signIn() {
+    const response = await api("auth/local", null, "POST");
+    assert.equal(response.status, 201);
+    const cookie = response.headers.get("set-cookie").split(";")[0];
+    const profile = await (await api("me", { cookie })).json();
+    return {
+      cookie,
+      id: profile.account_id,
+      workspace: profile.workspaces[0].id,
+    };
+  }
+  const owner = await signIn();
+  const peer = await signIn();
+  const uninvited = await signIn();
+  const otherTenant = await signIn();
+  const w = owner.workspace;
+  const search = (actor, q, workspace = w, after) => {
+    const query = new URLSearchParams({ q, type: "messages" });
+    if (after) query.set("after", after);
+    return api("workspaces/" + workspace + "/search?" + query, actor);
+  };
+  await admin.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2),($1,$3)",
+    [w, peer.id, uninvited.id],
+  );
+  const chat = (path, actor, method, body, site) =>
+    call(
+      chatOrigin,
+      "/api/chat/v1/workspaces/" + w + path,
+      actor?.cookie,
+      method,
+      body,
+      site,
+    );
+  const overview = await (
+    await api("workspaces/" + w + "/overview", owner)
+  ).json();
+  assert.equal(overview.modules.chat, true);
+  assert.equal((await chat("/threads", null)).status, 401);
+  assert.equal((await chat("/threads", otherTenant)).status, 403);
+  const request = { id: randomUUID(), members: [peer.id] };
+  assert.equal(
+    (await chat("/threads", owner, "POST", request, "https://other.invalid"))
+      .status,
+    403,
+  );
+  assert.equal(
+    (
+      await chat("/threads", owner, "POST", {
+        id: randomUUID(),
+        members: [otherTenant.id],
+      })
+    ).status,
+    404,
+  );
+  const [created, retried] = await Promise.all([
+    chat("/threads", owner, "POST", request),
+    chat("/threads", peer, "POST", { id: randomUUID(), members: [owner.id] }),
+  ]);
+  assert.equal(created.status, 201);
+  assert.equal(retried.status, 201);
+  const { id } = await created.json();
+  assert.deepEqual(await retried.json(), { id });
+  const thread = "/threads/" + id;
+  assert.equal((await chat(thread, uninvited)).status, 404);
+  assert.equal((await chat(thread, otherTenant)).status, 403);
+  assert.deepEqual(
+    (await (await chat("/threads", uninvited)).json()).items,
+    [],
+  );
+
+  const streamAbort = new AbortController();
+  t.after(() => streamAbort.abort());
+  const incoming = await fetch(
+    chatOrigin + "/api/chat/v1/workspaces/" + w + "/events",
+    {
+      headers: { cookie: peer.cookie },
+      signal: AbortSignal.any([streamAbort.signal, AbortSignal.timeout(15000)]),
+    },
+  );
+  assert.match(incoming.headers.get("content-type"), /text\/event-stream/);
+  const reader = incoming.body.pipeThrough(new TextDecoderStream()).getReader();
+  assert.match((await reader.read()).value, /event: update/);
+  const message = {
+    id: randomUUID(),
+    body: "<strong>Synthetic message</strong>",
+  };
+  const replies = await Promise.all([
+    chat(thread + "/messages", owner, "POST", message),
+    chat(thread + "/messages", owner, "POST", message),
+  ]);
+  for (const response of replies) {
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), { seq: 1 });
+  }
+  assert.equal(
+    (
+      await chat(thread + "/messages", owner, "POST", {
+        ...message,
+        body: "Different",
+      })
+    ).status,
+    409,
+  );
+  let update;
+  do {
+    update = await reader.read();
+    assert.equal(update.done, false);
+  } while (!update.value.includes("event: update"));
+  const { messages } = await (await chat(thread, peer)).json();
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].body, message.body);
+  assert.equal(messages[0].own, false);
+  const found = await (await search(peer, "synthetic message")).json();
+  assert.equal(found.items.length, 1);
+  assert.equal(found.items[0].kind, "message");
+  assert.equal(found.items[0].thread_id, id);
+  assert.equal(found.items[0].title, message.body);
+  assert.equal(found.items[0].sequence, 1);
+  assert.deepEqual(
+    (
+      await (
+        await search(peer, "synthetic message", w, "6:" + found.items[0].id)
+      ).json()
+    ).items,
+    [],
+  );
+  assert.deepEqual(
+    (await (await search(uninvited, "synthetic message")).json()).items,
+    [],
+  );
+  assert.equal((await search(otherTenant, "synthetic message")).status, 403);
+  assert.deepEqual(
+    (
+      await (
+        await search(otherTenant, "synthetic message", otherTenant.workspace)
+      ).json()
+    ).items,
+    [],
+  );
+  assert.deepEqual((await (await search(owner, " ")).json()).items, []);
+
+  const react = (actor, patch = {}) =>
+    chat(thread + "/reactions", actor, "PUT", {
+      seq: 1,
+      code: "like",
+      enabled: true,
+      ...patch,
+    });
+  assert.equal((await react(uninvited)).status, 404);
+  assert.equal((await react(otherTenant)).status, 403);
+  assert.equal((await react(owner, { code: "unknown" })).status, 400);
+  assert.equal((await react(owner, { seq: 999 })).status, 404);
+  const repeated = await Promise.all([react(owner), react(owner)]);
+  for (const response of repeated) {
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      reactions: [{ code: "like", count: 1, mine: true }],
+    });
+  }
+  do {
+    update = await reader.read();
+    assert.equal(update.done, false);
+  } while (!update.value.includes("event: update"));
+  assert.doesNotMatch(update.value, /Synthetic message|like/);
+  assert.deepEqual(
+    (await (await chat(thread, peer)).json()).messages[0].reactions,
+    [{ code: "like", count: 1, mine: false }],
+  );
+  assert.deepEqual(await (await react(peer)).json(), {
+    reactions: [{ code: "like", count: 2, mine: true }],
+  });
+  assert.deepEqual(await (await react(owner, { enabled: false })).json(), {
+    reactions: [{ code: "like", count: 1, mine: false }],
+  });
+  const inbox = "me/notifications?source=chat&workspace=" + w;
+  const {
+    items: [notification],
+  } = await (await api(inbox, peer)).json();
+  assert.equal(notification.resource_id, id);
+  assert.equal(notification.is_read, false);
+  assert.equal(JSON.stringify(notification).includes(message.body), false);
+  assert.deepEqual((await (await api(inbox, uninvited)).json()).items, []);
+  const acknowledgement =
+    "me/notifications/chat/" + notification.id + "/read?workspace=" + w;
+  assert.equal((await api(acknowledgement, uninvited, "PUT")).status, 404);
+  assert.equal((await api(acknowledgement, peer, "PUT")).status, 204);
+  assert.equal((await (await api(inbox, peer)).json()).items[0].is_read, true);
+
+  await t.test(
+    "PROJ-02 and P1 Chat · project conversations follow the live roster",
+    async () => {
+      const project = overview.projects[0];
+      assert.ok(project?.can_manage);
+      async function projectConversation(actor) {
+        const response = await chat("/threads", actor);
+        assert.equal(response.status, 200);
+        return (await response.json()).items.find(
+          (item) => item.project_id === project.id,
+        );
+      }
+
+      const [first, duplicate] = await Promise.all([
+        projectConversation(owner),
+        projectConversation(owner),
+      ]);
+      assert.ok(first);
+      assert.equal(first.id, duplicate.id);
+      assert.equal(first.title, project.name);
+      const room = "/threads/" + first.id;
+      const projectPath = "workspaces/" + w + "/projects/" + project.id;
+      assert.equal((await api(projectPath + "/details", peer)).status, 200);
+      assert.equal(await projectConversation(peer), undefined);
+      assert.equal((await chat(room, peer)).status, 404);
+      assert.equal((await chat(room, otherTenant)).status, 403);
+
+      const team = await (await api(projectPath + "/team", owner)).json();
+      assert.ok(Number.isInteger(team.version));
+      const changeMember = (role, version) =>
+        api(projectPath + "/members/" + peer.id, owner, "PUT", {
+          role,
+          version,
+        });
+      const added = await changeMember("member", team.version);
+      assert.equal(added.status, 200);
+      const { version } = await added.json();
+      assert.equal((await projectConversation(peer)).id, first.id);
+      assert.equal(
+        (await chat(room + "/membership", peer, "DELETE")).status,
+        404,
+      );
+      const sent = await chat(room + "/messages", owner, "POST", {
+        id: randomUUID(),
+        body: "Synthetic project discussion",
+      });
+      assert.equal(sent.status, 201);
+      const { seq } = await sent.json();
+      const projectPage = await (await chat(room, peer)).json();
+      assert.equal(projectPage.thread.project_id, project.id);
+      assert.equal(
+        projectPage.messages[0].body,
+        "Synthetic project discussion",
+      );
+      assert.equal(
+        (await (await search(peer, "synthetic project discussion")).json())
+          .items[0].thread_id,
+        first.id,
+      );
+      const projectNotice = (await (await api(inbox, peer)).json()).items.find(
+        (item) => item.resource_id === first.id,
+      );
+      assert.ok(projectNotice);
+      assert.equal(projectNotice.is_read, false);
+      assert.equal(
+        (await chat(room + "/read", peer, "PUT", { seq })).status,
+        204,
+      );
+      const readNotice = (await (await api(inbox, peer)).json()).items.find(
+        (item) => item.resource_id === first.id,
+      );
+      assert.equal(readNotice.is_read, true);
+      assert.equal((await chat(room, uninvited)).status, 404);
+
+      const stream = await fetch(
+        chatOrigin + "/api/chat/v1/workspaces/" + w + "/events",
+        {
+          headers: { cookie: peer.cookie },
+          signal: AbortSignal.timeout(8000),
+        },
+      );
+      assert.equal(stream.status, 200);
+      const events = stream.body
+        .pipeThrough(new TextDecoderStream())
+        .getReader();
+      try {
+        assert.match((await events.read()).value, /event: update/);
+        const removed = await changeMember("removed", version);
+        assert.equal(removed.status, 200);
+        let next;
+        do {
+          next = await events.read();
+          assert.equal(next.done, false);
+        } while (!next.value.includes("event: update"));
+      } finally {
+        await events.cancel();
+      }
+      assert.equal(await projectConversation(peer), undefined);
+      assert.deepEqual(
+        (await (await search(peer, "synthetic project discussion")).json())
+          .items,
+        [],
+      );
+      assert.equal((await chat(room, peer)).status, 404);
+      assert.equal(
+        (await chat(room + "/read", peer, "PUT", { seq })).status,
+        404,
+      );
+      assert.equal(
+        (
+          await chat(room + "/messages", peer, "POST", {
+            id: randomUUID(),
+            body: "Denied",
+          })
+        ).status,
+        404,
+      );
+      assert.ok(
+        !(await (await api(inbox, peer)).json()).items.some(
+          (item) => item.resource_id === first.id,
+        ),
+      );
+      assert.equal(
+        (
+          await api(
+            "me/notifications/chat/" +
+              projectNotice.id +
+              "/read?workspace=" +
+              w,
+            peer,
+            "PUT",
+          )
+        ).status,
+        404,
+      );
+      assert.equal((await chat(thread, peer)).status, 200);
+      assert.equal((await chat(room, owner)).status, 200);
+    },
+  );
+
+  const group = await chat("/threads", owner, "POST", {
+    id: randomUUID(),
+    title: "Gruppo di prova",
+    members: [peer.id, uninvited.id],
+  });
+  assert.equal(group.status, 201);
+  const groupPath = "/threads/" + (await group.json()).id;
+  assert.equal(
+    (await chat(groupPath + "/membership", uninvited, "DELETE")).status,
+    204,
+  );
+  assert.equal(
+    (await chat(groupPath + "/membership", uninvited, "DELETE")).status,
+    204,
+  );
+  assert.equal((await chat(groupPath, uninvited)).status, 404);
+
+  await admin.query(
+    "UPDATE memberships SET active=false,revoked_at=now() WHERE workspace_id=$1 AND user_id=$2",
+    [w, peer.id],
+  );
+  assert.equal((await chat(thread, peer)).status, 403);
+  let event;
+  do {
+    event = await reader.read();
+    assert.equal(event.done, false);
+  } while (!event.value.includes("event: revoked"));
+  await reader.cancel();
+  assert.equal(
+    (
+      await chat(thread + "/messages", owner, "POST", {
+        id: randomUUID(),
+        body: "No recipient",
+      })
+    ).status,
+    409,
+  );
+
+  const setting = "workspaces/" + w + "/admin/modules/chat";
+  assert.equal(
+    (await api(setting, owner, "PUT", { enabled: false, revision: 0 })).status,
+    200,
+  );
+  assert.equal((await chat(thread, owner)).status, 403);
+  assert.deepEqual(
+    (await (await search(owner, "synthetic message")).json()).items,
+    [],
+  );
+  assert.equal(
+    (await api(setting, owner, "PUT", { enabled: true, revision: 1 })).status,
+    200,
+  );
+  const coreStopped = once(core, "exit");
+  core.kill();
+  await coreStopped;
+  assert.equal((await chat(thread, owner)).status, 200);
+  const stopped = once(service, "exit");
+  service.kill();
+  await stopped;
+  service = launch("services/chat/server.mjs", {
+    CHAT_PORT: "55891",
+    CHAT_DATABASE_URL: cluster.chatUrl,
+  });
+  await ready(service, chatOrigin);
+  assert.equal(
+    (await (await chat(thread, owner)).json()).messages[0].body,
+    message.body,
+  );
+});
