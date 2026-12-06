@@ -10,12 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: "24"
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
@@ -49,16 +49,16 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
-      - name: Verify Keycloak OIDC login
+          java-version: "21"
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Verify Keycloak OIDC and recovery email in Chromium
         run: |
           archive="$RUNNER_TEMP/keycloak-26.8.2.tar.gz"
           curl --fail --silent --show-error --location --retry 2 -o "$archive" https://github.com/keycloak/keycloak/releases/download/26.8.2/keycloak-26.8.2.tar.gz
           echo "dd124787283918bc597628887168333465ee2a811a389e0003569e52be7e487f  $archive" | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP"
-          KEYCLOAK_HOME="$RUNNER_TEMP/keycloak-26.8.2" pnpm test:oidc
-      - run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium
+          KEYCLOAK_HOME="$RUNNER_TEMP/keycloak-26.8.2" TEST_OIDC_BROWSER=1 pnpm test:oidc
       - name: Verify browser workflows
         run: |
           pnpm dev > "$RUNNER_TEMP/dashboard.log" 2>&1 &
