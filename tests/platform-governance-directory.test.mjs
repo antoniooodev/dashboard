@@ -14,7 +14,7 @@ test("OWN-02/05 · current Owner discovers delegation scopes and reads minimized
   const directory = await mkdtemp(
     join(tmpdir(), "forma-governance-directory-"),
   );
-  const origin = "http://127.0.0.1:55965";
+  const origin = "http://127.0.0.1:25965";
   let cluster, database, server;
   t.after(async () => {
     if (server?.exitCode === null && server.signalCode === null) {
@@ -26,7 +26,7 @@ test("OWN-02/05 · current Owner discovers delegation scopes and reads minimized
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55964);
+  cluster = await startLocalDatabase(directory, 25964);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -38,7 +38,7 @@ test("OWN-02/05 · current Owner discovers delegation scopes and reads minimized
   server = spawn(process.execPath, ["apps/api/dist/main.js"], {
     env: {
       ...process.env,
-      API_PORT: "55965",
+      API_PORT: "25965",
       DATABASE_URL: cluster.url,
       PUBLIC_ORIGIN: origin,
       DASHBOARD_LOCAL: "1",

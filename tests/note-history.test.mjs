@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("NOTE-04 · the owner pages private revisions and recovers an older document with the current version", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-note-history-"));
-  const origin = "http://127.0.0.1:55832";
+  const origin = "http://127.0.0.1:25832";
   let cluster, child, owner;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -24,7 +24,7 @@ test("NOTE-04 · the owner pages private revisions and recovers an older documen
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55831);
+  cluster = await startLocalDatabase(directory, 25831);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -39,7 +39,7 @@ test("NOTE-04 · the owner pages private revisions and recovers an older documen
       DATABASE_URL: cluster.url,
       DASHBOARD_LOCAL: "1",
       NODE_ENV: "test",
-      API_PORT: "55832",
+      API_PORT: "25832",
       PUBLIC_ORIGIN: origin,
     },
     stdio: ["ignore", "ignore", "inherit"],

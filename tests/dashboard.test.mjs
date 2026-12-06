@@ -12,7 +12,7 @@ import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { startLocalDatabase } from "../scripts/local-database.mjs";
 import { syntheticPdf } from "./helpers/synthetic-pdf.mjs";
 
-const origin = "http://127.0.0.1:54319";
+const origin = "http://127.0.0.1:24319";
 let cluster,
   directory,
   child,
@@ -42,7 +42,7 @@ async function signup() {
 }
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), "forma-test-"));
-  cluster = await startLocalDatabase(directory, 54318);
+  cluster = await startLocalDatabase(directory, 24318);
   client = new pg.Client({ connectionString: cluster.url });
   await client.connect();
   child = spawn(process.execPath, ["apps/api/dist/main.js"], {
@@ -51,7 +51,7 @@ before(async () => {
       DATABASE_URL: cluster.url,
       NODE_ENV: "test",
       DASHBOARD_LOCAL: "1",
-      API_PORT: "54319",
+      API_PORT: "24319",
       PUBLIC_ORIGIN: origin,
     },
     stdio: ["ignore", "ignore", "inherit"],
@@ -96,7 +96,7 @@ test("Migration 012 preserves private note revisions and establishes leads only 
   );
   const credentials = {
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     user: "local_owner",
     password: config.admin,
   };
@@ -1384,7 +1384,7 @@ test("PROJ-02 / TASK-03/04 · delegation, shared task workflow, private notes, a
   );
   const admin = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     user: "local_owner",
     database: "postgres",
     password: config.admin,
@@ -1706,7 +1706,7 @@ test("TASK-01/04 · explicit task sharing on creation preserves live project aut
   );
   const owner = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     user: "local_owner",
     database: "postgres",
     password: config.admin,
@@ -1956,7 +1956,7 @@ test("AUTH-05 and AUTH-08 · bulk session revocation requires fresh authenticati
   );
   const owner = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     user: "local_owner",
     database: "postgres",
     password: config.admin,
@@ -2062,7 +2062,7 @@ test("AC-04 and AUTH-05 · workspace suspension stays local, account suspension 
   );
   const owner = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     user: "local_owner",
     database: "postgres",
     password: config.admin,
@@ -2109,7 +2109,7 @@ test("WS-05 · disabled modules exclude projections and reject new and replayed 
   );
   const owner = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     user: "local_owner",
     database: "postgres",
     password: config.admin,
@@ -2837,7 +2837,7 @@ test("ADM-04 / AUTH-08 / NOTE-03 · authorized workspace team updates control li
   );
   const admin = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     user: "local_owner",
     password: config.admin,
     database: "postgres",
@@ -3125,7 +3125,7 @@ test("NOTE-02 / FILE-01 · private scanned attachment lifecycle", async () => {
   );
   const admin = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     user: "local_owner",
     password: secrets.admin,
     database: "postgres",
@@ -3410,7 +3410,7 @@ test("FILE-01–07 · folders enforce scope, recover versions, index text and sh
   );
   const owner = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     database: "postgres",
     user: "local_owner",
     password: credentials.admin,
@@ -3611,7 +3611,7 @@ test("FILE-05 · delegated retention worker rechecks holds and resumes after int
   const secrets = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
-  const connection = { host: "127.0.0.1", port: 54318, database: "postgres" };
+  const connection = { host: "127.0.0.1", port: 24318, database: "postgres" };
   const admin = new pg.Client({
     ...connection,
     user: "local_owner",
@@ -5013,7 +5013,7 @@ test("PROJ-01 · workspace team metadata follows current team visibility and pro
   );
   const owner = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     user: "local_owner",
     password: config.admin,
     database: "postgres",
@@ -5728,7 +5728,7 @@ test("CAL-01/02 · workspace events require a publisher grant and live workspace
   );
   const admin = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     database: "postgres",
     user: "local_owner",
     password: config.admin,
@@ -5961,7 +5961,7 @@ test("WS-05 and ADM-06 · delegated module changes revoke access and restore exi
   );
   const db = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     user: "local_owner",
     password: configuration.admin,
     database: "postgres",
@@ -6288,7 +6288,7 @@ test("ADM-01 / §5.12 · delegated membership inventory is isolated and rechecks
   );
   const owner = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     user: "local_owner",
     password: config.admin,
     database: "postgres",
@@ -6539,7 +6539,7 @@ test("ADM-05 / FILE-04 · delegated usage reconciles category and lifecycle byte
   );
   const admin = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     user: "local_owner",
     password: config.admin,
     database: "postgres",
@@ -6636,7 +6636,7 @@ test("ADM-02 / AUTH-08 / AC-04 · delegated membership status is versioned, audi
   );
   const owner = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     database: "postgres",
     user: "local_owner",
     password: config.admin,
@@ -6882,7 +6882,7 @@ test("ADM-07 / AUTH-08 / SEC-07 · membership audit reads require a live scoped 
   );
   const owner = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     database: "postgres",
     user: "local_owner",
     password: config.admin,
@@ -7049,7 +7049,7 @@ test("ADM-02 / ADM-07 / AC-04 · terminal revocation preserves the audit and oth
   );
   const owner = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     database: "postgres",
     user: "local_owner",
     password: config.admin,
@@ -7324,7 +7324,7 @@ test("AUTH-02 / ADM-01/02 · invitation issuance, listing and cancellation stay 
   );
   const owner = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     database: "postgres",
     user: "local_owner",
     password: config.admin,
@@ -7395,7 +7395,7 @@ test("ADM-01/07 · invitation filters and cursors apply to the complete authoriz
   );
   const owner = new pg.Client({
     host: "127.0.0.1",
-    port: 54318,
+    port: 24318,
     database: "postgres",
     user: "local_owner",
     password: config.admin,

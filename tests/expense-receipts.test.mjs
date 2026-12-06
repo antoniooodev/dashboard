@@ -24,7 +24,7 @@ test(
   { skip: process.env.TEST_ATTACHMENTS !== "1" },
   async (t) => {
     const directory = await mkdtemp(join(tmpdir(), "forma-finance-receipts-"));
-    const origin = "http://127.0.0.1:55872";
+    const origin = "http://127.0.0.1:25872";
     const endpoint = new URL(process.env.S3_ENDPOINT);
     assert.ok(["localhost", "127.0.0.1"].includes(endpoint.hostname));
     const Bucket = "finance-receipts-" + randomUUID();
@@ -67,7 +67,7 @@ test(
     });
     await storage.send(new CreateBucketCommand({ Bucket }));
     bucketCreated = true;
-    cluster = await startLocalDatabase(directory, 55871);
+    cluster = await startLocalDatabase(directory, 25871);
     const credentials = JSON.parse(
       await readFile(join(directory, "database.json"), "utf8"),
     );
@@ -82,7 +82,7 @@ test(
         DATABASE_URL: cluster.url,
         NODE_ENV: "test",
         DASHBOARD_LOCAL: "1",
-        API_PORT: "55872",
+        API_PORT: "25872",
         PUBLIC_ORIGIN: origin,
         S3_BUCKET: Bucket,
       },

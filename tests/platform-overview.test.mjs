@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("OWN-04/05 · only the current Owner with MFA sees minimized platform indicators", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-platform-overview-"));
-  const origin = "http://127.0.0.1:55959";
+  const origin = "http://127.0.0.1:25959";
   let cluster, child, migration, runtime;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -24,7 +24,7 @@ test("OWN-04/05 · only the current Owner with MFA sees minimized platform indic
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55958);
+  cluster = await startLocalDatabase(directory, 25958);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -38,7 +38,7 @@ test("OWN-04/05 · only the current Owner with MFA sees minimized platform indic
     env: {
       ...process.env,
       DATABASE_URL: cluster.url,
-      API_PORT: "55959",
+      API_PORT: "25959",
       PUBLIC_ORIGIN: origin,
       DASHBOARD_LOCAL: "1",
       NODE_ENV: "test",

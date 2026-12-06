@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("OWN-02, AUTH-08, and AC-04 · platform role changes preserve local capability boundaries", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-workspace-roles-"));
-  const origin = "http://127.0.0.1:55963";
+  const origin = "http://127.0.0.1:25963";
   let cluster, service, db, blocker, runtime;
   t.after(async () => {
     if (service?.exitCode === null && service.signalCode === null) {
@@ -24,7 +24,7 @@ test("OWN-02, AUTH-08, and AC-04 · platform role changes preserve local capabil
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55962);
+  cluster = await startLocalDatabase(directory, 25962);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -39,7 +39,7 @@ test("OWN-02, AUTH-08, and AC-04 · platform role changes preserve local capabil
     env: {
       ...process.env,
       DATABASE_URL: cluster.url,
-      API_PORT: "55963",
+      API_PORT: "25963",
       PUBLIC_ORIGIN: origin,
       DASHBOARD_LOCAL: "1",
       NODE_ENV: "test",

@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("AUTH-06 and §5.10 · personal notice preferences filter read paths and preserve access and receipts", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-notice-preferences-"));
-  const origin = "http://127.0.0.1:55742";
+  const origin = "http://127.0.0.1:25742";
   let cluster, child, owner;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -24,7 +24,7 @@ test("AUTH-06 and §5.10 · personal notice preferences filter read paths and pr
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55741);
+  cluster = await startLocalDatabase(directory, 25741);
   const credentials = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -39,7 +39,7 @@ test("AUTH-06 and §5.10 · personal notice preferences filter read paths and pr
       DATABASE_URL: cluster.url,
       NODE_ENV: "test",
       DASHBOARD_LOCAL: "1",
-      API_PORT: "55742",
+      API_PORT: "25742",
       PUBLIC_ORIGIN: origin,
     },
     stdio: ["ignore", "ignore", "inherit"],

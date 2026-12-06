@@ -12,8 +12,8 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("P1 §16 · workspace chat scopes conversations, notifications and streams to live participants", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-chat-"));
-  const origin = "http://127.0.0.1:55890";
-  const chatOrigin = "http://127.0.0.1:55891";
+  const origin = "http://127.0.0.1:25890";
+  const chatOrigin = "http://127.0.0.1:25891";
   const processes = [];
   let cluster, admin, chatLogin;
   t.after(async () => {
@@ -28,7 +28,7 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55889, { enableChat: true });
+  cluster = await startLocalDatabase(directory, 25889, { enableChat: true });
   const credentials = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -53,14 +53,14 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
     return child;
   }
   const core = launch("apps/api/dist/main.js", {
-    API_PORT: "55890",
+    API_PORT: "25890",
     DATABASE_URL: cluster.url,
     DASHBOARD_LOCAL: "1",
     CHAT_SERVICE_ENABLED: "1",
     LOCAL_CHAT_FIXTURES: "1",
   });
   let service = launch("services/chat/server.mjs", {
-    CHAT_PORT: "55891",
+    CHAT_PORT: "25891",
     CHAT_DATABASE_URL: cluster.chatUrl,
   });
   async function ready(child, base) {
@@ -479,7 +479,7 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
   service.kill();
   await stopped;
   service = launch("services/chat/server.mjs", {
-    CHAT_PORT: "55891",
+    CHAT_PORT: "25891",
     CHAT_DATABASE_URL: cluster.chatUrl,
   });
   await ready(service, chatOrigin);

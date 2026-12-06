@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("FILE-05 and AC-03 · library trash pages and restores files within current folder permissions", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-storage-trash-"));
-  const origin = "http://127.0.0.1:55825";
+  const origin = "http://127.0.0.1:25825";
   let child, cluster, owner;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -24,7 +24,7 @@ test("FILE-05 and AC-03 · library trash pages and restores files within current
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55824);
+  cluster = await startLocalDatabase(directory, 25824);
   const credentials = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -39,7 +39,7 @@ test("FILE-05 and AC-03 · library trash pages and restores files within current
       DATABASE_URL: cluster.url,
       NODE_ENV: "test",
       DASHBOARD_LOCAL: "1",
-      API_PORT: "55825",
+      API_PORT: "25825",
       PUBLIC_ORIGIN: origin,
       // Listing and restoring existing metadata require no object-store or scanner I/O.
       S3_ENDPOINT: "http://127.0.0.1:1",

@@ -14,7 +14,7 @@ test("CAL-02/03 · organizer changes invitations with the event revision and liv
   const directory = await mkdtemp(
     join(tmpdir(), "forma-calendar-invitations-"),
   );
-  const origin = "http://127.0.0.1:55874";
+  const origin = "http://127.0.0.1:25874";
   let cluster, apiProcess, owner, runtime;
   t.after(async () => {
     if (apiProcess?.exitCode === null && apiProcess.signalCode === null) {
@@ -26,7 +26,7 @@ test("CAL-02/03 · organizer changes invitations with the event revision and liv
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55873);
+  cluster = await startLocalDatabase(directory, 25873);
   const credentials = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -42,7 +42,7 @@ test("CAL-02/03 · organizer changes invitations with the event revision and liv
       DATABASE_URL: cluster.url,
       NODE_ENV: "test",
       DASHBOARD_LOCAL: "1",
-      API_PORT: "55874",
+      API_PORT: "25874",
       PUBLIC_ORIGIN: origin,
     },
     stdio: ["ignore", "ignore", "inherit"],

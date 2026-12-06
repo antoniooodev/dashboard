@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace scope, revisions and exact totals", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-expenses-"));
-  const origin = "http://127.0.0.1:55822";
+  const origin = "http://127.0.0.1:25822";
   let cluster, child, owner, runtime;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -24,7 +24,7 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55821);
+  cluster = await startLocalDatabase(directory, 25821);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -40,7 +40,7 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
       DATABASE_URL: cluster.url,
       DASHBOARD_LOCAL: "1",
       NODE_ENV: "test",
-      API_PORT: "55822",
+      API_PORT: "25822",
       PUBLIC_ORIGIN: origin,
     },
     stdio: ["ignore", "ignore", "inherit"],

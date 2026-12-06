@@ -19,7 +19,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("ADM-02/07 and SRS §9.4 · offboarding commits company handover without transferring private access", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-offboarding-"));
-  const origin = "http://127.0.0.1:55970";
+  const origin = "http://127.0.0.1:25970";
   const Bucket = "forma-offboarding-" + randomUUID();
   if (process.env.TEST_ATTACHMENTS === "1") {
     const endpoint = new URL(process.env.S3_ENDPOINT);
@@ -63,7 +63,7 @@ test("ADM-02/07 and SRS §9.4 · offboarding commits company handover without tr
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55969);
+  cluster = await startLocalDatabase(directory, 25969);
   const credentials = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -88,7 +88,7 @@ test("ADM-02/07 and SRS §9.4 · offboarding commits company handover without tr
       DASHBOARD_LOCAL: "1",
       DATABASE_URL: cluster.url,
       PUBLIC_ORIGIN: origin,
-      API_PORT: "55970",
+      API_PORT: "25970",
       NODE_ENV: "test",
       ...(process.env.TEST_ATTACHMENTS === "1" && { S3_BUCKET: Bucket }),
     },

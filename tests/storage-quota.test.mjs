@@ -13,7 +13,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("ADM-05/06 and WS-05 · delegated quota changes share reservation locks and record a single audit entry per revision", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-storage-quota-"));
-  const origin = "http://127.0.0.1:55581";
+  const origin = "http://127.0.0.1:25581";
   let child, worker, cluster, owner, reservation;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -30,7 +30,7 @@ test("ADM-05/06 and WS-05 · delegated quota changes share reservation locks and
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55580);
+  cluster = await startLocalDatabase(directory, 25580);
   const credentials = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -46,7 +46,7 @@ test("ADM-05/06 and WS-05 · delegated quota changes share reservation locks and
       DATABASE_URL: cluster.url,
       NODE_ENV: "test",
       DASHBOARD_LOCAL: "1",
-      API_PORT: "55581",
+      API_PORT: "25581",
       PUBLIC_ORIGIN: origin,
       // This test covers quota decisions before object-store and scanner I/O.
       S3_ENDPOINT: "http://127.0.0.1:1",
@@ -352,7 +352,7 @@ test("ADM-05/06 and WS-05 · delegated quota changes share reservation locks and
     env: {
       ...process.env,
       STORAGE_WORKER_DATABASE_URL: workerDatabase.href,
-      STORAGE_WORKER_HEALTH_PORT: "55582",
+      STORAGE_WORKER_HEALTH_PORT: "25582",
       STORAGE_WORKER_INTERVAL_MS: "1000",
       S3_ENDPOINT: "http://127.0.0.1:" + objects.address().port,
       S3_BUCKET: "quota-test",
@@ -389,7 +389,7 @@ test("ADM-05/06 and WS-05 · delegated quota changes share reservation locks and
     true,
   );
   assert.equal(
-    (await fetch("http://127.0.0.1:55582/internal/health/ready")).status,
+    (await fetch("http://127.0.0.1:25582/internal/health/ready")).status,
     200,
   );
   assert.equal((await put("47", 2)).status, 200);

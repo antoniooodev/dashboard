@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("VAULT-01 and SRS §9.4 · Core reports only the exact global subject's active membership", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-vault-context-"));
-  const origin = "http://127.0.0.1:55865";
+  const origin = "http://127.0.0.1:25865";
   const path = "/internal/vault/v1/identity";
   const token = randomBytes(32).toString("hex");
   const browserMode = process.env.TEST_VAULT_CORE_BROWSER === "1";
@@ -41,7 +41,7 @@ test("VAULT-01 and SRS §9.4 · Core reports only the exact global subject's act
     assert.ok(syntheticUser);
   }
   const subject = syntheticUser?.id ?? randomUUID();
-  cluster = await startLocalDatabase(directory, 55864);
+  cluster = await startLocalDatabase(directory, 25864);
   const credentials = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -68,7 +68,7 @@ test("VAULT-01 and SRS §9.4 · Core reports only the exact global subject's act
   child = spawn(process.execPath, ["apps/api/dist/main.js"], {
     env: {
       ...process.env,
-      API_PORT: "55865",
+      API_PORT: "25865",
       PUBLIC_ORIGIN: origin,
       DATABASE_URL: cluster.url,
       DASHBOARD_LOCAL: "1",

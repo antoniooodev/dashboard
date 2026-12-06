@@ -15,7 +15,7 @@ import { smtpSink } from "./helpers/smtp-sink.mjs";
 
 test("AUTH-02 · invitation outbox delivers to SMTP with scoped retries and state checks", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-mail-"));
-  const origin = "http://127.0.0.1:54912";
+  const origin = "http://127.0.0.1:24912";
   const sink = smtpSink();
   let cluster, apiProcess, mailProcess, owner, worker, runtime;
   t.after(async () => {
@@ -42,7 +42,7 @@ test("AUTH-02 · invitation outbox delivers to SMTP with scoped retries and stat
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 54911);
+  cluster = await startLocalDatabase(directory, 24911);
   const credentials = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -82,7 +82,7 @@ test("AUTH-02 · invitation outbox delivers to SMTP with scoped retries and stat
       DATABASE_URL: cluster.url,
       NODE_ENV: "test",
       DASHBOARD_LOCAL: "1",
-      API_PORT: "54912",
+      API_PORT: "24912",
       PUBLIC_ORIGIN: origin,
       INVITATION_MAIL_TOKEN_KEY: mailEnv.INVITATION_MAIL_TOKEN_KEY,
     },
@@ -248,7 +248,7 @@ test("AUTH-02 · invitation outbox delivers to SMTP with scoped retries and stat
   apiProcess.kill();
   await apiStopped;
   mailProcess = spawn(process.execPath, ["services/invitations/worker.mjs"], {
-    env: { ...process.env, ...mailEnv, INVITATION_MAIL_HEALTH_PORT: "54913" },
+    env: { ...process.env, ...mailEnv, INVITATION_MAIL_HEALTH_PORT: "24913" },
     stdio: ["ignore", "ignore", "inherit"],
   });
   let delivered;
@@ -266,7 +266,7 @@ test("AUTH-02 · invitation outbox delivers to SMTP with scoped retries and stat
   assert.ok(delivered);
   assert.equal(sink.messages.at(-1)?.recipient, "scheduled@example.invalid");
   assert.equal(
-    (await fetch("http://127.0.0.1:54913/internal/health/ready")).status,
+    (await fetch("http://127.0.0.1:24913/internal/health/ready")).status,
     200,
   );
 });

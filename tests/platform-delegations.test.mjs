@@ -14,7 +14,7 @@ test("OWN-02 and AC-04 · the current Owner manages only explicit expiring platf
   const directory = await mkdtemp(
     join(tmpdir(), "forma-platform-delegations-"),
   );
-  const origin = "http://127.0.0.1:55949";
+  const origin = "http://127.0.0.1:25949";
   const path = "/platform/delegations/";
   let cluster, child, migrationOwner, runtime;
   t.after(async () => {
@@ -27,7 +27,7 @@ test("OWN-02 and AC-04 · the current Owner manages only explicit expiring platf
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55948);
+  cluster = await startLocalDatabase(directory, 25948);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -41,7 +41,7 @@ test("OWN-02 and AC-04 · the current Owner manages only explicit expiring platf
     env: {
       ...process.env,
       DATABASE_URL: cluster.url,
-      API_PORT: "55949",
+      API_PORT: "25949",
       PUBLIC_ORIGIN: origin,
       DASHBOARD_LOCAL: "1",
       NODE_ENV: "test",

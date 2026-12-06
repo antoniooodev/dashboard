@@ -14,8 +14,8 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live admission", async (t) => {
   const temp = await mkdtemp(join(tmpdir(), "forma-meetings-"));
-  const origin = "http://127.0.0.1:55876";
-  const apiOrigin = "http://127.0.0.1:55878";
+  const origin = "http://127.0.0.1:25876";
+  const apiOrigin = "http://127.0.0.1:25878";
   const media = process.env.TEST_MEETINGS_SFU_URL;
   let cluster, admin, browser, workerDb;
   const children = [];
@@ -35,7 +35,7 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
     await cluster?.stop();
     await rm(temp, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(temp, 55877, {
+  cluster = await startLocalDatabase(temp, 25877, {
     enableMeetingWorker: true,
   });
   const credentials = JSON.parse(
@@ -54,7 +54,7 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
         NODE_ENV: "test",
         DATABASE_URL: cluster.url,
         PUBLIC_ORIGIN: origin,
-        API_PORT: "55878",
+        API_PORT: "25878",
         MEETINGS_SFU_URL: media || "http://127.0.0.1:1",
         MEETINGS_API_KEY:
           process.env.TEST_MEETINGS_API_KEY || "isolated-calendar-test",
@@ -422,7 +422,7 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
         env: {
           ...process.env,
           MEETINGS_WORKER_DATABASE_URL: cluster.meetingsWorkerUrl,
-          MEETINGS_WORKER_HEALTH_PORT: "55879",
+          MEETINGS_WORKER_HEALTH_PORT: "25879",
           MEETINGS_SFU_URL: "http://127.0.0.1:" + sfu.address().port,
           MEETINGS_API_KEY: "synthetic",
           MEETINGS_API_SECRET: randomUUID() + randomUUID(),
@@ -451,7 +451,7 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
       0,
     );
     assert.equal(
-      (await fetch("http://127.0.0.1:55879/internal/health/ready")).status,
+      (await fetch("http://127.0.0.1:25879/internal/health/ready")).status,
       200,
     );
     return;
@@ -470,7 +470,7 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
             "-H",
             "127.0.0.1",
             "-p",
-            "55876",
+            "25876",
           ],
           {
             env: {

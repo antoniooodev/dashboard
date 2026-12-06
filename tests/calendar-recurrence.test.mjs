@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("CAL-05 and AC-08 · recurring events preserve local time, permissions and individual exceptions", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-recurrence-"));
-  const origin = "http://127.0.0.1:55897";
+  const origin = "http://127.0.0.1:25897";
   let cluster, child, admin;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -24,7 +24,7 @@ test("CAL-05 and AC-08 · recurring events preserve local time, permissions and 
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55896);
+  cluster = await startLocalDatabase(directory, 25896);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -39,7 +39,7 @@ test("CAL-05 and AC-08 · recurring events preserve local time, permissions and 
       PUBLIC_ORIGIN: origin,
       NODE_ENV: "test",
       DASHBOARD_LOCAL: "1",
-      API_PORT: "55897",
+      API_PORT: "25897",
       DATABASE_URL: cluster.url,
     },
     stdio: ["ignore", "ignore", "inherit"],

@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("ADM-07 · workspace configuration audit scopes reads and paginates committed changes", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-settings-audit-"));
-  const origin = "http://127.0.0.1:55627";
+  const origin = "http://127.0.0.1:25627";
   let cluster, child, owner, runtime;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -24,7 +24,7 @@ test("ADM-07 · workspace configuration audit scopes reads and paginates committ
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55626);
+  cluster = await startLocalDatabase(directory, 25626);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -40,7 +40,7 @@ test("ADM-07 · workspace configuration audit scopes reads and paginates committ
       DATABASE_URL: cluster.url,
       NODE_ENV: "test",
       DASHBOARD_LOCAL: "1",
-      API_PORT: "55627",
+      API_PORT: "25627",
       PUBLIC_ORIGIN: origin,
       // Quota metadata changes require storage configuration and do not access storage.
       S3_ENDPOINT: "http://127.0.0.1:1",

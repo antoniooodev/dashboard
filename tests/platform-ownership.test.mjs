@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("OWN-02 and AC-04 · platform Owner succession preserves one Owner and independent workspace access", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-platform-owner-"));
-  const origin = "http://127.0.0.1:55961";
+  const origin = "http://127.0.0.1:25961";
   const ownership = "platform/ownership";
   const connections = [];
   let cluster, service;
@@ -26,7 +26,7 @@ test("OWN-02 and AC-04 · platform Owner succession preserves one Owner and inde
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55960);
+  cluster = await startLocalDatabase(directory, 25960);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -36,7 +36,7 @@ test("OWN-02 and AC-04 · platform Owner succession preserves one Owner and inde
     env: {
       ...process.env,
       DATABASE_URL: cluster.url,
-      API_PORT: "55961",
+      API_PORT: "25961",
       PUBLIC_ORIGIN: origin,
       DASHBOARD_LOCAL: "1",
       NODE_ENV: "test",

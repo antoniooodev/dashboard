@@ -83,7 +83,7 @@ test("AUTH-07 and SEC-01 · trusted-source auth limits are atomic and scoped", a
   await once(provider, "listening");
   issuer = "https://127.0.0.1:" + provider.address().port;
 
-  database = await startLocalDatabase(directory, 55719);
+  database = await startLocalDatabase(directory, 25719);
   const credentials = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -140,7 +140,7 @@ test("AUTH-07 and SEC-01 · trusted-source auth limits are atomic and scoped", a
 
   const firstSource = "192.0.2.21";
   const secondSource = "2001:db8::a";
-  const unconfigured = await launch(55720, false);
+  const unconfigured = await launch(25720, false);
   const disabledRequests = await Promise.all(
     Array.from({ length: 31 }, () =>
       unconfigured("login", { source: "invalid", forwarding: firstSource }),
@@ -152,8 +152,8 @@ test("AUTH-07 and SEC-01 · trusted-source auth limits are atomic and scoped", a
     0,
   );
 
-  const one = await launch(55721, true);
-  const two = await launch(55722, true);
+  const one = await launch(25721, true);
+  const two = await launch(25722, true);
   assert.equal((await one("login", { forwarding: firstSource })).status, 503);
   assert.equal(
     (await one("login", { source: "192.0.2.21, 192.0.2.22" })).status,

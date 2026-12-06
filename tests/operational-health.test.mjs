@@ -10,7 +10,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("§14.2 P0 · internal liveness and database readiness tolerate database interruption", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-health-"));
-  const origin = "http://127.0.0.1:55835";
+  const origin = "http://127.0.0.1:25835";
   let cluster, child;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -22,11 +22,11 @@ test("§14.2 P0 · internal liveness and database readiness tolerate database in
     await rm(directory, { recursive: true, force: true });
   });
 
-  cluster = await startLocalDatabase(directory, 55834);
+  cluster = await startLocalDatabase(directory, 25834);
   child = spawn(process.execPath, ["apps/api/dist/main.js"], {
     env: {
       ...process.env,
-      API_PORT: "55835",
+      API_PORT: "25835",
       PUBLIC_ORIGIN: origin,
       DATABASE_URL: cluster.url,
       DASHBOARD_LOCAL: "1",
@@ -64,6 +64,6 @@ test("§14.2 P0 · internal liveness and database readiness tolerate database in
   await probe("live", 200, { status: "ok" });
   await probe("ready", 503, { status: "unavailable" });
 
-  cluster = await startLocalDatabase(directory, 55834);
+  cluster = await startLocalDatabase(directory, 25834);
   await probe("ready", 200, { status: "ok" });
 });

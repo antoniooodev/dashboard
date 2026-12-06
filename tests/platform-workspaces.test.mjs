@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("WS-01, OWN-01 and AUTH-08 · scoped workspace lifecycle preserves independent memberships", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-workspace-lifecycle-"));
-  const origin = "http://127.0.0.1:55941";
+  const origin = "http://127.0.0.1:25941";
   const platform = "platform/workspaces";
   let cluster, child, owner, runtime;
   t.after(async () => {
@@ -25,7 +25,7 @@ test("WS-01, OWN-01 and AUTH-08 · scoped workspace lifecycle preserves independ
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55940);
+  cluster = await startLocalDatabase(directory, 25940);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -39,7 +39,7 @@ test("WS-01, OWN-01 and AUTH-08 · scoped workspace lifecycle preserves independ
     env: {
       ...process.env,
       DATABASE_URL: cluster.url,
-      API_PORT: "55941",
+      API_PORT: "25941",
       PUBLIC_ORIGIN: origin,
       DASHBOARD_LOCAL: "1",
       NODE_ENV: "test",
