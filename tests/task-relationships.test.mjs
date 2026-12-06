@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize recurring milestones", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-task-relationships-"));
-  const origin = "http://127.0.0.1:55823";
+  const origin = "http://127.0.0.1:55827";
   let cluster, child, provisioning;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -24,7 +24,7 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55822);
+  cluster = await startLocalDatabase(directory, 55826);
   const credentials = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -45,7 +45,7 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
       ...process.env,
       DASHBOARD_LOCAL: "1",
       NODE_ENV: "test",
-      API_PORT: "55823",
+      API_PORT: "55827",
       PUBLIC_ORIGIN: origin,
       DATABASE_URL: cluster.url,
     },
