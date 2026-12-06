@@ -1073,6 +1073,8 @@ try {
     account_id: platformOwnerId,
     name: "Synthetic user",
     event_reminders: true,
+    event_reminder_minutes: 15,
+    event_quiet_hours: null,
     task_deadline_notices: true,
     calendar_notices: true,
     task_assignment_notices: true,
