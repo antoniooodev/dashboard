@@ -228,11 +228,16 @@ export function SecurityCenter({
                 </>
               )}
               {data.canChangeRecoveryEmail && (
-                <div className="settings-row">
+                <div
+                  className="settings-row"
+                  role="group"
+                  aria-labelledby="sec-recovery"
+                  aria-describedby="sec-recovery-help"
+                >
                   <span className="settings-label">
                     <Mail size={16} aria-hidden="true" />
-                    Email di recupero
-                    <small>
+                    <span id="sec-recovery">Email di recupero</span>
+                    <small id="sec-recovery-help">
                       La nuova email diventa attiva dopo la conferma del link.
                     </small>
                   </span>
