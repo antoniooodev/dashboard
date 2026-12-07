@@ -1,14 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/inter/wght.css";
+import "@fontsource-variable/host-grotesk/wght.css";
+import "@fontsource/fragment-mono/400.css";
 import "./global.css";
+import { IslandProvider } from "./island";
 export const metadata: Metadata = {
   title: "Forma · Workspace",
   description: "Dashboard operativa del workspace",
 };
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f7f8" },
-    { media: "(prefers-color-scheme: dark)", color: "#0c0c0e" },
+    { media: "(prefers-color-scheme: light)", color: "#f3f4f5" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0c0e" },
   ],
 };
 // Applies the stored or system theme before first paint. The dashboard
@@ -20,7 +22,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <IslandProvider>{children}</IslandProvider>
+      </body>
     </html>
   );
 }

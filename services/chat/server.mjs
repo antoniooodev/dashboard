@@ -1,0 +1,298 @@
+import { createHash } from "node:crypto";
+import { setTimeout as wait } from "node:timers/promises";
+import express from "express";
+import pg from "pg";
+
+const port = Number(process.env.CHAT_PORT ?? 4331);
+const database = process.env.CHAT_DATABASE_URL;
+const origin = new URL(process.env.PUBLIC_ORIGIN);
+const prefix = "/api/chat/v1/workspaces/:workspace";
+if (
+  !database ||
+  !Number.isInteger(port) ||
+  port < 1 ||
+  port > 65535 ||
+  origin.origin !== process.env.PUBLIC_ORIGIN ||
+  (origin.protocol !== "https:" &&
+    (process.env.NODE_ENV === "production" ||
+      origin.hostname !== "127.0.0.1" ||
+      origin.protocol !== "http:"))
+)
+  throw new Error(
+    "Configure a restricted Chat database login, port and public origin.",
+  );
+
+const pool = new pg.Pool({
+  connectionString: database,
+  max: 8,
+  statement_timeout: 4000,
+  connectionTimeoutMillis: 2500,
+});
+pool.on("error", () =>
+  console.warn("An idle Chat database connection closed."),
+);
+async function checkDatabase() {
+  const {
+    rows: [role],
+  } = await pool.query(`
+    SELECT NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)
+      AND NOT pg_has_role(current_user,'dashboard_runtime','MEMBER')
+      AND NOT has_table_privilege(current_user,'public.sessions','SELECT')
+      AND NOT has_table_privilege(current_user,'public.chat_messages','SELECT,INSERT,UPDATE,DELETE')
+      AND NOT has_table_privilege(current_user,'public.chat_reactions','SELECT,INSERT,UPDATE,DELETE')
+      AND has_function_privilege(current_user,'public.list_chat_threads(uuid,text,uuid)','EXECUTE')
+      AND has_function_privilege(current_user,'public.chat_event_revision(uuid,text)','EXECUTE')
+      AND has_function_privilege(current_user,'public.set_chat_reaction(uuid,text,uuid,integer,text,boolean)','EXECUTE') AS allowed
+    FROM pg_roles WHERE rolname=current_user`);
+  if (!role?.allowed)
+    throw new Error("A restricted Chat database role is required.");
+}
+await checkDatabase();
+
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const app = express();
+const stop = new AbortController();
+let activeStreams = 0;
+const errors = { PT400: 400, PT401: 401, 42501: 403, PT404: 404, PT409: 409 };
+app.disable("x-powered-by");
+app.use((_req, res, next) => {
+  res.set({
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+  next();
+});
+app.get("/internal/health/live", (_req, res) => res.json({ status: "ok" }));
+app.get("/internal/health/ready", async (_req, res) => {
+  try {
+    await checkDatabase();
+    res.json({ status: "ok" });
+  } catch {
+    res.status(503).json({ status: "unavailable" });
+  }
+});
+
+app.use(
+  prefix,
+  (req, res, next) => {
+    if (!uuid.test(req.params.workspace)) return res.sendStatus(400);
+    if (
+      (req.headers.origin && req.headers.origin !== origin.origin) ||
+      (!["GET", "HEAD"].includes(req.method) &&
+        req.headers.origin !== origin.origin)
+    )
+      return res.sendStatus(403);
+    const cookie = (req.headers.cookie ?? "")
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("forma_session="))
+      ?.slice("forma_session=".length);
+    if (!cookie) return res.sendStatus(401);
+    res.locals.digest = createHash("sha256").update(cookie).digest("hex");
+    next();
+  },
+  express.json({ limit: "24kb" }),
+);
+
+async function chat(req, res, sql, values = []) {
+  const {
+    rows: [row],
+  } = await pool.query(sql, [
+    req.params.workspace,
+    res.locals.digest,
+    ...values,
+  ]);
+  return row.result;
+}
+
+app.get(prefix + "/threads", async (req, res) => {
+  const before = req.query.before;
+  if (
+    before !== undefined &&
+    (typeof before !== "string" || !uuid.test(before))
+  )
+    return res.sendStatus(400);
+  const rows = await chat(
+    req,
+    res,
+    "SELECT list_chat_threads($1,$2,$3) AS result",
+    [before ?? null],
+  );
+  res.json({
+    items: rows.slice(0, 50),
+    next: rows.length > 50 ? rows[49].id : null,
+  });
+});
+app.get(prefix + "/members", async (req, res) => {
+  const search = req.query.q ?? "";
+  if (
+    typeof search !== "string" ||
+    search.length > 100 ||
+    search.includes("\0")
+  )
+    return res.sendStatus(400);
+  res.json({
+    items: await chat(
+      req,
+      res,
+      "SELECT list_chat_members($1,$2,$3) AS result",
+      [search.trim()],
+    ),
+  });
+});
+app.post(prefix + "/threads", async (req, res) => {
+  const { id, title = null, members } = req.body ?? {};
+  if (
+    typeof id !== "string" ||
+    !uuid.test(id) ||
+    (title !== null &&
+      (typeof title !== "string" ||
+        title.length > 100 ||
+        !title.trim() ||
+        title.includes("\0"))) ||
+    !Array.isArray(members) ||
+    members.length < 1 ||
+    members.length > 19 ||
+    members.some((member) => typeof member !== "string" || !uuid.test(member))
+  )
+    return res.sendStatus(400);
+  const thread = await chat(
+    req,
+    res,
+    "SELECT create_chat_thread($1,$2,$3,$4,$5) AS result",
+    [id, title, members],
+  );
+  res.status(201).json({ id: thread });
+});
+
+app.param("thread", (_req, res, next, value) =>
+  uuid.test(value) ? next() : res.sendStatus(400),
+);
+app.get(prefix + "/threads/:thread", async (req, res) => {
+  const before = req.query.before;
+  if (
+    before !== undefined &&
+    (typeof before !== "string" ||
+      !/^[1-9]\d{0,9}$/.test(before) ||
+      Number(before) > 2147483647)
+  )
+    return res.sendStatus(400);
+  const { thread, messages } = await chat(
+    req,
+    res,
+    "SELECT read_chat_thread($1,$2,$3,$4) AS result",
+    [req.params.thread, before ?? null],
+  );
+  res.json({
+    thread,
+    messages: messages.slice(0, 50),
+    next: messages.length > 50 ? messages[49].seq : null,
+  });
+});
+app.post(prefix + "/threads/:thread/messages", async (req, res) => {
+  const { id, body } = req.body ?? {};
+  if (
+    typeof id !== "string" ||
+    !uuid.test(id) ||
+    typeof body !== "string" ||
+    !body.trim() ||
+    body.length > 4000 ||
+    body.includes("\0")
+  )
+    return res.sendStatus(400);
+  const seq = await chat(
+    req,
+    res,
+    "SELECT send_chat_message($1,$2,$3,$4,$5) AS result",
+    [req.params.thread, id, body.trim()],
+  );
+  res.status(201).json({ seq });
+});
+app.put(prefix + "/threads/:thread/read", async (req, res) => {
+  const seq = req.body?.seq;
+  if (!Number.isInteger(seq) || seq < 1 || seq > 2147483647)
+    return res.sendStatus(400);
+  await chat(req, res, "SELECT mark_chat_read($1,$2,$3,$4) AS result", [
+    req.params.thread,
+    seq,
+  ]);
+  res.status(204).end();
+});
+app.put(prefix + "/threads/:thread/reactions", async (req, res) => {
+  const { seq, code, enabled } = req.body ?? {};
+  if (
+    !Number.isInteger(seq) ||
+    seq < 1 ||
+    seq > 2147483647 ||
+    !["like", "heart", "celebrate"].includes(code) ||
+    typeof enabled !== "boolean"
+  )
+    return res.sendStatus(400);
+  const reactions = await chat(
+    req,
+    res,
+    "SELECT set_chat_reaction($1,$2,$3,$4,$5,$6) AS result",
+    [req.params.thread, seq, code, enabled],
+  );
+  res.json({ reactions });
+});
+app.delete(prefix + "/threads/:thread/membership", async (req, res) => {
+  await chat(req, res, "SELECT leave_chat_group($1,$2,$3) AS result", [
+    req.params.thread,
+  ]);
+  res.status(204).end();
+});
+
+app.get(prefix + "/events", async (req, res) => {
+  if (activeStreams >= 100) return res.sendStatus(503);
+  activeStreams++;
+  const closed = new AbortController();
+  const signal = AbortSignal.any([
+    stop.signal,
+    closed.signal,
+    AbortSignal.timeout(55_000),
+  ]);
+  res.once("close", () => closed.abort());
+  const snapshot = () =>
+    chat(req, res, "SELECT chat_event_revision($1,$2) AS result");
+  try {
+    let previous = await snapshot();
+    if (signal.aborted) return;
+    res.set({ "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
+    res.write("retry: 1500\nevent: update\ndata: {}\n\n");
+    while (!signal.aborted) {
+      await wait(1000, undefined, { signal });
+      const current = await snapshot();
+      if (current !== previous) {
+        previous = current;
+        if (!res.write("event: update\ndata: {}\n\n")) break;
+      } else if (!res.write(": connected\n\n")) break;
+    }
+  } catch (error) {
+    if (!res.headersSent && !signal.aborted) throw error;
+    if (
+      !signal.aborted &&
+      (errors[error.code] === 401 || errors[error.code] === 403)
+    )
+      res.write("event: revoked\ndata: {}\n\n");
+  } finally {
+    activeStreams--;
+    if (res.headersSent && !res.writableEnded) res.end();
+  }
+});
+
+app.use((error, _req, res, _next) => {
+  const status =
+    errors[error.code] ??
+    (error.status === 413 ? 413 : error.status === 400 ? 400 : 503);
+  if (status === 503) console.warn("Chat request could not be completed.");
+  if (!res.headersSent) res.status(status).json({ status });
+});
+const server = app.listen(port, "127.0.0.1");
+for (const name of ["SIGINT", "SIGTERM"]) {
+  process.once(name, () => {
+    if (stop.signal.aborted) return;
+    stop.abort();
+    server.close(() => void pool.end());
+  });
+}

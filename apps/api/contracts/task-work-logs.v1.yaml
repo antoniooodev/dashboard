@@ -1,0 +1,144 @@
+openapi: 3.1.0
+info:
+  title: Forma task work logs
+  version: 1.0.0
+  description: Private time entries and explicitly submitted project review under TASK-07.
+servers: [{ url: /api/v1 }]
+security: [{ session: [] }]
+paths:
+  /workspaces/{workspace}/tasks/{task}/work-logs:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Task"
+    get:
+      operationId: listTaskWorkLogs
+      description: Returns a page of entries on a currently visible task. The author sees their entries. Current project managers can also see entries expressly submitted to that project's review while the task is shared.
+      parameters:
+        - in: query
+          name: after
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The authorized page and logging capabilities.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries, next, can_log, can_submit, today]
+                properties:
+                  entries:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required:
+                        [
+                          id,
+                          worked_on,
+                          minutes,
+                          status,
+                          own,
+                          author,
+                          can_decide,
+                        ]
+                      properties:
+                        id: { type: string, format: uuid }
+                        worked_on: { type: string, format: date }
+                        minutes: { type: integer, minimum: 1, maximum: 1440 }
+                        status:
+                          { enum: [logged, submitted, approved, rejected] }
+                        own: { type: boolean }
+                        author: { type: [string, "null"] }
+                        can_decide: { type: boolean }
+                  next: { type: [string, "null"], format: uuid }
+                  can_log: { type: boolean }
+                  can_submit: { type: boolean }
+                  today: { type: string, format: date }
+        default:
+          { description: Invalid request or task unavailable to the caller. }
+    post:
+      operationId: createTaskWorkLog
+      description: Records time on an owned private task or a currently assigned shared task. Shared assignees can explicitly submit the entry for project review. Future dates in the caller's profile timezone are rejected.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [worked_on, minutes, submit]
+              properties:
+                worked_on: { type: string, format: date }
+                minutes: { type: integer, minimum: 1, maximum: 1440 }
+                submit: { type: boolean }
+      responses:
+        "201":
+          description: Created or repeated the same work entry.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+        "409":
+          {
+            description: The creation key already belongs to a different request.,
+          }
+        default:
+          { description: Invalid request or the caller cannot log this time. }
+  /workspaces/{workspace}/tasks/{task}/work-logs/{entry}/decision:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Task"
+      - in: path
+        name: entry
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: decideTaskWorkLog
+      description: Records a final decision by a current project manager other than the author. Requires recent MFA. An identical decision by the same reviewer is idempotent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { enum: [approved, rejected] }
+      responses:
+        "200":
+          description: The recorded decision.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { enum: [approved, rejected] }
+        "404":
+          { description: The requested review is unavailable to the caller. }
+        "409":
+          { description: A different decision or reviewer is already recorded. }
+        "428": { description: Recent multifactor authentication required. }
+        default:
+          { description: Invalid request or the workspace is unavailable. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    Workspace:
+      in: path
+      name: workspace
+      required: true
+      schema: { type: string, format: uuid }
+    Task:
+      in: path
+      name: task
+      required: true
+      schema: { type: string, format: uuid }

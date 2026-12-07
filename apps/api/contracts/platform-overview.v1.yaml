@@ -1,0 +1,99 @@
+openapi: 3.1.0
+info:
+  title: Forma platform overview
+  version: 1.0.0
+  description: Aggregate operational indicators under OWN-04, OWN-05, AUTH-08 and SRS §5.12 P0.
+servers: [{ url: /api/v1 }]
+security: [{ session: [] }]
+paths:
+  /platform/overview:
+    get:
+      operationId: readPlatformOverview
+      description: >-
+        Provides a read-only snapshot to the current platform Owner with recent MFA.
+        Returns aggregate counts with no organization, workspace, account or file identifiers.
+        The snapshot grants no access to tenant detail, which keeps its existing resource checks.
+      responses:
+        "200":
+          description: Current operational snapshot.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Snapshot" }
+        "401": { description: Active session required. }
+        "403": { description: Current platform Owner role required. }
+        "428": { description: Recent multifactor authentication required. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  schemas:
+    Counter:
+      type: string
+      pattern: "^[0-9]+$"
+    Lifecycle:
+      type: object
+      required: [draft, active, suspended, archived]
+      properties:
+        draft: { $ref: "#/components/schemas/Counter" }
+        active: { $ref: "#/components/schemas/Counter" }
+        suspended: { $ref: "#/components/schemas/Counter" }
+        archived: { $ref: "#/components/schemas/Counter" }
+    ReportCoverage:
+      type: object
+      description: Counts active workspaces by latest recorded outcome. Unreported counts workspaces with no report of that kind.
+      required: [passed, failed, unreported]
+      properties:
+        passed: { $ref: "#/components/schemas/Counter" }
+        failed: { $ref: "#/components/schemas/Counter" }
+        unreported: { $ref: "#/components/schemas/Counter" }
+    Snapshot:
+      type: object
+      required:
+        [
+          as_of,
+          services,
+          workspaces,
+          holdings,
+          accounts,
+          storage,
+          security,
+          recovery,
+        ]
+      properties:
+        as_of: { type: string, format: date-time }
+        services:
+          type: object
+          description: The API and database responded to this request at the snapshot time.
+          required: [core_api, database]
+          properties:
+            core_api: { const: reachable }
+            database: { const: reachable }
+        workspaces: { $ref: "#/components/schemas/Lifecycle" }
+        holdings: { $ref: "#/components/schemas/Lifecycle" }
+        accounts:
+          type: object
+          description: The platform identity inventory counted by current account status.
+          required: [enabled, disabled]
+          properties:
+            enabled: { $ref: "#/components/schemas/Counter" }
+            disabled: { $ref: "#/components/schemas/Counter" }
+        storage:
+          type: object
+          description: Active workspaces with the storage module and a quota. Charged bytes are the sum of the Storage quota ledger, including published, reserved and trashed payloads.
+          required: [workspace_count, quota_bytes, charged_bytes]
+          properties:
+            workspace_count: { $ref: "#/components/schemas/Counter" }
+            quota_bytes: { $ref: "#/components/schemas/Counter" }
+            charged_bytes: { $ref: "#/components/schemas/Counter" }
+        security:
+          type: object
+          required: [invitation_mismatches_30d]
+          properties:
+            invitation_mismatches_30d:
+              description: Count of recorded verified-recipient mismatch events within the last 30 days.
+              $ref: "#/components/schemas/Counter"
+        recovery:
+          type: object
+          required: [backup, restore_preflight]
+          properties:
+            backup: { $ref: "#/components/schemas/ReportCoverage" }
+            restore_preflight: { $ref: "#/components/schemas/ReportCoverage" }

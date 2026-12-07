@@ -1,0 +1,90 @@
+openapi: 3.1.0
+info:
+  title: Forma platform recovery status
+  version: 1.0.0
+  description: Scoped backup and restore preflight evidence under OWN-05, AUTH-08, SEC-09 and NFR-05.
+servers: [{ url: /api/v1 }]
+security: [{ session: [] }]
+paths:
+  /platform/recovery:
+    get:
+      operationId: listPlatformRecovery
+      description: Returns only workspaces under current, explicit recovery reader grants. Each page requires recent MFA. Reports summarize the latest recorded outcomes without disclosing infrastructure details. This read does not start an operation or verify the availability of a backup.
+      parameters:
+        - name: after
+          in: query
+          description: Use the workspace ID returned as the previous page's next cursor.
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Up to 50 scoped workspaces ordered by ID and their reported recovery status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryPage" }
+        "400": { description: Invalid cursor. }
+        "401": { description: Active session required. }
+        "403":
+          {
+            description: Recovery access unavailable or current delegation required.,
+          }
+        "428": { description: Recent multifactor authentication required. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  schemas:
+    RecoveryPage:
+      type: object
+      required: [items, next]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/RecoveryStatus" }
+        next: { type: [string, "null"], format: uuid }
+    RecoveryStatus:
+      type: object
+      required:
+        [id, name, backup, restore_preflight, last_successful_backup_point_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        backup:
+          oneOf:
+            - $ref: "#/components/schemas/RecoveryEvent"
+            - type: "null"
+        restore_preflight:
+          oneOf:
+            - $ref: "#/components/schemas/RestorePreflightEvent"
+            - type: "null"
+        last_successful_backup_point_at:
+          type: [string, "null"]
+          format: date-time
+          description: UTC backup point from the most recently completed successful backup report. A newer failed report leaves this point available for comparison.
+    RecoveryEvent:
+      type: object
+      required: [outcome, occurred_at, backup_point_at]
+      properties:
+        outcome: { type: string, enum: [passed, failed] }
+        occurred_at:
+          {
+            type: string,
+            format: date-time,
+            description: UTC completion timestamp.,
+          }
+        backup_point_at:
+          {
+            type: [string, "null"],
+            format: date-time,
+            description: Reported UTC backup point.,
+          }
+    RestorePreflightEvent:
+      allOf:
+        - $ref: "#/components/schemas/RecoveryEvent"
+        - type: object
+          required: [objects_checked]
+          properties:
+            objects_checked:
+              {
+                type: boolean,
+                description: Whether the preflight exercised the object comparison.,
+              }

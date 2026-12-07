@@ -15,14 +15,12 @@ export function TaskHistory({
   path,
   timezone,
   expire,
-  shared = false,
 }: {
   path: string;
   timezone: string;
   expire: () => void;
-  shared?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const open = true;
   const [before, setBefore] = useState<number | null>(null);
   const [next, setNext] = useState<number | null>(null);
   const [entries, setEntries] = useState<Transition[]>([]);
@@ -66,23 +64,8 @@ export function TaskHistory({
     timeStyle: "short",
     timeZone: timezone,
   });
-  return (
-    <details
-      className="task-history"
-      onToggle={(e) => {
-        const expanded = e.currentTarget.open;
-        if (!expanded) {
-          setBefore(null);
-          setEntries([]);
-          setNext(null);
-          setError("");
-        }
-        setOpen(expanded);
-      }}
-    >
-      <summary>
-        {shared ? "Cronologia attività" : "Cronologia degli stati"}
-      </summary>
+  const body = (
+    <>
       {open && (
         <>
           {entries.length > 0 && (
@@ -131,6 +114,7 @@ export function TaskHistory({
           )}
         </>
       )}
-    </details>
+    </>
   );
+  return <div className="task-tab-panel">{body}</div>;
 }

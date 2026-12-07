@@ -1,7 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import { field, uuid } from "./creation.js";
 
-function civilDay(value: unknown) {
+export function civilDay(value: unknown) {
   if (typeof value !== "string" || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value))
     throw new BadRequestException("Invalid task date");
   const date = new Date(value + "T00:00:00Z");
@@ -69,7 +69,20 @@ export function taskFields(body: unknown) {
     starts_on?: unknown;
     tags?: unknown;
     checklist?: unknown;
+    milestone?: unknown;
+    estimated_minutes?: unknown;
   };
+  if (input.milestone !== undefined && typeof input.milestone !== "boolean")
+    throw new BadRequestException("Invalid task milestone");
+  const estimate = input.estimated_minutes;
+  if (
+    estimate != null &&
+    (typeof estimate !== "number" ||
+      !Number.isInteger(estimate) ||
+      estimate < 1 ||
+      estimate > 600000)
+  )
+    throw new BadRequestException("Invalid task time estimate");
   const startsOn =
     input.starts_on == null ? input.starts_on : civilDay(input.starts_on);
   if (startsOn && startsOn > due)
@@ -80,6 +93,8 @@ export function taskFields(body: unknown) {
     due,
     priority,
     startsOn,
+    milestone: input.milestone,
+    estimatedMinutes: estimate,
     description:
       input.description === undefined
         ? undefined

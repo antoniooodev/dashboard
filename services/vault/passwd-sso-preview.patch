@@ -1,0 +1,3808 @@
+diff --git a/messages/en/AuditLog.json b/messages/en/AuditLog.json
+index cee5e8d..51fda7d 100644
+--- a/messages/en/AuditLog.json
++++ b/messages/en/AuditLog.json
+@@ -80,6 +80,9 @@
+   "VAULT_SETUP": "Vault setup completed",
+   "VAULT_RESET_EXECUTED": "Vault reset executed",
+   "FOLDER_CREATE": "Created folder",
++  "TAG_CREATE": "Created tag",
++  "TAG_UPDATE": "Updated tag",
++  "TAG_DELETE": "Deleted tag",
+   "FOLDER_UPDATE": "Updated folder",
+   "FOLDER_DELETE": "Deleted folder",
+   "ENTRY_HISTORY_RESTORE": "Restored from history",
+diff --git a/messages/en/Import.json b/messages/en/Import.json
+index bbf2373..8197c7b 100644
+--- a/messages/en/Import.json
++++ b/messages/en/Import.json
+@@ -1,5 +1,11 @@
+ {
+   "title": "Import Passwords",
++  "encryptedDescription": "Restore an encrypted JSON backup of your vault.",
++  "selectEncryptedFile": "Select an encrypted JSON backup",
++  "encryptedFileRequired": "Choose a password-protected JSON backup.",
++  "categoriesFound": "{count} folders and tags found",
++  "restoreCategories": "Restore folders and tags",
++  "restoreFailed": "The backup could not be fully restored. Reload the vault and check the imported items before retrying.",
+   "description": "Import passwords from a CSV, JSON, or XML file exported from another password manager.",
+   "supportedFormats": "Supported formats: Bitwarden (CSV/JSON), 1Password, Chrome, KeePassXC (CSV/XML)",
+   "selectFile": "Select a CSV, JSON, or XML file to import",
+diff --git a/messages/en/PasswordDetail.json b/messages/en/PasswordDetail.json
+index 2daedf1..684f464 100644
+--- a/messages/en/PasswordDetail.json
++++ b/messages/en/PasswordDetail.json
+@@ -87,6 +87,7 @@
+   "restoreVersion": "Restore",
+   "restoreVersionTooOld": "Too old to restore.",
+   "restoreConfirm": "Restore this version? The current version will be saved to history.",
++  "conflictingEdit": "Conflicting edit",
+   "versionFrom": "Version from {date}",
+   "viewVersion": "View",
+   "cancel": "Cancel",
+diff --git a/messages/en/PasswordForm.json b/messages/en/PasswordForm.json
+index 82769d8..ee1bf8d 100644
+--- a/messages/en/PasswordForm.json
++++ b/messages/en/PasswordForm.json
+@@ -1,4 +1,5 @@
+ {
++  "conflictingEditSaved": "Both versions were kept. Review the conflicting edit in this item's history.",
+   "newPassword": "New Password",
+   "editPassword": "Edit Password",
+   "title": "Title *",
+diff --git a/messages/ja/AuditLog.json b/messages/ja/AuditLog.json
+index ba5ea79..292f30a 100644
+--- a/messages/ja/AuditLog.json
++++ b/messages/ja/AuditLog.json
+@@ -80,6 +80,9 @@
+   "VAULT_SETUP": "保管庫セットアップ完了",
+   "VAULT_RESET_EXECUTED": "保管庫リセット実行",
+   "FOLDER_CREATE": "フォルダ作成",
++  "TAG_CREATE": "タグ作成",
++  "TAG_UPDATE": "タグ更新",
++  "TAG_DELETE": "タグ削除",
+   "FOLDER_UPDATE": "フォルダ更新",
+   "FOLDER_DELETE": "フォルダ削除",
+   "ENTRY_HISTORY_RESTORE": "履歴版から復元",
+diff --git a/messages/ja/Import.json b/messages/ja/Import.json
+index dc47e51..dac5611 100644
+--- a/messages/ja/Import.json
++++ b/messages/ja/Import.json
+@@ -1,4 +1,10 @@
+ {
++  "encryptedDescription": "暗号化された JSON バックアップから保管庫を復元します。",
++  "selectEncryptedFile": "暗号化された JSON バックアップを選択",
++  "encryptedFileRequired": "パスワードで保護された JSON バックアップを選択してください。",
++  "categoriesFound": "フォルダーとタグが {count} 件見つかりました",
++  "restoreCategories": "フォルダーとタグを復元",
++  "restoreFailed": "バックアップを完全に復元できませんでした。保管庫を再読み込みし、インポート済みの項目を確認してから再試行してください。",
+   "title": "パスワードのインポート",
+   "description": "他のパスワードマネージャーからエクスポートした CSV、JSON、または XML ファイルを取り込みます。",
+   "supportedFormats": "対応形式: Bitwarden (CSV/JSON), 1Password, Chrome, KeePassXC (CSV/XML)",
+diff --git a/messages/ja/PasswordDetail.json b/messages/ja/PasswordDetail.json
+index 9dd462f..133031f 100644
+--- a/messages/ja/PasswordDetail.json
++++ b/messages/ja/PasswordDetail.json
+@@ -87,6 +87,7 @@
+   "restoreVersion": "復元",
+   "restoreVersionTooOld": "古すぎるため復元できません。",
+   "restoreConfirm": "このバージョンを復元しますか？現在のバージョンは履歴に保存されます。",
++  "conflictingEdit": "競合する変更",
+   "versionFrom": "{date} のバージョン",
+   "viewVersion": "表示",
+   "cancel": "キャンセル",
+diff --git a/messages/ja/PasswordForm.json b/messages/ja/PasswordForm.json
+index 043198b..a77e85c 100644
+--- a/messages/ja/PasswordForm.json
++++ b/messages/ja/PasswordForm.json
+@@ -1,4 +1,5 @@
+ {
++  "conflictingEditSaved": "両方のバージョンを保存しました。この項目の履歴で競合する変更を確認してください。",
+   "newPassword": "新規パスワード",
+   "editPassword": "パスワードを編集",
+   "title": "タイトル *",
+diff --git a/next.config.ts b/next.config.ts
+index ed16dc1..bc45c46 100644
+--- a/next.config.ts
++++ b/next.config.ts
+@@ -31,8 +31,11 @@ const devAllowedOrigins = (process.env.NEXT_DEV_ALLOWED_ORIGINS ?? "")
+   .map((s) => s.trim())
+   .filter(Boolean);
+ 
++const formaPreview = process.env.FORMA_VAULT_PREVIEW === "1";
++
+ const nextConfig: NextConfig = {
+   basePath: rawBasePath || undefined,
++  ...(formaPreview && { assetPrefix: "http://localhost:55336" }),
+   output: "standalone",
+   allowedDevOrigins: devAllowedOrigins.length > 0 ? devAllowedOrigins : undefined,
+   serverExternalPackages: ["file-type", "@aws-sdk/client-secrets-manager", "@azure/keyvault-secrets", "@azure/identity", "@google-cloud/secret-manager"],
+@@ -109,6 +112,5 @@ const nextConfig: NextConfig = {
+ 
+ const withNextIntl = createNextIntlPlugin();
+ 
+-export default withSentryConfig(withNextIntl(nextConfig), {
+-  silent: true,
+-});
++const localizedConfig = withNextIntl(nextConfig);
++export default formaPreview ? localizedConfig : withSentryConfig(localizedConfig, { silent: true });
+diff --git a/prisma/migrations/20261203190000_forma_personal_vault_conflicts/migration.sql b/prisma/migrations/20261203190000_forma_personal_vault_conflicts/migration.sql
+new file mode 100644
+index 0000000..a37c722
+--- /dev/null
++++ b/prisma/migrations/20261203190000_forma_personal_vault_conflicts/migration.sql
+@@ -0,0 +1,5 @@
++ALTER TABLE "password_entry_histories"
++  ADD COLUMN "encrypted_overview" TEXT,
++  ADD COLUMN "overview_iv" VARCHAR(24),
++  ADD COLUMN "overview_auth_tag" VARCHAR(32),
++  ADD COLUMN "is_conflict" BOOLEAN NOT NULL DEFAULT false;
+diff --git a/prisma/migrations/20261203200000_forma_encrypted_categories/migration.sql b/prisma/migrations/20261203200000_forma_encrypted_categories/migration.sql
+new file mode 100644
+index 0000000..03fc914
+--- /dev/null
++++ b/prisma/migrations/20261203200000_forma_encrypted_categories/migration.sql
+@@ -0,0 +1,21 @@
++ALTER TYPE "AuditAction" ADD VALUE 'TAG_CREATE';
++ALTER TYPE "AuditAction" ADD VALUE 'TAG_UPDATE';
++ALTER TYPE "AuditAction" ADD VALUE 'TAG_DELETE';
++
++ALTER TABLE "folders"
++  ADD COLUMN "private_metadata" JSONB,
++  ADD COLUMN "private_metadata_key_version" INTEGER,
++  ADD CONSTRAINT "folder_private_metadata_shape" CHECK (
++    ("private_metadata" IS NULL AND "private_metadata_key_version" IS NULL) OR
++    ("private_metadata" IS NOT NULL AND "private_metadata_key_version" IS NOT NULL
++      AND "private_metadata_key_version" > 0 AND "name" = "id"::text)
++  );
++
++ALTER TABLE "tags"
++  ADD COLUMN "private_metadata" JSONB,
++  ADD COLUMN "private_metadata_key_version" INTEGER,
++  ADD CONSTRAINT "tag_private_metadata_shape" CHECK (
++    ("private_metadata" IS NULL AND "private_metadata_key_version" IS NULL) OR
++    ("private_metadata" IS NOT NULL AND "private_metadata_key_version" IS NOT NULL
++      AND "private_metadata_key_version" > 0 AND "name" = "id"::text AND "color" IS NULL)
++  );
+diff --git a/prisma/migrations/20261204170000_forma_entitlement_generation/migration.sql b/prisma/migrations/20261204170000_forma_entitlement_generation/migration.sql
+new file mode 100644
+index 0000000..447f54c
+--- /dev/null
++++ b/prisma/migrations/20261204170000_forma_entitlement_generation/migration.sql
+@@ -0,0 +1 @@
++ALTER TABLE "sessions" ADD COLUMN "forma_departure_id" UUID;
+diff --git a/prisma/schema.prisma b/prisma/schema.prisma
+index f7b8d56..cbffb09 100644
+--- a/prisma/schema.prisma
++++ b/prisma/schema.prisma
+@@ -38,6 +38,7 @@ model Session {
+   tenantId     String   @map("tenant_id") @db.Uuid
+   expires      DateTime @db.Timestamptz(3)
+   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
++  formaDepartureId String? @map("forma_departure_id") @db.Uuid
+   lastActiveAt DateTime @default(now()) @map("last_active_at") @db.Timestamptz(3)
+   passkeyVerifiedAt DateTime? @map("passkey_verified_at") @db.Timestamptz(3)
+   ipAddress    String?  @map("ip_address") @db.VarChar(45)
+@@ -351,6 +352,8 @@ model Tag {
+   id        String   @id @default(uuid(4)) @db.Uuid
+   name      String
+   color     String?
++  privateMetadata Json? @map("private_metadata")
++  privateMetadataKeyVersion Int? @map("private_metadata_key_version")
+   parentId  String?  @map("parent_id") @db.Uuid
+   userId    String   @map("user_id") @db.Uuid
+   tenantId  String   @map("tenant_id") @db.Uuid
+@@ -1024,6 +1027,9 @@ enum AuditAction {
+   FOLDER_CREATE
+   FOLDER_UPDATE
+   FOLDER_DELETE
++  TAG_CREATE
++  TAG_UPDATE
++  TAG_DELETE
+   ENTRY_HISTORY_RESTORE
+   HISTORY_PURGE
+   AUDIT_LOG_PURGE
+@@ -1503,6 +1509,8 @@ model EmergencyAccessGrant {
+ model Folder {
+   id        String   @id @default(uuid(4)) @db.Uuid
+   name      String   @db.VarChar(100)
++  privateMetadata Json? @map("private_metadata")
++  privateMetadataKeyVersion Int? @map("private_metadata_key_version")
+   parentId  String?  @map("parent_id") @db.Uuid
+   userId    String   @map("user_id") @db.Uuid
+   tenantId  String   @map("tenant_id") @db.Uuid
+@@ -1547,6 +1555,10 @@ model TeamFolder {
+ // ─── Entry History Models ───────────────────────────────────
+ 
+ model PasswordEntryHistory {
++  encryptedOverview String? @map("encrypted_overview") @db.Text
++  overviewIv        String? @map("overview_iv") @db.VarChar(24)
++  overviewAuthTag   String? @map("overview_auth_tag") @db.VarChar(32)
++  isConflict        Boolean @default(false) @map("is_conflict")
+   id            String   @id @default(uuid(4)) @db.Uuid
+   entryId       String   @map("entry_id") @db.Uuid
+   tenantId      String   @map("tenant_id") @db.Uuid
+diff --git a/proxy.ts b/proxy.ts
+index 28ab767..710a92e 100644
+--- a/proxy.ts
++++ b/proxy.ts
+@@ -3,9 +3,36 @@ import type { NextRequest } from "next/server";
+ import { proxy as handleProxy } from "./src/proxy";
+ import { buildCspHeader } from "./src/lib/security/csp-builder";
+ 
++const previewEndpoints = [
++  /^\/api\/auth\/(?:local-vault|signin(?:\/forma-vault)?|callback\/forma-vault|csrf|error|providers|session|signout)$/,
++  /^\/api\/health\/(?:live|ready)$/,
++  /^\/api\/(?:folders|tags)(?:\/[0-9a-f-]{36})?$/,
++  /^\/api\/passwords(?:\/(?:[0-9a-f-]{36}(?:\/(?:history(?:\/[0-9a-f-]{36}(?:\/restore)?)?|restore))?|bulk-archive|bulk-import|bulk-trash|bulk-restore|bulk-purge|empty-trash))?$/,
++  /^\/api\/vault\/(?:status|setup|unlock(?:\/(?:data|verify))?|change-passphrase|rotate-key(?:\/data)?|recovery-key\/(?:generate|recover)|reset)$/,
++  /^\/api\/sessions(?:\/[0-9a-f-]{36})?$/,
++  /^\/api\/user\/(?:auth-provider|locale|passkey-status|favicon-pref)$/,
++];
++
++const previewPasskeyEndpoints =
++  /^\/api\/webauthn\/(?:(?:register|authenticate)\/(?:options|verify)|credentials(?:\/[0-9a-f-]{36}(?:\/prf(?:\/options)?)?)?)$/;
++
+ export function proxy(request: NextRequest) {
+   // Guard: skip Next.js internals that the matcher regex may not exclude
+   const { pathname } = request.nextUrl;
++  if (process.env.FORMA_VAULT_PREVIEW === "1" &&
++    (request.headers.get("host") !== "localhost:55336" ||
++      (pathname.startsWith("/api/") &&
++        !previewEndpoints.some((endpoint) => endpoint.test(pathname)) &&
++        !(process.env.FORMA_VAULT_OPEN_PREVIEW === "0" && previewPasskeyEndpoints.test(pathname))))) {
++    return new NextResponse(null, { status: 404, headers: { "Cache-Control": "no-store" } });
++  }
++  if (
++    process.env.FORMA_VAULT_OPEN_PREVIEW === "1" &&
++    /^\/(?:[a-z]{2}\/)?dashboard\/settings\/auth\/passkey\/?$/.test(pathname)
++  ) {
++    const destination = pathname.replace(/passkey\/?$/, "passphrase");
++    return NextResponse.redirect(new URL(destination, "http://localhost:55336"));
++  }
+   if (
+     pathname.startsWith("/_next") ||
+     pathname.startsWith("/_vercel") ||
+@@ -14,6 +41,9 @@ export function proxy(request: NextRequest) {
+     return NextResponse.next();
+   }
+ 
++  if (process.env.FORMA_VAULT_PREVIEW === "1" && pathname === "/") {
++    return NextResponse.redirect(new URL("/en/auth/signin?preview=1", "http://localhost:55336"));
++  }
+   const nonce = generateNonce();
+   const cspHeader = buildCspHeader(nonce);
+ 
+@@ -22,6 +52,7 @@ export function proxy(request: NextRequest) {
+ 
+ export const config = {
+   matcher: [
++    "/api/:path*",
+     // Match all paths except static assets and Next.js internals.
+     // API routes are covered by this pattern — no need to enumerate them.
+     "/((?!_next|_vercel|.*\\..*).*)",
+diff --git a/src/app/[locale]/auth/signin/page.tsx b/src/app/[locale]/auth/signin/page.tsx
+index 833e0fe..b26d7ed 100644
+--- a/src/app/[locale]/auth/signin/page.tsx
++++ b/src/app/[locale]/auth/signin/page.tsx
+@@ -1,7 +1,10 @@
+ import { redirect } from "@/i18n/navigation";
+ import { redirect as nextRedirect } from "next/navigation";
+ import { headers } from "next/headers";
+-import { auth } from "@/auth";
++import { auth, signIn } from "@/auth";
++import { Button } from "@/components/ui/button";
++import { LocalVaultAccess } from "@/components/auth/local-vault-access";
++import { localVaultAccessEnabled } from "@/lib/auth/session/local-vault-preview";
+ import {
+   evaluateStepUpFreshness,
+   canRecoverSessionWithPasskey,
+@@ -33,15 +36,26 @@ import {
+   parseJacksonProviders,
+ } from "@/lib/auth/jackson-providers";
+ 
++async function signInToFormaVault() {
++  "use server";
++  if (
++    process.env.FORMA_VAULT_PREVIEW !== "1" ||
++    (await headers()).get("origin") !== "http://localhost:55336"
++  ) {
++    throw new Error("Personal Vault sign-in is unavailable.");
++  }
++  await signIn("forma-vault", { redirectTo: "/en/dashboard" });
++}
++
+ export default async function SignInPage({
+   params,
+   searchParams,
+ }: {
+   params: Promise<{ locale: string }>;
+-  searchParams: Promise<{ callbackUrl?: string }>;
++  searchParams: Promise<{ callbackUrl?: string; preview?: string }>;
+ }) {
+   const { locale } = await params;
+-  const { callbackUrl: rawCallbackUrl } = await searchParams;
++  const { callbackUrl: rawCallbackUrl, preview } = await searchParams;
+   setRequestLocale(locale);
+ 
+   const t = await getTranslations("Auth");
+@@ -126,7 +140,9 @@ export default async function SignInPage({
+     hasGoogle && parseAllowedGoogleDomains().length > 1;
+   const jacksonProviders = parseJacksonProviders();
+   const hasSaml = jacksonProviders.length > 0;
+-  const hasSso = hasGoogle || hasSaml;
++  const formaPreview = process.env.FORMA_VAULT_PREVIEW === "1";
++  const openPreview = localVaultAccessEnabled();
++  const hasSso = hasGoogle || hasSaml || formaPreview;
+   const hasEmail = !!process.env.EMAIL_PROVIDER;
+   const hasWebAuthn = !!process.env.WEBAUTHN_RP_ID;
+ 
+@@ -142,14 +158,23 @@ export default async function SignInPage({
+             <AppIcon className="h-7 w-7" />
+           </div>
+           <div>
+-            <CardTitle className="text-2xl">{APP_NAME}</CardTitle>
++            <CardTitle className="text-2xl">{formaPreview ? "Vault personale" : APP_NAME}</CardTitle>
+             <p className="mt-2 text-sm text-muted-foreground">
+-              {t("signInDescription")}
++              {openPreview ? "Anteprima locale con dati sintetici." : t("signInDescription")}
+             </p>
+           </div>
+         </CardHeader>
+         <CardContent className="space-y-4">
+           <ExtConnectBanner />
++          {openPreview && <LocalVaultAccess automatic={preview === "1"} />}
++          {formaPreview && !openPreview && (
++            <form action={signInToFormaVault}>
++              <Button type="submit" variant="outline" size="lg" className="w-full justify-start gap-3 h-12">
++                <Shield className="h-5 w-5" aria-hidden="true" />
++                Sign in with Forma
++              </Button>
++            </form>
++          )}
+           {/* SSO buttons (enterprise mode) */}
+           {hasGoogle && (
+             <>
+diff --git a/src/app/[locale]/dashboard/export/page.tsx b/src/app/[locale]/dashboard/export/page.tsx
+index 255dc06..9e6e843 100644
+--- a/src/app/[locale]/dashboard/export/page.tsx
++++ b/src/app/[locale]/dashboard/export/page.tsx
+@@ -1,5 +1,5 @@
+ import { ExportPagePanel } from "@/components/passwords/export/password-export";
+ 
+ export default function ExportPage() {
+-  return <ExportPagePanel />;
++  return <ExportPagePanel encryptedOnly={process.env.FORMA_VAULT_PREVIEW === "1"} />;
+ }
+diff --git a/src/app/[locale]/dashboard/import/page.tsx b/src/app/[locale]/dashboard/import/page.tsx
+index 4ac5c3b..893f783 100644
+--- a/src/app/[locale]/dashboard/import/page.tsx
++++ b/src/app/[locale]/dashboard/import/page.tsx
+@@ -1,17 +1,5 @@
+-"use client";
+-
+-import { useCallback } from "react";
+-import { useRouter } from "next/navigation";
+-import { ImportPagePanel } from "@/components/passwords/import/password-import";
+-import { notifyVaultDataChanged } from "@/lib/events";
++import { PersonalImportPagePanel } from "@/components/passwords/import/password-import";
+ 
+ export default function ImportPage() {
+-  const router = useRouter();
+-
+-  const handleComplete = useCallback(() => {
+-    notifyVaultDataChanged();
+-    router.refresh();
+-  }, [router]);
+-
+-  return <ImportPagePanel onComplete={handleComplete} />;
++  return <PersonalImportPagePanel encryptedOnly={process.env.FORMA_VAULT_PREVIEW === "1"} />;
+ }
+diff --git a/src/app/[locale]/dashboard/settings/layout.tsx b/src/app/[locale]/dashboard/settings/layout.tsx
+index ee7d963..5de18dd 100644
+--- a/src/app/[locale]/dashboard/settings/layout.tsx
++++ b/src/app/[locale]/dashboard/settings/layout.tsx
+@@ -1,86 +1,9 @@
+-"use client";
+-
+-import { useMemo } from "react";
+-import {
+-  UserRound,
+-  Bell,
+-  Shield,
+-  KeyRound,
+-  Fingerprint,
+-  Monitor,
+-  RotateCcw,
+-  Handshake,
+-  Plane,
+-  HeartPulse,
+-  Terminal,
+-  Key,
+-  Plug,
+-  Lock,
+-} from "lucide-react";
+-import { SectionLayout } from "@/components/settings/account/section-layout";
+-import { useTranslations } from "next-intl";
+-import { PASSKEY_PAGE_PATH } from "@/lib/constants/auth/page-path";
++import { SettingsLayoutContent } from "./settings-layout-content";
+ 
+ export default function SettingsLayout({ children }: { children: React.ReactNode }) {
+-  const t = useTranslations("Settings");
+-
+-  const navItems = useMemo(
+-    () => [
+-      {
+-        href: "/dashboard/settings/account",
+-        label: t("section.account"),
+-        icon: UserRound,
+-        children: [
+-          { href: "/dashboard/settings/account/profile", label: t("subTab.profile"), icon: UserRound },
+-          { href: "/dashboard/settings/account/notifications", label: t("subTab.notifications"), icon: Bell },
+-        ],
+-      },
+-      {
+-        href: "/dashboard/settings/auth",
+-        label: t("section.auth"),
+-        icon: Shield,
+-        children: [
+-          { href: "/dashboard/settings/auth/passphrase", label: t("subTab.passphrase"), icon: Lock },
+-          { href: "/dashboard/settings/auth/recovery-key", label: t("subTab.recoveryKey"), icon: KeyRound },
+-          { href: PASSKEY_PAGE_PATH, label: t("subTab.passkey"), icon: Fingerprint },
+-        ],
+-      },
+-      {
+-        href: "/dashboard/settings/devices",
+-        label: t("section.devices"),
+-        icon: Monitor,
+-      },
+-      {
+-        href: "/dashboard/settings/vault",
+-        label: t("section.vault"),
+-        icon: KeyRound,
+-        children: [
+-          { href: "/dashboard/settings/vault/key-rotation", label: t("subTab.keyRotation"), icon: RotateCcw },
+-          { href: "/dashboard/settings/vault/delegation", label: t("subTab.delegation"), icon: Handshake },
+-          { href: "/dashboard/settings/vault/travel-mode", label: t("subTab.travelMode"), icon: Plane },
+-        ],
+-      },
+-      {
+-        href: "/dashboard/settings/sharing/emergency-access",
+-        label: t("section.sharing"),
+-        icon: HeartPulse,
+-      },
+-      {
+-        href: "/dashboard/settings/developer",
+-        label: t("section.developer"),
+-        icon: Terminal,
+-        children: [
+-          { href: "/dashboard/settings/developer/api-keys", label: t("subTab.apiKey"), icon: Key },
+-          { href: "/dashboard/settings/developer/mcp-connections", label: t("subTab.mcpConnections"), icon: Plug },
+-        ],
+-      },
+-    ],
+-    [t],
+-  );
+-
+   return (
+-    <SectionLayout icon={UserRound} title={t("rootTitle")} navItems={navItems}>
++    <SettingsLayoutContent sharedDemo={process.env.FORMA_VAULT_OPEN_PREVIEW === "1"}>
+       {children}
+-    </SectionLayout>
++    </SettingsLayoutContent>
+   );
+ }
+diff --git a/src/app/[locale]/dashboard/settings/settings-layout-content.tsx b/src/app/[locale]/dashboard/settings/settings-layout-content.tsx
+new file mode 100644
+index 0000000..25184c5
+--- /dev/null
++++ b/src/app/[locale]/dashboard/settings/settings-layout-content.tsx
+@@ -0,0 +1,91 @@
++"use client";
++
++import { useMemo } from "react";
++import {
++  UserRound,
++  Bell,
++  Shield,
++  KeyRound,
++  Fingerprint,
++  Monitor,
++  RotateCcw,
++  Handshake,
++  Plane,
++  HeartPulse,
++  Terminal,
++  Key,
++  Plug,
++  Lock,
++} from "lucide-react";
++import { SectionLayout } from "@/components/settings/account/section-layout";
++import { useTranslations } from "next-intl";
++import { PASSKEY_PAGE_PATH } from "@/lib/constants/auth/page-path";
++
++export function SettingsLayoutContent({ children, sharedDemo }: {
++  children: React.ReactNode;
++  sharedDemo: boolean;
++}) {
++  const t = useTranslations("Settings");
++
++  const navItems = useMemo(
++    () => [
++      {
++        href: "/dashboard/settings/account",
++        label: t("section.account"),
++        icon: UserRound,
++        children: [
++          { href: "/dashboard/settings/account/profile", label: t("subTab.profile"), icon: UserRound },
++          { href: "/dashboard/settings/account/notifications", label: t("subTab.notifications"), icon: Bell },
++        ],
++      },
++      {
++        href: "/dashboard/settings/auth",
++        label: t("section.auth"),
++        icon: Shield,
++        children: [
++          { href: "/dashboard/settings/auth/passphrase", label: t("subTab.passphrase"), icon: Lock },
++          { href: "/dashboard/settings/auth/recovery-key", label: t("subTab.recoveryKey"), icon: KeyRound },
++          ...(sharedDemo ? [] : [
++            { href: PASSKEY_PAGE_PATH, label: t("subTab.passkey"), icon: Fingerprint },
++          ]),
++        ],
++      },
++      {
++        href: "/dashboard/settings/devices",
++        label: t("section.devices"),
++        icon: Monitor,
++      },
++      {
++        href: "/dashboard/settings/vault",
++        label: t("section.vault"),
++        icon: KeyRound,
++        children: [
++          { href: "/dashboard/settings/vault/key-rotation", label: t("subTab.keyRotation"), icon: RotateCcw },
++          { href: "/dashboard/settings/vault/delegation", label: t("subTab.delegation"), icon: Handshake },
++          { href: "/dashboard/settings/vault/travel-mode", label: t("subTab.travelMode"), icon: Plane },
++        ],
++      },
++      {
++        href: "/dashboard/settings/sharing/emergency-access",
++        label: t("section.sharing"),
++        icon: HeartPulse,
++      },
++      {
++        href: "/dashboard/settings/developer",
++        label: t("section.developer"),
++        icon: Terminal,
++        children: [
++          { href: "/dashboard/settings/developer/api-keys", label: t("subTab.apiKey"), icon: Key },
++          { href: "/dashboard/settings/developer/mcp-connections", label: t("subTab.mcpConnections"), icon: Plug },
++        ],
++      },
++    ],
++    [sharedDemo, t],
++  );
++
++  return (
++    <SectionLayout icon={UserRound} title={t("rootTitle")} navItems={navItems}>
++      {children}
++    </SectionLayout>
++  );
++}
+diff --git a/src/app/[locale]/layout.tsx b/src/app/[locale]/layout.tsx
+index d652e43..569cb99 100644
+--- a/src/app/[locale]/layout.tsx
++++ b/src/app/[locale]/layout.tsx
+@@ -58,7 +58,7 @@ export default async function LocaleLayout({ children, params }: Props) {
+     <NextIntlClientProvider messages={pickMessages(messages, NS_GLOBAL)}>
+       <ThemeProvider nonce={nonce}>
+         <SessionProvider>
+-          <VaultProvider>
++          <VaultProvider encryptedCategories={process.env.FORMA_VAULT_PREVIEW === "1"}>
+             {children}
+             <Toaster />
+           </VaultProvider>
+diff --git a/src/app/api/auth/local-vault/route.ts b/src/app/api/auth/local-vault/route.ts
+new file mode 100644
+index 0000000..51d09ef
+--- /dev/null
++++ b/src/app/api/auth/local-vault/route.ts
+@@ -0,0 +1,16 @@
++import { establishLocalVaultSession, localVaultAccessEnabled } from "@/lib/auth/session/local-vault-preview";
++
++export async function POST(request: Request) {
++  const headers = { "Cache-Control": "no-store" };
++  if (!localVaultAccessEnabled()) {
++    return new Response(null, { status: 404, headers });
++  }
++  if (
++    request.headers.get("origin") !== "http://localhost:55336" ||
++    request.headers.get("host") !== "localhost:55336"
++  ) {
++    return new Response(null, { status: 403, headers });
++  }
++  await establishLocalVaultSession();
++  return new Response(null, { status: 204, headers });
++}
+diff --git a/src/app/api/folders/[id]/route.ts b/src/app/api/folders/[id]/route.ts
+index 5e90077..a934821 100644
+--- a/src/app/api/folders/[id]/route.ts
++++ b/src/app/api/folders/[id]/route.ts
+@@ -16,6 +16,7 @@ import {
+ import { AUDIT_TARGET_TYPE, AUDIT_ACTION } from "@/lib/constants";
+ import { withUserTenantRls } from "@/lib/tenant-context";
+ import { withRequestLog } from "@/lib/http/with-request-log";
++import { handlePersonalCategory } from "@/lib/vault/personal-category-route";
+ 
+ function getPersonalParent(userId: string, id: string): Promise<ParentNode | null> {
+   return withUserTenantRls(userId, async () =>
+@@ -30,6 +31,7 @@ async function handlePUT(
+   req: NextRequest,
+   { params }: { params: Promise<{ id: string }> },
+ ) {
++  if (process.env.FORMA_VAULT_PREVIEW === "1") return handlePersonalCategory(req, "folder", (await params).id);
+   const session = await auth();
+   if (!session?.user?.id) {
+     return unauthorized();
+@@ -179,6 +181,7 @@ async function handleDELETE(
+   req: NextRequest,
+   { params }: { params: Promise<{ id: string }> },
+ ) {
++  if (process.env.FORMA_VAULT_PREVIEW === "1") return handlePersonalCategory(req, "folder", (await params).id);
+   const session = await auth();
+   if (!session?.user?.id) {
+     return unauthorized();
+diff --git a/src/app/api/folders/route.ts b/src/app/api/folders/route.ts
+index 674ad87..9583ba2 100644
+--- a/src/app/api/folders/route.ts
++++ b/src/app/api/folders/route.ts
+@@ -11,6 +11,7 @@ import { AUDIT_TARGET_TYPE, AUDIT_ACTION } from "@/lib/constants";
+ import { withUserTenantRls } from "@/lib/tenant-context";
+ import { ACTIVE_ENTRY_WHERE } from "@/lib/prisma/prisma-filters";
+ import { withRequestLog } from "@/lib/http/with-request-log";
++import { handlePersonalCategory } from "@/lib/vault/personal-category-route";
+ 
+ function getPersonalParent(userId: string, id: string): Promise<ParentNode | null> {
+   return withUserTenantRls(userId, async () => {
+@@ -23,7 +24,8 @@ function getPersonalParent(userId: string, id: string): Promise<ParentNode | nul
+ }
+ 
+ // GET /api/folders - List user's folders with entry count
+-async function handleGET() {
++async function handleGET(req?: NextRequest) {
++  if (process.env.FORMA_VAULT_PREVIEW === "1") return req ? handlePersonalCategory(req, "folder") : unauthorized();
+   const session = await auth();
+   if (!session?.user?.id) {
+     return unauthorized();
+@@ -60,6 +62,7 @@ async function handleGET() {
+ 
+ // POST /api/folders - Create a new folder
+ async function handlePOST(req: NextRequest) {
++  if (process.env.FORMA_VAULT_PREVIEW === "1") return handlePersonalCategory(req, "folder");
+   const session = await auth();
+   if (!session?.user?.id) {
+     return unauthorized();
+diff --git a/src/app/api/passwords/[id]/history/[historyId]/restore/route.ts b/src/app/api/passwords/[id]/history/[historyId]/restore/route.ts
+index 864dd39..f669d77 100644
+--- a/src/app/api/passwords/[id]/history/[historyId]/restore/route.ts
++++ b/src/app/api/passwords/[id]/history/[historyId]/restore/route.ts
+@@ -51,6 +51,10 @@ async function handlePOST(
+         keyVersion: true,
+         aadVersion: true,
+         changedAt: true,
++        encryptedOverview: true,
++        overviewIv: true,
++        overviewAuthTag: true,
++        isConflict: true,
+       },
+     }),
+   );
+@@ -64,6 +68,9 @@ async function handlePOST(
+     encrypted_blob: string;
+     blob_iv: string;
+     blob_auth_tag: string;
++    encrypted_overview: string;
++    overview_iv: string;
++    overview_auth_tag: string;
+     key_version: number;
+     aad_version: number;
+   };
+@@ -80,7 +87,8 @@ async function handlePOST(
+         await assertCurrentKeyVersion(tx, session.user.id, history.keyVersion);
+ 
+         const [cur] = await tx.$queryRaw<PersonalBlobRow[]>`
+-          SELECT encrypted_blob, blob_iv, blob_auth_tag, key_version, aad_version
++          SELECT encrypted_blob, blob_iv, blob_auth_tag, encrypted_overview,
++            overview_iv, overview_auth_tag, key_version, aad_version
+           FROM password_entries
+           WHERE id = ${id}::uuid
+           FOR UPDATE
+@@ -96,6 +104,9 @@ async function handlePOST(
+             encryptedBlob: cur.encrypted_blob,
+             blobIv: cur.blob_iv,
+             blobAuthTag: cur.blob_auth_tag,
++            encryptedOverview: cur.encrypted_overview,
++            overviewIv: cur.overview_iv,
++            overviewAuthTag: cur.overview_auth_tag,
+             keyVersion: cur.key_version,
+             aadVersion: cur.aad_version,
+           },
+@@ -103,7 +114,7 @@ async function handlePOST(
+ 
+         // Trim to max 20
+         const all = await tx.passwordEntryHistory.findMany({
+-          where: { entryId: id },
++          where: { entryId: id, isConflict: false },
+           orderBy: [{ changedAt: "asc" }, { id: "asc" }],
+           select: { id: true },
+         });
+@@ -120,11 +131,22 @@ async function handlePOST(
+             encryptedBlob: history.encryptedBlob,
+             blobIv: history.blobIv,
+             blobAuthTag: history.blobAuthTag,
++            ...(history.encryptedOverview && history.overviewIv && history.overviewAuthTag && {
++              encryptedOverview: history.encryptedOverview,
++              overviewIv: history.overviewIv,
++              overviewAuthTag: history.overviewAuthTag,
++            }),
+             keyVersion: history.keyVersion,
+             aadVersion: history.aadVersion,
+           },
+         });
+ 
++        if (history.isConflict) {
++          await tx.passwordEntryHistory.update({
++            where: { id: historyId, entryId: id },
++            data: { isConflict: false },
++          });
++        }
+         return true;
+       }),
+     );
+diff --git a/src/app/api/passwords/[id]/history/route.ts b/src/app/api/passwords/[id]/history/route.ts
+index 5a9a603..d3092e5 100644
+--- a/src/app/api/passwords/[id]/history/route.ts
++++ b/src/app/api/passwords/[id]/history/route.ts
+@@ -37,7 +37,7 @@ async function handleGET(
+   const histories = await withUserTenantRls(session.user.id, async () =>
+     prisma.passwordEntryHistory.findMany({
+       where: { entryId: id },
+-      orderBy: { changedAt: "desc" },
++      orderBy: [{ isConflict: "desc" }, { changedAt: "desc" }],
+       take: HISTORY_PAGE_SIZE,
+     }),
+   );
+@@ -54,6 +54,7 @@ async function handleGET(
+       keyVersion: h.keyVersion,
+       aadVersion: h.aadVersion,
+       changedAt: h.changedAt,
++      ...(h.isConflict && { isConflict: true }),
+     })),
+   );
+ }
+diff --git a/src/app/api/passwords/[id]/route.ts b/src/app/api/passwords/[id]/route.ts
+index ca98c09..37b7681 100644
+--- a/src/app/api/passwords/[id]/route.ts
++++ b/src/app/api/passwords/[id]/route.ts
+@@ -123,6 +123,11 @@ async function handlePUT(
+ 
+   const { encryptedBlob, encryptedOverview, keyVersion, aadVersion, tagIds, folderId, isFavorite, isArchived, entryType, requireReprompt, expiresAt } = result.data;
+ 
++  const { baseRevision } = result.data;
++  if (process.env.FORMA_VAULT_PREVIEW === "1" && encryptedBlob && (!baseRevision || !encryptedOverview)) {
++    return validationError({ message: "Encrypted edits require the base revision and encrypted overview." });
++  }
++
+   // Verify folder ownership
+   if (folderId) {
+     const folder = await withUserTenantRls(userId, async () =>
+@@ -199,6 +204,9 @@ async function handlePUT(
+     encrypted_blob: string;
+     blob_iv: string;
+     blob_auth_tag: string;
++    encrypted_overview: string;
++    overview_iv: string;
++    overview_auth_tag: string;
+     key_version: number;
+     aad_version: number;
+   };
+@@ -219,13 +227,46 @@ async function handlePUT(
+             await assertCurrentKeyVersion(tx, userId, keyVersion);
+           }
+           const [cur] = await tx.$queryRaw<PersonalBlobRow[]>`
+-            SELECT encrypted_blob, blob_iv, blob_auth_tag, key_version, aad_version
++            SELECT encrypted_blob, blob_iv, blob_auth_tag, encrypted_overview,
++              overview_iv, overview_auth_tag, key_version, aad_version
+             FROM password_entries
+             WHERE id = ${id}::uuid
+             FOR UPDATE
+           `;
+           // Entry may be concurrently deleted between the early read and this lock.
+           if (!cur) return null;
++          if (baseRevision && baseRevision !== cur.blob_auth_tag) {
++            if (encryptedBlob.authTag === cur.blob_auth_tag &&
++              encryptedOverview?.authTag === cur.overview_auth_tag) {
++              return tx.passwordEntry.findUnique({
++                where: { id, userId },
++                include: { tags: { select: { id: true } } },
++              });
++            }
++            const prior = await tx.passwordEntryHistory.findFirst({
++              where: { entryId: id, isConflict: true, blobAuthTag: encryptedBlob.authTag },
++              select: { id: true },
++            });
++            if (!prior) {
++              await tx.passwordEntryHistory.create({
++                data: {
++                  entryId: id,
++                  tenantId: existing.tenantId,
++                  encryptedBlob: encryptedBlob.ciphertext,
++                  blobIv: encryptedBlob.iv,
++                  blobAuthTag: encryptedBlob.authTag,
++                  encryptedOverview: encryptedOverview?.ciphertext,
++                  overviewIv: encryptedOverview?.iv,
++                  overviewAuthTag: encryptedOverview?.authTag,
++                  keyVersion: cur.key_version,
++                  aadVersion: aadVersion ?? cur.aad_version,
++                  isConflict: true,
++                },
++              });
++            }
++            return { conflictSaved: true } as const;
++          }
++
+           // Snapshot the current committed blob into history
+           await tx.passwordEntryHistory.create({
+             data: {
+@@ -234,13 +275,16 @@ async function handlePUT(
+               encryptedBlob: cur.encrypted_blob,
+               blobIv: cur.blob_iv,
+               blobAuthTag: cur.blob_auth_tag,
++              encryptedOverview: cur.encrypted_overview,
++              overviewIv: cur.overview_iv,
++              overviewAuthTag: cur.overview_auth_tag,
+               keyVersion: cur.key_version,
+               aadVersion: cur.aad_version,
+             },
+           });
+           // Trim to max 20 entries (stable sort: changedAt asc, id asc)
+           const all = await tx.passwordEntryHistory.findMany({
+-            where: { entryId: id },
++            where: { entryId: id, isConflict: false },
+             orderBy: [{ changedAt: "asc" }, { id: "asc" }],
+             select: { id: true },
+           });
+@@ -273,6 +317,9 @@ async function handlePUT(
+   // Null sentinel: the blob-tx path returns null when the entry was concurrently
+   // deleted between the early findUnique and the FOR UPDATE lock.
+   if (!updated) return notFound();
++  if ("conflictSaved" in updated) {
++    return NextResponse.json({ error: API_ERROR.CONFLICT, conflictSaved: true }, { status: 409 });
++  }
+ 
+   await logAuditAsync({
+     ...personalAuditBase(req, userId),
+diff --git a/src/app/api/passwords/bulk-import/route.ts b/src/app/api/passwords/bulk-import/route.ts
+index 39f2d25..0fa9c8b 100644
+--- a/src/app/api/passwords/bulk-import/route.ts
++++ b/src/app/api/passwords/bulk-import/route.ts
+@@ -37,7 +37,7 @@ async function handlePOST(req: NextRequest) {
+ 
+   const { entries, sourceFilename } = result.data;
+ 
+-  const sanitizedFilename = sourceFilename
++  const sanitizedFilename = process.env.FORMA_VAULT_PREVIEW !== "1" && sourceFilename
+     ? sourceFilename
+         .replace(/[\0\x01-\x1f\x7f-\x9f]/g, "")
+         .replace(/[/\\]/g, "_")
+diff --git a/src/app/api/passwords/route.ts b/src/app/api/passwords/route.ts
+index 9dde171..ab90c3a 100644
+--- a/src/app/api/passwords/route.ts
++++ b/src/app/api/passwords/route.ts
+@@ -152,6 +152,7 @@ async function handlePOST(req: NextRequest) {
+     targetType: AUDIT_TARGET_TYPE.PASSWORD_ENTRY,
+     targetId: entry.id,
+     metadata: (() => {
++      if (process.env.FORMA_VAULT_PREVIEW === "1") return undefined;
+       if (req.headers.get("x-passwd-sso-source") !== "import") return undefined;
+       const rawFilename = req.headers.get("x-passwd-sso-filename")?.trim() ?? "";
+       const filename = rawFilename
+diff --git a/src/app/api/tags/[id]/route.ts b/src/app/api/tags/[id]/route.ts
+index 9604023..2ad1b8c 100644
+--- a/src/app/api/tags/[id]/route.ts
++++ b/src/app/api/tags/[id]/route.ts
+@@ -8,6 +8,7 @@ import { parseBody } from "@/lib/http/parse-body";
+ import { withUserTenantRls } from "@/lib/tenant-context";
+ import { validateParentChain, TagTreeError } from "@/lib/format/tag-tree";
+ import { withRequestLog } from "@/lib/http/with-request-log";
++import { handlePersonalCategory } from "@/lib/vault/personal-category-route";
+ import { errorResponse, errorResponseWithMessage, notFound, unauthorized } from "@/lib/http/api-response";
+ 
+ // PUT /api/tags/[id] - Update a tag
+@@ -15,6 +16,7 @@ async function handlePUT(
+   req: NextRequest,
+   { params }: { params: Promise<{ id: string }> }
+ ) {
++  if (process.env.FORMA_VAULT_PREVIEW === "1") return handlePersonalCategory(req, "tag", (await params).id);
+   const session = await auth();
+   if (!session?.user?.id) {
+     return unauthorized();
+@@ -119,9 +121,10 @@ async function handlePUT(
+ 
+ // DELETE /api/tags/[id] - Delete a tag
+ async function handleDELETE(
+-  _req: NextRequest,
++  req: NextRequest,
+   { params }: { params: Promise<{ id: string }> }
+ ) {
++  if (process.env.FORMA_VAULT_PREVIEW === "1") return handlePersonalCategory(req, "tag", (await params).id);
+   const session = await auth();
+   if (!session?.user?.id) {
+     return unauthorized();
+diff --git a/src/app/api/tags/route.ts b/src/app/api/tags/route.ts
+index fa16aeb..fca5f19 100644
+--- a/src/app/api/tags/route.ts
++++ b/src/app/api/tags/route.ts
+@@ -14,9 +14,11 @@ import {
+   TagTreeError,
+ } from "@/lib/format/tag-tree";
+ import { withRequestLog } from "@/lib/http/with-request-log";
++import { handlePersonalCategory } from "@/lib/vault/personal-category-route";
+ 
+ // GET /api/tags - List user's tags with password count
+ async function handleGET(req: NextRequest) {
++  if (process.env.FORMA_VAULT_PREVIEW === "1") return handlePersonalCategory(req, "tag");
+   const session = await auth();
+   if (!session?.user?.id) {
+     return unauthorized();
+@@ -69,6 +71,7 @@ async function handleGET(req: NextRequest) {
+ 
+ // POST /api/tags - Create a new tag
+ async function handlePOST(req: NextRequest) {
++  if (process.env.FORMA_VAULT_PREVIEW === "1") return handlePersonalCategory(req, "tag");
+   const session = await auth();
+   if (!session?.user?.id) {
+     return unauthorized();
+diff --git a/src/app/api/vault/rotate-key/data/route.ts b/src/app/api/vault/rotate-key/data/route.ts
+index cd0265e..67a6b47 100644
+--- a/src/app/api/vault/rotate-key/data/route.ts
++++ b/src/app/api/vault/rotate-key/data/route.ts
+@@ -3,6 +3,7 @@ import { auth } from "@/auth";
+ import { prisma } from "@/lib/prisma";
+ import { createRateLimiter } from "@/lib/security/rate-limit";
+ import { withRequestLog } from "@/lib/http/with-request-log";
++import { personalCategoriesForRotation } from "@/lib/vault/personal-category-store";
+ import { withUserTenantRls } from "@/lib/tenant-context";
+ import { unauthorized } from "@/lib/http/api-response";
+ import { checkRateLimitOrFail } from "@/lib/security/rate-limit-audit";
+@@ -44,7 +45,7 @@ async function handleGET(request: NextRequest) {
+ 
+   const userId = session.user.id;
+ 
+-  const [entries, historyEntries, user, mode2AttachmentRows, mode0CandidateRows] =
++  const [entries, historyEntries, user, mode2AttachmentRows, mode0CandidateRows, categories] =
+     await withUserTenantRls(
+       userId,
+       async () => {
+@@ -70,6 +71,9 @@ async function handleGET(request: NextRequest) {
+             encryptedBlob: true,
+             blobIv: true,
+             blobAuthTag: true,
++            encryptedOverview: true,
++            overviewIv: true,
++            overviewAuthTag: true,
+             keyVersion: true,
+             aadVersion: true,
+           },
+@@ -104,7 +108,10 @@ async function handleGET(request: NextRequest) {
+           select: { id: true, passwordEntryId: true },
+           take: ATTACHMENT_MANIFEST_CAP + 1,
+         });
+-        return [entries, historyEntries, user, mode2AttachmentRows, mode0CandidateRows] as const;
++        const categories = process.env.FORMA_VAULT_PREVIEW === "1"
++          ? await personalCategoriesForRotation(prisma, userId)
++          : undefined;
++        return [entries, historyEntries, user, mode2AttachmentRows, mode0CandidateRows, categories] as const;
+       },
+     );
+ 
+@@ -142,6 +149,7 @@ async function handleGET(request: NextRequest) {
+   return NextResponse.json({
+     entries,
+     historyEntries,
++    ...(categories && { categories }),
+     ecdhPrivateKey,
+     mode2Attachments,
+     mode0Attachments,
+diff --git a/src/app/api/vault/rotate-key/route.ts b/src/app/api/vault/rotate-key/route.ts
+index 4415d7a..d21c1c7 100644
+--- a/src/app/api/vault/rotate-key/route.ts
++++ b/src/app/api/vault/rotate-key/route.ts
+@@ -9,6 +9,7 @@ import { invalidateUserSessions } from "@/lib/auth/session/user-session-invalida
+ import { createRateLimiter } from "@/lib/security/rate-limit";
+ import { API_ERROR } from "@/lib/http/api-error-codes";
+ import { withRequestLog } from "@/lib/http/with-request-log";
++import { MAX_CATEGORIES_PER_KIND, rotatedCategory } from "@/lib/vault/personal-category-schema";
+ import { readJsonWithCap } from "@/lib/http/parse-body";
+ import { getLogger } from "@/lib/logger";
+ import { errorLogFields } from "@/lib/logger/error-fields";
+@@ -94,8 +95,10 @@ const rotateKeySchema = z.object({
+   historyEntries: z.array(z.object({
+     id: z.string().uuid(),
+     encryptedBlob: encryptedFieldSchema,
++    encryptedOverview: encryptedFieldSchema.optional(),
+     aadVersion: z.number().int().min(1),
+   })).max(VAULT_ROTATE_HISTORY_MAX),
++  categories: z.array(rotatedCategory).max(MAX_CATEGORIES_PER_KIND * 2).optional(),
+   // ECDH private key (re-wrapped with new secret key)
+   encryptedEcdhPrivateKey: z.string().min(1).max(ECDH_PRIVATE_KEY_CIPHERTEXT_MAX),
+   ecdhPrivateKeyIv: hexIv,
+diff --git a/src/auth.config.ts b/src/auth.config.ts
+index 7686fb9..ea8662e 100644
+--- a/src/auth.config.ts
++++ b/src/auth.config.ts
+@@ -47,6 +47,49 @@ export function allowsDangerousEmailAccountLinking(providerId: string): boolean
+   return providerId === GOOGLE_PROVIDER_ID && allowedGoogleDomains.length > 0;
+ }
+ 
++const preview = process.env.FORMA_VAULT_PREVIEW === "1";
++const previewIssuer = process.env.FORMA_VAULT_ISSUER ?? "";
++const previewSubjects = (process.env.FORMA_VAULT_SUBJECTS ?? "").split(",");
++const previewClientId = process.env.FORMA_VAULT_CLIENT_ID ?? "";
++const previewClientSecret = process.env.FORMA_VAULT_CLIENT_SECRET ?? "";
++
++if (preview) {
++  const issuer = new URL(previewIssuer);
++  const origin = new URL(process.env.AUTH_URL ?? "");
++  if (
++    issuer.origin !== "http://127.0.0.1:55335" ||
++    issuer.pathname !== "/realms/forma-vault-preview" ||
++    previewIssuer !== issuer.href ||
++    origin.origin !== "http://localhost:55336" ||
++    origin.href !== "http://localhost:55336/" ||
++    previewClientId !== "forma-vault-preview" ||
++    !previewClientSecret ||
++    previewSubjects.some((subject) => !/^[0-9a-f-]{36}$/.test(subject))
++  ) {
++    throw new Error("Invalid Personal Vault preview configuration.");
++  }
++}
++
++const formaProvider: OIDCConfig<{
++  sub: string;
++  email: string;
++  email_verified: boolean;
++  name?: string;
++}> = {
++  id: "forma-vault",
++  name: "Forma",
++  type: "oidc",
++  issuer: previewIssuer,
++  clientId: previewClientId,
++  clientSecret: previewClientSecret,
++  checks: ["pkce", "state", "nonce"],
++  allowDangerousEmailAccountLinking: false,
++  authorization: { params: { scope: "openid email profile" } },
++  profile(profile) {
++    return { id: profile.sub, email: profile.email, name: profile.name ?? profile.email };
++  },
++};
++
+ const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/$/, "");
+ 
+ const useSecureCookies = isSecureCookieFromAuthUrl();
+@@ -68,7 +111,7 @@ type JacksonProfile = {
+ };
+ 
+ export default {
+-  providers: [
++  providers: preview ? [formaProvider] : [
+     // Only register providers whose credentials are fully configured.
+     // Partial config (e.g. ID without SECRET) → broken OAuth at runtime.
+     // The predicates live in jackson-providers.ts, which env-schema.ts and
+@@ -247,6 +290,13 @@ export default {
+ 
+     // Validate domain claim against allowed Google Workspace domains
+     async signIn({ account, profile }) {
++      if (preview) {
++        return account?.provider === "forma-vault" &&
++          profile?.email_verified === true &&
++          typeof profile.sub === "string" &&
++          profile.sub === account.providerAccountId &&
++          previewSubjects.includes(profile.sub);
++      }
+       if (account?.provider === GOOGLE_PROVIDER_ID && allowedGoogleDomains.length > 0) {
+         // Type guard, not a cast (round-4 F7). A cast asserts a shape rather
+         // than checking it: a non-string `hd` makes `.toLowerCase()` throw
+diff --git a/src/auth.ts b/src/auth.ts
+index 4b9a698..ae9463d 100644
+--- a/src/auth.ts
++++ b/src/auth.ts
+@@ -6,6 +6,7 @@ import { AUDIT_ACTION, AUDIT_SCOPE } from "@/lib/constants";
+ import { prisma, type TxOrPrisma } from "@/lib/prisma";
+ import { extractTenantClaimValue } from "@/lib/tenant/tenant-claim";
+ import { sessionMetaStorage } from "@/lib/auth/session/session-meta";
++import { formaCoreAccess, formaCoreAccessEnabled } from "@/lib/auth/session/forma-core-access";
+ import { SESSION_ABSOLUTE_TIMEOUT_MAX } from "@/lib/validations/common";
+ import { tenantClaimStorage } from "@/lib/tenant/tenant-claim-storage";
+ import {
+@@ -974,6 +975,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
+       // the intended pattern.
+       const meta = sessionMetaStorage.getStore();
+       if (meta) meta.provider = provider ?? null;
++      if (formaCoreAccessEnabled) {
++        const subject = params.account?.providerAccountId;
++        if (!meta || provider !== "forma-vault" || !subject) return false;
++        const access = await formaCoreAccess(subject);
++        if (access.kind !== "allowed") return false;
++        meta.formaDepartureId = access.departureId;
++      }
+       if (provider === "nodemailer") {
+         // Nodemailer requires email by definition. Block null-email as a safeguard.
+         if (!params.user?.email) {
+diff --git a/src/components/auth/local-vault-access.tsx b/src/components/auth/local-vault-access.tsx
+new file mode 100644
+index 0000000..17dbf4a
+--- /dev/null
++++ b/src/components/auth/local-vault-access.tsx
+@@ -0,0 +1,38 @@
++"use client";
++
++import { useCallback, useEffect, useRef, useState } from "react";
++import { Button } from "@/components/ui/button";
++
++export function LocalVaultAccess({ automatic }: { automatic: boolean }) {
++  const started = useRef(false);
++  const [pending, setPending] = useState(false);
++  const [error, setError] = useState(false);
++
++  const open = useCallback(async () => {
++    setPending(true);
++    setError(false);
++    try {
++      const response = await fetch("/api/auth/local-vault", { method: "POST" });
++      if (!response.ok) throw new Error("Vault session unavailable.");
++      window.location.replace("/en/dashboard");
++    } catch {
++      setError(true);
++      setPending(false);
++    }
++  }, []);
++
++  useEffect(() => {
++    if (!automatic || started.current) return;
++    started.current = true;
++    void open();
++  }, [automatic, open]);
++
++  return (
++    <>
++      <Button className="w-full" onClick={open} disabled={pending}>
++        {pending ? "Apertura del Vault…" : "Apri il Vault demo"}
++      </Button>
++      {error && <p role="alert">Il Vault demo non è disponibile. Riprova.</p>}
++    </>
++  );
++}
+diff --git a/src/components/layout/dashboard-shell.tsx b/src/components/layout/dashboard-shell.tsx
+index 517f1f2..7c02ede 100644
+--- a/src/components/layout/dashboard-shell.tsx
++++ b/src/components/layout/dashboard-shell.tsx
+@@ -7,9 +7,11 @@ import { RecoveryKeyBanner } from "@/components/vault/recovery-key-banner";
+ import { DelegationRevokeBanner } from "@/components/vault/delegation-revoke-banner";
+ import { ActiveVaultProvider } from "@/lib/vault/active-vault-context";
+ import { TravelModeProvider } from "@/hooks/use-travel-mode";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
+ 
+ export function DashboardShell({ children }: { children: React.ReactNode }) {
+   const [sidebarOpen, setSidebarOpen] = useState(false);
++  const { locked } = usePersonalCategoryClient();
+ 
+   return (
+     <ActiveVaultProvider>
+@@ -17,7 +19,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
+         <div className="fixed inset-0 flex flex-col overflow-hidden">
+           <Header onMenuToggle={() => setSidebarOpen(true)} />
+           <div className="flex min-h-0 flex-1 overflow-hidden">
+-            <Sidebar open={sidebarOpen} onOpenChange={setSidebarOpen} />
++            <Sidebar key={locked ? "locked" : "unlocked"} open={sidebarOpen} onOpenChange={setSidebarOpen} />
+             <main className="flex min-h-0 flex-1 flex-col overflow-auto">
+               <RecoveryKeyBanner />
+               <DelegationRevokeBanner />
+diff --git a/src/components/layout/sidebar-content.tsx b/src/components/layout/sidebar-content.tsx
+index 815030b..0daa511 100644
+--- a/src/components/layout/sidebar-content.tsx
++++ b/src/components/layout/sidebar-content.tsx
+@@ -21,6 +21,7 @@ import { TEAM_ROLE, isTeamAdminRole } from "@/lib/constants";
+ import { Button } from "@/components/ui/button";
+ import { Link } from "@/i18n/navigation";
+ import { HeartPulse } from "lucide-react";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
+ 
+ export interface SidebarContentProps {
+   t: (key: string) => string;
+@@ -128,6 +129,7 @@ export function SidebarContent({
+   onDeleteTag,
+   onNavigate,
+ }: SidebarContentProps) {
++  const { enabled: privateVault, locked } = usePersonalCategoryClient();
+   const teamItems = teams;
+   const scopedTeamId =
+     vaultContext.type === "team" ? (vaultContext.teamId) : "";
+@@ -165,7 +167,7 @@ export function SidebarContent({
+         isOpen={isOpen("folders")}
+         onOpenChange={toggleSection("folders")}
+         t={t}
+-        canCreate={vaultContext.type !== "team" || selectedTeamCanManageFolders}
++        canCreate={!locked && (vaultContext.type !== "team" || selectedTeamCanManageFolders)}
+         folders={selectedFolders}
+         activeFolderId={selectedFolderId}
+         linkHref={(id) =>
+@@ -223,10 +225,11 @@ export function SidebarContent({
+         isSelectedVaultArchive={isSelectedVaultArchive}
+         isSelectedVaultTrash={isSelectedVaultTrash}
+         isShareLinks={isShareLinks}
++        hideShareLinks={privateVault}
+         onNavigate={onNavigate}
+       />
+ 
+-      {vaultContext.type !== "team" && (
++      {!privateVault && vaultContext.type !== "team" && (
+         <Button
+           variant={isEmergencyAccess ? "secondary" : "ghost"}
+           className="w-full justify-start gap-2"
+diff --git a/src/components/layout/sidebar-sections.tsx b/src/components/layout/sidebar-sections.tsx
+index f796817..8678bc0 100644
+--- a/src/components/layout/sidebar-sections.tsx
++++ b/src/components/layout/sidebar-sections.tsx
+@@ -255,6 +255,7 @@ interface VaultManagementSectionProps {
+   isSelectedVaultArchive: boolean;
+   isSelectedVaultTrash: boolean;
+   isShareLinks: boolean;
++  hideShareLinks?: boolean;
+   onNavigate: () => void;
+ }
+ 
+@@ -264,6 +265,7 @@ export function VaultManagementSection({
+   isSelectedVaultArchive,
+   isSelectedVaultTrash,
+   isShareLinks,
++  hideShareLinks,
+   onNavigate,
+ }: VaultManagementSectionProps) {
+   const isTeam = vaultContext.type === "team";
+@@ -300,7 +302,7 @@ export function VaultManagementSection({
+           {t("trash")}
+         </Link>
+       </Button>
+-      <Button
++      {!hideShareLinks && <Button
+         variant={isShareLinks ? "secondary" : "ghost"}
+         className="w-full justify-start gap-2"
+         asChild
+@@ -309,7 +311,7 @@ export function VaultManagementSection({
+           <LinkIcon className="h-4 w-4" />
+           {t("shareLinks")}
+         </Link>
+-      </Button>
++      </Button>}
+     </div>
+   );
+ }
+diff --git a/src/components/passwords/dialogs/personal-password-edit-dialog-loader.tsx b/src/components/passwords/dialogs/personal-password-edit-dialog-loader.tsx
+index 08e53fc..827d68f 100644
+--- a/src/components/passwords/dialogs/personal-password-edit-dialog-loader.tsx
++++ b/src/components/passwords/dialogs/personal-password-edit-dialog-loader.tsx
+@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
+ import { Loader2 } from "lucide-react";
+ import { API_PATH, ENTRY_TYPE, apiPath } from "@/lib/constants";
+ import { fetchApi } from "@/lib/url-helpers";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
+ 
+ interface PasswordEditDialogLoaderProps {
+   id: string;
+@@ -112,6 +113,7 @@ export function PasswordEditDialogLoader({
+   const td = useTranslations("PasswordDetail");
+   const tl = useTranslations("PasswordList");
+   const { encryptionKey, userId } = useVault();
++  const { fetch: fetchCategory } = usePersonalCategoryClient();
+   const [data, setData] = useState<PersonalPasswordEditData | null>(null);
+   const [error, setError] = useState<string | null>(null);
+   const [attachments, setAttachments] = useState<AttachmentMeta[]>([]);
+@@ -147,7 +149,7 @@ export function PasswordEditDialogLoader({
+         const entry: VaultEntryFull = JSON.parse(plaintext);
+ 
+         const [tagsRes, attachRes] = await Promise.all([
+-          fetchApi(API_PATH.TAGS),
++          fetchCategory(API_PATH.TAGS),
+           fetchApi(apiPath.passwordAttachments(id)),
+         ]);
+         const allTags: TagData[] = tagsRes.ok ? await tagsRes.json() : [];
+@@ -162,6 +164,7 @@ export function PasswordEditDialogLoader({
+ 
+         setData({
+           id: raw.id,
++          baseRevision: raw.encryptedBlob.authTag,
+           entryType: raw.entryType ?? ENTRY_TYPE.LOGIN,
+           title: entry.title,
+           username: entry.username ?? "",
+@@ -253,7 +256,7 @@ export function PasswordEditDialogLoader({
+     return () => {
+       cancelled = true;
+     };
+-  }, [encryptionKey, id, open, td, tl, userId]);
++  }, [encryptionKey, fetchCategory, id, open, td, tl, userId]);
+ 
+   if (!data) {
+     return (
+diff --git a/src/components/passwords/dialogs/personal-password-edit-dialog-types.ts b/src/components/passwords/dialogs/personal-password-edit-dialog-types.ts
+index f191786..60f4321 100644
+--- a/src/components/passwords/dialogs/personal-password-edit-dialog-types.ts
++++ b/src/components/passwords/dialogs/personal-password-edit-dialog-types.ts
+@@ -9,6 +9,7 @@ import type { EntryTypeValue } from "@/lib/constants";
+ 
+ export interface PersonalPasswordEditData {
+   id: string;
++  baseRevision?: string;
+   entryType: EntryTypeValue;
+   title: string;
+   username: string;
+diff --git a/src/components/passwords/dialogs/personal-password-edit-dialog.tsx b/src/components/passwords/dialogs/personal-password-edit-dialog.tsx
+index 68025a5..77fde15 100644
+--- a/src/components/passwords/dialogs/personal-password-edit-dialog.tsx
++++ b/src/components/passwords/dialogs/personal-password-edit-dialog.tsx
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+ import { useTranslations } from "next-intl";
++import { PersonalEditRevision } from "@/hooks/personal/personal-edit-revision";
+ import { PersonalLoginForm } from "../personal/personal-login-form";
+ import { SecureNoteForm } from "../personal/personal-secure-note-form";
+ import { CreditCardForm } from "../personal/personal-credit-card-form";
+@@ -74,6 +75,7 @@ export function PasswordEditDialog({
+         : t("editPassword");
+ 
+   return (
++    <PersonalEditRevision.Provider value={editData.baseRevision}>
+     <PersonalEntryDialogShell
+       open={open}
+       onOpenChange={onOpenChange}
+@@ -277,5 +279,6 @@ export function PasswordEditDialog({
+           />
+         </div>
+     </PersonalEntryDialogShell>
++    </PersonalEditRevision.Provider>
+   );
+ }
+diff --git a/src/components/passwords/entry/entry-history-section.tsx b/src/components/passwords/entry/entry-history-section.tsx
+index dc7e8fc..ac35c5d 100644
+--- a/src/components/passwords/entry/entry-history-section.tsx
++++ b/src/components/passwords/entry/entry-history-section.tsx
+@@ -52,6 +52,7 @@ interface HistoryEntry {
+   keyVersion?: number;
+   aadVersion: number;
+   changedAt: string;
++  isConflict?: boolean;
+   changedBy?: { id: string; name: string | null; email: string | null };
+ }
+ 
+@@ -350,6 +351,9 @@ export function EntryHistorySection({
+                     <p className="text-xs text-muted-foreground">
+                       {t("versionFrom", { date: formatDateTime(h.changedAt, locale) })}
+                     </p>
++                    {h.isConflict && (
++                      <p className="text-xs font-medium">{t("conflictingEdit")}</p>
++                    )}
+                     {h.changedBy && (
+                       <p className="text-xs text-muted-foreground">
+                         {h.changedBy.name || h.changedBy.email}
+diff --git a/src/components/passwords/export/export-options-panel.tsx b/src/components/passwords/export/export-options-panel.tsx
+index 9e406ca..bb4487e 100644
+--- a/src/components/passwords/export/export-options-panel.tsx
++++ b/src/components/passwords/export/export-options-panel.tsx
+@@ -12,6 +12,7 @@ interface ExportOptionsPanelProps {
+   exportProfile: ExportProfile;
+   onExportProfileChange: (profile: ExportProfile) => void;
+   passwordProtect: boolean;
++  encryptedOnly?: boolean;
+   onPasswordProtectChange: (checked: boolean) => void;
+   exportPassword: string;
+   onExportPasswordChange: (value: string) => void;
+@@ -29,6 +30,7 @@ export function ExportOptionsPanel({
+   exportProfile,
+   onExportProfileChange,
+   passwordProtect,
++  encryptedOnly = false,
+   onPasswordProtectChange,
+   exportPassword,
+   onExportPasswordChange,
+@@ -55,7 +57,7 @@ export function ExportOptionsPanel({
+   return (
+     <>
+       <div className="space-y-4 rounded-lg border bg-muted/20 p-4">
+-        <div className="space-y-1.5">
++        {!encryptedOnly && <div className="space-y-1.5">
+           <Label htmlFor={profileId} className="text-sm font-medium">
+             {t("profileLabel")}
+           </Label>
+@@ -73,7 +75,7 @@ export function ExportOptionsPanel({
+               ? t("profileCompatibleDesc")
+               : t("profilePasswdSsoDesc")}
+           </p>
+-        </div>
++        </div>}
+ 
+         <div
+           className={`flex items-center justify-between ${
+@@ -94,6 +96,7 @@ export function ExportOptionsPanel({
+           <Switch
+             id={protectId}
+             checked={passwordProtect}
++            disabled={encryptedOnly}
+             onCheckedChange={onPasswordProtectChange}
+           />
+         </div>
+@@ -132,7 +135,7 @@ export function ExportOptionsPanel({
+       </div>
+ 
+       <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:justify-end sm:gap-2">
+-        <Button
++        {!encryptedOnly && <Button
+           variant="outline"
+           className="w-full sm:w-auto"
+           onClick={() => onExport("csv")}
+@@ -144,7 +147,7 @@ export function ExportOptionsPanel({
+             <Download className="h-4 w-4 mr-2" />
+           )}
+           {t("exportCsv")}
+-        </Button>
++        </Button>}
+         <Button
+           className="w-full sm:w-auto"
+           onClick={() => onExport("json")}
+diff --git a/src/components/passwords/export/password-export.tsx b/src/components/passwords/export/password-export.tsx
+index 0d4c5ba..c24e3de 100644
+--- a/src/components/passwords/export/password-export.tsx
++++ b/src/components/passwords/export/password-export.tsx
+@@ -23,12 +23,16 @@ import {
+   formatExportDate,
+ } from "@/lib/format/export-format-common";
+ import { fetchApi } from "@/lib/url-helpers";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
++import type { BackupCategory, CategoryBackup } from "@/lib/vault/personal-category-backup";
+ 
+-function ExportPanelContent() {
++function ExportPanelContent({ encryptedOnly }: { encryptedOnly: boolean }) {
+   const t = useTranslations("Export");
+   const { encryptionKey, userId } = useVault();
++  const categories = usePersonalCategoryClient();
+   const [exporting, setExporting] = useState(false);
+-  const [passwordProtect, setPasswordProtect] = useState(true);
++  const [protectExport, setPasswordProtect] = useState(true);
++  const passwordProtect = encryptedOnly || protectExport;
+   const [exportPassword, setExportPassword] = useState("");
+   const [confirmPassword, setConfirmPassword] = useState("");
+   const [passwordError, setPasswordError] = useState("");
+@@ -63,15 +67,19 @@ function ExportPanelContent() {
+ 
+     try {
+       // 1. Fetch personal entries and folders in parallel
+-      const [res, foldersRes] = await Promise.all([
++      const [res, foldersRes, tagsRes] = await Promise.all([
+         fetchApi(`${API_PATH.PASSWORDS}?include=blob`),
+-        fetchApi(API_PATH.FOLDERS),
++        categories.fetch(API_PATH.FOLDERS),
++        categories.enabled ? categories.fetch(API_PATH.TAGS) : null,
+       ]);
+-      if (!res.ok) {
++      if (!res.ok || (categories.enabled && (!foldersRes.ok || !tagsRes?.ok))) {
+         throw new Error("Failed to fetch");
+       }
+       const rawEntries = await res.json();
+       const folders: FolderItem[] = foldersRes.ok ? await foldersRes.json() : [];
++      const tags: BackupCategory[] = tagsRes?.ok ? await tagsRes.json() : [];
++      const tagById = new Map(tags.map(({ id, name, color }) => [id, { name, color }]));
++      const links: CategoryBackup["links"] = [];
+ 
+       const entries: ExportEntry[] = [];
+       let skippedCount = 0;
+@@ -148,7 +156,12 @@ function ExportPanelContent() {
+             fingerprint: parsed.fingerprint ?? null,
+             sshPassphrase: parsed.passphrase ?? null,
+             sshComment: parsed.comment ?? null,
+-            tags: Array.isArray(parsed.tags) ? parsed.tags : [],
++            tags: categories.enabled
++              ? (raw.tagIds as string[]).flatMap((id) => {
++                  const tag = tagById.get(id);
++                  return tag ? [tag] : [];
++                })
++              : Array.isArray(parsed.tags) ? parsed.tags : [],
+             customFields: Array.isArray(parsed.customFields) ? parsed.customFields : [],
+             totpConfig: parsed.totp ?? null,
+             generatorSettings: parsed.generatorSettings ?? null,
+@@ -159,17 +172,31 @@ function ExportPanelContent() {
+             isFavorite: raw.isFavorite ?? false,
+             expiresAt: raw.expiresAt ? String(raw.expiresAt) : null,
+           });
++          if (categories.enabled) links.push({ folderId: raw.folderId ?? null, tagIds: raw.tagIds });
+         } catch {
+           skippedCount++;
+         }
+       }
+ 
+-      const content = formatExportContentShared(
++      let content = formatExportContentShared(
+         entries,
+         format,
+-        exportProfile,
++        categories.enabled ? "passwd-sso" : exportProfile,
+         PERSONAL_EXPORT_OPTIONS
+       );
++      if (categories.enabled && format === "json") {
++        const catalog: CategoryBackup = {
++          version: 1,
++          categories: [
++            ...folders.map(({ id, name, parentId, sortOrder }) => ({
++              kind: "folder" as const, id, name, parentId, sortOrder, color: null,
++            })),
++            ...tags.map(({ id, name, parentId, color }) => ({ kind: "tag" as const, id, name, parentId, color })),
++          ],
++          links,
++        };
++        content = JSON.stringify({ ...JSON.parse(content), formaCategories: catalog });
++      }
+ 
+       let blob: Blob;
+       let filename: string;
+@@ -234,6 +261,7 @@ function ExportPanelContent() {
+         exportProfile={exportProfile}
+         onExportProfileChange={setExportProfile}
+         passwordProtect={passwordProtect}
++        encryptedOnly={encryptedOnly}
+         onPasswordProtectChange={(checked) => {
+           setPasswordProtect(checked);
+           setPasswordError("");
+@@ -262,7 +290,7 @@ function ExportPanelContent() {
+   return content;
+ }
+ 
+-export function ExportPagePanel() {
++export function ExportPagePanel({ encryptedOnly = false }: { encryptedOnly?: boolean } = {}) {
+   const t = useTranslations("Export");
+   return (
+     <PagePane
+@@ -274,7 +302,7 @@ export function ExportPagePanel() {
+         />
+       }
+     >
+-      <ExportPanelContent />
++      <ExportPanelContent encryptedOnly={encryptedOnly} />
+     </PagePane>
+   );
+ }
+diff --git a/src/components/passwords/import/password-import-importer.ts b/src/components/passwords/import/password-import-importer.ts
+index a583951..1684654 100644
+--- a/src/components/passwords/import/password-import-importer.ts
++++ b/src/components/passwords/import/password-import-importer.ts
+@@ -25,6 +25,7 @@ import { apiPath } from "@/lib/constants";
+ import { API_ERROR } from "@/lib/http/api-error-codes";
+ import { parseJsonBodyOnce, readApiErrorBody } from "@/lib/http/read-api-error-body";
+ import { fetchApi } from "@/lib/url-helpers";
++import { restoreCategoryBackup, type CategoryBackup } from "@/lib/vault/personal-category-backup";
+ import { MS_PER_SECOND, MS_PER_MINUTE } from "@/lib/constants/time";
+ 
+ const BULK_IMPORT_CHUNK_SIZE = 50;
+@@ -36,6 +37,8 @@ interface RunImportParams {
+   tagsPath: string;
+   foldersPath: string;
+   sourceFilename: string;
++  categoryBackup?: CategoryBackup;
++  fetchCategory?: typeof fetchApi;
+   userId?: string;
+   encryptionKey?: CryptoKey;
+   keyVersion?: number;
+@@ -160,6 +163,8 @@ export async function runImportEntries({
+   tagsPath,
+   foldersPath,
+   sourceFilename,
++  categoryBackup,
++  fetchCategory,
+   userId,
+   encryptionKey,
+   keyVersion,
+@@ -182,10 +187,15 @@ export async function runImportEntries({
+   }
+ 
+   let successCount = 0;
+-  const [tagNameToId, folderPathToId] = await Promise.all([
+-    resolveTagNameToIdForImport(entries, tagsPath),
+-    resolveFolderPathsForImport(entries, foldersPath),
+-  ]);
++  const backupLinks = categoryBackup && fetchCategory
++    ? await restoreCategoryBackup(categoryBackup, fetchCategory)
++    : undefined;
++  const [tagNameToId, folderPathToId] = backupLinks
++    ? [new Map<string, string>(), new Map<string, string>()]
++    : await Promise.all([
++        resolveTagNameToIdForImport(entries, tagsPath, fetchCategory),
++        resolveFolderPathsForImport(entries, foldersPath, fetchCategory),
++      ]);
+   const headers = importRequestHeaders(sourceFilename);
+   const bulkPath = isTeamImport
+     ? apiPath.teamPasswordsBulkImport(teamId!)
+@@ -201,10 +211,11 @@ export async function runImportEntries({
+     const encryptedEntries: object[] = [];
+     // Collect favorites for this chunk; only committed to teamFavoriteEntryIds on success
+     const chunkFavoriteEntryIds: string[] = [];
+-    for (const entry of chunk) {
+-      const tagIds = resolveEntryTagIds(entry, tagNameToId);
+-
+-      const folderId = resolveEntryFolderId(entry, folderPathToId);
++    for (let offset = 0; offset < chunk.length; offset++) {
++      const entry = chunk[offset];
++      const link = backupLinks?.[chunkStart + offset];
++      const tagIds = link ? link.tagIds : resolveEntryTagIds(entry, tagNameToId);
++      const folderId = link ? link.folderId : resolveEntryFolderId(entry, folderPathToId);
+ 
+       if (isTeamImport) {
+         try {
+diff --git a/src/components/passwords/import/password-import-steps.tsx b/src/components/passwords/import/password-import-steps.tsx
+index 62acd3a..9e24c52 100644
+--- a/src/components/passwords/import/password-import-steps.tsx
++++ b/src/components/passwords/import/password-import-steps.tsx
+@@ -107,6 +107,8 @@ export function ImportDecryptStep({
+ 
+ interface ImportFileSelectStepProps {
+   t: ImportTranslator;
++  encryptedOnly?: boolean;
++  fileError?: "encryptedFileRequired" | null;
+   dragOver: boolean;
+   fileRef: RefObject<HTMLInputElement | null>;
+   onDragOver: (e: React.DragEvent) => void;
+@@ -117,6 +119,8 @@ interface ImportFileSelectStepProps {
+ 
+ export function ImportFileSelectStep({
+   t,
++  encryptedOnly,
++  fileError,
+   dragOver,
+   fileRef,
+   onDragOver,
+@@ -126,7 +130,7 @@ export function ImportFileSelectStep({
+ }: ImportFileSelectStepProps) {
+   return (
+     <div className="space-y-4 rounded-lg border bg-muted/20 p-4">
+-      <p className="text-sm text-muted-foreground">{t("supportedFormats")}</p>
++      {!encryptedOnly && <p className="text-sm text-muted-foreground">{t("supportedFormats")}</p>}
+       <label
+         className={`flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-8 transition-colors ${
+           dragOver ? "border-primary bg-primary/10" : "hover:bg-muted/60"
+@@ -136,15 +140,16 @@ export function ImportFileSelectStep({
+         onDrop={onDrop}
+       >
+         <FileUp className={`h-8 w-8 ${dragOver ? "text-primary" : "text-muted-foreground"}`} />
+-        <span className="text-sm text-muted-foreground">{t("selectFile")}</span>
++        <span className="text-sm text-muted-foreground">{t(encryptedOnly ? "selectEncryptedFile" : "selectFile")}</span>
+         <input
+           ref={fileRef}
+           type="file"
+-          accept=".csv,.json,.xml"
++          accept={encryptedOnly ? ".json" : ".csv,.json,.xml"}
+           className="hidden"
+           onChange={onFileChange}
+         />
+       </label>
++      {fileError && <p role="alert" className="text-sm text-destructive">{t(fileError)}</p>}
+     </div>
+   );
+ }
+@@ -220,11 +225,12 @@ interface ImportActionsProps {
+   t: ImportTranslator;
+   importing: boolean;
+   entriesCount: number;
++  categoryCount?: number;
+   onReset: () => void;
+   onImport: () => void;
+ }
+ 
+-export function ImportActions({ t, importing, entriesCount, onReset, onImport }: ImportActionsProps) {
++export function ImportActions({ t, importing, entriesCount, categoryCount, onReset, onImport }: ImportActionsProps) {
+   return (
+     <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:justify-end sm:gap-2">
+       <Button variant="outline" onClick={onReset} disabled={importing}>
+@@ -236,7 +242,7 @@ export function ImportActions({ t, importing, entriesCount, onReset, onImport }:
+         ) : (
+           <Upload className="h-4 w-4 mr-2" />
+         )}
+-        {t("importButton", { count: entriesCount })}
++        {categoryCount && entriesCount === 0 ? t("restoreCategories") : t("importButton", { count: entriesCount })}
+       </Button>
+     </div>
+   );
+diff --git a/src/components/passwords/import/password-import.tsx b/src/components/passwords/import/password-import.tsx
+index f642ff5..e27ee7f 100644
+--- a/src/components/passwords/import/password-import.tsx
++++ b/src/components/passwords/import/password-import.tsx
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+-import { useState, useEffect } from "react";
++import { useState, useEffect, useCallback } from "react";
++import { useRouter } from "next/navigation";
+ import { useTranslations } from "next-intl";
+ import { useVault } from "@/lib/vault/vault-context";
+ import { useTeamVaultOptional } from "@/lib/team/team-vault-context";
+@@ -19,6 +20,7 @@ import {
+ import { useImportFileFlow } from "@/components/passwords/import/use-import-file-flow";
+ import { useImportExecution } from "@/components/passwords/import/use-import-execution";
+ import { useNavigationGuard } from "@/hooks/form/use-navigation-guard";
++import { notifyVaultDataChanged } from "@/lib/events";
+ import {
+   AlertDialog,
+   AlertDialogAction,
+@@ -35,9 +37,10 @@ import {
+ interface ImportPanelContentProps {
+   onComplete: () => void;
+   teamId?: string;
++  encryptedOnly?: boolean;
+ }
+ 
+-function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelContentProps) {
++function ImportPanelContent({ onComplete, teamId: scopedTeamId, encryptedOnly }: ImportPanelContentProps) {
+   const t = useTranslations("Import");
+   const { encryptionKey, userId, getKeyVersion } = useVault();
+   const teamVault = useTeamVaultOptional();
+@@ -61,12 +64,14 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+   const {
+     fileRef,
+     entries,
++    categoryBackup,
+     format,
+     dragOver,
+     encryptedFile,
+     decryptPassword,
+     decrypting,
+     decryptError,
++    fileError,
+     sourceFilename,
+     encryptedInput,
+     setDragOver,
+@@ -75,7 +80,7 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+     handleDrop,
+     handleDecrypt,
+     reset: resetFileFlow,
+-  } = useImportFileFlow();
++  } = useImportFileFlow(encryptedOnly);
+   const {
+     importing,
+     progress,
+@@ -91,6 +96,7 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+     foldersPath,
+     sourceFilename,
+     encryptedInput,
++    categoryBackup,
+     userId: userId ?? undefined,
+     encryptionKey: encryptionKey ?? undefined,
+     keyVersion: isTeamImport ? undefined : getKeyVersion(),
+@@ -101,7 +107,9 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+ 
+   // Guard during: encrypted file decryption input, preview with parsed entries, active import.
+   // Once done === true, data is already server-side so no guard needed.
+-  const isDirty = importing || encryptedFile !== null || (entries.length > 0 && !done);
++  const categoryCount = categoryBackup?.categories.length ?? 0;
++  const hasContent = entries.length > 0 || categoryCount > 0;
++  const isDirty = importing || encryptedFile !== null || (hasContent && !done);
+   const guard = useNavigationGuard(isDirty);
+ 
+   const reset = () => {
+@@ -124,9 +132,11 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+           onDecryptPasswordChange={setDecryptPasswordAndClearError}
+           encryptedFile={encryptedFile}
+         />
+-      ) : entries.length === 0 ? (
++      ) : !hasContent ? (
+         <ImportFileSelectStep
+           t={t}
++          encryptedOnly={encryptedOnly}
++          fileError={fileError}
+           dragOver={dragOver}
+           fileRef={fileRef}
+           onDragOver={(e) => {
+@@ -137,7 +147,7 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+           onDrop={handleDrop}
+           onFileChange={handleFileChange}
+         />
+-      ) : (
++      ) : entries.length ? (
+         <ImportPreviewStep
+           t={t}
+           entries={entries}
+@@ -145,13 +155,16 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+           importing={importing}
+           progress={progress}
+         />
++      ) : (
++        <p className="text-sm text-muted-foreground">{t("categoriesFound", { count: categoryCount })}</p>
+       )}
+ 
+-      {!done && entries.length > 0 && (
++      {!done && hasContent && (
+         <ImportActions
+           t={t}
+           importing={importing}
+           entriesCount={entries.length}
++          categoryCount={categoryCount}
+           onReset={reset}
+           onImport={() => runImport(entries)}
+         />
+@@ -180,12 +193,7 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+   );
+ }
+ 
+-interface ImportPagePanelProps {
+-  onComplete: () => void;
+-  teamId?: string;
+-}
+-
+-export function ImportPagePanel({ onComplete, teamId }: ImportPagePanelProps) {
++export function ImportPagePanel({ onComplete, teamId, encryptedOnly }: ImportPanelContentProps) {
+   const t = useTranslations("Import");
+   return (
+     <PagePane
+@@ -193,15 +201,25 @@ export function ImportPagePanel({ onComplete, teamId }: ImportPagePanelProps) {
+         <PageTitleCard
+           icon={<Upload className="h-5 w-5" />}
+           title={t("title")}
+-          description={t("description")}
++          description={t(encryptedOnly ? "encryptedDescription" : "description")}
+         />
+       }
+     >
+-      <ImportPanelContent onComplete={onComplete} teamId={teamId} />
++      <ImportPanelContent onComplete={onComplete} teamId={teamId} encryptedOnly={encryptedOnly} />
+     </PagePane>
+   );
+ }
+ 
++export function PersonalImportPagePanel({ encryptedOnly }: { encryptedOnly?: boolean }) {
++  const router = useRouter();
++  const handleComplete = useCallback(() => {
++    notifyVaultDataChanged();
++    router.refresh();
++  }, [router]);
++
++  return <ImportPagePanel onComplete={handleComplete} encryptedOnly={encryptedOnly} />;
++}
++
+ interface TeamImportPagePanelProps {
+   teamId?: string;
+   onComplete: () => void;
+diff --git a/src/components/passwords/import/use-import-execution.ts b/src/components/passwords/import/use-import-execution.ts
+index 6b1b5da..1c4757e 100644
+--- a/src/components/passwords/import/use-import-execution.ts
++++ b/src/components/passwords/import/use-import-execution.ts
+@@ -6,6 +6,8 @@ import type { ParsedEntry } from "@/components/passwords/import/password-import-
+ import type { ImportTranslator } from "@/components/passwords/import/password-import-types";
+ import { runImportEntries } from "@/components/passwords/import/password-import-importer";
+ import { fireImportAudit } from "@/components/passwords/import/password-import-steps";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
++import type { CategoryBackup } from "@/lib/vault/personal-category-backup";
+ 
+ interface UseImportExecutionParams {
+   t: ImportTranslator;
+@@ -15,6 +17,7 @@ interface UseImportExecutionParams {
+   foldersPath: string;
+   sourceFilename: string;
+   encryptedInput: boolean;
++  categoryBackup?: CategoryBackup;
+   userId?: string;
+   encryptionKey?: CryptoKey;
+   keyVersion?: number;
+@@ -45,6 +48,7 @@ export function useImportExecution({
+   foldersPath,
+   sourceFilename,
+   encryptedInput,
++  categoryBackup,
+   userId,
+   encryptionKey,
+   keyVersion,
+@@ -52,6 +56,7 @@ export function useImportExecution({
+   teamKeyVersion,
+   teamId,
+ }: UseImportExecutionParams): UseImportExecutionResult {
++  const categories = usePersonalCategoryClient();
+   const [importing, setImporting] = useState(false);
+   const [progress, setProgress] = useState({ current: 0, total: 0 });
+   const [done, setDone] = useState(false);
+@@ -65,7 +70,7 @@ export function useImportExecution({
+   };
+ 
+   const runImport = async (entries: ParsedEntry[]) => {
+-    if (entries.length === 0) return;
++    if (entries.length === 0 && !categoryBackup?.categories.length) return;
+     if (!isTeamImport && !encryptionKey) return;
+     if (isTeamImport && !teamEncryptionKey) return;
+ 
+@@ -78,6 +83,10 @@ export function useImportExecution({
+         tagsPath,
+         foldersPath,
+         sourceFilename,
++        ...(!isTeamImport && categories.enabled && {
++          categoryBackup,
++          fetchCategory: categories.fetch,
++        }),
+         userId,
+         encryptionKey: encryptionKey ?? undefined,
+         keyVersion,
+@@ -92,10 +101,13 @@ export function useImportExecution({
+ 
+       fireImportAudit(entries.length, successCount, failedCount, sourceFilename, encryptedInput, teamId);
+ 
+-      if (successCount > 0) {
++      if (successCount > 0 || categoryBackup?.categories.length) {
+         toast.success(t("importedCount", { count: successCount }));
+         onComplete();
+       }
++    } catch (error) {
++      if (!categories.enabled) throw error;
++      toast.error(t("restoreFailed"));
+     } finally {
+       setImporting(false);
+     }
+diff --git a/src/components/passwords/import/use-import-file-flow.ts b/src/components/passwords/import/use-import-file-flow.ts
+index a1eb2f8..b644f76 100644
+--- a/src/components/passwords/import/use-import-file-flow.ts
++++ b/src/components/passwords/import/use-import-file-flow.ts
+@@ -13,16 +13,19 @@ import {
+   type CsvFormat,
+   type ParsedEntry,
+ } from "@/components/passwords/import/password-import-utils";
++import { readCategoryBackup, type CategoryBackup } from "@/lib/vault/personal-category-backup";
+ 
+ interface UseImportFileFlowResult {
+   fileRef: React.RefObject<HTMLInputElement | null>;
+   entries: ParsedEntry[];
++  categoryBackup: CategoryBackup | undefined;
+   format: CsvFormat;
+   dragOver: boolean;
+   encryptedFile: EncryptedExportFile | null;
+   decryptPassword: string;
+   decrypting: boolean;
+   decryptError: string;
++  fileError: "encryptedFileRequired" | null;
+   sourceFilename: string;
+   encryptedInput: boolean;
+   setDragOver: (value: boolean) => void;
+@@ -33,26 +36,30 @@ interface UseImportFileFlowResult {
+   reset: () => void;
+ }
+ 
+-export function useImportFileFlow(): UseImportFileFlowResult {
++export function useImportFileFlow(encryptedOnly = false): UseImportFileFlowResult {
+   const fileRef = useRef<HTMLInputElement>(null);
+   const [entries, setEntries] = useState<ParsedEntry[]>([]);
++  const [categoryBackup, setCategoryBackup] = useState<CategoryBackup>();
+   const [format, setFormat] = useState<CsvFormat>("unknown");
+   const [dragOver, setDragOver] = useState(false);
+   const [encryptedFile, setEncryptedFile] = useState<EncryptedExportFile | null>(null);
+   const [decryptPassword, setDecryptPassword] = useState("");
+   const [decrypting, setDecrypting] = useState(false);
+   const [decryptError, setDecryptError] = useState("");
++  const [fileError, setFileError] = useState<UseImportFileFlowResult["fileError"]>(null);
+   const [sourceFilename, setSourceFilename] = useState("");
+   const [encryptedInput, setEncryptedInput] = useState(false);
+ 
+   const reset = () => {
+     setEntries([]);
++    setCategoryBackup(undefined);
+     setFormat("unknown");
+     setDragOver(false);
+     setEncryptedFile(null);
+     setDecryptPassword("");
+     setDecrypting(false);
+     setDecryptError("");
++    setFileError(null);
+     setSourceFilename("");
+     setEncryptedInput(false);
+     if (fileRef.current) fileRef.current.value = "";
+@@ -60,25 +67,25 @@ export function useImportFileFlow(): UseImportFileFlowResult {
+ 
+   const parseContent = (text: string, fileType: "json" | "xml" | "csv") => {
+     if (fileType === "json") {
+-      const result = parseJson(text);
++      const { entries, format } = parseJson(text);
++      if (encryptedOnly) setCategoryBackup(readCategoryBackup(text, entries.length));
++      setEntries(entries);
++      setFormat(format);
++    } else {
++      const result = (fileType === "xml" ? parseKeePassXcXml : parseCsv)(text);
+       setEntries(result.entries);
+       setFormat(result.format);
+-      return;
+-    }
+-    if (fileType === "xml") {
+-      const result = parseKeePassXcXml(text);
+-      setEntries(result.entries);
+-      setFormat(result.format);
+-      return;
+     }
+-    const result = parseCsv(text);
+-    setEntries(result.entries);
+-    setFormat(result.format);
+   };
+ 
+   const loadFile = (file: File) => {
+-    setSourceFilename(file.name);
++    setFileError(null);
++    setSourceFilename(encryptedOnly ? "" : file.name);
+     const lowerName = file.name.toLowerCase();
++    if (encryptedOnly && !lowerName.endsWith(".json")) {
++      setFileError("encryptedFileRequired");
++      return;
++    }
+     const reader = new FileReader();
+     reader.onload = (ev) => {
+       const text = ev.target?.result as string;
+@@ -99,6 +106,10 @@ export function useImportFileFlow(): UseImportFileFlowResult {
+         } catch {
+           // Not valid JSON, fall through to regular parsing.
+         }
++        if (encryptedOnly) {
++          setFileError("encryptedFileRequired");
++          return;
++        }
+         parseContent(text, "json");
+         return;
+       }
+@@ -133,7 +144,11 @@ export function useImportFileFlow(): UseImportFileFlowResult {
+         encryptedFile,
+         decryptPassword
+       );
+-      parseContent(plaintext, originalFormat === "json" ? "json" : "csv");
++      if (encryptedOnly && originalFormat !== "json") {
++        setFileError("encryptedFileRequired");
++      } else {
++        parseContent(plaintext, originalFormat === "json" ? "json" : "csv");
++      }
+       setEncryptedFile(null);
+       setDecryptPassword("");
+     } catch {
+@@ -146,12 +161,14 @@ export function useImportFileFlow(): UseImportFileFlowResult {
+   return {
+     fileRef,
+     entries,
++    categoryBackup,
+     format,
+     dragOver,
+     encryptedFile,
+     decryptPassword,
+     decrypting,
+     decryptError,
++    fileError,
+     sourceFilename,
+     encryptedInput,
+     setDragOver,
+diff --git a/src/components/passwords/personal/personal-entry-submit.ts b/src/components/passwords/personal/personal-entry-submit.ts
+index 0790615..14339c5 100644
+--- a/src/components/passwords/personal/personal-entry-submit.ts
++++ b/src/components/passwords/personal/personal-entry-submit.ts
+@@ -8,6 +8,7 @@ import type { PasswordSubmitRouter } from "@/hooks/form/password-form-router";
+ interface ExecutePersonalEntrySubmitArgs {
+   mode: "create" | "edit";
+   initialId?: string;
++  baseRevision?: string;
+   encryptionKey: CryptoKey;
+   userId: string;
+   keyVersion: number;
+@@ -27,6 +28,7 @@ interface ExecutePersonalEntrySubmitArgs {
+ export async function executePersonalEntrySubmit({
+   mode,
+   initialId,
++  baseRevision,
+   encryptionKey,
+   userId,
+   keyVersion,
+@@ -48,6 +50,7 @@ export async function executePersonalEntrySubmit({
+     const res = await savePersonalEntry({
+       mode,
+       initialId,
++      baseRevision,
+       encryptionKey,
+       userId,
+       keyVersion,
+@@ -59,6 +62,11 @@ export async function executePersonalEntrySubmit({
+       expiresAt,
+       folderId,
+     });
++    if (res.status === 409 && (await res.clone().json().catch(() => null))?.conflictSaved === true) {
++      toast.warning(t("conflictingEditSaved"));
++      onSaved?.();
++      return;
++    }
+     handlePersonalSaveFeedback({ res, mode, t, router, onSaved });
+   } catch {
+     toast.error(t("networkError"));
+diff --git a/src/components/passwords/personal/personal-login-form-types.ts b/src/components/passwords/personal/personal-login-form-types.ts
+index fbae987..22a68de 100644
+--- a/src/components/passwords/personal/personal-login-form-types.ts
++++ b/src/components/passwords/personal/personal-login-form-types.ts
+@@ -4,6 +4,7 @@ import type { TagData } from "@/components/tags/tag-input";
+ 
+ export interface PersonalLoginFormInitialData {
+   id: string;
++  baseRevision?: string;
+   title: string;
+   username: string;
+   password: string;
+diff --git a/src/components/passwords/personal/personal-login-submit.ts b/src/components/passwords/personal/personal-login-submit.ts
+index 40f1243..21b3620 100644
+--- a/src/components/passwords/personal/personal-login-submit.ts
++++ b/src/components/passwords/personal/personal-login-submit.ts
+@@ -86,6 +86,7 @@ export async function submitPersonalLoginForm({
+   await executePersonalEntrySubmit({
+     mode,
+     initialId: initialData?.id,
++    baseRevision: initialData?.baseRevision,
+     encryptionKey,
+     userId,
+     keyVersion,
+diff --git a/src/components/passwords/shared/favicon.test.tsx b/src/components/passwords/shared/favicon.test.tsx
+index c672969..69c75b2 100644
+--- a/src/components/passwords/shared/favicon.test.tsx
++++ b/src/components/passwords/shared/favicon.test.tsx
+@@ -4,6 +4,7 @@ import "@testing-library/jest-dom/vitest";
+ import { fireEvent, render } from "@testing-library/react";
+ 
+ import { Favicon } from "./favicon";
++import { PersonalCategoryProvider } from "@/lib/vault/personal-category-client";
+ 
+ // ── Hoisted mocks ──────────────────────────────────────────
+ const { mockUseSession } = vi.hoisted(() => ({
+@@ -65,6 +66,17 @@ describe("Favicon", () => {
+     // asserted, so the impl is free to drop it per the plan's F4 guidance.)
+   });
+ 
++  it("uses a local icon in the private Vault even with favicons enabled", () => {
++    mockUseSession.mockReturnValue(sessionOn);
++    const { container } = render(
++      <PersonalCategoryProvider enabled encryptionKey={null} keyVersion={0} userId="u1">
++        <Favicon host="private.example" />
++      </PersonalCategoryProvider>,
++    );
++    expect(container.querySelector("img")).toBeNull();
++    expect(container.querySelector("svg")).toBeInTheDocument();
++  });
++
+   // ── Bucket-snapping (F6/F7) ─────────────────────────────
+ 
+   it("size=28 → proxy size=64 (not 56)", () => {
+diff --git a/src/components/passwords/shared/favicon.tsx b/src/components/passwords/shared/favicon.tsx
+index d08fac2..a53aace 100644
+--- a/src/components/passwords/shared/favicon.tsx
++++ b/src/components/passwords/shared/favicon.tsx
+@@ -4,6 +4,7 @@ import { useState } from "react";
+ import { useSession } from "next-auth/react";
+ import { Globe } from "lucide-react";
+ import { withBasePath } from "@/lib/url-helpers";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
+ 
+ interface FaviconProps {
+   host: string | null;
+@@ -14,6 +15,7 @@ interface FaviconProps {
+ export function Favicon({ host, size = 16, className }: FaviconProps) {
+   const [error, setError] = useState(false);
+   const { data: session, status } = useSession();
++  const { enabled: privateVault } = usePersonalCategoryClient();
+ 
+   // Preference not yet known — render a neutral sized placeholder (no img, no globe)
+   // to avoid list-wide globe→favicon flicker for opted-in users on first paint.
+@@ -21,7 +23,7 @@ export function Favicon({ host, size = 16, className }: FaviconProps) {
+     return <span style={{ display: "inline-block", width: size, height: size }} />;
+   }
+ 
+-  const fetchFavicons = session?.user?.fetchFavicons === true;
++  const fetchFavicons = !privateVault && session?.user?.fetchFavicons === true;
+ 
+   // Resolved OFF, or error, or no host: render Globe fallback
+   if (!fetchFavicons || !host || error) {
+diff --git a/src/components/passwords/shared/password-generator.tsx b/src/components/passwords/shared/password-generator.tsx
+index f8bded1..8d77ea8 100644
+--- a/src/components/passwords/shared/password-generator.tsx
++++ b/src/components/passwords/shared/password-generator.tsx
+@@ -2,6 +2,8 @@
+ 
+ import { useState, useEffect, useCallback } from "react";
+ import { useTranslations } from "next-intl";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
++import { generateRequestSchema } from "@/lib/validations/entry";
+ import { Button } from "@/components/ui/button";
+ import { Input } from "@/components/ui/input";
+ import { Slider } from "@/components/ui/slider";
+@@ -91,6 +93,7 @@ export function PasswordGenerator({
+   teamPolicy,
+ }: PasswordGeneratorProps) {
+   const t = useTranslations("PasswordGenerator");
++  const { enabled: localGeneration, locked } = usePersonalCategoryClient();
+   const tc = useTranslations("Common");
+   const tCopy = useTranslations("CopyButton");
+   const [settings, setSettings] = useState<GeneratorSettings>(
+@@ -125,6 +128,22 @@ export function PasswordGenerator({
+             includeChars: settings.includeChars ?? "",
+             excludeChars: settings.excludeChars ?? "",
+           };
++    if (localGeneration) {
++      const request = generateRequestSchema.safeParse(body);
++      if (locked || !request.success) {
++        setGenerated("");
++        return;
++      }
++      const { generatePassphrase, generatePassword } = await import("@/lib/generator/password-generator");
++      try {
++        setGenerated(request.data.mode === "passphrase"
++          ? generatePassphrase(request.data)
++          : generatePassword(request.data));
++      } catch {
++        setGenerated("");
++      }
++      return;
++    }
+     const res = await fetchApi(API_PATH.PASSWORDS_GENERATE, {
+       method: "POST",
+       headers: { "Content-Type": "application/json" },
+@@ -134,7 +153,7 @@ export function PasswordGenerator({
+     const password =
+       typeof data === "object" && data !== null && "password" in data ? data.password : null;
+     setGenerated(typeof password === "string" ? password : "");
+-  }, [settings]);
++  }, [localGeneration, locked, settings]);
+ 
+   // Auto-generate when opened or settings change
+   useEffect(() => {
+diff --git a/src/components/tags/tag-input.tsx b/src/components/tags/tag-input.tsx
+index c6f49fa..1c35494 100644
+--- a/src/components/tags/tag-input.tsx
++++ b/src/components/tags/tag-input.tsx
+@@ -12,7 +12,8 @@ import { getTagColorClass } from "@/lib/ui/dynamic-styles";
+ import { toastApiError } from "@/lib/http/toast-api-error";
+ import { API_PATH } from "@/lib/constants";
+ import { buildTagPathMap } from "@/lib/format/tag-tree";
+-import { fetchApi } from "@/lib/url-helpers";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
++import { notifyVaultDataChanged } from "@/lib/events";
+ import { parseJsonBodyOnce } from "@/lib/http/read-api-error-body";
+ import { TAG_NAME_MAX_LENGTH } from "@/lib/validations";
+ 
+@@ -40,6 +41,7 @@ interface TagInputProps {
+ }
+ 
+ export function TagInput({ selectedTags, onChange }: TagInputProps) {
++  const categories = usePersonalCategoryClient();
+   const t = useTranslations("Tag");
+   const tApi = useTranslations("ApiErrors");
+   const [allTags, setAllTags] = useState<TagData[]>([]);
+@@ -50,21 +52,23 @@ export function TagInput({ selectedTags, onChange }: TagInputProps) {
+   const containerRef = useRef<HTMLDivElement>(null);
+ 
+   useEffect(() => {
++    let active = true;
+     async function fetchTags() {
+       try {
+-        const res = await fetchApi(`${API_PATH.TAGS}?tree=true`);
++        const res = await categories.fetch(`${API_PATH.TAGS}?tree=true`);
+         if (!res.ok) {
+           return;
+         }
+         const data = await res.json();
+-        if (Array.isArray(data)) setAllTags(data);
++        if (active && Array.isArray(data)) setAllTags(data);
+       } catch {
+         // ignore
+       }
+     }
+ 
+     fetchTags();
+-  }, []);
++    return () => { active = false; };
++  }, [categories]);
+ 
+   // Close dropdown when clicking outside
+   useEffect(() => {
+@@ -113,7 +117,7 @@ export function TagInput({ selectedTags, onChange }: TagInputProps) {
+     }
+     setCreating(true);
+     try {
+-      const res = await fetchApi(API_PATH.TAGS, {
++      const res = await categories.fetch(API_PATH.TAGS, {
+         method: "POST",
+         headers: { "Content-Type": "application/json" },
+         body: JSON.stringify({ name: inputValue.trim() }),
+@@ -123,12 +127,13 @@ export function TagInput({ selectedTags, onChange }: TagInputProps) {
+         if (isTagData(newTag)) {
+           setAllTags((prev) => [...prev, newTag]);
+           addTag(newTag);
++          if (categories.enabled) notifyVaultDataChanged();
+           return;
+         }
+         // The tag exists but its row could not be read: find it in a
+         // reloaded list (a tag created here is a root tag).
+         const name = inputValue.trim();
+-        const listRes = await fetchApi(`${API_PATH.TAGS}?tree=true`);
++        const listRes = await categories.fetch(`${API_PATH.TAGS}?tree=true`);
+         const list = listRes.ok ? await parseJsonBodyOnce(listRes) : null;
+         if (!Array.isArray(list)) return;
+         const tags = list.filter(isTagData);
+diff --git a/src/hooks/personal/personal-edit-revision.ts b/src/hooks/personal/personal-edit-revision.ts
+new file mode 100644
+index 0000000..84a2959
+--- /dev/null
++++ b/src/hooks/personal/personal-edit-revision.ts
+@@ -0,0 +1,5 @@
++"use client";
++
++import { createContext } from "react";
++
++export const PersonalEditRevision = createContext<string | undefined>(undefined);
+diff --git a/src/hooks/personal/use-personal-base-form-model.ts b/src/hooks/personal/use-personal-base-form-model.ts
+index 45efaf7..928f2c7 100644
+--- a/src/hooks/personal/use-personal-base-form-model.ts
++++ b/src/hooks/personal/use-personal-base-form-model.ts
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+-import { useState } from "react";
++import { useContext, useState } from "react";
++import { PersonalEditRevision } from "./personal-edit-revision";
+ import { useRouter } from "@/i18n/navigation";
+ import { useVault } from "@/lib/vault/vault-context";
+ import { usePersonalFolders } from "@/hooks/personal/use-personal-folders";
+@@ -48,6 +49,7 @@ export function usePersonalBaseFormModel({
+   onCancel,
+ }: UsePersonalBaseFormModelArgs) {
+   const router = useRouter();
++  const baseRevision = useContext(PersonalEditRevision);
+   const { encryptionKey, userId, getKeyVersion } = useVault();
+   const { folders } = usePersonalFolders();
+   const [submitting, setSubmitting] = useState(false);
+@@ -81,6 +83,7 @@ export function usePersonalBaseFormModel({
+     await executePersonalEntrySubmit({
+       mode,
+       initialId,
++      baseRevision,
+       encryptionKey,
+       userId,
+       keyVersion: getKeyVersion(),
+diff --git a/src/hooks/personal/use-personal-folders.ts b/src/hooks/personal/use-personal-folders.ts
+index 42dfec7..1b6ea9f 100644
+--- a/src/hooks/personal/use-personal-folders.ts
++++ b/src/hooks/personal/use-personal-folders.ts
+@@ -2,31 +2,34 @@
+ 
+ import { useEffect, useState } from "react";
+ import { API_PATH } from "@/lib/constants";
+-import { fetchApi } from "@/lib/url-helpers";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
+ import type { FolderItem } from "@/components/folders/folder-tree";
+ 
+ export function usePersonalFolders() {
++  const { fetch: fetchCategory, locked } = usePersonalCategoryClient();
+   const [folders, setFolders] = useState<FolderItem[]>([]);
+   const [fetchError, setFetchError] = useState<string | null>(null);
+ 
+   useEffect(() => {
++    let active = true;
+     const url = API_PATH.FOLDERS;
+     (async () => {
+       try {
+-        const res = await fetchApi(url);
++        const res = await fetchCategory(url);
+         if (!res.ok) throw new Error(`${res.status}`);
+         const data = await res.json();
+-        if (Array.isArray(data)) {
++        if (active && Array.isArray(data)) {
+           setFolders(data);
+           setFetchError(null);
+         }
+       } catch (e: unknown) {
+-        setFetchError(
++        if (active) setFetchError(
+           `Failed to load ${url}: ${e instanceof Error ? e.message : "unknown"}`,
+         );
+       }
+     })();
+-  }, []);
++    return () => { active = false; };
++  }, [fetchCategory]);
+ 
+-  return { folders, fetchError };
++  return { folders: locked ? [] : folders, fetchError };
+ }
+diff --git a/src/hooks/personal/use-personal-tags.ts b/src/hooks/personal/use-personal-tags.ts
+index 77c3879..dc9d04a 100644
+--- a/src/hooks/personal/use-personal-tags.ts
++++ b/src/hooks/personal/use-personal-tags.ts
+@@ -2,31 +2,34 @@
+ 
+ import { useEffect, useState } from "react";
+ import { API_PATH } from "@/lib/constants";
+-import { fetchApi } from "@/lib/url-helpers";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
+ import type { SidebarTagItem } from "@/hooks/sidebar/use-sidebar-data";
+ 
+ export function usePersonalTags() {
++  const { fetch: fetchCategory, locked } = usePersonalCategoryClient();
+   const [tags, setTags] = useState<SidebarTagItem[]>([]);
+   const [fetchError, setFetchError] = useState<string | null>(null);
+ 
+   useEffect(() => {
++    let active = true;
+     const url = API_PATH.TAGS;
+     (async () => {
+       try {
+-        const res = await fetchApi(url);
++        const res = await fetchCategory(url);
+         if (!res.ok) throw new Error(`${res.status}`);
+         const data = await res.json();
+-        if (Array.isArray(data)) {
++        if (active && Array.isArray(data)) {
+           setTags(data);
+           setFetchError(null);
+         }
+       } catch (e: unknown) {
+-        setFetchError(
++        if (active) setFetchError(
+           `Failed to load ${url}: ${e instanceof Error ? e.message : "unknown"}`,
+         );
+       }
+     })();
+-  }, []);
++    return () => { active = false; };
++  }, [fetchCategory]);
+ 
+-  return { tags, fetchError };
++  return { tags: locked ? [] : tags, fetchError };
+ }
+diff --git a/src/hooks/sidebar/use-sidebar-data.ts b/src/hooks/sidebar/use-sidebar-data.ts
+index 271ee25..7f923df 100644
+--- a/src/hooks/sidebar/use-sidebar-data.ts
++++ b/src/hooks/sidebar/use-sidebar-data.ts
+@@ -3,6 +3,7 @@
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import { TEAM_ROLE, API_PATH, apiPath } from "@/lib/constants";
+ import { fetchApi } from "@/lib/url-helpers";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
+ import {
+   TEAM_DATA_CHANGED_EVENT,
+   VAULT_DATA_CHANGED_EVENT,
+@@ -10,6 +11,7 @@ import {
+ 
+ export interface SidebarTagItem {
+   id: string;
++  revision?: string;
+   name: string;
+   color: string | null;
+   parentId: string | null;
+@@ -18,6 +20,7 @@ export interface SidebarTagItem {
+ 
+ export interface SidebarFolderItem {
+   id: string;
++  revision?: string;
+   name: string;
+   parentId: string | null;
+   sortOrder: number;
+@@ -57,9 +60,10 @@ export interface SidebarTeamTagItem {
+ async function fetchArray<T>(
+   url: string,
+   onError?: (message: string) => void,
++  fetcher = fetchApi,
+ ): Promise<T[] | null> {
+   try {
+-    const res = await fetchApi(url, { cache: "no-store" });
++    const res = await fetcher(url, { cache: "no-store" });
+     if (!res.ok) {
+       onError?.(`Failed to fetch ${url}: ${res.status}`);
+       return null;
+@@ -79,6 +83,7 @@ async function fetchArray<T>(
+ }
+ 
+ export function useSidebarData(pathname: string) {
++  const { fetch: fetchCategory } = usePersonalCategoryClient();
+   const [tags, setTags] = useState<SidebarTagItem[]>([]);
+   const [folders, setFolders] = useState<SidebarFolderItem[]>([]);
+   const [teams, setTeams] = useState<SidebarTeamItem[]>([]);
+@@ -95,8 +100,8 @@ export function useSidebarData(pathname: string) {
+     };
+ 
+     const [nextTags, nextFolders, nextTeams] = await Promise.all([
+-      fetchArray<SidebarTagItem>(API_PATH.TAGS, reportError),
+-      fetchArray<SidebarFolderItem>(API_PATH.FOLDERS, reportError),
++      fetchArray<SidebarTagItem>(API_PATH.TAGS, reportError, fetchCategory),
++      fetchArray<SidebarFolderItem>(API_PATH.FOLDERS, reportError, fetchCategory),
+       fetchArray<SidebarTeamItem>(API_PATH.TEAMS, reportError),
+     ]);
+ 
+@@ -151,7 +156,7 @@ export function useSidebarData(pathname: string) {
+     setTeamTagGroups(tagGroups);
+     setTeamFolderGroups(folderGroups);
+     setLastError(errors[0] ?? null);
+-  }, []);
++  }, [fetchCategory]);
+ 
+   useEffect(() => {
+     queueMicrotask(() => {
+diff --git a/src/hooks/sidebar/use-sidebar-folder-crud.ts b/src/hooks/sidebar/use-sidebar-folder-crud.ts
+index 2ef1b4f..8817d4c 100644
+--- a/src/hooks/sidebar/use-sidebar-folder-crud.ts
++++ b/src/hooks/sidebar/use-sidebar-folder-crud.ts
+@@ -4,6 +4,7 @@ import { useState } from "react";
+ import { API_PATH, apiPath } from "@/lib/constants";
+ import { toastApiError } from "@/lib/http/toast-api-error";
+ import { fetchApi } from "@/lib/url-helpers";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
+ import type { SidebarFolderItem, SidebarTeamFolderGroup } from "@/hooks/sidebar/use-sidebar-data";
+ 
+ interface UseSidebarFolderCrudParams {
+@@ -24,6 +25,7 @@ export function useSidebarFolderCrud({
+   refreshData,
+   tErrors,
+ }: UseSidebarFolderCrudParams) {
++  const { fetch: fetchCategory } = usePersonalCategoryClient();
+   const [folderDialogOpen, setFolderDialogOpen] = useState(false);
+   const [editingFolder, setEditingFolder] = useState<SidebarFolderItem | null>(null);
+   const [deletingFolder, setDeletingFolder] = useState<SidebarFolderItem | null>(null);
+@@ -61,10 +63,10 @@ export function useSidebarFolderCrud({
+         : API_PATH.FOLDERS;
+     const method = editingFolder ? "PUT" : "POST";
+ 
+-    const res = await fetchApi(url, {
++    const res = await (isTeam ? fetchApi : fetchCategory)(url, {
+       method,
+       headers: { "Content-Type": "application/json" },
+-      body: JSON.stringify(data),
++      body: JSON.stringify({ ...data, ...(editingFolder?.revision && { baseRevision: editingFolder.revision }) }),
+     });
+     if (!res.ok) {
+       await toastApiError(res, tErrors);
+@@ -78,7 +80,7 @@ export function useSidebarFolderCrud({
+     const url = folderTeamId
+       ? apiPath.teamFolderById(folderTeamId, deletingFolder.id)
+       : apiPath.folderById(deletingFolder.id);
+-    const res = await fetchApi(url, { method: "DELETE" });
++    const res = await (folderTeamId ? fetchApi : fetchCategory)(url, { method: "DELETE" });
+     if (!res.ok) {
+       await toastApiError(res, tErrors);
+       setDeletingFolder(null);
+diff --git a/src/hooks/sidebar/use-sidebar-tag-crud.ts b/src/hooks/sidebar/use-sidebar-tag-crud.ts
+index 3189420..d65e9d5 100644
+--- a/src/hooks/sidebar/use-sidebar-tag-crud.ts
++++ b/src/hooks/sidebar/use-sidebar-tag-crud.ts
+@@ -4,9 +4,11 @@ import { useState } from "react";
+ import { API_PATH, apiPath } from "@/lib/constants";
+ import { toastApiError } from "@/lib/http/toast-api-error";
+ import { fetchApi } from "@/lib/url-helpers";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
+ 
+ interface SidebarTagItem {
+   id: string;
++  revision?: string;
+   name: string;
+   color: string | null;
+   parentId?: string | null;
+@@ -24,6 +26,7 @@ interface UseSidebarTagCrudParams {
+ }
+ 
+ export function useSidebarTagCrud({ refreshData, tErrors }: UseSidebarTagCrudParams) {
++  const { fetch: fetchCategory } = usePersonalCategoryClient();
+   const [tagDialogOpen, setTagDialogOpen] = useState(false);
+   const [editingTag, setEditingTag] = useState<SidebarTagItem | null>(null);
+   const [deletingTag, setDeletingTag] = useState<SidebarTagItem | null>(null);
+@@ -57,10 +60,10 @@ export function useSidebarTagCrud({ refreshData, tErrors }: UseSidebarTagCrudPar
+       : (tagTeamId ? apiPath.teamTags(tagTeamId) : API_PATH.TAGS);
+     const method = isEdit ? "PUT" : "POST";
+ 
+-    const res = await fetchApi(url, {
++    const res = await (tagTeamId ? fetchApi : fetchCategory)(url, {
+       method,
+       headers: { "Content-Type": "application/json" },
+-      body: JSON.stringify(data),
++      body: JSON.stringify({ ...data, ...(editingTag?.revision && { baseRevision: editingTag.revision }) }),
+     });
+ 
+     if (!res.ok) {
+@@ -79,7 +82,7 @@ export function useSidebarTagCrud({ refreshData, tErrors }: UseSidebarTagCrudPar
+       ? `${apiPath.teamTags(tagTeamId)}/${deletingTag.id}`
+       : `${API_PATH.TAGS}/${deletingTag.id}`;
+ 
+-    const res = await fetchApi(url, { method: "DELETE" });
++    const res = await (tagTeamId ? fetchApi : fetchCategory)(url, { method: "DELETE" });
+     if (!res.ok) {
+       await toastApiError(res, tErrors);
+       setDeletingTag(null);
+diff --git a/src/lib/auth/session/auth-adapter.ts b/src/lib/auth/session/auth-adapter.ts
+index 91aedbf..1c8c801 100644
+--- a/src/lib/auth/session/auth-adapter.ts
++++ b/src/lib/auth/session/auth-adapter.ts
+@@ -27,6 +27,7 @@ import { MS_PER_MINUTE } from "@/lib/constants/time";
+ import { resolveEffectiveSessionTimeouts } from "@/lib/auth/session/session-timeout";
+ import { invalidateCachedSessions } from "@/lib/auth/session/session-cache-helpers";
+ import { hashSessionToken } from "@/lib/auth/session/session-cache";
++import { formaCoreAccess, formaCoreAccessEnabled } from "@/lib/auth/session/forma-core-access";
+ import { createCappedSession } from "@/lib/auth/session/session-concurrency";
+ import {
+   encryptAccountTokenTriple,
+@@ -220,6 +221,7 @@ export function createCustomAdapter(): Adapter {
+             userId: true,
+             tenantId: true,
+             expires: true,
++            ...(formaCoreAccessEnabled && { formaDepartureId: true }),
+             user: {
+               select: {
+                 id: true,
+@@ -258,6 +260,25 @@ export function createCustomAdapter(): Adapter {
+         return null;
+       }
+ 
++      if (formaCoreAccessEnabled) {
++        const accounts = await withBypassRls(prisma, (tx) => tx.account.findMany({
++          where: { userId: result.userId, provider: "forma-vault" },
++          select: { providerAccountId: true },
++          take: 2,
++        }), BYPASS_GRANT.AUTH_ACCOUNT_LOOKUP);
++        const access = accounts.length === 1
++          ? await formaCoreAccess(accounts[0].providerAccountId)
++          : { kind: "denied" as const };
++        if (access.kind === "unavailable") return null;
++        if (access.kind !== "allowed" || access.departureId !== result.formaDepartureId) {
++          await withBypassRls(prisma, (tx) => tx.session.deleteMany({
++            where: { sessionToken: result.sessionToken, userId: result.userId },
++          }), BYPASS_GRANT.AUTH_SESSION_LIFECYCLE);
++          await invalidateCachedSessions([result.sessionToken]);
++          return null;
++        }
++      }
++
+       return {
+         session: {
+           // Return the RAW token the caller passed in, NOT the stored digest
+@@ -555,6 +576,9 @@ export function createCustomAdapter(): Adapter {
+       session: { sessionToken: string; userId: string; expires: Date },
+     ): Promise<AdapterSession> {
+       const meta = sessionMetaStorage.getStore();
++      if (formaCoreAccessEnabled && meta?.formaDepartureId === undefined) {
++        throw new Error("Vault eligibility was not verified for this sign-in.");
++      }
+ 
+       // Hoisted above the opener: on a cache miss this opens its own
+       // withBypassRls, and a bypass inside a bypass is a nesting the guard now
+@@ -585,6 +609,7 @@ export function createCustomAdapter(): Adapter {
+         userAgent: meta?.userAgent ?? null,
+         acceptLanguage: meta?.acceptLanguage ?? null,
+         provider: meta?.provider ?? null,
++        formaDepartureId: meta?.formaDepartureId,
+         replacesSessionTokens: meta?.replacesSessionTokens,
+       });
+ 
+diff --git a/src/lib/auth/session/forma-core-access.ts b/src/lib/auth/session/forma-core-access.ts
+new file mode 100644
+index 0000000..bc0fa71
+--- /dev/null
++++ b/src/lib/auth/session/forma-core-access.ts
+@@ -0,0 +1,50 @@
++const accessUrl = process.env.FORMA_VAULT_CORE_ACCESS_URL;
++const token = process.env.FORMA_VAULT_CORE_BRIDGE_TOKEN;
++const issuer = process.env.FORMA_VAULT_ISSUER;
++
++if (accessUrl || token) {
++  const url = accessUrl ? new URL(accessUrl) : null;
++  if (
++    process.env.FORMA_VAULT_PREVIEW !== "1" ||
++    process.env.FORMA_VAULT_OPEN_PREVIEW === "1" ||
++    !issuer || !token || !/^[a-f0-9]{64}$/.test(token) ||
++    url?.protocol !== "http:" || url.hostname !== "127.0.0.1" ||
++    url.pathname !== "/internal/vault/v1/identity" ||
++    url.username || url.password || url.search || url.hash
++  ) {
++    throw new Error("The Core identity bridge requires a named preview and a loopback Core API.");
++  }
++}
++
++export const formaCoreAccessEnabled = Boolean(accessUrl);
++
++type CoreAccess =
++  | { kind: "allowed"; departureId: string | null }
++  | { kind: "denied" | "unavailable" };
++
++export async function formaCoreAccess(subject: string): Promise<CoreAccess> {
++  if (!accessUrl) return { kind: "allowed", departureId: null };
++  try {
++    const response = await fetch(accessUrl, {
++      method: "POST",
++      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
++      body: JSON.stringify({ issuer, subject }),
++      cache: "no-store",
++      redirect: "error",
++      signal: AbortSignal.timeout(1500),
++    });
++    if (!response.ok) return { kind: "unavailable" };
++    const { status, last_terminal_departure: departure } = await response.json();
++    if (status === "active-member") {
++      if (departure === undefined) return { kind: "allowed", departureId: null };
++      if (typeof departure?.id === "string" &&
++        /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(departure.id)) {
++        return { kind: "allowed", departureId: departure.id };
++      }
++    }
++    if (status === "no-active-membership" || status === "disabled" || status === "unknown") return { kind: "denied" };
++  } catch {
++    return { kind: "unavailable" };
++  }
++  return { kind: "unavailable" };
++}
+diff --git a/src/lib/auth/session/local-vault-preview.ts b/src/lib/auth/session/local-vault-preview.ts
+new file mode 100644
+index 0000000..5f08182
+--- /dev/null
++++ b/src/lib/auth/session/local-vault-preview.ts
+@@ -0,0 +1,61 @@
++import { randomUUID } from "node:crypto";
++import { Prisma } from "@prisma/client";
++import { cookies } from "next/headers";
++import { auth } from "@/auth";
++import { createCustomAdapter } from "@/lib/auth/session/auth-adapter";
++import { configuredSessionCookieName } from "@/lib/auth/session/cookie-name";
++import { sessionMetaStorage } from "@/lib/auth/session/session-meta";
++import { tenantClaimStorage } from "@/lib/tenant/tenant-claim-storage";
++
++const origin = "http://localhost:55336";
++const demoEmail = "local-vault-session@forma.test";
++
++export function localVaultAccessEnabled() {
++  return (
++    process.env.NODE_ENV === "development" &&
++    process.env.FORMA_VAULT_PREVIEW === "1" &&
++    process.env.FORMA_VAULT_OPEN_PREVIEW === "1" &&
++    process.env.AUTH_URL === origin
++  );
++}
++
++export async function establishLocalVaultSession() {
++  if ((await auth())?.user?.id) return;
++
++  const adapter = createCustomAdapter();
++  let user = await adapter.getUserByEmail!(demoEmail);
++  if (!user) {
++    try {
++      user = await tenantClaimStorage.run({ tenantClaim: null, provider: null }, () =>
++        adapter.createUser!({
++          id: randomUUID(),
++          name: "Local Vault demo",
++          email: demoEmail,
++          emailVerified: new Date(),
++        }),
++      );
++    } catch (error) {
++      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
++        throw error;
++      }
++      user = await adapter.getUserByEmail!(demoEmail);
++      if (!user) throw error;
++    }
++  }
++
++  const userId = user.id;
++  const session = await sessionMetaStorage.run(
++    { provider: "local-vault-preview", ip: null, userAgent: null, acceptLanguage: null },
++    () => adapter.createSession!({
++      sessionToken: randomUUID(),
++      userId,
++      expires: new Date(),
++    }),
++  );
++  (await cookies()).set(configuredSessionCookieName(), session.sessionToken, {
++    httpOnly: true,
++    sameSite: "lax",
++    path: "/",
++    expires: session.expires,
++  });
++}
+diff --git a/src/lib/auth/session/session-concurrency.ts b/src/lib/auth/session/session-concurrency.ts
+index a69d876..ed67201 100644
+--- a/src/lib/auth/session/session-concurrency.ts
++++ b/src/lib/auth/session/session-concurrency.ts
+@@ -35,6 +35,7 @@ export type CappedSessionInput = {
+   ip: string | null;
+   userAgent: string | null;
+   provider: string | null;
++  formaDepartureId?: string | null;
+   passkeyVerifiedAt?: Date;
+   authCredentialId?: string;
+   /** Raw tokens of the sessions this sign-in replaces; deleted before the cap counts. */
+@@ -167,6 +168,7 @@ export async function createSessionUnderConcurrencyCap(
+       userId: input.userId,
+       tenantId: input.tenantId,
+       expires: input.expires,
++      ...(input.formaDepartureId !== undefined && { formaDepartureId: input.formaDepartureId }),
+       ipAddress: input.ip?.slice(0, SESSION_IP_MAX_LENGTH) ?? null,
+       userAgent: input.userAgent?.slice(0, USER_AGENT_MAX_LENGTH) ?? null,
+       provider: input.provider,
+diff --git a/src/lib/auth/session/session-meta.ts b/src/lib/auth/session/session-meta.ts
+index 4da1847..587a68e 100644
+--- a/src/lib/auth/session/session-meta.ts
++++ b/src/lib/auth/session/session-meta.ts
+@@ -16,6 +16,7 @@ export interface SessionMeta {
+    * we rely on.
+    */
+   provider?: string | null;
++  formaDepartureId?: string | null;
+   /**
+    * Raw tokens of the sessions the browser held under the configured session
+    * cookie name when it reached an OAuth/OIDC callback — both CHIPS variants
+diff --git a/src/lib/constants/audit/audit-target.ts b/src/lib/constants/audit/audit-target.ts
+index 9c161d7..a5d1b6c 100644
+--- a/src/lib/constants/audit/audit-target.ts
++++ b/src/lib/constants/audit/audit-target.ts
+@@ -2,6 +2,7 @@ export const AUDIT_TARGET_TYPE = {
+   ATTACHMENT: "Attachment",
+   EMERGENCY_ACCESS_GRANT: "EmergencyAccessGrant",
+   FOLDER: "Folder",
++  TAG: "Tag",
+   TEAM_FOLDER: "TeamFolder",
+   TEAM_INVITATION: "TeamInvitation",
+   TEAM_MEMBER: "TeamMember",
+diff --git a/src/lib/constants/audit/audit.ts b/src/lib/constants/audit/audit.ts
+index be74b16..d8779b0 100644
+--- a/src/lib/constants/audit/audit.ts
++++ b/src/lib/constants/audit/audit.ts
+@@ -83,6 +83,9 @@ export const AUDIT_ACTION = {
+   FOLDER_CREATE: "FOLDER_CREATE",
+   FOLDER_UPDATE: "FOLDER_UPDATE",
+   FOLDER_DELETE: "FOLDER_DELETE",
++  TAG_CREATE: "TAG_CREATE",
++  TAG_UPDATE: "TAG_UPDATE",
++  TAG_DELETE: "TAG_DELETE",
+   ENTRY_HISTORY_RESTORE: "ENTRY_HISTORY_RESTORE",
+   HISTORY_PURGE: "HISTORY_PURGE",
+   // SIEM orientation: rows logged before this constant was introduced used
+@@ -327,6 +330,9 @@ export const AUDIT_ACTION_VALUES = [
+   AUDIT_ACTION.FOLDER_CREATE,
+   AUDIT_ACTION.FOLDER_UPDATE,
+   AUDIT_ACTION.FOLDER_DELETE,
++  AUDIT_ACTION.TAG_CREATE,
++  AUDIT_ACTION.TAG_UPDATE,
++  AUDIT_ACTION.TAG_DELETE,
+   AUDIT_ACTION.ENTRY_HISTORY_RESTORE,
+   AUDIT_ACTION.HISTORY_PURGE,
+   AUDIT_ACTION.AUDIT_LOG_PURGE,
+@@ -586,6 +592,9 @@ export const AUDIT_ACTION_GROUPS_PERSONAL: Record<string, AuditAction[]> = {
+     AUDIT_ACTION.FOLDER_CREATE,
+     AUDIT_ACTION.FOLDER_UPDATE,
+     AUDIT_ACTION.FOLDER_DELETE,
++    AUDIT_ACTION.TAG_CREATE,
++    AUDIT_ACTION.TAG_UPDATE,
++    AUDIT_ACTION.TAG_DELETE,
+   ],
+   [AUDIT_ACTION_GROUP.HISTORY]: [
+     AUDIT_ACTION.ENTRY_HISTORY_RESTORE,
+@@ -668,6 +677,9 @@ export const AUDIT_ACTION_GROUPS_TEAM: Record<string, AuditAction[]> = {
+     AUDIT_ACTION.FOLDER_CREATE,
+     AUDIT_ACTION.FOLDER_UPDATE,
+     AUDIT_ACTION.FOLDER_DELETE,
++    AUDIT_ACTION.TAG_CREATE,
++    AUDIT_ACTION.TAG_UPDATE,
++    AUDIT_ACTION.TAG_DELETE,
+   ],
+   [AUDIT_ACTION_GROUP.HISTORY]: [
+     AUDIT_ACTION.ENTRY_HISTORY_RESTORE,
+diff --git a/src/lib/crypto/crypto-aad.ts b/src/lib/crypto/crypto-aad.ts
+index 06301ca..22cbd55 100644
+--- a/src/lib/crypto/crypto-aad.ts
++++ b/src/lib/crypto/crypto-aad.ts
+@@ -10,6 +10,7 @@
+  *
+  * Scopes:
+  *   "PV" — Personal Vault entry  (userId, entryId, vaultType)
++ *   "PC" — Personal Vault category (userId, categoryId, kind)
+  *   "OV" — Team Vault entry       (teamId, entryId, vaultType, itemKeyVersion)
+  *   "AT" — Attachment             (entryId, attachmentId)
+  *   "IK" — ItemKey wrapping       (teamId, entryId, teamKeyVersion)
+@@ -30,6 +31,7 @@ const AAD_VERSION = 1;
+ 
+ // Scope constants (2 ASCII bytes each)
+ const SCOPE_PERSONAL = "PV";
++const SCOPE_PERSONAL_CATEGORY = "PC";
+ const SCOPE_TEAM = "OV";
+ const SCOPE_ATTACHMENT = "AT";
+ const SCOPE_ITEM_KEY = "IK";
+@@ -141,6 +143,14 @@ export function buildPersonalEntryAAD(
+   return buildAADBytes(SCOPE_PERSONAL, 3, [userId, entryId, vaultType]);
+ }
+ 
++export function buildPersonalCategoryAAD(
++  userId: string,
++  categoryId: string,
++  kind: "folder" | "tag",
++): Uint8Array {
++  return buildAADBytes(SCOPE_PERSONAL_CATEGORY, 3, [userId, categoryId, kind]);
++}
++
+ /**
+  * Build AAD for Team Vault entry encryption.
+  *
+diff --git a/src/lib/env-schema.ts b/src/lib/env-schema.ts
+index b24c226..d614445 100644
+--- a/src/lib/env-schema.ts
++++ b/src/lib/env-schema.ts
+@@ -744,7 +744,7 @@ export const envSchema = z.preprocess(dropBlankWithheldKeys, envObject.superRefi
+     const hasJackson = jacksonProviderCount === null || jacksonProviderCount > 0;
+     const hasEmail = !!data.EMAIL_PROVIDER;
+ 
+-    if (!hasGoogle && !hasJackson && !hasEmail) {
++    if (process.env.FORMA_VAULT_PREVIEW !== "1" && !hasGoogle && !hasJackson && !hasEmail) {
+       ctx.addIssue({
+         code: z.ZodIssueCode.custom,
+         path: ["AUTH_GOOGLE_ID"],
+diff --git a/src/lib/generator/password-generator.ts b/src/lib/generator/password-generator.ts
+index 09cb755..d1a7122 100644
+--- a/src/lib/generator/password-generator.ts
++++ b/src/lib/generator/password-generator.ts
+@@ -1,4 +1,3 @@
+-import { randomBytes } from "node:crypto";
+ import { AMBIGUOUS_CHARS, CHARSETS } from "./generator-prefs";
+ import { WORDLIST } from "../format/wordlist";
+ 
+@@ -153,9 +152,10 @@ function secureRandomInt(max: number): number {
+   if (max <= 0 || max > 0x100000000) throw new RangeError("max must be in (0, 2^32]");
+   // Rejection sampling to eliminate modulo bias.
+   const limit = Math.floor(0x100000000 / max) * max;
++  const buffer = new Uint32Array(1);
+   let value: number;
+   do {
+-    value = randomBytes(4).readUInt32BE(0);
++    value = crypto.getRandomValues(buffer)[0];
+   } while (value >= limit);
+   return value % max;
+ }
+diff --git a/src/lib/security/csp-builder.ts b/src/lib/security/csp-builder.ts
+index 7b33588..7231060 100644
+--- a/src/lib/security/csp-builder.ts
++++ b/src/lib/security/csp-builder.ts
+@@ -55,7 +55,9 @@ const _reportUri = `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/api/csp-report`;
+ const _stylePrefix = _cspMode === "dev" ? "style-src 'self' 'unsafe-inline'" : "style-src 'self' 'nonce-";
+ const _styleSuffix = _cspMode === "dev" ? "" : "'";
+ const _staticDirectives = [
+-  "img-src 'self' data: https:",
++  process.env.FORMA_VAULT_PREVIEW === "1"
++    ? "img-src 'self' data: blob:"
++    : "img-src 'self' data: https:",
+   "font-src 'self'",
+   `connect-src 'self'${sentryConnectSrc()}`,
+   "object-src 'none'",
+diff --git a/src/lib/validations/entry.ts b/src/lib/validations/entry.ts
+index 7bb8276..c3ebf8e 100644
+--- a/src/lib/validations/entry.ts
++++ b/src/lib/validations/entry.ts
+@@ -55,6 +55,7 @@ export const createE2EPasswordSchema = z.object({
+ );
+ 
+ export const updateE2EPasswordSchema = z.object({
++  baseRevision: z.string().regex(/^[0-9a-f]{32}$/).optional(),
+   encryptedBlob: encryptedFieldSchema.optional(),
+   encryptedOverview: encryptedFieldSchema.optional(),
+   keyVersion: z.number().int().min(1).max(TEAM_KEY_VERSION_MAX).optional(),
+diff --git a/src/lib/vault/personal-category-backup.ts b/src/lib/vault/personal-category-backup.ts
+new file mode 100644
+index 0000000..3d2d5f5
+--- /dev/null
++++ b/src/lib/vault/personal-category-backup.ts
+@@ -0,0 +1,92 @@
++import { z } from "zod";
++import { API_PATH } from "@/lib/constants";
++import type { fetchApi } from "@/lib/url-helpers";
++import { categoryMetadata, MAX_CATEGORIES_PER_KIND, personalCategoryKind, type PersonalCategoryKind } from "./personal-category-schema";
++
++const categorySchema = z.object({
++  kind: personalCategoryKind,
++  id: z.uuid(),
++  parentId: z.uuid().nullable(),
++  name: z.string(),
++  color: z.string().nullable(),
++  sortOrder: z.number().int().min(0).optional(),
++}).strict();
++const linkSchema = z.object({ folderId: z.uuid().nullable(), tagIds: z.array(z.uuid()) }).strict();
++const catalogSchema = z.object({
++  version: z.literal(1),
++  categories: z.array(categorySchema).max(MAX_CATEGORIES_PER_KIND * 2),
++  links: z.array(linkSchema).max(5000),
++}).strict();
++
++export type BackupCategory = z.infer<typeof categorySchema>;
++export type CategoryBackup = z.infer<typeof catalogSchema>;
++export type BackupCategoryLinks = z.infer<typeof linkSchema>;
++
++const categoryKey = (kind: PersonalCategoryKind, id: string) => `${kind}:${id}`;
++
++export function readCategoryBackup(plaintext: string, entryCount: number): CategoryBackup | undefined {
++  const raw = JSON.parse(plaintext)?.formaCategories;
++  if (raw === undefined) return undefined;
++  const backup = catalogSchema.parse(raw);
++  if (backup.links.length !== entryCount) throw new Error("Invalid backup entry links");
++  const pending = new Map(backup.categories.map((row) => [categoryKey(row.kind, row.id), row]));
++  if (pending.size !== backup.categories.length) throw new Error("Duplicate backup category");
++  const sorted: BackupCategory[] = [];
++  const available = new Set<string>();
++  while (pending.size) {
++    const before = pending.size;
++    for (const [key, row] of pending) {
++      if (row.parentId && !available.has(categoryKey(row.kind, row.parentId))) continue;
++      categoryMetadata(row.kind).parse({ name: row.name, color: row.color });
++      available.add(key);
++      sorted.push(row);
++      pending.delete(key);
++    }
++    if (pending.size === before) throw new Error("Invalid backup category hierarchy");
++  }
++  for (const link of backup.links) {
++    if ((link.folderId && !available.has(categoryKey("folder", link.folderId))) ||
++        link.tagIds.some((id) => !available.has(categoryKey("tag", id)))) {
++      throw new Error("Invalid backup category references");
++    }
++  }
++  return { ...backup, categories: sorted };
++}
++
++export async function restoreCategoryBackup(
++  backup: CategoryBackup, fetchCategory: typeof fetchApi,
++): Promise<BackupCategoryLinks[]> {
++  const paths = { folder: API_PATH.FOLDERS, tag: API_PATH.TAGS };
++  const [folders, tags] = await Promise.all(Object.values(paths).map(async (path) => {
++    const response = await fetchCategory(path);
++    if (!response.ok) throw new Error("Failed to load vault categories");
++    return response.json() as Promise<Omit<BackupCategory, "kind">[]>;
++  }));
++  const existing = { folder: folders, tag: tags };
++  const ids = new Map<string, string>();
++  const matched = new Set<string>();
++  for (const row of backup.categories) {
++    const parentId = row.parentId ? ids.get(categoryKey(row.kind, row.parentId))! : null;
++    const match = existing[row.kind].find((item) => item.parentId === parentId &&
++      item.name === row.name && (item.color ?? null) === row.color &&
++      !matched.has(categoryKey(row.kind, item.id)));
++    if (match) {
++      ids.set(categoryKey(row.kind, row.id), match.id);
++      matched.add(categoryKey(row.kind, match.id));
++      continue;
++    }
++    const response = await fetchCategory(paths[row.kind], {
++      method: "POST",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({ name: row.name, color: row.color, parentId, sortOrder: row.sortOrder }),
++    });
++    if (!response.ok) throw new Error("Failed to restore vault category");
++    const { id } = await response.json();
++    ids.set(categoryKey(row.kind, row.id), id);
++    matched.add(categoryKey(row.kind, id));
++  }
++  return backup.links.map(({ folderId, tagIds }) => ({
++    folderId: folderId ? ids.get(categoryKey("folder", folderId))! : null,
++    tagIds: tagIds.map((id) => ids.get(categoryKey("tag", id))!),
++  }));
++}
+diff --git a/src/lib/vault/personal-category-client.tsx b/src/lib/vault/personal-category-client.tsx
+new file mode 100644
+index 0000000..c27a558
+--- /dev/null
++++ b/src/lib/vault/personal-category-client.tsx
+@@ -0,0 +1,120 @@
++"use client";
++
++import { createContext, useContext, useMemo, type ReactNode } from "react";
++import { buildPersonalCategoryAAD } from "@/lib/crypto/crypto-aad";
++import { decryptData, encryptData } from "@/lib/crypto/crypto-client";
++import { buildTagTree, flattenTagTree } from "@/lib/format/tag-tree";
++import { fetchApi } from "@/lib/url-helpers";
++import { categoryMetadata, sealedCategory, type PersonalCategoryKind } from "./personal-category-schema";
++
++interface CategoryClient {
++  enabled: boolean;
++  locked: boolean;
++  fetch: typeof fetchApi;
++}
++
++const plainCategories: CategoryClient = { enabled: false, locked: false, fetch: fetchApi };
++const CategoryContext = createContext(plainCategories);
++
++interface CategoryAccess {
++  key: CryptoKey;
++  userId: string;
++  keyVersion: number;
++}
++
++const categoryRow = sealedCategory.extend({
++  entryCount: sealedCategory.shape.sortOrder,
++  passwordCount: sealedCategory.shape.sortOrder,
++}).strict();
++
++async function openCategory(raw: unknown, kind: PersonalCategoryKind, access: CategoryAccess) {
++  const { encryptedMetadata, keyVersion, formatVersion, ...row } = categoryRow.parse(raw);
++  if (keyVersion !== access.keyVersion) throw new Error("Vault category key changed");
++  const plaintext = await decryptData(encryptedMetadata, access.key,
++    buildPersonalCategoryAAD(access.userId, row.id, kind));
++  const { name, color } = categoryMetadata(kind).parse(JSON.parse(plaintext));
++  return { ...row, name, color, revision: encryptedMetadata.authTag };
++}
++
++async function fetchEncryptedCategory(
++  path: string, init: RequestInit | undefined, access: CategoryAccess | null,
++): Promise<Response> {
++  const [pathname, query] = path.split("?", 2);
++  const [, , resource, id] = pathname.split("/");
++  const kind: PersonalCategoryKind = resource === "folders" ? "folder" : "tag";
++  const method = init?.method ?? "GET";
++  if (!access) {
++    return method === "GET" ? Response.json([]) : Response.json({ error: "FORBIDDEN" }, { status: 403 });
++  }
++  if (method === "DELETE") {
++    return fetchApi(pathname, { ...init, headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({ keyVersion: access.keyVersion }) });
++  }
++  let request = init;
++  if (method === "POST" || method === "PUT") {
++    const data = JSON.parse(String(init?.body));
++    const parsed = categoryMetadata(kind).safeParse({
++      name: data.name,
++      color: kind === "tag" ? data.color || null : null,
++    });
++    if (!parsed.success) return Response.json({ error: "VALIDATION_ERROR" }, { status: 400 });
++    const categoryId = method === "POST" ? crypto.randomUUID() : id;
++    const encryptedMetadata = await encryptData(JSON.stringify(parsed.data), access.key,
++      buildPersonalCategoryAAD(access.userId, categoryId, kind));
++    request = {
++      ...init,
++      body: JSON.stringify({
++        formatVersion: 1,
++        ...(method === "POST" ? { id: categoryId } : { baseRevision: data.baseRevision }),
++        parentId: data.parentId ?? null,
++        sortOrder: data.sortOrder,
++        keyVersion: access.keyVersion,
++        encryptedMetadata,
++      }),
++    };
++  }
++  const response = await fetchApi(pathname, request);
++  if (!response.ok) return response;
++  const raw = await response.json();
++  if (!Array.isArray(raw)) {
++    return Response.json(await openCategory(raw, kind, access), { status: response.status });
++  }
++  const rows = await Promise.all(raw.map((row) => openCategory(row, kind, access)));
++  rows.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name));
++  if (kind === "tag" && new URLSearchParams(query).get("tree") === "true") {
++    const byId = new Map(rows.map((row) => [row.id, row]));
++    return Response.json(flattenTagTree(buildTagTree(rows)).map((row) => ({
++      ...byId.get(row.id),
++      depth: row.depth,
++    })));
++  }
++  return Response.json(rows);
++}
++
++export function PersonalCategoryProvider({ enabled, encryptionKey, userId, keyVersion, children }: {
++  enabled: boolean;
++  encryptionKey: CryptoKey | null;
++  userId: string | null;
++  keyVersion: number;
++  children: ReactNode;
++}) {
++  const client = useMemo<CategoryClient>(() => {
++    if (!enabled) return plainCategories;
++    const access = encryptionKey && userId ? { key: encryptionKey, userId, keyVersion } : null;
++    return {
++      enabled,
++      locked: access === null,
++      fetch: (path, init) => {
++        if (/^\/api\/(folders|tags)(?:[/?]|$)/.test(path)) {
++          return fetchEncryptedCategory(path, init, access);
++        }
++        return fetchApi(path, init);
++      },
++    };
++  }, [enabled, encryptionKey, userId, keyVersion]);
++  return <CategoryContext.Provider value={client}>{children}</CategoryContext.Provider>;
++}
++
++export function usePersonalCategoryClient() {
++  return useContext(CategoryContext);
++}
+diff --git a/src/lib/vault/personal-category-route.ts b/src/lib/vault/personal-category-route.ts
+new file mode 100644
+index 0000000..862a4dc
+--- /dev/null
++++ b/src/lib/vault/personal-category-route.ts
+@@ -0,0 +1,146 @@
++import { NextResponse, type NextRequest } from "next/server";
++import { z } from "zod";
++import type { Prisma } from "@prisma/client";
++import { auth } from "@/auth";
++import { API_ERROR } from "@/lib/http/api-error-codes";
++import { logAuditAsync, personalAuditBase } from "@/lib/audit/audit";
++import { AUDIT_ACTION, AUDIT_TARGET_TYPE } from "@/lib/constants";
++import { errorResponse, notFound, unauthorized } from "@/lib/http/api-response";
++import { parseBody } from "@/lib/http/parse-body";
++import { withUserTenantRls } from "@/lib/tenant-context";
++import { advisoryXactLock } from "@/lib/tenant-rls";
++import { MAX_FOLDER_DEPTH } from "@/lib/folder/folder-utils";
++import { TAG_TREE_MAX_DEPTH } from "@/lib/validations/common";
++import { assertCurrentKeyVersion, KeyVersionMismatchError } from "./key-version-guard";
++import { categoryCiphertext, categoryUpdate, MAX_CATEGORIES_PER_KIND, sealedCategory, type PersonalCategoryKind } from "./personal-category-schema";
++import { listPersonalCategories } from "./personal-category-store";
++
++function response(data: unknown, status = 200) {
++  return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
++}
++
++type CategoryRow = Awaited<ReturnType<typeof listPersonalCategories>>[number];
++
++function toWire(row: CategoryRow) {
++  return {
++    formatVersion: 1,
++    id: row.id,
++    parentId: row.parentId,
++    keyVersion: row.privateMetadataKeyVersion,
++    encryptedMetadata: row.privateMetadata,
++    ...("sortOrder" in row ? { sortOrder: row.sortOrder, entryCount: row.entryCount } : {}),
++    ...("passwordCount" in row ? { passwordCount: row.passwordCount } : {}),
++  };
++}
++
++async function writeCategory(
++  tx: Prisma.TransactionClient, kind: PersonalCategoryKind, userId: string, tenantId: string,
++  input: z.infer<typeof sealedCategory>, rows: CategoryRow[], baseRevision?: string,
++) {
++  const { id, parentId, sortOrder, keyVersion, encryptedMetadata } = input;
++  const existing = rows.find((row) => row.id === id);
++  if (existing) {
++    const stored = categoryCiphertext.parse(existing.privateMetadata);
++    if (stored.authTag === encryptedMetadata.authTag &&
++        parentId === existing.parentId &&
++        (sortOrder === undefined || ("sortOrder" in existing && sortOrder === existing.sortOrder))) {
++      return response(toWire(existing));
++    }
++    if (baseRevision !== stored.authTag) return errorResponse(API_ERROR.CONFLICT);
++  } else {
++    if (baseRevision) return notFound();
++    if (rows.length >= MAX_CATEGORIES_PER_KIND) return errorResponse(API_ERROR.VALIDATION_ERROR);
++  }
++  const byId = new Map(rows.map((row) => [row.id, row]));
++  if (parentId && !byId.has(parentId)) return notFound();
++  const maxDepth = kind === "folder" ? MAX_FOLDER_DEPTH : TAG_TREE_MAX_DEPTH;
++  let depth = 1;
++  for (let ancestor = parentId; ancestor; ancestor = byId.get(ancestor)?.parentId ?? null) {
++    if (ancestor === id) return errorResponse(API_ERROR.FOLDER_CIRCULAR_REFERENCE);
++    if (++depth > maxDepth) return errorResponse(API_ERROR.FOLDER_MAX_DEPTH_EXCEEDED);
++  }
++  if (existing && existing.parentId !== parentId) {
++    const descendants: [string, number][] = [[id, depth]];
++    for (const [candidate, candidateDepth] of descendants) {
++      if (candidateDepth > maxDepth) return errorResponse(API_ERROR.FOLDER_MAX_DEPTH_EXCEEDED);
++      for (const row of rows) {
++        if (row.parentId === candidate) descendants.push([row.id, candidateDepth + 1]);
++      }
++    }
++  }
++  const where = { id, userId, tenantId };
++  const data = { parentId, privateMetadata: encryptedMetadata, privateMetadataKeyVersion: keyVersion };
++  if (kind === "folder") {
++    const folderData = { ...data, ...(sortOrder !== undefined && { sortOrder }) };
++    if (existing) await tx.folder.update({ where, data: folderData });
++    else await tx.folder.create({ data: { ...where, ...folderData, name: id } });
++  } else {
++    if (existing) await tx.tag.update({ where, data });
++    else await tx.tag.create({ data: { ...where, ...data, name: id } });
++  }
++  return response({ formatVersion: 1, id, parentId, sortOrder, keyVersion, encryptedMetadata }, existing ? 200 : 201);
++}
++
++export async function handlePersonalCategory(req: NextRequest, kind: PersonalCategoryKind, id?: string) {
++  const session = await auth();
++  const userId = session?.user?.id;
++  if (!userId) return unauthorized();
++  if (req.method === "GET") {
++    return withUserTenantRls(userId, async (_tenantId, tx) =>
++      response((await listPersonalCategories(tx, userId, kind)).map(toWire)));
++  }
++  if (id && (!z.uuid().safeParse(id).success || id !== id.toLowerCase())) return notFound();
++
++  const write = req.method === "DELETE" ? null : await parseBody(req, sealedCategory.or(categoryUpdate));
++  if (write && !write.ok) return write.response;
++  const removal = write ? null : await parseBody(req, sealedCategory.pick({ keyVersion: true }).strict());
++  if (removal && !removal.ok) return removal.response;
++  const payload = write?.data;
++  const keyVersion = payload?.keyVersion ?? removal?.data.keyVersion;
++  if (keyVersion === undefined) return errorResponse(API_ERROR.VALIDATION_ERROR);
++
++  try {
++    const result = await withUserTenantRls(userId, async (tenantId, tx) => {
++      await assertCurrentKeyVersion(tx, userId, keyVersion);
++      await advisoryXactLock(tx, `vault-categories:${userId}`);
++      const rows = await listPersonalCategories(tx, userId, kind);
++      if (!payload) {
++        const row = rows.find((item) => item.id === id);
++        if (!row) return notFound();
++        const where = { id: row.id, userId, tenantId };
++        if (kind === "folder") {
++          await tx.folder.updateMany({
++            where: { userId, tenantId, parentId: row.id },
++            data: { parentId: row.parentId },
++          });
++          await tx.folder.delete({ where });
++        } else {
++          await tx.tag.delete({ where });
++        }
++        return response({ success: true });
++      }
++      const isUpdate = "baseRevision" in payload;
++      if (isUpdate !== (req.method === "PUT")) return errorResponse(API_ERROR.VALIDATION_ERROR);
++      const categoryId = "id" in payload ? payload.id : id;
++      if (!categoryId || categoryId !== categoryId.toLowerCase()) return errorResponse(API_ERROR.VALIDATION_ERROR);
++      return writeCategory(tx, kind, userId, tenantId, { ...payload, id: categoryId }, rows,
++        isUpdate ? payload.baseRevision : undefined);
++    });
++    if (result.ok && (req.method !== "POST" || result.status === 201)) {
++      const targetId = id ?? (payload && "id" in payload ? payload.id : undefined);
++      const action = kind === "folder"
++        ? { POST: AUDIT_ACTION.FOLDER_CREATE, PUT: AUDIT_ACTION.FOLDER_UPDATE, DELETE: AUDIT_ACTION.FOLDER_DELETE }
++        : { POST: AUDIT_ACTION.TAG_CREATE, PUT: AUDIT_ACTION.TAG_UPDATE, DELETE: AUDIT_ACTION.TAG_DELETE };
++      await logAuditAsync({
++        ...personalAuditBase(req, userId),
++        action: action[req.method as keyof typeof action],
++        targetType: kind === "folder" ? AUDIT_TARGET_TYPE.FOLDER : AUDIT_TARGET_TYPE.TAG,
++        targetId,
++      });
++    }
++    return result;
++  } catch (error) {
++    if (error instanceof KeyVersionMismatchError) return errorResponse(API_ERROR.KEY_VERSION_MISMATCH);
++    throw error;
++  }
++}
+diff --git a/src/lib/vault/personal-category-schema.ts b/src/lib/vault/personal-category-schema.ts
+new file mode 100644
+index 0000000..4c752fe
+--- /dev/null
++++ b/src/lib/vault/personal-category-schema.ts
+@@ -0,0 +1,44 @@
++import { z } from "zod";
++import {
++  encryptedFieldSchema,
++  HEX_COLOR_REGEX,
++  NAME_MAX_LENGTH,
++  TAG_NAME_MAX_LENGTH,
++  TEAM_KEY_VERSION_MAX,
++} from "@/lib/validations/common";
++
++export const personalCategoryKind = z.enum(["folder", "tag"]);
++export type PersonalCategoryKind = z.infer<typeof personalCategoryKind>;
++export const MAX_CATEGORIES_PER_KIND = 1000;
++
++const categoryKeyVersion = z.number().int().min(1).max(TEAM_KEY_VERSION_MAX);
++export const categoryCiphertext = encryptedFieldSchema.extend({
++  ciphertext: encryptedFieldSchema.shape.ciphertext.max(2048),
++}).strict();
++
++export const categoryMetadata = (kind: PersonalCategoryKind) => z.object({
++  name: z.string().trim().min(1).max(kind === "folder" ? NAME_MAX_LENGTH : TAG_NAME_MAX_LENGTH),
++  color: z.string().regex(HEX_COLOR_REGEX).nullable(),
++}).strict();
++
++export const sealedCategory = z.object({
++  formatVersion: z.literal(1),
++  id: z.uuid(),
++  parentId: z.uuid().nullable(),
++  sortOrder: z.number().int().min(0).max(2_147_483_647).optional(),
++  keyVersion: categoryKeyVersion,
++  encryptedMetadata: categoryCiphertext,
++}).strict();
++
++export const categoryUpdate = sealedCategory.omit({ id: true }).extend({
++  baseRevision: categoryCiphertext.shape.authTag,
++});
++
++export const rotatedCategory = z.object({
++  kind: personalCategoryKind,
++  id: z.uuid(),
++  baseRevision: categoryCiphertext.shape.authTag,
++  encryptedMetadata: categoryCiphertext,
++});
++
++export type CategoryRotation = z.infer<typeof rotatedCategory>;
+diff --git a/src/lib/vault/personal-category-store.ts b/src/lib/vault/personal-category-store.ts
+new file mode 100644
+index 0000000..4ce703d
+--- /dev/null
++++ b/src/lib/vault/personal-category-store.ts
+@@ -0,0 +1,57 @@
++import type { Prisma } from "@prisma/client";
++import { ACTIVE_ENTRY_WHERE } from "@/lib/prisma/prisma-filters";
++import type { PersonalCategoryKind } from "./personal-category-schema";
++
++const categoryFields = {
++  id: true,
++  userId: true,
++  parentId: true,
++  privateMetadata: true,
++  privateMetadataKeyVersion: true,
++} as const;
++
++export async function listPersonalCategories(
++  tx: Prisma.TransactionClient,
++  userId: string,
++  kind: PersonalCategoryKind,
++) {
++  const where = { userId, privateMetadataKeyVersion: { not: null } };
++  if (kind === "folder") {
++    const folders = await tx.folder.findMany({
++      where,
++      select: {
++        ...categoryFields,
++        sortOrder: true,
++        _count: { select: { entries: { where: ACTIVE_ENTRY_WHERE } } },
++      },
++    });
++    return folders.map(({ _count, ...row }) => ({
++      ...row,
++      entryCount: _count.entries,
++    }));
++  }
++  const tags = await tx.tag.findMany({
++    where,
++    select: {
++      ...categoryFields,
++      _count: { select: { passwords: { where: ACTIVE_ENTRY_WHERE } } },
++    },
++  });
++  return tags.map(({ _count, ...row }) => ({
++    ...row,
++    passwordCount: _count.passwords,
++  }));
++}
++
++export async function personalCategoriesForRotation(tx: Prisma.TransactionClient, userId: string) {
++  const where = { userId, privateMetadataKeyVersion: { not: null } };
++  const select = { id: true, privateMetadata: true, privateMetadataKeyVersion: true };
++  const [folders, tags] = await Promise.all([
++    tx.folder.findMany({ where, select }),
++    tx.tag.findMany({ where, select }),
++  ]);
++  return [
++    ...folders.map((row) => ({ kind: "folder" as const, ...row })),
++    ...tags.map((row) => ({ kind: "tag" as const, ...row })),
++  ];
++}
+diff --git a/src/lib/vault/personal-entry-save.ts b/src/lib/vault/personal-entry-save.ts
+index 23cc79c..ea25a34 100644
+--- a/src/lib/vault/personal-entry-save.ts
++++ b/src/lib/vault/personal-entry-save.ts
+@@ -7,6 +7,7 @@ import type { EntryTypeValue } from "@/lib/constants";
+ interface SavePersonalEntryParams {
+   mode: "create" | "edit";
+   initialId?: string;
++  baseRevision?: string;
+   encryptionKey: CryptoKey;
+   userId: string;
+   keyVersion: number;
+@@ -22,6 +23,7 @@ interface SavePersonalEntryParams {
+ export async function savePersonalEntry({
+   mode,
+   initialId,
++  baseRevision,
+   encryptionKey,
+   userId,
+   keyVersion,
+@@ -47,6 +49,7 @@ export async function savePersonalEntry({
+     overviewBlob,
+     tagIds,
+     extra: {
++      ...(baseRevision && { baseRevision }),
+       keyVersion,
+       aadVersion: AAD_VERSION,
+     },
+diff --git a/src/lib/vault/personal-vault-list-adapter.ts b/src/lib/vault/personal-vault-list-adapter.ts
+index fb60231..cb4c681 100644
+--- a/src/lib/vault/personal-vault-list-adapter.ts
++++ b/src/lib/vault/personal-vault-list-adapter.ts
+@@ -17,6 +17,7 @@ import type { VaultListAdapter, EntryListViewKind, EntryListQuery } from "@/lib/
+ import type { EntryTagNameColor } from "@/lib/vault/entry-form-types";
+ import type { BulkScope } from "@/hooks/bulk/use-bulk-action";
+ import type { DisplayEntry } from "@/types/display-entry";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
+ 
+ /**
+  * Raw overview fields decrypted from the encrypted OVERVIEW blob.
+@@ -122,6 +123,7 @@ export async function decryptPersonalOverview(
+  */
+ export function usePersonalVaultListAdapter(): VaultListAdapter<DisplayEntry> {
+   const { encryptionKey, userId } = useVault();
++  const categories = usePersonalCategoryClient();
+   const { active: travelModeActive } = useTravelMode();
+ 
+   // Memoize so the adapter reference is stable across re-renders when the
+@@ -138,7 +140,7 @@ export function usePersonalVaultListAdapter(): VaultListAdapter<DisplayEntry> {
+       canCreate: true,
+       canEdit: true,
+       canDelete: true,
+-      canShare: true,
++      canShare: !categories.enabled,
+     },
+     supportsFavorite: true,
+ 
+@@ -150,27 +152,50 @@ export function usePersonalVaultListAdapter(): VaultListAdapter<DisplayEntry> {
+       if (!encryptionKey) return [];
+ 
+       const params = new URLSearchParams();
+-      if (query.tagId) params.set("tag", query.tagId);
+-      if (query.folderId) params.set("folder", query.folderId);
+-      if (query.entryType) params.set("type", query.entryType);
++      if (!categories.enabled) {
++        if (query.tagId) params.set("tag", query.tagId);
++        if (query.folderId) params.set("folder", query.folderId);
++        if (query.entryType) params.set("type", query.entryType);
++      }
+ 
+       // Map view to API query params.
+-      if (view === "favorites") params.set("favorites", "true");
++      if (view === "favorites" && !categories.enabled) params.set("favorites", "true");
+       if (view === "archive") params.set("archived", "true");
+       if (view === "trash") params.set("trash", "true");
+ 
+       const url = `${API_PATH.PASSWORDS}?${params}`;
+-      const res = await fetchApi(url, { signal });
++      const [res, tagsResponse] = await Promise.all([
++        fetchApi(url, { signal }),
++        categories.enabled ? categories.fetch(API_PATH.TAGS, { signal }) : null,
++      ]);
+       if (!res.ok) return [];
+ 
+       const data = await res.json() as Record<string, unknown>[];
++      const tags = tagsResponse?.ok
++        ? new Map<string, EntryTagNameColor>((await tagsResponse.json()).map(
++            ({ id, name, color }: EntryTagNameColor & { id: string }) => [id, { name, color }],
++          ))
++        : null;
+ 
+       // Decrypt overview blobs. Skip entries that fail to decrypt (F6).
+       const decrypted: DisplayEntry[] = [];
+       for (const rawEntry of data) {
+         if (!rawEntry.encryptedOverview) continue;
++        const tagIds = (rawEntry.tagIds as string[] | undefined) ?? [];
++        if (categories.enabled && (
++          (query.tagId && !tagIds.includes(query.tagId)) ||
++          (query.folderId && rawEntry.folderId !== query.folderId) ||
++          (query.entryType && rawEntry.entryType !== query.entryType) ||
++          (view === "favorites" && rawEntry.isFavorite !== true)
++        )) continue;
+         try {
+           const entry = await decryptPersonalOverview(rawEntry, { encryptionKey, userId });
++          if (tags) {
++            entry.tags = tagIds.flatMap((id) => {
++              const tag = tags.get(id);
++              return tag ? [tag] : [];
++            });
++          }
+           decrypted.push(entry);
+         } catch {
+           // Skip entries that fail to decrypt (F6 — personal policy: skip).
+@@ -242,7 +267,7 @@ export function usePersonalVaultListAdapter(): VaultListAdapter<DisplayEntry> {
+     notifyDataChanged() {
+       notifyVaultDataChanged();
+     },
+-  }), [encryptionKey, userId, travelModeActive]);
++  }), [categories, encryptionKey, userId, travelModeActive]);
+ 
+   return adapter;
+ }
+diff --git a/src/lib/vault/rotate-key-server.ts b/src/lib/vault/rotate-key-server.ts
+index 2705856..f37b9fa 100644
+--- a/src/lib/vault/rotate-key-server.ts
++++ b/src/lib/vault/rotate-key-server.ts
+@@ -9,6 +9,8 @@ import { toBlobColumns, toOverviewColumns } from "@/lib/crypto/crypto-blob";
+ import { API_ERROR } from "@/lib/http/api-error-codes";
+ import { CURRENT_CEK_WRAP_AAD_VERSION } from "@/lib/crypto/crypto-aad";
+ import { ATTACHMENT_ENCRYPTION_MODE } from "@/lib/constants/vault/attachment-encryption-mode";
++import { categoryCiphertext, type CategoryRotation } from "./personal-category-schema";
++import { personalCategoriesForRotation } from "./personal-category-store";
+ 
+ // ── Error classes ────────────────────────────────────────────────────────────
+ 
+@@ -122,8 +124,10 @@ export interface RotationPayload {
+   historyEntries: Array<{
+     id: string;
+     encryptedBlob: { ciphertext: string; iv: string; authTag: string };
++    encryptedOverview?: { ciphertext: string; iv: string; authTag: string };
+     aadVersion: number;
+   }>;
++  categories?: CategoryRotation[];
+   encryptedEcdhPrivateKey: string;
+   ecdhPrivateKeyIv: string;
+   ecdhPrivateKeyAuthTag: string;
+@@ -275,6 +279,26 @@ export async function applyVaultRotation(
+   }
+ 
+   // ── Entry count verification ────────────────────────────────────────────
++  if (process.env.FORMA_VAULT_PREVIEW === "1") {
++    const categories = payload.categories ?? [];
++    const current = await personalCategoriesForRotation(tx, userId);
++    const revisions = new Map(current.map((row) => [
++      `${row.kind}:${row.id}`, categoryCiphertext.parse(row.privateMetadata).authTag,
++    ]));
++    if (revisions.size !== categories.length) throw new Error("ENTRY_COUNT_MISMATCH");
++    for (const row of categories) {
++      const key = `${row.kind}:${row.id}`;
++      if (revisions.get(key) !== row.baseRevision) throw new Error("ENTRY_COUNT_MISMATCH");
++      revisions.delete(key);
++      const where = { id: row.id, userId, privateMetadataKeyVersion: oldKeyVersion };
++      const data = { privateMetadata: row.encryptedMetadata, privateMetadataKeyVersion: newKeyVersion };
++      const result = row.kind === "folder"
++        ? await tx.folder.updateMany({ where, data })
++        : await tx.tag.updateMany({ where, data });
++      if (result.count !== 1) throw new Error("ENTRY_COUNT_MISMATCH");
++    }
++  }
++
+   const allEntries = await tx.passwordEntry.findMany({
+     where: { userId },
+     select: { id: true },
+@@ -299,12 +323,13 @@ export async function applyVaultRotation(
+   // ── History count verification ──────────────────────────────────────────
+   const allHistory = await tx.passwordEntryHistory.findMany({
+     where: { entry: { userId } },
+-    select: { id: true },
++    select: { id: true, encryptedOverview: true },
+   });
+   if (historyEntries.length !== allHistory.length) {
+     throw new Error("HISTORY_COUNT_MISMATCH");
+   }
+   const allHistoryIdSet = new Set(allHistory.map((h) => h.id));
++  const historyIdsWithOverview = new Set(allHistory.filter((h) => h.encryptedOverview).map((h) => h.id));
+   const submittedHistoryIdSet = new Set(historyEntries.map((h) => h.id));
+   if (
+     submittedHistoryIdSet.size !== historyEntries.length ||
+@@ -336,10 +361,14 @@ export async function applyVaultRotation(
+ 
+   // ── Re-encrypt history blobs ────────────────────────────────────────────
+   for (const historyEntry of historyEntries) {
++    if (historyIdsWithOverview.has(historyEntry.id) !== Boolean(historyEntry.encryptedOverview)) {
++      throw new Error("HISTORY_COUNT_MISMATCH");
++    }
+     const updateResult = await tx.passwordEntryHistory.updateMany({
+       where: { id: historyEntry.id, entry: { userId } },
+       data: {
+         ...toBlobColumns(historyEntry.encryptedBlob),
++        ...(historyEntry.encryptedOverview && toOverviewColumns(historyEntry.encryptedOverview)),
+         aadVersion: historyEntry.aadVersion,
+         keyVersion: newKeyVersion,
+       },
+diff --git a/src/lib/vault/vault-context.tsx b/src/lib/vault/vault-context.tsx
+index 9b1910f..8edbf4a 100644
+--- a/src/lib/vault/vault-context.tsx
++++ b/src/lib/vault/vault-context.tsx
+@@ -1,5 +1,9 @@
+ "use client";
+ 
++import { PersonalCategoryProvider } from "./personal-category-client";
++import { buildPersonalCategoryAAD } from "@/lib/crypto/crypto-aad";
++import type { CategoryRotation, PersonalCategoryKind } from "./personal-category-schema";
++
+ import {
+   createContext,
+   useContext,
+@@ -26,6 +30,7 @@ import {
+   encryptBinary,
+   decryptBinary,
+   encryptData,
++  type EncryptedData,
+   decryptData,
+ } from "../crypto/crypto-client";
+ import { TeamVaultProvider } from "../team/team-vault-context";
+@@ -322,7 +327,10 @@ const VaultContext = createContext<VaultContextValue | null>(null);
+ 
+ // ─── Provider ───────────────────────────────────────────────────
+ 
+-export function VaultProvider({ children }: { children: ReactNode }) {
++export function VaultProvider({ children, encryptedCategories = false }: {
++  children: ReactNode;
++  encryptedCategories?: boolean;
++}) {
+   const { data: session, status: sessionStatus, update } = useSession();
+   const sessionUserId = session?.user?.id;
+   // Server verdicts carried on the session (passkeyBlocked is computed on the
+@@ -1510,6 +1518,12 @@ export function VaultProvider({ children }: { children: ReactNode }) {
+           throw err;
+         }
+         const rotationData = await dataRes.json() as {
++          categories?: Array<{
++            kind: PersonalCategoryKind;
++            id: string;
++            privateMetadata: EncryptedData;
++            privateMetadataKeyVersion: number;
++          }>;
+           entries: Array<{
+             id: string;
+             encryptedBlob: string;
+@@ -1527,6 +1541,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
+             encryptedBlob: string;
+             blobIv: string;
+             blobAuthTag: string;
++            encryptedOverview: string | null;
++            overviewIv: string | null;
++            overviewAuthTag: string | null;
+             keyVersion: number;
+             aadVersion: number;
+           }>;
+@@ -1738,15 +1755,44 @@ export function VaultProvider({ children }: { children: ReactNode }) {
+             histAad,
+           );
+           const newBlob = await encryptData(decryptedBlob, newEncKey, histAad);
++          let newOverview: EncryptedData | undefined;
++          if (histEntry.encryptedOverview && histEntry.overviewIv && histEntry.overviewAuthTag) {
++            const overviewAad = histEntry.aadVersion >= 1 && userId
++              ? buildPersonalEntryAAD(userId, histEntry.entryId, VAULT_TYPE.OVERVIEW)
++              : undefined;
++            const overview = await decryptData({
++              ciphertext: histEntry.encryptedOverview,
++              iv: histEntry.overviewIv,
++              authTag: histEntry.overviewAuthTag,
++            }, oldEncryptionKey, overviewAad);
++            newOverview = await encryptData(overview, newEncKey, overviewAad);
++          }
+ 
+           reencryptedHistory.push({
+             id: histEntry.id,
+             encryptedBlob: newBlob,
++            ...(newOverview && { encryptedOverview: newOverview }),
+             aadVersion: histEntry.aadVersion,
+           });
+         }
+         onProgress?.({ phase: "history", current: totalHistory, total: totalHistory });
+ 
++        const reencryptedCategories: CategoryRotation[] = [];
++        for (const row of rotationData.categories ?? []) {
++          if (lockedSince(lockEpoch)) return ROTATION_NOT_STARTED_VAULT_LOCKED;
++          if (!userId || row.privateMetadataKeyVersion !== oldKeyVersion) {
++            throw new Error("Vault category key changed");
++          }
++          const aad = buildPersonalCategoryAAD(userId, row.id, row.kind);
++          const plaintext = await decryptData(row.privateMetadata, oldEncryptionKey, aad);
++          reencryptedCategories.push({
++            id: row.id,
++            kind: row.kind,
++            baseRevision: row.privateMetadata.authTag,
++            encryptedMetadata: await encryptData(plaintext, newEncKey, aad),
++          });
++        }
++
+         // 7. Rewrap mode-2 attachment CEKs with new encryption key
+         onProgress?.({ phase: "rewrapping", current: 0, total: currentRotationData.mode2Attachments.length });
+         const attachmentCekRewraps = [];
+@@ -1866,6 +1912,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
+               verificationArtifact,
+               entries: reencryptedEntries,
+               historyEntries: reencryptedHistory,
++              ...(rotationData.categories && { categories: reencryptedCategories }),
+               encryptedEcdhPrivateKey: hexEncode(ecdhEncrypted.ciphertext),
+               ecdhPrivateKeyIv: ecdhEncrypted.iv,
+               ecdhPrivateKeyAuthTag: ecdhEncrypted.authTag,
+@@ -2015,7 +2062,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
+             vaultUnlocked={vaultStatus === VAULT_STATUS.UNLOCKED}
+             pollingSuspended={passkeyGated}
+           >
+-            {children}
++            <PersonalCategoryProvider
++              enabled={encryptedCategories}
++              encryptionKey={vaultStatus === VAULT_STATUS.UNLOCKED ? encryptionKey : null}
++              userId={session?.user?.id ?? null}
++              keyVersion={keyVersion}
++            >
++              {children}
++            </PersonalCategoryProvider>
+           </TeamVaultProvider>
+         </EmergencyAccessProvider>
+       </AutoLockProvider>

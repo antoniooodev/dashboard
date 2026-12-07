@@ -1,12 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Blocks,
+  Building2,
+  CalendarCheck,
+  Globe,
+  History,
+  ListFilter,
+  Mail,
+  ShieldCheck,
+  Users,
+  UsersRound,
+} from "lucide-react";
 import { ApiError, request, type MembershipStatus } from "./model";
+import { PropertyChip } from "./composer-ui";
 import { MemberDirectory } from "./member-directory";
 import { FreshLogin } from "./project-team";
 import { WorkspaceInvitations } from "./workspace-invitations";
 import { CalendarPublisherAdministration } from "./calendar-publisher-administration";
 import { WorkspaceModuleAdministration } from "./workspace-module-administration";
+import { WorkspaceTeams } from "./workspace-teams";
+import { WorkspaceDepartments } from "./workspace-departments";
 import { WorkspaceSettingsAudit } from "./workspace-settings-audit";
 import { WorkspaceTimezoneAdministration } from "./workspace-timezone-administration";
+
+type HandoverCounts = {
+  projects: number;
+  tasks: number;
+  events: number;
+  folders: number;
+};
 
 interface AuditPage {
   events: {
@@ -16,6 +38,7 @@ interface AuditPage {
     status: MembershipStatus;
     revision: number;
     occurred_at: string;
+    offboarding?: HandoverCounts;
   }[];
   next: string | null;
 }
@@ -25,6 +48,20 @@ const auditLabels = {
   suspended: "Sospensione",
   revoked: "Revoca",
 };
+const handoverLabels = {
+  projects: "Progetti",
+  tasks: "Attività",
+  events: "Eventi",
+  folders: "Cartelle",
+};
+
+function handoverDetails(counts: HandoverCounts) {
+  const kinds = Object.keys(handoverLabels) as (keyof HandoverCounts)[];
+  return kinds
+    .filter((kind) => counts[kind] > 0)
+    .map((kind) => `${handoverLabels[kind]} ${counts[kind]}`)
+    .join(" · ");
+}
 
 function AuditEntries({
   path,
@@ -121,6 +158,13 @@ function AuditEntries({
                 <small>
                   Da {event.actor_name ?? "identità non disponibile"}
                 </small>
+                {event.offboarding && (
+                  <small>
+                    Passaggio di consegne ·{" "}
+                    {handoverDetails(event.offboarding) ||
+                      "Nessuna risorsa trasferita"}
+                  </small>
+                )}
               </td>
               <td>
                 <time dateTime={event.occurred_at}>
@@ -172,18 +216,19 @@ function AuditLog({
       aria-label="Registro delle modifiche"
     >
       <h3>Registro accessi di {name}</h3>
-      <label>
-        Tipo di modifica
-        <select
-          value={status}
-          onChange={(event) => setStatus(event.target.value)}
-        >
-          <option value="all">Tutte</option>
-          <option value="suspended">Sospensioni</option>
-          <option value="active">Riattivazioni</option>
-          <option value="revoked">Revoche</option>
-        </select>
-      </label>
+      <div className="filter-bar">
+        <PropertyChip icon={<ListFilter />} label="Tipo di modifica">
+          <select
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+          >
+            <option value="all">Tutte le modifiche</option>
+            <option value="suspended">Sospensioni</option>
+            <option value="active">Riattivazioni</option>
+            <option value="revoked">Revoche</option>
+          </select>
+        </PropertyChip>
+      </div>
       <AuditEntries
         key={path}
         path={path}
@@ -196,7 +241,7 @@ function AuditLog({
 
 export type AdministrationEntry =
   | { section: "members"; status?: MembershipStatus }
-  | { section: "invitations" };
+  | { section: "invitations"; status?: "pending" };
 
 export function WorkspaceAdministration({
   workspace,
@@ -206,6 +251,7 @@ export function WorkspaceAdministration({
   canReadAudit,
   canReadSettingsAudit,
   canManageInvitations,
+  canManageWorkspaceTeams,
   canManageCalendarPublishers,
   canManageWorkspaceModules,
   canManageWorkspaceTimezone,
@@ -220,6 +266,7 @@ export function WorkspaceAdministration({
   canReadAudit: boolean;
   canReadSettingsAudit: boolean;
   canManageInvitations: boolean;
+  canManageWorkspaceTeams: boolean;
   canManageCalendarPublishers: boolean;
   canManageWorkspaceModules: boolean;
   canManageWorkspaceTimezone: boolean;
@@ -232,99 +279,152 @@ export function WorkspaceAdministration({
     | "audit"
     | "settingsAudit"
     | "invitations"
+    | "teams"
+    | "departments"
     | "calendarPublishers"
     | "modules"
     | "timezone"
   >(initialEntry.section);
   const sections = (
     [
-      ["members", "Membri", canReadMembers],
-      ["audit", "Registro modifiche", canReadAudit],
-      ["settingsAudit", "Audit configurazione", canReadSettingsAudit],
-      ["invitations", "Inviti", canManageInvitations],
+      ["members", "Membri", canReadMembers, Users, "Persone"],
+      ["invitations", "Inviti", canManageInvitations, Mail, "Persone"],
+      ["teams", "Team", canManageWorkspaceTeams, UsersRound, "Persone"],
+      [
+        "departments",
+        "Dipartimenti",
+        canManageWorkspaceTeams,
+        Building2,
+        "Persone",
+      ],
+      ["modules", "Moduli", canManageWorkspaceModules, Blocks, "Workspace"],
+      [
+        "timezone",
+        "Fuso orario",
+        canManageWorkspaceTimezone,
+        Globe,
+        "Workspace",
+      ],
       [
         "calendarPublishers",
         "Pubblicazione eventi",
         canManageCalendarPublishers,
+        CalendarCheck,
+        "Workspace",
       ],
-      ["modules", "Moduli", canManageWorkspaceModules],
-      ["timezone", "Fuso orario", canManageWorkspaceTimezone],
+      ["audit", "Registro modifiche", canReadAudit, History, "Registri"],
+      [
+        "settingsAudit",
+        "Configurazione e sicurezza",
+        canReadSettingsAudit,
+        ShieldCheck,
+        "Registri",
+      ],
     ] as const
   ).filter(([, , available]) => available);
   const selected =
     sections.find(([id]) => id === view)?.[0] ?? sections[0]?.[0];
   if (!selected) return <p>Accesso all’amministrazione non disponibile.</p>;
   return (
-    <>
+    <div className={sections.length > 1 ? "admin-layout" : undefined}>
       {sections.length > 1 && (
-        <div
-          className="task-modes admin-views"
+        <nav
+          className="admin-views"
           role="group"
           aria-label="Sezioni amministrazione"
         >
-          {sections.map(([id, label]) => (
-            <button
-              type="button"
-              key={id}
-              aria-pressed={selected === id}
-              onClick={() => setView(id)}
-            >
-              {label}
-            </button>
+          {sections.map(([id, label, , Icon, area], index) => (
+            <span key={id} className="admin-view-item">
+              {area !== sections[index - 1]?.[4] && (
+                <span className="admin-view-area" aria-hidden="true">
+                  {area}
+                </span>
+              )}
+              <button
+                type="button"
+                aria-pressed={selected === id}
+                onClick={() => setView(id)}
+              >
+                <Icon size={16} aria-hidden="true" />
+                {label}
+              </button>
+            </span>
           ))}
-        </div>
+        </nav>
       )}
-      {selected === "members" ? (
-        <MemberDirectory
-          workspace={workspace}
-          name={name}
-          initialStatus={
-            initialEntry.section === "members" ? initialEntry.status : undefined
-          }
-          expire={expire}
-        />
-      ) : selected === "audit" ? (
-        <AuditLog
-          workspace={workspace}
-          name={name}
-          timezone={timezone}
-          expire={expire}
-        />
-      ) : selected === "invitations" ? (
-        <WorkspaceInvitations
-          workspace={workspace}
-          name={name}
-          timezone={timezone}
-          expire={expire}
-        />
-      ) : selected === "settingsAudit" ? (
-        <WorkspaceSettingsAudit
-          workspace={workspace}
-          name={name}
-          timezone={timezone}
-          expire={expire}
-        />
-      ) : selected === "calendarPublishers" ? (
-        <CalendarPublisherAdministration
-          workspace={workspace}
-          name={name}
-          expire={expire}
-        />
-      ) : selected === "modules" ? (
-        <WorkspaceModuleAdministration
-          workspace={workspace}
-          name={name}
-          expire={expire}
-          changed={modulesChanged}
-        />
-      ) : (
-        <WorkspaceTimezoneAdministration
-          workspace={workspace}
-          name={name}
-          expire={expire}
-          changed={modulesChanged}
-        />
-      )}
-    </>
+      <div className="admin-section">
+        {selected === "members" ? (
+          <MemberDirectory
+            workspace={workspace}
+            name={name}
+            initialStatus={
+              initialEntry.section === "members"
+                ? initialEntry.status
+                : undefined
+            }
+            expire={expire}
+          />
+        ) : selected === "audit" ? (
+          <AuditLog
+            workspace={workspace}
+            name={name}
+            timezone={timezone}
+            expire={expire}
+          />
+        ) : selected === "invitations" ? (
+          <WorkspaceInvitations
+            workspace={workspace}
+            name={name}
+            timezone={timezone}
+            initialStatus={
+              initialEntry.section === "invitations"
+                ? initialEntry.status
+                : undefined
+            }
+            expire={expire}
+          />
+        ) : selected === "settingsAudit" ? (
+          <WorkspaceSettingsAudit
+            workspace={workspace}
+            name={name}
+            timezone={timezone}
+            expire={expire}
+          />
+        ) : selected === "teams" ? (
+          <WorkspaceTeams
+            workspace={workspace}
+            name={name}
+            expire={expire}
+            administration
+          />
+        ) : selected === "departments" ? (
+          <WorkspaceDepartments
+            workspace={workspace}
+            name={name}
+            expire={expire}
+          />
+        ) : selected === "calendarPublishers" ? (
+          <CalendarPublisherAdministration
+            workspace={workspace}
+            name={name}
+            expire={expire}
+          />
+        ) : selected === "modules" ? (
+          <WorkspaceModuleAdministration
+            workspace={workspace}
+            name={name}
+            expire={expire}
+            changed={modulesChanged}
+          />
+        ) : (
+          <WorkspaceTimezoneAdministration
+            workspace={workspace}
+            name={name}
+            expire={expire}
+            changed={modulesChanged}
+          />
+        )}
+      </div>
+    </div>
   );
 }

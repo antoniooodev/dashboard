@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma workspace settings audit
-  version: 1.0.0
-  description: Delegated workspace configuration audit under ADM-07, AUTH-08, WS-03 and SEC-07.
+  version: 1.5.0
+  description: Delegated workspace configuration and security audit under ADM-07, AUTH-08, WS-03 and SEC-07.
 servers:
   - url: /api/v1
 security:
@@ -13,13 +13,22 @@ paths:
       - $ref: "#/components/parameters/Workspace"
     get:
       operationId: listWorkspaceSettingsAudit
-      description: Reads committed configuration changes newest first. Each page requires current workspace membership, an unexpired settings audit delegation and recent multifactor authentication.
+      description: Reads workspace configuration changes and invitation security events newest first. Each page requires current workspace membership, an unexpired settings audit delegation and recent multifactor authentication.
       parameters:
         - name: source
           in: query
           schema:
             type: string
-            enum: [all, module, calendar_publisher, storage_quota, timezone]
+            enum:
+              [
+                all,
+                module,
+                calendar_publisher,
+                storage_quota,
+                timezone,
+                team,
+                invitation_security,
+              ]
             default: all
         - name: before
           in: query
@@ -33,7 +42,7 @@ paths:
             }
       responses:
         "200":
-          description: Up to 50 configuration events and a cursor for an older page, when available.
+          description: Up to 50 events and a cursor for an older page, when available.
           content:
             application/json:
               schema:
@@ -45,12 +54,11 @@ paths:
                     maxItems: 50
                     items: { $ref: "#/components/schemas/SettingsEvent" }
                   next: { type: [string, "null"] }
-        "400": { description: Invalid workspace identifier, source or cursor. }
+        "400":
+          description: Invalid workspace identifier, source or cursor.
         "401": { description: Active session required. }
         "403":
-          {
-            description: Active workspace membership and settings audit delegation required.,
-          }
+          description: Active workspace membership and settings audit delegation required.
         "428": { description: Recent multifactor authentication required. }
   /workspaces/{workspace}/overview:
     parameters:
@@ -86,18 +94,23 @@ components:
       properties:
         occurred_at: { type: string, format: date-time }
         actor_name:
-          {
-            type: [string, "null"],
-            description: Current display name of the acting member,
-            if available.,
-          }
+          type: [string, "null"]
+          description: Current display name of the acting member when available.
         target_name:
-          {
-            type: [string, "null"],
-            description: Current display name of the calendar publisher concerned,
-            if applicable and available.,
-          }
+          type: [string, "null"]
+          description: Current display name of the calendar publisher concerned, if applicable and available.
       oneOf:
+        - properties:
+            source: { const: invitation_security }
+            actor_name: { type: "null" }
+            target_name: { type: "null" }
+            change:
+              type: object
+              description: The first verified recipient mismatch for an active invitation. Only the reason and timestamp are exposed.
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason: { const: verified_recipient_mismatch }
         - properties:
             source: { const: module }
             target_name: { type: "null" }
@@ -105,7 +118,20 @@ components:
               type: object
               required: [module, enabled]
               properties:
-                module: { type: string, enum: [calendar, notes] }
+                module:
+                  {
+                    type: string,
+                    enum:
+                      [
+                        calendar,
+                        finance,
+                        meetings,
+                        notes,
+                        projects,
+                        storage,
+                        tasks,
+                      ],
+                  }
                 enabled: { type: boolean }
         - properties:
             source: { const: calendar_publisher }
@@ -132,3 +158,41 @@ components:
               properties:
                 previousTimezone: { type: string }
                 timezone: { type: string }
+        - properties:
+            source: { const: team }
+            target_name: { type: "null" }
+            change:
+              type: object
+              additionalProperties: false
+              required:
+                [
+                  teamName,
+                  previousTeamName,
+                  created,
+                  memberCount,
+                  previousMemberCount,
+                  addedMemberCount,
+                  removedMemberCount,
+                ]
+              properties:
+                teamName:
+                  type: string
+                  description: Team name recorded with this revision.
+                previousTeamName:
+                  type: [string, "null"]
+                  description: Team name at the previous revision when the audit record exists.
+                created:
+                  type: boolean
+                  description: Whether the event records the first team revision.
+                memberCount: { type: integer, minimum: 0 }
+                previousMemberCount: { type: [integer, "null"], minimum: 0 }
+                addedMemberCount: { type: [integer, "null"], minimum: 0 }
+                removedMemberCount: { type: [integer, "null"], minimum: 0 }
+                departmentChange:
+                  type: object
+                  description: Department names recorded at the time of an assignment change. An unassigned team has a null name.
+                  additionalProperties: false
+                  required: [previousName, name]
+                  properties:
+                    previousName: { type: [string, "null"] }
+                    name: { type: [string, "null"] }

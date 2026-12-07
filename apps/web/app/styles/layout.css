@@ -23,7 +23,7 @@
     display: flex;
     flex-direction: column;
     height: 100dvh;
-    padding: var(--space-3) var(--space-3) var(--space-3);
+    padding: var(--space-3) var(--space-2-5);
     overflow-y: auto;
     overscroll-behavior: contain;
     background: var(--color-sidebar);
@@ -45,8 +45,8 @@
   .brand > b {
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     border-radius: var(--radius-sm);
     background: var(--color-text);
     color: var(--color-canvas);
@@ -70,14 +70,11 @@
     gap: var(--space-2-5);
     min-height: 44px;
     padding: var(--space-1-5) var(--space-2);
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-xs);
-    transition: border-color var(--dur-fast) var(--ease-out);
+    border-radius: var(--radius-sm);
+    transition: background-color var(--dur-fast) var(--ease-out);
   }
   .workspace:hover {
-    border-color: var(--color-border-strong);
+    background: var(--color-surface-hover);
   }
   .workspace:focus-within {
     outline: 2px solid var(--color-focus);
@@ -99,8 +96,11 @@
     line-height: var(--leading-sm);
   }
   .workspace small {
-    font-size: var(--text-xs);
-    line-height: var(--leading-xs);
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
   }
   .workspace > svg {
     color: var(--color-text-muted);
@@ -116,12 +116,12 @@
   .workspace-avatar {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     flex: none;
     border-radius: var(--radius-sm);
-    background: var(--cat-teal-soft);
-    color: var(--cat-teal-ink);
+    background: var(--color-text);
+    color: var(--color-canvas);
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
   }
@@ -132,10 +132,12 @@
     justify-content: space-between;
     min-height: 28px;
     margin: var(--space-5) 0 var(--space-1);
-    padding: 0 var(--space-2);
-    font-size: var(--text-xs);
-    line-height: var(--leading-xs);
-    font-weight: var(--weight-medium);
+    padding: 0 var(--space-2-5);
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
     color: var(--color-text-muted);
   }
   .nav-label button {
@@ -159,44 +161,70 @@
     display: grid;
     gap: 1px;
   }
-  .sidebar nav button,
-  .side-bottom > button {
+  .sidebar nav :is(button, a),
+  .side-bottom > :is(button, a) {
     display: flex;
     align-items: center;
     gap: var(--space-2-5);
     width: 100%;
     min-height: var(--nav-item-h);
-    padding: var(--space-1) var(--space-2);
+    padding: var(--space-1) var(--space-2-5);
     border-radius: var(--radius-sm);
-    font-size: var(--text-base);
-    line-height: var(--leading-base);
-    font-weight: var(--weight-medium);
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+    font-weight: var(--weight-regular);
     text-align: start;
     color: var(--color-text-secondary);
     transition:
       background-color var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
   }
-  .sidebar nav button svg,
-  .side-bottom > button svg {
+  .sidebar nav :is(button, a) svg,
+  .side-bottom > :is(button, a) svg {
     width: 16px;
     height: 16px;
+    flex: none;
     color: var(--color-text-muted);
   }
+  .nav-short,
+  .rail-create,
+  .rail-project,
+  .rail-theme,
+  .rail-account {
+    display: none;
+  }
+  @media (min-width: 841px) {
+    .topbar-create {
+      display: none;
+    }
+  }
+  .sidebar nav a,
+  .side-bottom > a {
+    text-decoration: none;
+  }
   .sidebar nav button:hover:not(:disabled),
-  .side-bottom > button:hover {
+  .sidebar nav a:hover,
+  .side-bottom > :is(button, a):hover {
     background: var(--color-surface-hover);
     color: var(--color-text);
   }
   .sidebar nav button[aria-current="page"] {
-    background: var(--color-surface-active);
+    background: var(--color-surface-hover);
     color: var(--color-text);
+    font-weight: var(--weight-medium);
   }
   .sidebar nav button[aria-current="page"] svg {
     color: var(--color-text);
   }
   .sidebar nav button:disabled {
     opacity: 0.5;
+  }
+  .nav-count {
+    margin-inline-start: auto;
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
+    color: var(--color-accent-text);
   }
   .project-nav button {
     font-weight: var(--weight-regular);
@@ -307,10 +335,9 @@
     padding: 0 var(--space-1-5) 0 var(--space-2-5);
     font-size: var(--text-sm);
     color: var(--color-text-muted);
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    background: transparent;
+    border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-xs);
     transition: border-color var(--dur-fast) var(--ease-out);
   }
   .search-trigger:hover:not(:disabled) {
@@ -327,12 +354,11 @@
   .search-trigger kbd {
     margin-left: auto;
     padding: 1px var(--space-1-5);
-    font-family: var(--font-sans);
-    font-size: var(--text-xs);
-    line-height: var(--leading-xs);
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
     color: var(--color-text-muted);
-    background: var(--color-surface-subtle);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-xs);
   }
 
@@ -380,13 +406,13 @@
     min-width: 0;
   }
   .dayline {
-    margin-bottom: var(--space-1);
-    font-size: var(--text-sm);
-    line-height: var(--leading-sm);
-    color: var(--color-text-muted);
-  }
-  .dayline::first-letter {
+    margin-bottom: var(--space-1-5);
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
+    letter-spacing: var(--tracking-label);
     text-transform: uppercase;
+    color: var(--color-text-muted);
   }
   .page-heading h1 {
     overflow-wrap: anywhere;
@@ -402,6 +428,21 @@
     gap: var(--space-2);
   }
 
+  /* Platform governance routes: a persistent context band. */
+  .platform-banner {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    min-height: 36px;
+    padding: var(--space-2) var(--page-gutter);
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+    color: var(--color-platform-text);
+    background: var(--color-platform-bg);
+    border-bottom: 1px solid var(--color-platform-border);
+  }
+
   /* Signed-out and loading entry */
   .entry {
     display: flex;
@@ -414,7 +455,6 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
   }
   .entry .brand {
     padding: 0;
@@ -430,11 +470,311 @@
     width: 100%;
   }
 
+  /*
+   * Strati shell (841px and wider): an icon rail on the canvas (layer 0) and
+   * the page in an inset, rounded sheet (layer 1) that scrolls on its own.
+   * The drawer below 841px keeps the full labelled navigation.
+   */
+  @media (min-width: 841px) {
+    .shell {
+      grid-template-columns: var(--rail-w) minmax(0, 1fr);
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--color-canvas);
+    }
+    .sidebar {
+      align-items: center;
+      gap: 2px;
+      width: var(--rail-w);
+      padding: var(--space-3) var(--space-1-5);
+      overflow-x: hidden;
+      background: transparent;
+      border-right: 0;
+    }
+    .sidebar .brand,
+    .sidebar .nav-label,
+    .sidebar .project-nav {
+      display: none;
+    }
+    .workspace {
+      justify-content: center;
+      width: 44px;
+      min-height: 44px;
+      padding: 0;
+      margin-bottom: var(--space-1);
+    }
+    .workspace > div,
+    .workspace > svg {
+      display: none;
+    }
+    .workspace-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-lg);
+    }
+    .rail-create,
+    .rail-theme,
+    .rail-account {
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .rail-create {
+      width: 44px;
+      height: 36px;
+      margin-bottom: var(--space-3);
+      border-radius: var(--radius-lg);
+      color: var(--color-text);
+      background: var(--color-surface-hover);
+      transition: background-color var(--dur-fast) var(--ease-out);
+    }
+    .rail-create:hover,
+    .rail-create[aria-expanded="true"] {
+      color: var(--color-accent-contrast);
+      background: var(--color-accent);
+    }
+    .sidebar nav {
+      width: 100%;
+      gap: 2px;
+    }
+    .sidebar nav button {
+      position: relative;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      min-height: 52px;
+      padding: var(--space-1-5) 0;
+      border-radius: var(--radius-lg);
+      text-align: center;
+      color: var(--color-text-muted);
+    }
+    .sidebar nav button svg {
+      width: 18px;
+      height: 18px;
+      color: currentColor;
+    }
+    .sidebar nav button[aria-current="page"] {
+      font-weight: var(--weight-regular);
+    }
+    .nav-text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .nav-short {
+      display: block;
+      max-width: 100%;
+      overflow: hidden;
+      font-size: var(--text-label);
+      line-height: var(--leading-label);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .sidebar nav .nav-count {
+      position: absolute;
+      top: 4px;
+      left: calc(50% + 5px);
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      margin: 0;
+      border-radius: var(--radius-full);
+      font-family: var(--font-sans);
+      font-size: 10px;
+      font-weight: var(--weight-semibold);
+      line-height: 16px;
+      text-align: center;
+      color: var(--color-accent-contrast);
+      background: var(--color-accent);
+    }
+    /* Project switcher: the open project's icon, or a neutral folder. */
+    .rail-project {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 44px;
+      height: 44px;
+      margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-lg);
+      background: transparent;
+    }
+    .rail-project:hover,
+    .rail-project[aria-expanded="true"] {
+      background: var(--color-surface-hover);
+    }
+    .rail-project-mark {
+      position: relative;
+      display: grid;
+      place-items: center;
+    }
+    .rail-project-mark .project-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+    }
+    /* A small chevron hints that the tile opens a switcher. */
+    .rail-project-mark::after {
+      content: "";
+      position: absolute;
+      right: -5px;
+      bottom: -3px;
+      width: 9px;
+      height: 9px;
+      border-radius: var(--radius-full);
+      background: var(--color-text-muted)
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M3 4l2 2 2-2' fill='none' stroke='white' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+        center / 9px no-repeat;
+      box-shadow: 0 0 0 2px var(--color-canvas);
+    }
+    .rail-project-mark.none {
+      width: 30px;
+      height: 30px;
+      border: 1px dashed var(--color-border-strong);
+      border-radius: 9px;
+      color: var(--color-text-muted);
+    }
+    .rail-theme {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 36px;
+      margin-top: auto;
+      margin-bottom: var(--space-1);
+      border-radius: var(--radius-md);
+      color: var(--color-text-muted);
+    }
+    .rail-theme:hover {
+      color: var(--color-text);
+      background: var(--color-surface-hover);
+    }
+    /* The rail carries the theme switch; the account panel does not repeat it. */
+    .side-bottom > .drawer-theme {
+      display: none;
+    }
+    .rail-account {
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-full);
+    }
+    .rail-account:hover,
+    .rail-account[aria-expanded="true"] {
+      background: var(--color-surface-hover);
+    }
+    /* The account panel floats beside the rail (layer 2). */
+    .side-bottom {
+      display: none;
+    }
+    .side-bottom.open {
+      position: fixed;
+      left: calc(var(--rail-w) - var(--space-1));
+      bottom: var(--sheet-inset);
+      z-index: var(--z-float);
+      display: grid;
+      width: 288px;
+      max-height: calc(100dvh - 2 * var(--sheet-inset));
+      margin: 0;
+      padding: var(--space-1-5);
+      overflow-y: auto;
+      background: var(--color-float);
+      border: 1px solid var(--color-float-border);
+      border-radius: var(--radius-float);
+      box-shadow: var(--shadow-float);
+      animation: float-in var(--dur-base) var(--ease-out);
+    }
+    .side-bottom .profile {
+      margin-top: var(--space-1-5);
+      padding-top: var(--space-2);
+    }
+    /* The header stays put; only the content column scrolls. */
+    .surface {
+      height: calc(100dvh - 2 * var(--sheet-inset));
+      margin: var(--sheet-inset) var(--sheet-inset) var(--sheet-inset) 0;
+      overflow: hidden;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-sheet);
+    }
+    .topbar {
+      position: static;
+      flex: none;
+      background: var(--color-surface);
+    }
+    .content {
+      flex: 1;
+      min-height: 0;
+      max-width: none;
+      margin: 0;
+      padding-inline: max(
+        var(--page-gutter),
+        calc((100% - var(--content-max)) / 2 + var(--page-gutter))
+      );
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scroll-padding-top: var(--space-4);
+    }
+  }
+
+  /*
+   * Phone and tablet tab bar (840px and narrower). The sheet becomes a
+   * column: the content scrolls between the topbar and the tab bar, so the
+   * bar never covers content.
+   */
+  .tabbar {
+    display: none;
+  }
+  @media (max-width: 840px) {
+    .surface {
+      height: 100dvh;
+    }
+    .topbar {
+      position: static;
+      flex: none;
+    }
+    .content {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scroll-padding-top: var(--space-4);
+    }
+    .tabbar {
+      display: flex;
+      flex: none;
+      padding: var(--space-1) var(--space-2)
+        calc(var(--space-1) + env(safe-area-inset-bottom, 0px));
+      background: var(--color-canvas);
+      border-top: 1px solid var(--color-border);
+    }
+    .tabbar button {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      min-height: 52px;
+      border-radius: var(--radius-md);
+      font-size: var(--text-label);
+      line-height: var(--leading-label);
+      color: var(--color-text-muted);
+    }
+    .tabbar button[aria-current="page"] {
+      color: var(--color-text);
+      background: var(--color-surface-hover);
+    }
+    /* Floating bars sit above the tab bar. */
+    :is(.island, .selection-bar) {
+      bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    }
+  }
+
   /* Responsive shell */
   @media (max-width: 1100px) {
-    .shell {
-      --sidebar-w: 224px;
-    }
     .search-trigger {
       width: 220px;
     }
@@ -501,8 +841,8 @@
       gap: var(--space-5);
     }
     .page-heading h1 {
-      font-size: 22px;
-      line-height: 28px;
+      font-size: 24px;
+      line-height: 30px;
     }
     .heading-actions {
       width: 100%;

@@ -10,8 +10,10 @@ import {
   NotFoundException,
   Param,
   Post,
+  ParseIntPipe,
   ParseUUIDPipe,
   Put,
+  Query,
   Req,
   Res,
   ServiceUnavailableException,
@@ -118,7 +120,7 @@ async function scan(bytes: Buffer) {
 function decodeFile(body: { filename: string; data: string }) {
   if (
     typeof body?.filename !== "string" ||
-    !/^[\p{L}\p{N} _().-]{1,116}\.(txt|png)$/iu.test(body.filename) ||
+    !/^[\p{L}\p{N} _().-]{1,116}\.(txt|png|pdf)$/iu.test(body.filename) ||
     typeof body.data !== "string" ||
     body.data.length > 2796204
   )
@@ -134,15 +136,44 @@ function decodeFile(body: { filename: string; data: string }) {
   const digest = createHash("sha256").update(bytes).digest("hex");
   return { bytes, contentType, digest };
 }
+
+function searchableText(filename: string, bytes: Buffer) {
+  if (!filename.toLowerCase().endsWith(".txt")) return null;
+  return bytes
+    .toString("utf8")
+    .slice(0, 32768)
+    .replace(/[\uD800-\uDBFF]$/u, "");
+}
+
+function sendDownload(res: Response, file: { bytes: Buffer; name: string }) {
+  res
+    .attachment(file.name)
+    .set("X-Content-Type-Options", "nosniff")
+    .send(file.bytes);
+}
+
 abstract class StoredFilesController {
-  abstract readonly module: "notes" | "storage" | "tasks";
-  abstract readonly parentColumn: "page_id" | "folder_id" | "task_id";
+  abstract readonly module: "notes" | "storage" | "tasks" | "finance";
+  abstract readonly parentColumn:
+    "page_id" | "folder_id" | "task_id" | "expense_id";
   async access(
     db: PoolClient,
     w: string,
     id: string,
     action: "read" | "manage" | "upload" = "manage",
   ) {
+    if (this.module === "finance") {
+      const {
+        rows: [{ allowed }],
+      } = await db.query<{ allowed: boolean }>(
+        action === "read"
+          ? "SELECT finance_receipt_access($1,$2,'read') AS allowed"
+          : "SELECT lock_finance_receipt_draft($1,$2,$3) AS allowed",
+        action === "read" ? [w, id] : [w, id, action === "upload"],
+      );
+      if (!allowed) throw new NotFoundException();
+      return Boolean(storage);
+    }
     if (this.module === "notes")
       return pageAccess(db, w, id, action === "read");
     if (this.module === "tasks") {
@@ -178,7 +209,9 @@ abstract class StoredFilesController {
         ? [w, "folders", parent, id]
         : this.module === "tasks"
           ? [w, "tasks", parent, id]
-          : [w, parent, id]
+          : this.module === "finance"
+            ? [w, "finance-receipts", parent, id]
+            : [w, parent, id]
     )
       .join("/")
       .toLowerCase();
@@ -191,6 +224,31 @@ abstract class StoredFilesController {
   ) {
     return inWorkspace(session(req), w, this.module, async (db) => {
       const enabled = await this.access(db, w, page, "read");
+      if (this.module === "finance") {
+        if (!enabled) return { enabled: false };
+        const {
+          rows: [result],
+        } = await db.query<{
+          writable: boolean;
+          removable: boolean;
+          items: {
+            id: string;
+            filename: string;
+            size_bytes: number;
+            ready: boolean;
+          }[];
+        }>(
+          `SELECT finance_receipt_access($1,$2,'upload') AS writable,
+            finance_receipt_access($1,$2,'manage') AS removable,
+            coalesce((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.filename,r.id) FROM (
+              SELECT id,filename,size_bytes,ready FROM note_attachments
+              WHERE workspace_id=$1 AND expense_id=$2 AND trashed_at IS NULL
+            ) r),'[]'::jsonb) AS items`,
+          [w, page],
+        );
+        if (!result.writable && !result.items.length) return { enabled: false };
+        return { enabled: true, ...result };
+      }
       return {
         enabled,
         ...(enabled
@@ -208,6 +266,7 @@ abstract class StoredFilesController {
               await db.query(
                 `SELECT id,filename,size_bytes,file_revision,replacement_for,expected_revision,ready,trashed_at,purging,shared_with_page,sharing_revision
                  ${this.module === "tasks" ? ",shared_with_task,owner_id=app_user_id() AS can_manage" : ""}
+                 ${this.module === "storage" ? ",search_document IS NOT NULL AS indexed" : ""}
                  FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 ORDER BY filename,id`,
                 [w, page],
               )
@@ -299,8 +358,14 @@ abstract class StoredFilesController {
           { abortSignal: AbortSignal.timeout(15000) },
         );
         await db.query(
-          "UPDATE note_attachments SET ready=true WHERE workspace_id=$1 AND id=$2",
-          [w, id],
+          "UPDATE note_attachments SET ready=true,search_document=to_tsvector('simple',$3::text) WHERE workspace_id=$1 AND id=$2",
+          [
+            w,
+            id,
+            this.module === "storage"
+              ? searchableText(body.filename, bytes)
+              : null,
+          ],
         );
       });
     return {
@@ -327,22 +392,28 @@ abstract class StoredFilesController {
         )
       ).rows[0];
       if (!row) throw new NotFoundException();
-      const object = await storage!.send(
-        new GetObjectCommand({
-          Bucket: bucket,
-          Key: this.objectKey(w, page, row.object_id ?? id),
-        }),
-        { abortSignal: AbortSignal.timeout(15000) },
-      );
-      const bytes = Buffer.from(await object.Body!.transformToByteArray());
-      if (createHash("sha256").update(bytes).digest("hex") !== row.digest)
-        throw new ServiceUnavailableException();
-      return { bytes, name: row.filename };
+      return this.readObject(w, page, row.object_id ?? id, row);
     });
-    res
-      .attachment(file.name)
-      .set("X-Content-Type-Options", "nosniff")
-      .send(file.bytes);
+    sendDownload(res, file);
+  }
+
+  protected async readObject(
+    w: string,
+    page: string,
+    objectId: string,
+    row: { digest: string; filename: string },
+  ) {
+    const object = await storage!.send(
+      new GetObjectCommand({
+        Bucket: bucket,
+        Key: this.objectKey(w, page, objectId),
+      }),
+      { abortSignal: AbortSignal.timeout(15000) },
+    );
+    const bytes = Buffer.from(await object.Body!.transformToByteArray());
+    if (createHash("sha256").update(bytes).digest("hex") !== row.digest)
+      throw new ServiceUnavailableException();
+    return { bytes, name: row.filename };
   }
   @Post(":id/restore") restore(
     @Req() req: Request,
@@ -350,12 +421,14 @@ abstract class StoredFilesController {
     @Param("page", ParseUUIDPipe) page: string,
     @Param("id", ParseUUIDPipe) id: string,
   ) {
+    if (this.module === "finance") throw new NotFoundException();
     return inWorkspace(session(req), w, this.module, async (db) => {
       if (!(await this.access(db, w, page))) throw new NotFoundException();
       if (
         !(
           await db.query(
-            `UPDATE note_attachments SET trashed_at=NULL WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND ready AND NOT purging`,
+            `UPDATE note_attachments SET trashed_at=NULL,version_of=NULL,version_number=NULL
+              WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND ready AND NOT purging`,
             [w, page, id],
           )
         ).rowCount
@@ -406,7 +479,11 @@ abstract class StoredFilesController {
     @Param("workspace", ParseUUIDPipe) w: string,
     @Param("page", ParseUUIDPipe) page: string,
     @Param("id", ParseUUIDPipe) id: string,
+    @Query("revision", new ParseIntPipe({ optional: true })) revision?: number,
   ) {
+    if (this.module === "finance") throw new NotFoundException();
+    if (revision !== undefined && (revision < 1 || revision > 2147483647))
+      throw new BadRequestException("Invalid file revision");
     const token = session(req);
     const reserved = await inWorkspace(
       token,
@@ -416,11 +493,13 @@ abstract class StoredFilesController {
         if (!(await this.access(db, w, page))) throw new NotFoundException();
         const row = (
           await db.query(
-            `SELECT a.trashed_at IS NOT NULL AND NOT p.deletion_hold AND a.trashed_at+make_interval(days=>p.retention_days)<=now() AS eligible FROM note_attachments a JOIN workspace_storage_policies p USING(workspace_id) WHERE a.workspace_id=$1 AND a.${this.parentColumn}=$2 AND a.id=$3 FOR UPDATE OF a`,
+            `SELECT a.file_revision,a.trashed_at IS NOT NULL AND NOT p.deletion_hold AND a.trashed_at+make_interval(days=>p.retention_days)<=now() AS eligible FROM note_attachments a JOIN workspace_storage_policies p USING(workspace_id) WHERE a.workspace_id=$1 AND a.${this.parentColumn}=$2 AND a.id=$3 FOR UPDATE OF a`,
             [w, page, id],
           )
         ).rows[0];
         if (!row) return false;
+        if (revision !== undefined && row.file_revision !== revision)
+          throw new ConflictException("File revision changed");
         if (!row.eligible)
           throw new ConflictException("Retention policy prevents deletion");
         await db.query(
@@ -455,14 +534,24 @@ abstract class StoredFilesController {
           { abortSignal: AbortSignal.timeout(15000) },
         );
         await db.query(
-          `DELETE FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3`,
-          [w, page, id],
+          `WITH removed AS (
+             DELETE FROM note_attachments
+             WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND purging
+             RETURNING size_bytes
+           ) INSERT INTO storage_file_purge_events(workspace_id,file_id,actor_id,source,bytes_removed)
+             SELECT $1,$3,app_user_id(),$4,size_bytes FROM removed`,
+          [w, page, id, this.module],
         );
         return { id };
       },
       { changeAccess: true },
     );
   }
+}
+@Controller("workspaces/:workspace/finance/expenses/:page/receipts")
+export class ExpenseReceiptsController extends StoredFilesController {
+  readonly module = "finance";
+  readonly parentColumn = "expense_id";
 }
 @Controller("workspaces/:workspace/notes/:page/attachments")
 export class AttachmentController extends StoredFilesController {
@@ -572,6 +661,103 @@ export class TaskFilesController extends StoredFilesController {
 export class FolderFilesController extends StoredFilesController {
   readonly module = "storage";
   readonly parentColumn = "folder_id";
+
+  @Get(":id/versions") versions(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) w: string,
+    @Param("page", ParseUUIDPipe) folder: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Query("before", new ParseIntPipe({ optional: true })) before?: number,
+  ) {
+    if (
+      before !== undefined &&
+      (!Number.isInteger(before) || before < 1 || before > 2147483647)
+    )
+      throw new BadRequestException();
+    return inWorkspace(session(req), w, "storage", async (db) => {
+      await this.requireActiveFile(db, w, folder, id);
+      const { rows } = await db.query(
+        `SELECT id,version_number,size_bytes,trashed_at AS superseded_at
+        FROM note_attachments WHERE workspace_id=$1 AND folder_id=$2 AND version_of=$3 AND NOT purging
+        AND ($4::integer IS NULL OR version_number<$4) ORDER BY version_number DESC LIMIT 21`,
+        [w, folder, id, before ?? null],
+      );
+      return {
+        items: rows.slice(0, 20),
+        next: rows.length > 20 ? rows[19].version_number : null,
+      };
+    });
+  }
+
+  @Get(":id/versions/:retained") async downloadVersion(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Param("workspace", ParseUUIDPipe) w: string,
+    @Param("page", ParseUUIDPipe) folder: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("retained", ParseUUIDPipe) retained: string,
+  ) {
+    const file = await inWorkspace(session(req), w, "storage", async (db) => {
+      await this.requireActiveFile(db, w, folder, id);
+      const {
+        rows: [row],
+      } = await db.query(
+        `SELECT filename,digest,object_id FROM note_attachments
+        WHERE workspace_id=$1 AND folder_id=$2 AND version_of=$3 AND id=$4 AND NOT purging FOR SHARE`,
+        [w, folder, id, retained],
+      );
+      if (!row) throw new NotFoundException();
+      return this.readObject(w, folder, row.object_id, row);
+    });
+    sendDownload(res, file);
+  }
+
+  @Put(":id/search-index") indexExisting(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) w: string,
+    @Param("page", ParseUUIDPipe) folder: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return inWorkspace(session(req), w, "storage", async (db) => {
+      const row = await this.requireActiveFile(db, w, folder, id, true);
+      if (!row.filename.toLowerCase().endsWith(".txt"))
+        throw new BadRequestException();
+      if (!row.indexed) {
+        const { bytes } = await this.readObject(w, folder, row.object_id, row);
+        attachmentContentType(row.filename, bytes);
+        await db.query(
+          "UPDATE note_attachments SET search_document=to_tsvector('simple',$3::text) WHERE workspace_id=$1 AND id=$2",
+          [w, id, searchableText(row.filename, bytes)],
+        );
+      }
+      return { indexed: true };
+    });
+  }
+
+  private async requireActiveFile(
+    db: PoolClient,
+    w: string,
+    folder: string,
+    id: string,
+    write = false,
+  ) {
+    if (!(await this.access(db, w, folder))) throw new NotFoundException();
+    const {
+      rows: [row],
+    } = await db.query<{
+      filename: string;
+      digest: string;
+      object_id: string;
+      indexed: boolean;
+    }>(
+      `SELECT filename,digest,object_id,search_document IS NOT NULL AS indexed FROM note_attachments
+        WHERE workspace_id=$1 AND folder_id=$2 AND id=$3 AND ready AND trashed_at IS NULL ${write ? "FOR UPDATE" : "FOR SHARE"}`,
+      [w, folder, id],
+    );
+    if (!row) throw new NotFoundException();
+    return row;
+  }
+
   @Patch(":id/content") async replace(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) w: string,
@@ -692,11 +878,21 @@ export class FolderFilesController extends StoredFilesController {
         );
         // Keep the prior object recoverable under the workspace retention policy.
         await db.query(
-          "UPDATE note_attachments SET object_id=$4,digest=$5,size_bytes=$6,file_revision=file_revision+1 WHERE workspace_id=$1 AND folder_id=$2 AND id=$3",
-          [w, folder, id, draft.object_id, digest, bytes.length],
+          `UPDATE note_attachments SET object_id=$4,digest=$5,size_bytes=$6,file_revision=file_revision+1,
+            search_document=to_tsvector('simple',$7::text) WHERE workspace_id=$1 AND folder_id=$2 AND id=$3`,
+          [
+            w,
+            folder,
+            id,
+            draft.object_id,
+            digest,
+            bytes.length,
+            searchableText(row.filename, bytes),
+          ],
         );
         await db.query(
-          "UPDATE note_attachments SET object_id=$4,digest=$5,size_bytes=$6,ready=true,trashed_at=now(),replacement_for=NULL,expected_revision=NULL WHERE workspace_id=$1 AND folder_id=$2 AND id=$3",
+          `UPDATE note_attachments SET object_id=$4,digest=$5,size_bytes=$6,ready=true,trashed_at=now(),replacement_for=NULL,expected_revision=NULL,
+            version_of=$7,version_number=$8,search_document=$9 WHERE workspace_id=$1 AND folder_id=$2 AND id=$3`,
           [
             w,
             folder,
@@ -704,6 +900,9 @@ export class FolderFilesController extends StoredFilesController {
             row.object_id,
             row.digest,
             row.size_bytes,
+            row.id,
+            row.file_revision,
+            row.search_document,
           ],
         );
       });

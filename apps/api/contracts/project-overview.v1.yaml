@@ -1,13 +1,36 @@
 openapi: 3.1.0
 info:
   title: Forma project overview
-  version: 1.0.0
-  description: Authorized project resources and progress under PROJ-03 and PROJ-04.
+  version: 1.5.0
+  description: Authorized project resources and progress under PROJ-03, PROJ-04 and FIN-04.
 servers:
   - url: /api/v1
 security:
   - session: []
 paths:
+  /workspaces/{workspace}/projects/{id}/task-plan.csv:
+    parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema: { type: string, format: uuid }
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: exportProjectTaskPlan
+      description: Exports only task rows currently visible to the caller in the project. Includes dates, workflow state, priority, milestone and estimate. Requires Projects and Tasks.
+      responses:
+        "200":
+          description: The project task plan as a UTF-8 CSV attachment.
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace, Projects or Tasks unavailable. }
+        "404": { description: Project unavailable. }
+        "413": { description: The visible task plan exceeds 10, 000 rows. }
   /workspaces/{workspace}/projects/{id}/overview:
     parameters:
       - in: path
@@ -37,8 +60,28 @@ components:
   schemas:
     Overview:
       type: object
-      required: [progress, resources, activity]
+      required: [progress, resources, activity, expenseTotals, claimTotals]
       properties:
+        expenseTotals:
+          type: array
+          description: Exact totals of the caller's own linked drafts, grouped by ISO currency. Empty when Finance is disabled or no personal drafts match.
+          items:
+            type: object
+            required: [currency, amount]
+            properties:
+              currency: { type: string, pattern: "^[A-Z]{3}$" }
+              amount: { type: string, pattern: '^[0-9]+(\.[0-9]+)?$' }
+        claimTotals:
+          type: array
+          description: Exact totals of the caller's own project claims by current status and ISO currency. Empty when Finance is disabled or no personal claims match.
+          items:
+            type: object
+            required: [currency, amount, status]
+            properties:
+              currency: { type: string, pattern: "^[A-Z]{3}$" }
+              amount: { type: string, pattern: '^[0-9]+(\.[0-9]+)?$' }
+              status:
+                enum: [submitted, approved, rejected, cancelled, reimbursed]
         progress:
           type: object
           required: [completed, total, percentage]
@@ -128,6 +171,7 @@ components:
           properties:
             kind: { const: task }
             editable: { type: boolean }
+            milestone: { type: boolean }
     Note:
       allOf:
         - $ref: "#/components/schemas/Resource"
@@ -141,6 +185,7 @@ components:
           required: [day]
           properties:
             kind: { const: event }
+            meeting_id: { type: string, format: uuid }
             day: { type: string, format: date }
     File:
       allOf:

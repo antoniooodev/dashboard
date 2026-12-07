@@ -32,7 +32,6 @@
     background: var(--color-canvas);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    font-feature-settings: "cv11";
   }
   ::selection {
     background: var(--color-accent-ring);
@@ -53,7 +52,7 @@
   h1 {
     font-size: var(--text-xl);
     line-height: var(--leading-xl);
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-medium);
     letter-spacing: var(--tracking-tighter);
   }
   h2 {
@@ -352,9 +351,12 @@
   }
   thead th {
     padding-block: var(--space-2);
-    font-size: var(--text-xs);
-    line-height: var(--leading-xs);
-    font-weight: var(--weight-medium);
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
+    font-weight: var(--weight-regular);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
     color: var(--color-text-muted);
     white-space: nowrap;
   }

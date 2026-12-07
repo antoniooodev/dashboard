@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CircleDot, Shield, UsersRound } from "lucide-react";
+import { PropertyChip, SearchField } from "./composer-ui";
 import { ApiError, request, type MembershipStatus } from "./model";
 import { FreshLogin } from "./project-team";
+import { MemberOffboarding } from "./member-offboarding";
+import { AssistedCredentialReset } from "./assisted-credential-reset";
 
 interface Member {
   id: string;
@@ -9,6 +13,8 @@ interface Member {
   role: "user" | "admin";
   revision: number;
   canChangeStatus: boolean;
+  canOffboard?: boolean;
+  canResetCredentials?: true;
 }
 
 interface TeamReference {
@@ -65,11 +71,13 @@ const actions = {
 
 function DirectoryResults({
   path,
+  workspace,
   resourcePath,
   expire,
   onTeams,
 }: {
   path: string;
+  workspace: string;
   resourcePath: string;
   expire: () => void;
   onTeams: (teams: TeamReference[]) => void;
@@ -81,11 +89,16 @@ function DirectoryResults({
     member: Member;
     status: MembershipStatus;
   } | null>(null);
+  const [offboarding, setOffboarding] = useState<Member | null>(null);
+  const [resetMember, setResetMember] = useState<Member | null>(null);
   const [saving, setSaving] = useState(false);
   const [needsFresh, setNeedsFresh] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [saveError, setSaveError] = useState("");
   const lookup = useRef<AbortController | null>(null);
+  const offboardingTrigger = useRef<HTMLButtonElement | null>(null);
+  const resetTrigger = useRef<HTMLButtonElement | null>(null);
+  const feedbackElement = useRef<HTMLParagraphElement | null>(null);
   const load = useCallback(
     async (abort: AbortController, after?: string) => {
       setBusy(true);
@@ -149,7 +162,13 @@ function DirectoryResults({
       if (abort.signal.aborted) return;
       if (e instanceof ApiError && e.status === 401) expire();
       else if (e instanceof ApiError && e.status === 428) setNeedsFresh(true);
-      else if (
+      else if (e instanceof ApiError && e.status === 422) {
+        setPending(null);
+        setSaveError(
+          "Prima della revoca serve un passaggio di consegne per le responsabilità aziendali.",
+        );
+        await load(abort);
+      } else if (
         e instanceof ApiError &&
         (e.status === 409 || e.status === 403)
       ) {
@@ -179,10 +198,21 @@ function DirectoryResults({
       </div>
     );
   if (!page) return <p role="status">Caricamento membri…</p>;
-  const hasActions = page.members.some((member) => member.canChangeStatus);
+  const hasActions = page.members.some(
+    (member) =>
+      member.canChangeStatus ||
+      member.canOffboard ||
+      member.canResetCredentials,
+  );
+  const actionOpen =
+    pending !== null || offboarding !== null || resetMember !== null;
   return (
     <>
-      {feedback && <p role="status">{feedback}</p>}
+      {feedback && (
+        <p role="status" tabIndex={-1} ref={feedbackElement}>
+          {feedback}
+        </p>
+      )}
       {saveError && (
         <p role="alert" className="error">
           {saveError}
@@ -220,6 +250,37 @@ function DirectoryResults({
           </button>
         </fieldset>
       )}
+      {offboarding && (
+        <MemberOffboarding
+          member={offboarding}
+          resourcePath={resourcePath}
+          expire={expire}
+          close={() => {
+            setOffboarding(null);
+            requestAnimationFrame(() => offboardingTrigger.current?.focus());
+          }}
+          complete={(transferred) => {
+            setOffboarding(null);
+            setFeedback(
+              transferred
+                ? "Passaggio di consegne completato. Accesso revocato."
+                : "Accesso al workspace revocato.",
+            );
+            if (lookup.current) void load(lookup.current);
+            requestAnimationFrame(() => feedbackElement.current?.focus());
+          }}
+        />
+      )}
+      {resetMember && (
+        <AssistedCredentialReset
+          key={resetMember.id}
+          target={{ id: resetMember.id, name: resetMember.name, workspace }}
+          onClose={() => {
+            setResetMember(null);
+            requestAnimationFrame(() => resetTrigger.current?.focus());
+          }}
+        />
+      )}
       <dl aria-label="Conteggi membri">
         <div>
           <dt>Registrati</dt>
@@ -256,31 +317,75 @@ function DirectoryResults({
                 <td>{statusLabels[member.status]}</td>
                 {hasActions && (
                   <td>
-                    {member.canChangeStatus && (
+                    {(member.canChangeStatus ||
+                      member.canOffboard ||
+                      member.canResetCredentials) && (
                       <div className="member-status-actions">
-                        {(
-                          [
-                            member.status === "active" ? "suspended" : "active",
-                            "revoked",
-                          ] as const
-                        ).map((status) => (
+                        {member.canChangeStatus &&
+                          (
+                            [
+                              member.status === "active"
+                                ? "suspended"
+                                : "active",
+                              "revoked",
+                            ] as const
+                          ).map((status) =>
+                            status === "revoked" &&
+                            member.canOffboard ? null : (
+                              <button
+                                key={status}
+                                type="button"
+                                className="secondary"
+                                disabled={busy || saving || actionOpen}
+                                aria-label={
+                                  actions[status].label + " " + member.name
+                                }
+                                onClick={() => {
+                                  setFeedback("");
+                                  setSaveError("");
+                                  setPending({ member, status });
+                                }}
+                              >
+                                {actions[status].label}
+                              </button>
+                            ),
+                          )}
+                        {member.canOffboard && (
                           <button
-                            key={status}
                             type="button"
                             className="secondary"
-                            disabled={busy || saving || pending !== null}
+                            disabled={busy || saving || actionOpen}
                             aria-label={
-                              actions[status].label + " " + member.name
+                              "Passaggio di consegne per " + member.name
                             }
-                            onClick={() => {
+                            onClick={(event) => {
+                              offboardingTrigger.current = event.currentTarget;
                               setFeedback("");
                               setSaveError("");
-                              setPending({ member, status });
+                              setOffboarding(member);
                             }}
                           >
-                            {actions[status].label}
+                            Passaggio di consegne
                           </button>
-                        ))}
+                        )}
+                        {member.canResetCredentials && (
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={busy || saving || actionOpen}
+                            aria-label={
+                              "Reset password assistito per " + member.name
+                            }
+                            onClick={(event) => {
+                              resetTrigger.current = event.currentTarget;
+                              setFeedback("");
+                              setSaveError("");
+                              setResetMember(member);
+                            }}
+                          >
+                            Reset password
+                          </button>
+                        )}
                       </div>
                     )}
                   </td>
@@ -295,7 +400,7 @@ function DirectoryResults({
       {page.next && (
         <button
           className="secondary"
-          disabled={busy || saving || pending !== null}
+          disabled={busy || saving || actionOpen}
           onClick={() => {
             if (lookup.current && page.next)
               void load(lookup.current, page.next);
@@ -331,35 +436,34 @@ export function MemberDirectory({
   return (
     <div className="member-directory">
       <h3>Membri di {name}</h3>
-      <div className="form-pair">
-        <label>
-          Cerca per nome
-          <input
-            type="search"
-            maxLength={160}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-        <label>
-          Stato membership
+      <div className="filter-bar">
+        <SearchField
+          label="Cerca per nome"
+          placeholder="Cerca per nome"
+          maxLength={160}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <PropertyChip icon={<CircleDot />} label="Stato membership">
           <select value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="all">Tutti</option>
+            <option value="all">Tutti gli stati</option>
             <option value="active">Attivi</option>
             <option value="suspended">Sospesi</option>
             <option value="revoked">Revocati</option>
           </select>
-        </label>
-        <label>
-          Ruolo
+        </PropertyChip>
+        <PropertyChip icon={<Shield />} label="Ruolo">
           <select value={role} onChange={(e) => setRole(e.target.value)}>
             <option value="all">Tutti i ruoli</option>
             <option value="user">{roleLabels.user}</option>
             <option value="admin">{roleLabels.admin}</option>
           </select>
-        </label>
-        <label>
-          Team
+        </PropertyChip>
+        <PropertyChip
+          icon={<UsersRound />}
+          label="Team"
+          placeholder="Tutti i team"
+        >
           <select
             value={team}
             disabled={teams.length === 0}
@@ -372,11 +476,12 @@ export function MemberDirectory({
               </option>
             ))}
           </select>
-        </label>
+        </PropertyChip>
       </div>
       <DirectoryResults
         key={path}
         path={path}
+        workspace={workspace}
         resourcePath={resourcePath}
         expire={expire}
         onTeams={setTeams}

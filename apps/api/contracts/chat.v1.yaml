@@ -1,0 +1,283 @@
+openapi: 3.1.0
+info:
+  title: Forma workspace chat
+  version: 1.1.0
+  description: Internal workspace messaging (SRS §16 phase 7, P1). Each route requires a live workspace session and enabled Chat.
+servers:
+  - url: /api/chat/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/threads:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      operationId: listChatThreads
+      parameters:
+        - in: query
+          name: before
+          schema: { type: string, format: uuid }
+          description: The exclusive conversation cursor from the preceding page.
+      responses:
+        "200":
+          description: Current direct, group and project conversations in most-recent-activity order. Project conversations are provisioned automatically for active project members and leads.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: "#/components/schemas/ThreadSummary" }
+                  next: { type: [string, "null"], format: uuid }
+    post:
+      operationId: createChatThread
+      description: Creates a private group or opens the unique conversation for a pair of members. Groups retain the invited roster.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, members]
+              properties:
+                id:
+                  {
+                    type: string,
+                    format: uuid,
+                    description: Client-generated retry key.,
+                  }
+                title: { type: [string, "null"], minLength: 1, maxLength: 100 }
+                members:
+                  type: array
+                  uniqueItems: true
+                  minItems: 1
+                  maxItems: 19
+                  items: { type: string, format: uuid }
+      responses:
+        "201":
+          description: The created or existing thread.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+        "404": { description: A requested participant is unavailable. }
+        "409":
+          {
+            description: The requester reused an identifier with a different group specification.,
+          }
+  /workspaces/{workspace}/members:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      operationId: findChatParticipants
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string, maxLength: 100 }
+      responses:
+        "200":
+          description: Up to 40 active, eligible workspace members with display names and IDs.
+  /workspaces/{workspace}/threads/{thread}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    get:
+      operationId: readChatThread
+      parameters:
+        - in: query
+          name: before
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Thread summary and up to 50 messages in descending sequence order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [thread, messages, next]
+                properties:
+                  thread:
+                    type: object
+                    required: [id, title, is_group, project_id, participants]
+                    properties:
+                      id: { type: string, format: uuid }
+                      title: { type: string }
+                      is_group: { type: boolean }
+                      project_id: { type: [string, "null"], format: uuid }
+                      participants:
+                        type: array
+                        items: { type: string }
+                  messages:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: "#/components/schemas/Message" }
+                  next: { type: [integer, "null"] }
+        "404":
+          {
+            description: The thread is outside the current participant's scope.,
+          }
+  /workspaces/{workspace}/threads/{thread}/messages:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    post:
+      operationId: sendChatMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, body]
+              properties:
+                id:
+                  {
+                    type: string,
+                    format: uuid,
+                    description: Client-generated retry key scoped to the author and conversation.,
+                  }
+                body: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        "201":
+          description: Stored message sequence. Retrying the same send returns the original sequence.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [seq]
+                properties:
+                  seq: { type: integer, minimum: 1 }
+        "409":
+          { description: Retry content changed or no active recipient remains. }
+  /workspaces/{workspace}/threads/{thread}/reactions:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    put:
+      operationId: setChatReaction
+      description: Sets or clears the current participant's reaction. Repeating the same request preserves the count. The update signals a conversation refresh.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seq, code, enabled]
+              properties:
+                seq: { type: integer, minimum: 1, maximum: 2147483647 }
+                code: { enum: [like, heart, celebrate] }
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: Reaction totals for the message and the caller's own selections.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reactions]
+                properties:
+                  reactions:
+                    {
+                      type: array,
+                      items: { $ref: "#/components/schemas/Reaction" },
+                    }
+        "400": { description: Invalid reaction. }
+        "403": { description: Chat is unavailable in this workspace. }
+        "404": { description: The conversation or message is unavailable. }
+  /workspaces/{workspace}/threads/{thread}/read:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    put:
+      operationId: markChatRead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seq]
+              properties:
+                seq: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          {
+            description: Advances the current participant's last-read sequence without resetting it on retries.,
+          }
+  /workspaces/{workspace}/threads/{thread}/membership:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    delete:
+      operationId: leaveChatGroup
+      responses:
+        "204":
+          {
+            description: Revokes the caller's access to the private group. Replays are idempotent.,
+          }
+        "404":
+          { description: The caller has no membership in the requested group. }
+  /workspaces/{workspace}/events:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      operationId: streamChatChanges
+      responses:
+        "200":
+          description: Server-sent update signals without message bodies. The stream rechecks both workspace and project access. Changes in project visibility emit an update. Loss of workspace access closes the stream with a revoked signal.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { description: Invalid or expired session. }
+        "403":
+          { description: The workspace or Chat is unavailable to the caller. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    workspace:
+      name: workspace
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    thread:
+      name: thread
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    ThreadSummary:
+      type: object
+      required: [id, title, is_group, project_id, last_seq, unread, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        is_group: { type: boolean }
+        project_id: { type: [string, "null"], format: uuid }
+        last_seq: { type: integer, minimum: 0 }
+        unread: { type: integer, minimum: 0 }
+        updated_at: { type: string, format: date-time }
+    Message:
+      type: object
+      required: [seq, author, own, body, sent_at]
+      properties:
+        seq: { type: integer, minimum: 1 }
+        author: { type: string }
+        own: { type: boolean }
+        body: { type: string }
+        sent_at: { type: string, format: date-time }
+        reactions:
+          { type: array, items: { $ref: "#/components/schemas/Reaction" } }
+    Reaction:
+      type: object
+      required: [code, count, mine]
+      properties:
+        code: { enum: [like, heart, celebrate] }
+        count: { type: integer, minimum: 1 }
+        mine: { type: boolean }

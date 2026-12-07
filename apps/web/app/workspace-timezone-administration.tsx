@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Globe } from "lucide-react";
 import { ApiError, request } from "./model";
 import { FreshLogin } from "./project-team";
 
@@ -7,7 +8,7 @@ interface WorkspaceTimezone {
   revision: number;
 }
 
-const timezones = ["UTC", ...Intl.supportedValuesOf("timeZone")];
+const timezones = [...new Set(["UTC", ...Intl.supportedValuesOf("timeZone")])];
 
 export function WorkspaceTimezoneAdministration({
   workspace,
@@ -129,41 +130,48 @@ export function WorkspaceTimezoneAdministration({
       )}
       {setting && (
         <form
+          className="settings-group"
           onSubmit={(e) => {
             e.preventDefault();
             void save();
           }}
         >
-          <label>
-            Fuso orario del workspace
-            <input
-              list="workspace-timezone-options"
-              value={draft}
-              maxLength={80}
-              required
-              disabled={busy}
-              onChange={(event) => setDraft(event.target.value)}
-              aria-describedby="workspace-timezone-help"
-            />
-          </label>
-          <datalist id="workspace-timezone-options">
-            {timezones.map((zone) => (
-              <option key={zone} value={zone} />
-            ))}
-          </datalist>
-          <p id="workspace-timezone-help">
-            Predefinito per i nuovi eventi aziendali con orario.
-          </p>
-          <footer>
-            <button
-              className="primary"
-              disabled={
-                busy || !draft.trim() || draft.trim() === setting.timezone
-              }
-            >
-              Salva fuso orario
-            </button>
-          </footer>
+          <div className="settings-row">
+            <span className="settings-label">
+              <Globe size={16} aria-hidden="true" />
+              <label htmlFor="workspace-timezone">
+                Fuso orario del workspace
+              </label>
+              <small id="workspace-timezone-help">
+                Predefinito per i nuovi eventi aziendali con orario.
+              </small>
+            </span>
+            <span className="settings-inline-action">
+              <input
+                id="workspace-timezone"
+                list="workspace-timezone-options"
+                value={draft}
+                maxLength={80}
+                required
+                disabled={busy}
+                onChange={(event) => setDraft(event.target.value)}
+                aria-describedby="workspace-timezone-help"
+              />
+              <datalist id="workspace-timezone-options">
+                {timezones.map((zone) => (
+                  <option key={zone} value={zone} />
+                ))}
+              </datalist>
+              <button
+                className="primary"
+                disabled={
+                  busy || !draft.trim() || draft.trim() === setting.timezone
+                }
+              >
+                Salva fuso orario
+              </button>
+            </span>
+          </div>
         </form>
       )}
     </section>

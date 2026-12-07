@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("WS-05 and ADM-06 · workspace timezone writes require a scoped delegation and preserve personal projections", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-workspace-timezone-"));
-  const origin = "http://127.0.0.1:55625";
+  const origin = "http://127.0.0.1:25625";
   let cluster, child, owner, runtime;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -24,7 +24,7 @@ test("WS-05 and ADM-06 · workspace timezone writes require a scoped delegation 
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55624);
+  cluster = await startLocalDatabase(directory, 25624);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -40,7 +40,7 @@ test("WS-05 and ADM-06 · workspace timezone writes require a scoped delegation 
       DATABASE_URL: cluster.url,
       NODE_ENV: "test",
       DASHBOARD_LOCAL: "1",
-      API_PORT: "55625",
+      API_PORT: "25625",
       PUBLIC_ORIGIN: origin,
     },
     stdio: ["ignore", "ignore", "inherit"],

@@ -1,0 +1,185 @@
+openapi: 3.1.0
+info:
+  title: Forma task relationships
+  version: 1.0.0
+  description: Scoped task hierarchies and dependencies under TASK-06.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/tasks/{task}/relationships:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/task"
+    get:
+      operationId: readTaskRelationships
+      description: Returns the visible parent and a page of visible children, prerequisites and dependents. Task roles and visibility apply independently to both ends of each relationship.
+      parameters:
+        - $ref: "#/components/parameters/after"
+      responses:
+        "200":
+          description: The scoped relationship list and current edit capability.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [parent, entries, next, can_edit]
+                properties:
+                  parent:
+                    oneOf:
+                      - $ref: "#/components/schemas/RelatedTask"
+                      - type: "null"
+                  entries:
+                    type: array
+                    maxItems: 25
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/RelatedTask"
+                        - type: object
+                          required: [kind]
+                          properties:
+                            kind: { enum: [child, prerequisite, dependent] }
+                  next: { type: [string, "null"], format: uuid }
+                  can_edit: { type: boolean }
+        default: { $ref: "#/components/responses/Unavailable" }
+  /workspaces/{workspace}/tasks/{task}/relationships/candidates:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/task"
+    get:
+      operationId: listTaskRelationshipCandidates
+      description: Searches visible tasks in the same access scope for a current task editor. Adding a candidate still requires cycle validation.
+      parameters:
+        - $ref: "#/components/parameters/after"
+        - in: query
+          name: q
+          schema: { type: string, maxLength: 160 }
+      responses:
+        "200":
+          description: Candidate page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries, next]
+                properties:
+                  entries:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [id, title]
+                      properties:
+                        id: { type: string, format: uuid }
+                        title: { type: string }
+                  next: { type: [string, "null"], format: uuid }
+        default: { $ref: "#/components/responses/Unavailable" }
+  /workspaces/{workspace}/tasks/{task}/relationships/parent:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/task"
+    put:
+      operationId: changeTaskParent
+      description: Sets or clears the parent with the expected visible relationship ID. An unchanged request is idempotent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parent_id, expected_relationship_id]
+              properties:
+                parent_id: { type: [string, "null"], format: uuid }
+                expected_relationship_id:
+                  { type: [string, "null"], format: uuid }
+      responses:
+        "200":
+          description: The resulting parent relationship ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: [string, "null"], format: uuid }
+        "409":
+          {
+            description: The relationship changed or the new parent would cause a cycle.,
+          }
+        default: { $ref: "#/components/responses/Unavailable" }
+  /workspaces/{workspace}/tasks/{task}/relationships/dependencies:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/task"
+    post:
+      operationId: addTaskDependency
+      description: Records that the path task depends on the specified prerequisite. The complete task graph is checked for cycles in the same transaction.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [task_id]
+              properties:
+                task_id: { type: string, format: uuid }
+      responses:
+        "204": { description: Dependency recorded or request replayed. }
+        "409":
+          {
+            description: The dependency would cause a cycle or the retry payload changed.,
+          }
+        default: { $ref: "#/components/responses/Unavailable" }
+  /workspaces/{workspace}/tasks/{task}/relationships/dependencies/{relationship}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/task"
+      - in: path
+        name: relationship
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      operationId: removeTaskDependency
+      responses:
+        "204": { description: The dependency no longer exists. }
+        default: { $ref: "#/components/responses/Unavailable" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    workspace:
+      {
+        in: path,
+        name: workspace,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    task:
+      {
+        in: path,
+        name: task,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    after: { in: query, name: after, schema: { type: string, format: uuid } }
+  responses:
+    Unavailable:
+      description: Invalid input, expired session, disabled Tasks or insufficient access to the workspace or affected tasks.
+  schemas:
+    RelatedTask:
+      type: object
+      required: [id, task_id, title, due, milestone, status]
+      properties:
+        id: { type: string, format: uuid }
+        task_id: { type: string, format: uuid }
+        title: { type: string }
+        due: { type: string, format: date }
+        milestone: { type: boolean }
+        status:
+          { enum: [backlog, todo, in_progress, in_review, done, cancelled] }

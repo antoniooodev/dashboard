@@ -160,7 +160,7 @@ export function CalendarPublisherAdministration({
         </button>
       )}
       {pending && (
-        <fieldset>
+        <fieldset className="settings-confirm">
           <legend>
             {pending.enabled
               ? "Revocare la pubblicazione"
@@ -174,69 +174,76 @@ export function CalendarPublisherAdministration({
               aziendali.
             </p>
           )}
-          <button
-            type="button"
-            className={pending.enabled ? "danger" : "primary"}
-            disabled={busy}
-            onClick={() => void save(pending)}
-          >
-            {pending.enabled ? "Conferma revoca" : "Conferma abilitazione"}
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy}
-            onClick={() => {
-              setPending(null);
-              setError("");
-            }}
-          >
-            Annulla
-          </button>
+          <span className="settings-confirm-actions">
+            <button
+              type="button"
+              className={pending.enabled ? "danger" : "primary"}
+              disabled={busy}
+              onClick={() => void save(pending)}
+            >
+              {pending.enabled ? "Conferma revoca" : "Conferma abilitazione"}
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => {
+                setPending(null);
+                setError("");
+              }}
+            >
+              Annulla
+            </button>
+          </span>
         </fieldset>
       )}
       {page?.members.length ? (
-        <table aria-label="Membri con pubblicazione gestibile">
-          <thead>
-            <tr>
-              <th scope="col">Nome</th>
-              <th scope="col">Pubblicazione</th>
-              <th scope="col">Azioni</th>
-            </tr>
-          </thead>
-          <tbody>
-            {page.members.map((member) => (
-              <tr key={member.id}>
-                <td>{member.name}</td>
-                <td>
-                  {member.enabled ? "Abilitata" : "Disabilitata"}
-                  {!member.eligible && <small>Membro inattivo</small>}
-                </td>
-                <td>
-                  {(member.eligible || member.enabled) && (
-                    <button
-                      type="button"
-                      className="secondary"
-                      aria-label={
-                        (member.enabled
-                          ? "Revoca pubblicazione a "
-                          : "Abilita pubblicazione per ") + member.name
-                      }
-                      disabled={busy || pending !== null}
-                      onClick={() => {
-                        setFeedback("");
-                        setError("");
-                        setPending(member);
-                      }}
-                    >
-                      {member.enabled ? "Revoca" : "Abilita"}
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul
+          className="people-list publisher-list"
+          aria-label="Membri con pubblicazione gestibile"
+        >
+          {page.members.map((member) => (
+            <li key={member.id} className="person-row">
+              <span className="person-initials" aria-hidden="true">
+                {member.name
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((part) => [...part][0])
+                  .join("")
+                  .toUpperCase()}
+              </span>
+              <span className="person-name">
+                {member.name}
+                {!member.eligible && <small> · Membro inattivo</small>}
+              </span>
+              <span
+                className={"module-state " + (member.enabled ? "attivo" : "")}
+              >
+                {member.enabled ? "Abilitata" : "Disabilitata"}
+              </span>
+              {(member.eligible || member.enabled) && (
+                <button
+                  type="button"
+                  className="secondary"
+                  aria-label={
+                    (member.enabled
+                      ? "Revoca pubblicazione a "
+                      : "Abilita pubblicazione per ") + member.name
+                  }
+                  disabled={busy || pending !== null}
+                  onClick={() => {
+                    setFeedback("");
+                    setError("");
+                    setPending(member);
+                  }}
+                >
+                  {member.enabled ? "Revoca" : "Abilita"}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
       ) : (
         page && <p role="status">Nessun altro membro gestibile.</p>
       )}

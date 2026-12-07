@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, request } from "./model";
+import { CircleDot, Copy, Mail } from "lucide-react";
+import { PropertyChip } from "./composer-ui";
 import { FreshLogin } from "./project-team";
 
 const invitationLabels = {
@@ -16,6 +18,7 @@ const deliveryLabels = {
 };
 interface InvitationDirectory {
   pending: number;
+  next: string | null;
   invitations: {
     id: string;
     email: string;
@@ -34,31 +37,44 @@ export function WorkspaceInvitations({
   workspace,
   name,
   timezone,
+  initialStatus = "all",
   expire,
 }: {
   workspace: string;
   name: string;
   timezone: string;
+  initialStatus?: "all" | "pending";
   expire: () => void;
 }) {
   const path = "workspaces/" + workspace + "/admin/invitations";
-  const [directory, setDirectory] = useState<InvitationDirectory | null>(null);
+  const [directory, setDirectory] = useState<
+    (InvitationDirectory & { filter: string }) | null
+  >(null);
+  const [filter, setFilter] = useState<string>(initialStatus);
   const [issued, setIssued] = useState<IssuedInvitation | null>(null);
   const [email, setEmail] = useState("");
   const [fresh, setFresh] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const lookup = useRef<AbortController | null>(null);
+  const results = directory?.filter === filter ? directory : null;
+  const pending = busy || loading;
   const showError = useCallback(
     (reason: unknown) => {
-      if (reason instanceof ApiError && reason.status === 401) expire();
-      else if (reason instanceof ApiError && reason.status === 428) {
+      if (reason instanceof ApiError && reason.status === 401) {
+        setDirectory(null);
+        setIssued(null);
+        expire();
+      } else if (reason instanceof ApiError && reason.status === 428) {
         setDirectory(null);
         setIssued(null);
         setFresh(true);
       } else if (reason instanceof ApiError && reason.status === 403) {
         setDirectory(null);
         setIssued(null);
+        setFresh(false);
         setError("Accesso agli inviti non disponibile.");
       } else if (reason instanceof ApiError && reason.status === 409)
         setError("Per questo indirizzo c’è già un invito in attesa.");
@@ -67,24 +83,47 @@ export function WorkspaceInvitations({
     [expire],
   );
   const load = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal: AbortSignal, selected: string, before?: string) => {
+      if (signal.aborted) return;
+      setLoading(true);
+      setError("");
+      const query = new URLSearchParams({ status: selected });
+      if (before) query.set("before", before);
       try {
-        const data = await request<InvitationDirectory>(path, { signal });
-        if (!signal?.aborted) {
-          setDirectory(data);
-          setFresh(false);
-        }
+        const directory = await request<InvitationDirectory>(
+          path + "?" + query,
+          {
+            signal,
+          },
+        );
+        if (signal.aborted) return;
+        setDirectory((previous) => ({
+          ...directory,
+          filter: selected,
+          invitations:
+            before && previous?.filter === selected
+              ? [...previous.invitations, ...directory.invitations]
+              : directory.invitations,
+        }));
+        setFresh(false);
       } catch (reason) {
-        if (!signal?.aborted) showError(reason);
+        if (!signal.aborted) showError(reason);
+      } finally {
+        if (!signal.aborted) setLoading(false);
       }
     },
     [path, showError],
   );
   useEffect(() => {
     const abort = new AbortController();
-    void load(abort.signal);
+    lookup.current = abort;
+    void load(abort.signal, filter);
     return () => abort.abort();
-  }, [load]);
+  }, [filter, load]);
+
+  function loadPage(before?: string) {
+    if (lookup.current) return load(lookup.current.signal, filter, before);
+  }
 
   async function change(id?: string) {
     setBusy(true);
@@ -108,7 +147,7 @@ export function WorkspaceInvitations({
             : "Link di invito creato.",
         );
       }
-      await load();
+      await loadPage();
     } catch (reason) {
       showError(reason);
     } finally {
@@ -130,63 +169,93 @@ export function WorkspaceInvitations({
         </p>
       )}
       {status && <p role="status">{status}</p>}
-      {fresh && <FreshLogin membership confirmed={() => void load()} />}
-      {!directory && !fresh && !error && (
-        <p role="status">Caricamento inviti…</p>
-      )}
+      {fresh && <FreshLogin membership confirmed={() => void loadPage()} />}
+      {loading && !results && <p role="status">Caricamento inviti…</p>}
       {directory && (
         <>
           <form
+            className="invite-bar"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!busy) void change();
+              if (!pending) void change();
             }}
           >
-            <label>
-              Indirizzo email
+            <label className="filter-search">
+              <Mail size={16} aria-hidden="true" />
+              <span className="visually-hidden">Indirizzo email</span>
               <input
                 type="email"
                 required
                 maxLength={254}
+                placeholder="nome@azienda.it"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
             </label>
-            <footer>
-              <button className="primary" disabled={busy}>
-                Crea link di invito
-              </button>
-            </footer>
+            <button className="primary" disabled={pending}>
+              Crea link di invito
+            </button>
           </form>
           {issued && (
-            <fieldset>
+            <fieldset className="invite-link">
               <legend>Link di invito</legend>
-              <label>
+              <label className="visually-hidden" htmlFor="invite-link-url">
                 Link da condividere
+              </label>
+              <span className="account-id-field">
                 <input
+                  id="invite-link-url"
                   readOnly
                   value={issued.url}
                   onFocus={(event) => event.target.select()}
                 />
-              </label>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(issued.url);
+                      setStatus("Link copiato.");
+                    } catch {
+                      setStatus("Seleziona il link e copialo.");
+                    }
+                  }}
+                >
+                  <Copy size={14} aria-hidden="true" />
+                  Copia link
+                </button>
+              </span>
+            </fieldset>
+          )}
+          <div className="filter-bar invite-filters">
+            <span className="invite-count">
+              In attesa · {directory.pending}
+            </span>
+            <PropertyChip icon={<CircleDot />} label="Stato invito">
+              <select
+                value={filter}
+                disabled={busy}
+                onChange={(event) => setFilter(event.target.value)}
+              >
+                <option value="all">Tutti gli inviti</option>
+                <option value="pending">In attesa</option>
+                <option value="expired">Scaduti</option>
+                <option value="accepted">Accettati</option>
+                <option value="cancelled">Annullati</option>
+              </select>
+            </PropertyChip>
+          </div>
+          {!results ? (
+            error && (
               <button
                 type="button"
                 className="secondary"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(issued.url);
-                    setStatus("Link copiato.");
-                  } catch {
-                    setStatus("Seleziona il link e copialo.");
-                  }
-                }}
+                onClick={() => void loadPage()}
               >
-                Copia link
+                Riprova
               </button>
-            </fieldset>
-          )}
-          <p>In attesa · {directory.pending}</p>
-          {directory.invitations.length ? (
+            )
+          ) : results.invitations.length ? (
             <table aria-label="Elenco inviti al workspace">
               <thead>
                 <tr>
@@ -196,7 +265,7 @@ export function WorkspaceInvitations({
                 </tr>
               </thead>
               <tbody>
-                {directory.invitations.map((invitation) => (
+                {results.invitations.map((invitation) => (
                   <tr key={invitation.id}>
                     <td>{invitation.email}</td>
                     <td>
@@ -215,7 +284,7 @@ export function WorkspaceInvitations({
                         <button
                           type="button"
                           className="secondary"
-                          disabled={busy}
+                          disabled={pending}
                           aria-label={"Annulla invito per " + invitation.email}
                           onClick={() => void change(invitation.id)}
                         >
@@ -228,7 +297,21 @@ export function WorkspaceInvitations({
               </tbody>
             </table>
           ) : (
-            <p>Nessun invito creato.</p>
+            <p role="status">
+              {filter === "all"
+                ? "Nessun invito creato."
+                : "Nessun invito corrispondente."}
+            </p>
+          )}
+          {results?.next && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={pending}
+              onClick={() => void loadPage(results.next ?? undefined)}
+            >
+              {loading ? "Caricamento inviti…" : "Mostra altri inviti"}
+            </button>
           )}
         </>
       )}

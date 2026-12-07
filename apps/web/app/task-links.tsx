@@ -4,12 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, request } from "./model";
 import type { Overview, Project } from "./model";
 
-const labels = { note: "Pagina", event: "Evento", file: "File" };
+const labels = {
+  note: "Pagina",
+  event: "Evento",
+  file: "File",
+  meeting: "Riunione",
+};
 type Kind = keyof typeof labels;
 type Candidate = { id: string; title: string };
 type TaskLink = Candidate & {
   kind: Kind;
   resource_id: string;
+  meeting_id?: string;
   folder_id: string | null;
   page_id: string | null;
 };
@@ -49,6 +55,7 @@ export function TaskLinks({
   openProject,
   openNote,
   openEvent,
+  openMeeting,
 }: {
   workspace: string;
   task: string;
@@ -58,14 +65,16 @@ export function TaskLinks({
   openProject: (id: string) => void;
   openNote: (id: string) => void;
   openEvent: (id: string) => void;
+  openMeeting?: (id: string) => void;
 }) {
   const kinds: Kind[] = [];
   if (modules.notes) kinds.push("note");
   if (modules.calendar) kinds.push("event");
+  if (openMeeting) kinds.push("meeting");
   if (modules.storage) kinds.push("file");
   const [preferredKind, setKind] = useState<Kind>("note");
   const kind = kinds.includes(preferredKind) ? preferredKind : kinds[0];
-  const [expanded, setExpanded] = useState(false);
+  const expanded = true;
   const [query, setQuery] = useState("");
   const [candidateCursor, setCandidateCursor] = useState("");
   const [linkCursor, setLinkCursor] = useState("");
@@ -144,15 +153,8 @@ export function TaskLinks({
     }
   }
 
-  return (
-    <details
-      className="task-history task-links-panel"
-      onToggle={(event) => {
-        setExpanded(event.currentTarget.open);
-        if (event.currentTarget.open) setRevision((n) => n + 1);
-      }}
-    >
-      <summary>Collegamenti</summary>
+  const body = (
+    <>
       <div className="task-links">
         {project && (
           <p>
@@ -171,7 +173,9 @@ export function TaskLinks({
             {links.page.entries.map((link) => (
               <li key={link.id}>
                 <div className="task-link-name">
-                  <small>{labels[link.kind]}</small>
+                  <small>
+                    {labels[link.meeting_id ? "meeting" : link.kind]}
+                  </small>
                   {link.kind === "file" ? (
                     <a
                       href={
@@ -191,9 +195,11 @@ export function TaskLinks({
                       className="text-btn"
                       type="button"
                       onClick={() =>
-                        (link.kind === "note" ? openNote : openEvent)(
-                          link.resource_id,
-                        )
+                        link.meeting_id && openMeeting
+                          ? openMeeting(link.meeting_id)
+                          : (link.kind === "note" ? openNote : openEvent)(
+                              link.resource_id,
+                            )
                       }
                     >
                       {link.title}
@@ -343,6 +349,7 @@ export function TaskLinks({
           </p>
         )}
       </div>
-    </details>
+    </>
   );
+  return <div className="task-tab-panel">{body}</div>;
 }

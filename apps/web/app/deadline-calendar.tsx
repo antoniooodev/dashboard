@@ -1,7 +1,21 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  DoorOpen,
+  Download,
+  Upload,
+  Users,
+} from "lucide-react";
+import { PropertyChip } from "./composer-ui";
+import { CalendarResources } from "./calendar-resources";
+import { CalendarAvailabilitySharing } from "./calendar-availability-sharing";
+import { WeekTimeline } from "./week-timeline";
 import {
   ApiError,
+  calendarAudience,
+  calendarDateLabel,
   scheduleLabel,
   request,
   type CalendarEvent,
@@ -57,6 +71,8 @@ export function DeadlineCalendar({
   tasks,
   projects,
   renderTask,
+  createEvent,
+  openCreate,
 }: {
   workspace: string;
   zone: string;
@@ -72,8 +88,16 @@ export function DeadlineCalendar({
   tasks: Task[];
   projects: Map<string, Project>;
   renderTask: (task: Task) => React.ReactNode;
+  createEvent?: (fields: object) => void;
+  openCreate?: (day: string) => void;
 }) {
-  const [mode, setMode] = useState<(typeof modes)[number]>("Mese");
+  const [mode, setMode] = useState<(typeof modes)[number]>("Settimana");
+  const [showResources, setShowResources] = useState(false);
+  const resourcesPanel = useId();
+  const resourcesButton = useRef<HTMLButtonElement>(null);
+  const [showAvailability, setShowAvailability] = useState(false);
+  const availabilityPanel = useId();
+  const availabilityButton = useRef<HTMLButtonElement>(null);
   const [scope, setScope] = useState("all");
   const scopeId = useId();
   const workspaceOnly = calendarEnabled && scope === "workspace";
@@ -81,7 +105,6 @@ export function DeadlineCalendar({
   const projectOnly =
     calendarEnabled && !workspaceOnly && !personalOnly && scope !== "all";
   const projectId = projectOnly && projects.has(scope) ? scope : null;
-  const showEvents = calendarEnabled && !personalOnly;
   const active = new Date(selected + "T00:00:00Z");
   const month = active.getUTCMonth();
   const monthStart = new Date(active);
@@ -122,8 +145,108 @@ export function DeadlineCalendar({
     failed: boolean;
   } | null>(null);
   const [retry, setRetry] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const exportRequest = useRef<AbortController>(null);
+  useEffect(() => () => exportRequest.current?.abort(), []);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState({
+    message: "",
+    failed: false,
+  });
+  const importFile = useRef<HTMLInputElement>(null);
+  const importRequest = useRef<AbortController>(null);
+  useEffect(() => () => importRequest.current?.abort(), []);
+
+  async function uploadCalendar(file: File) {
+    if (importRequest.current) return;
+    if (file.size > 65536) {
+      setImportResult({ message: "Il file ICS supera 64 KiB.", failed: true });
+      return;
+    }
+    const operation = new AbortController();
+    importRequest.current = operation;
+    setImporting(true);
+    setImportResult({ message: "", failed: false });
+    try {
+      const { created, existing } = await request<{
+        created: number;
+        existing: number;
+      }>("workspaces/" + workspace + "/calendar/import.ics", {
+        method: "POST",
+        body: JSON.stringify({ ics: await file.text() }),
+        signal: operation.signal,
+      });
+      if (!operation.signal.aborted) {
+        setImportResult({
+          message: `Calendario personale. Eventi importati: ${created}. Già presenti: ${existing}.`,
+          failed: false,
+        });
+        setRetry((count) => count + 1);
+      }
+    } catch (error) {
+      if (operation.signal.aborted) return;
+      if (error instanceof ApiError && error.status === 401) {
+        expire();
+        return;
+      }
+      const message =
+        error instanceof ApiError && error.status === 409
+          ? "Il file contiene una versione diversa di un evento già importato."
+          : error instanceof ApiError && error.status === 400
+            ? "File ICS non valido. Usa serie con una fine e fino a 100 occorrenze complessive."
+            : "Importazione non riuscita. Riprova.";
+      setImportResult({ message, failed: true });
+    } finally {
+      importRequest.current = null;
+      if (!operation.signal.aborted) setImporting(false);
+    }
+  }
+
+  async function downloadCalendar() {
+    if (exportRequest.current) return;
+    const request = new AbortController();
+    exportRequest.current = request;
+    setExporting(true);
+    setExportError("");
+    const start = mode === "Elenco" ? isoDay(monthStart) : from;
+    const end = mode === "Elenco" ? isoDay(offsetDay(nextMonth, -1)) : to;
+    const params = new URLSearchParams({ from: start, to: end });
+    if (scope !== "all")
+      params.set("visibility", projectOnly ? "project" : scope);
+    if (projectId) params.set("project", projectId);
+    try {
+      const response = await fetch(
+        "/api/v1/workspaces/" + workspace + "/calendar/export.ics?" + params,
+        { cache: "no-store", signal: request.signal },
+      );
+      if (response.status === 401) {
+        expire();
+        return;
+      }
+      if (
+        !response.ok ||
+        !response.headers.get("content-type")?.startsWith("text/calendar")
+      )
+        throw new Error("Export failed");
+      const documentUrl = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement("a");
+      anchor.href = documentUrl;
+      anchor.download = "forma-calendar-" + start + "-" + end + ".ics";
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(documentUrl), 1000);
+    } catch {
+      if (!request.signal.aborted)
+        setExportError("Impossibile scaricare il calendario. Riprova.");
+    } finally {
+      if (exportRequest.current === request) {
+        exportRequest.current = null;
+        if (!request.signal.aborted) setExporting(false);
+      }
+    }
+  }
   useEffect(() => {
-    if (!showEvents) return;
+    if (!calendarEnabled) return;
     const abort = new AbortController();
     request<CalendarEvent[]>(path, { signal: abort.signal }).then(
       (events) => {
@@ -138,9 +261,11 @@ export function DeadlineCalendar({
       },
     );
     return () => abort.abort();
-  }, [showEvents, path, refresh, expire, retry]);
+  }, [calendarEnabled, path, refresh, expire, retry]);
   const current =
-    showEvents && load?.path === path && load.refresh === refresh ? load : null;
+    calendarEnabled && load?.path === path && load.refresh === refresh
+      ? load
+      : null;
   const byDay = new Map<string, (Task | CalendarEvent)[]>();
   function addItem(day: string, item: Task | CalendarEvent) {
     const bucket = byDay.get(day);
@@ -149,9 +274,11 @@ export function DeadlineCalendar({
   }
   for (const event of current?.events ?? []) {
     if (workspaceOnly && event.visibility !== "workspace") continue;
+    if (personalOnly && event.visibility !== "personal") continue;
     if (
       projectOnly &&
-      (!event.project_id || (projectId && event.project_id !== projectId))
+      (event.visibility !== "project" ||
+        (projectId && event.project_id !== projectId))
     )
       continue;
     const firstDay = event.event_day > from ? event.event_day : from;
@@ -163,9 +290,17 @@ export function DeadlineCalendar({
     )
       addItem(isoDay(date), event);
   }
-  if (!workspaceOnly)
-    for (const task of tasks)
-      if (!projectId || task.project_id === projectId) addItem(task.due, task);
+  if (!workspaceOnly) {
+    for (const task of tasks) {
+      if (personalOnly && task.shared) continue;
+      if (
+        projectOnly &&
+        (!task.shared || (projectId && task.project_id !== projectId))
+      )
+        continue;
+      addItem(task.due, task);
+    }
+  }
   const clock = new Intl.DateTimeFormat("it-IT", {
     timeZone: zone,
     hour: "2-digit",
@@ -193,15 +328,14 @@ export function DeadlineCalendar({
         >
           <strong>{item.title}</strong>
           <small>
-            {item.project_id
-              ? (projects.get(item.project_id)?.name ?? "Progetto")
-              : "Aziendale"}{" "}
-            ·{" "}
+            {calendarAudience(item, projects)} ·{" "}
             {item.cancelled
               ? "Evento annullato"
               : item.starts_at
                 ? scheduleLabel(item, zone)
-                : "Evento di un giorno"}
+                : item.event_day === item.last_day
+                  ? "Evento di un giorno"
+                  : calendarDateLabel(item)}
           </small>
         </button>
         {!item.cancelled && item.response !== null && (
@@ -230,6 +364,18 @@ export function DeadlineCalendar({
           .sort()
       : [];
   const selectedItems = byDay.get(selected) ?? [];
+  const weekDays = Array.from({ length: 7 }, (_, index) =>
+    isoDay(offsetDay(weekStart, index)),
+  );
+  const weekEvents = [
+    ...new Set(
+      weekDays.flatMap((day) =>
+        (byDay.get(day) ?? []).filter(
+          (item): item is CalendarEvent => "event_day" in item,
+        ),
+      ),
+    ),
+  ];
   const focusDay = useRef(false);
   const selectedButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -260,59 +406,152 @@ export function DeadlineCalendar({
       </div>
       {calendarEnabled && (
         <div className="priority-filter">
-          <label htmlFor={scopeId}>Calendario</label>
-          <select
-            id={scopeId}
-            className="task-status-control"
-            value={projectOnly && !projectId ? "project" : scope}
-            onChange={(event) => setScope(event.target.value)}
-          >
-            <option value="all">Tutti gli impegni</option>
-            <option value="personal">Scadenze personali</option>
-            <optgroup label="Progetti">
-              <option value="project">Tutti i progetti</option>
-              {[...projects.values()].map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </optgroup>
-            <option value="workspace">Eventi aziendali</option>
-          </select>
+          <PropertyChip icon={<CalendarDays />} label="Calendario">
+            <select
+              id={scopeId}
+              value={projectOnly && !projectId ? "project" : scope}
+              onChange={(event) => setScope(event.target.value)}
+            >
+              <option value="all">Tutti gli impegni</option>
+              <option value="personal">Impegni personali</option>
+              <optgroup label="Progetti">
+                <option value="project">Tutti i progetti</option>
+                {[...projects.values()].map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.name}
+                  </option>
+                ))}
+              </optgroup>
+              <option value="workspace">Eventi aziendali</option>
+            </select>
+          </PropertyChip>
         </div>
       )}
-      {showEvents && !current && <p role="status">Caricamento degli eventi…</p>}
+      {calendarEnabled && !current && (
+        <p role="status">Caricamento degli eventi…</p>
+      )}
       {current?.failed && (
         <p role="alert" className="error">
           Caricamento degli eventi non riuscito.{" "}
           <button onClick={() => setRetry((n) => n + 1)}>Riprova</button>
         </p>
       )}
+      {exportError && (
+        <p role="alert" className="error">
+          {exportError}
+        </p>
+      )}
+      {importResult.message && (
+        <p
+          role={importResult.failed ? "alert" : "status"}
+          className={importResult.failed ? "error" : undefined}
+        >
+          {importResult.message}
+        </p>
+      )}
+      {calendarEnabled && (
+        <div id={availabilityPanel} hidden={!showAvailability}>
+          {showAvailability && (
+            <CalendarAvailabilitySharing
+              workspace={workspace}
+              expire={expire}
+              close={() => {
+                setShowAvailability(false);
+                availabilityButton.current?.focus();
+              }}
+            />
+          )}
+        </div>
+      )}
       <section className="card" aria-label="Calendario scadenze ed eventi">
         <header className="card-header calendar-header">
           <h2 aria-live="polite">{title}</h2>
           <div className="calendar-controls">
-            <button className="secondary" onClick={() => select(today)}>
-              Oggi
-            </button>
-            <button
-              className="icon-btn"
-              aria-label={period + " precedente"}
-              disabled={!supportedDay(previous)}
-              onClick={() => select(isoDay(previous))}
-            >
-              <ChevronLeft size={18} />
-            </button>
-            <button
-              className="icon-btn"
-              aria-label={
-                period + (mode === "Settimana" ? " successiva" : " successivo")
-              }
-              disabled={!supportedDay(next)}
-              onClick={() => select(isoDay(next))}
-            >
-              <ChevronRight size={18} />
-            </button>
+            <span className="quiet-tools">
+              {calendarEnabled && (
+                <button
+                  ref={availabilityButton}
+                  type="button"
+                  aria-controls={availabilityPanel}
+                  aria-expanded={showAvailability}
+                  onClick={() => setShowAvailability((visible) => !visible)}
+                >
+                  <Users size={15} aria-hidden="true" />
+                  Disponibilità
+                </button>
+              )}
+              {calendarEnabled && (
+                <button
+                  ref={resourcesButton}
+                  type="button"
+                  aria-expanded={showResources}
+                  aria-controls={resourcesPanel}
+                  onClick={() => setShowResources((visible) => !visible)}
+                >
+                  <DoorOpen size={15} aria-hidden="true" />
+                  Sale e risorse
+                </button>
+              )}
+              {calendarEnabled && (
+                <>
+                  <input
+                    type="file"
+                    accept=".ics,text/calendar"
+                    aria-label="File ICS per il calendario personale"
+                    hidden
+                    ref={importFile}
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      event.currentTarget.value = "";
+                      if (file) void uploadCalendar(file);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={importing}
+                    onClick={() => importFile.current?.click()}
+                    title="Importa nel calendario personale"
+                  >
+                    <Upload size={15} aria-hidden="true" />
+                    {importing ? "Importazione…" : "Importa ICS"}
+                  </button>
+                </>
+              )}
+              {calendarEnabled && (
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() => void downloadCalendar()}
+                >
+                  <Download size={15} aria-hidden="true" />
+                  {exporting ? "Esportazione…" : "Esporta ICS"}
+                </button>
+              )}
+            </span>
+            <span className="calendar-nav">
+              <button className="secondary" onClick={() => select(today)}>
+                Oggi
+              </button>
+              <button
+                className="icon-btn"
+                aria-label={period + " precedente"}
+                disabled={!supportedDay(previous)}
+                onClick={() => select(isoDay(previous))}
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <button
+                className="icon-btn"
+                aria-label={
+                  period +
+                  (mode === "Settimana" ? " successiva" : " successivo")
+                }
+                disabled={!supportedDay(next)}
+                onClick={() => select(isoDay(next))}
+              >
+                <ChevronRight size={18} />
+              </button>
+            </span>
           </div>
         </header>
         {(mode === "Mese" || mode === "Settimana") && (
@@ -395,6 +634,19 @@ export function DeadlineCalendar({
             </tbody>
           </table>
         )}
+        {mode === "Settimana" && calendarEnabled && current && (
+          <WeekTimeline
+            days={weekDays}
+            events={weekEvents}
+            zone={zone}
+            today={today}
+            projects={projects}
+            openEvent={openEvent}
+            create={createEvent}
+            more={openCreate}
+            busy={busy}
+          />
+        )}
         {mode === "Elenco" && (
           <div className="list">
             {monthDays.map((day) => (
@@ -413,7 +665,7 @@ export function DeadlineCalendar({
               </section>
             ))}
             {!monthDays.length &&
-              (!showEvents || (current && !current.failed)) && (
+              (!calendarEnabled || (current && !current.failed)) && (
                 <p className="empty">Nessun impegno in questo mese.</p>
               )}
           </div>
@@ -435,11 +687,28 @@ export function DeadlineCalendar({
           <div className="list">
             {selectedItems.length
               ? selectedItems.map(renderItem)
-              : (!showEvents || (current && !current.failed)) && (
+              : (!calendarEnabled || (current && !current.failed)) && (
                   <p className="empty">Nessun impegno per questo giorno.</p>
                 )}
           </div>
         </section>
+      )}
+      {calendarEnabled && (
+        <div id={resourcesPanel} hidden={!showResources}>
+          {showResources && (
+            <CalendarResources
+              workspace={workspace}
+              day={selected}
+              zone={zone}
+              expire={expire}
+              selectDay={select}
+              close={() => {
+                setShowResources(false);
+                resourcesButton.current?.focus();
+              }}
+            />
+          )}
+        </div>
       )}
     </div>
   );

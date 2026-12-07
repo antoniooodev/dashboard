@@ -1,30 +1,61 @@
 import { useEffect, useState } from "react";
-import { ApiError, request } from "./model";
+import {
+  ApiError,
+  priorities,
+  request,
+  statusLabels,
+  type Task,
+} from "./model";
+import { CircleDot, Flag, UserRound } from "lucide-react";
+import { PropertyChip } from "./composer-ui";
 
 export function FreshLogin({
   confirmed,
   membership = false,
   bindSession = false,
+  newTab = false,
   description,
   beforeRedirect,
 }: {
   confirmed: () => void;
   membership?: boolean;
   bindSession?: boolean;
+  newTab?: boolean;
   description?: string;
   beforeRedirect?: () => void;
 }) {
   const [error, setError] = useState("");
+  const [localMode, setLocalMode] = useState<boolean | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const loginPath =
+    "/api/v1/auth/login?fresh=1" +
+    (membership ? "&membership=1" : "") +
+    (bindSession || newTab ? "&bind=1" : "");
+  useEffect(() => {
+    if (!newTab) return;
+    const controller = new AbortController();
+    void request<{ local: boolean }>("auth/mode", {
+      signal: controller.signal,
+    }).then(
+      ({ local }) => {
+        if (!controller.signal.aborted) setLocalMode(local);
+      },
+      () => {
+        if (!controller.signal.aborted)
+          setError("Impossibile avviare la verifica dell’accesso.");
+      },
+    );
+    return () => controller.abort();
+  }, [newTab, attempt]);
+
   async function confirm() {
+    setError("");
     try {
-      const { local } = await request<{ local: boolean }>("auth/mode");
+      const local =
+        localMode ?? (await request<{ local: boolean }>("auth/mode")).local;
       if (!local) {
         beforeRedirect?.();
-        location.assign(
-          "/api/v1/auth/login?fresh=1" +
-            (membership ? "&membership=1" : "") +
-            (bindSession ? "&bind=1" : ""),
-        );
+        location.assign(loginPath);
         return;
       }
       await request("auth/local/confirm", { method: "POST" });
@@ -37,14 +68,44 @@ export function FreshLogin({
     <div>
       <p>
         {description ??
-          (membership
-            ? "Per proseguire, conferma l’accesso con autenticazione a più fattori."
-            : "Per modificare i permessi o le assegnazioni serve un accesso recente.")}
+          (newTab
+            ? "Per condividere l’attività serve un accesso recente. Dopo la conferma, torna al modulo e scegli Crea attività."
+            : membership
+              ? "Per proseguire, conferma l’accesso con autenticazione a più fattori."
+              : "Per modificare i permessi o le assegnazioni serve un accesso recente.")}
       </p>
-      <button className="secondary" type="button" onClick={confirm}>
-        Conferma accesso
-      </button>
-      {error && <p role="alert">{error}</p>}
+      {newTab && localMode === false ? (
+        <a
+          className="secondary"
+          href={loginPath}
+          target="_blank"
+          rel="noopener"
+        >
+          Conferma accesso in una nuova scheda
+        </a>
+      ) : !newTab || localMode === true ? (
+        <button className="secondary" type="button" onClick={confirm}>
+          Conferma accesso
+        </button>
+      ) : !error ? (
+        <p role="status">Caricamento della verifica dell’accesso…</p>
+      ) : null}
+      {error && (
+        <p role="alert">
+          {error}{" "}
+          {newTab && localMode === null && (
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setAttempt((value) => value + 1);
+              }}
+            >
+              Riprova
+            </button>
+          )}
+        </p>
+      )}
     </div>
   );
 }
@@ -67,12 +128,9 @@ interface Team {
   lead: boolean;
   version: number;
   people: Person[];
-  tasks: {
-    id: string;
-    title: string;
-    version: number;
+  tasks: (Pick<Task, "id" | "title" | "version" | "priority" | "status"> & {
     assignee_id: string | null;
-  }[];
+  })[];
   changes: {
     revision: number;
     actor_id: string;
@@ -99,6 +157,8 @@ export function ProjectTeam({
     [status, setStatus] = useState("");
   const [candidate, setCandidate] = useState("");
   const [assigneeFilter, setAssigneeFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState("");
   useEffect(() => {
     const recheck = () => refresh((n) => n + 1);
     window.addEventListener("focus", recheck);
@@ -169,13 +229,13 @@ export function ProjectTeam({
   const candidates =
     team?.people.filter((p) => p.role === "outside" && p.active) ?? [];
   const tasks = team?.tasks ?? [];
-  const visibleTasks = assigneeFilter
-    ? tasks.filter(
-        (task) =>
-          task.assignee_id ===
-          (assigneeFilter === unassignedFilter ? null : assigneeFilter),
-      )
-    : tasks;
+  const assignee = assigneeFilter === unassignedFilter ? null : assigneeFilter;
+  const visibleTasks = tasks.filter(
+    (task) =>
+      (!assigneeFilter || task.assignee_id === assignee) &&
+      (!statusFilter || task.status === statusFilter) &&
+      (!priorityFilter || task.priority === priorityFilter),
+  );
   return (
     <div className="project-team">
       {error && (
@@ -280,22 +340,63 @@ export function ProjectTeam({
           )}
           <h3>Attività condivise</h3>
           {tasks.length > 0 && (
-            <label className="project-team-assignee-filter">
-              Filtra per assegnatario
-              <select
-                value={assigneeFilter}
-                onChange={(event) => setAssigneeFilter(event.target.value)}
+            <div
+              className="task-filters filter-bar"
+              role="group"
+              aria-label="Filtri attività condivise"
+            >
+              <PropertyChip
+                icon={<UserRound />}
+                label="Filtra per assegnatario"
+                placeholder="Tutti gli assegnatari"
               >
-                <option value="">Tutti</option>
-                <option value={unassignedFilter}>Da assegnare</option>
-                {roster.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.name}
-                    {!person.active && " · Sospeso"}
-                  </option>
-                ))}
-              </select>
-            </label>
+                <select
+                  value={assigneeFilter}
+                  onChange={(event) => setAssigneeFilter(event.target.value)}
+                >
+                  <option value="">Tutti</option>
+                  <option value={unassignedFilter}>Da assegnare</option>
+                  {roster.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.name}
+                      {!person.active && " · Sospeso"}
+                    </option>
+                  ))}
+                </select>
+              </PropertyChip>
+              <PropertyChip
+                icon={<CircleDot />}
+                label="Stato"
+                placeholder="Tutti gli stati"
+              >
+                <select
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                >
+                  <option value="">Tutti</option>
+                  {Object.entries(statusLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </PropertyChip>
+              <PropertyChip
+                icon={<Flag />}
+                label="Priorità"
+                placeholder="Tutte le priorità"
+              >
+                <select
+                  value={priorityFilter}
+                  onChange={(event) => setPriorityFilter(event.target.value)}
+                >
+                  <option value="">Tutte</option>
+                  {priorities.map((value) => (
+                    <option key={value}>{value}</option>
+                  ))}
+                </select>
+              </PropertyChip>
+            </div>
           )}
           <p
             role="status"
@@ -304,7 +405,7 @@ export function ProjectTeam({
             {visibleTasks.length > 0
               ? `${visibleTasks.length} ${visibleTasks.length === 1 ? "attività condivisa" : "attività condivise"}`
               : tasks.length > 0
-                ? "Nessuna attività corrisponde al filtro."
+                ? "Nessuna attività corrisponde ai filtri."
                 : "Nessuna attività condivisa."}
           </p>
           {visibleTasks.length > 0 && (
@@ -346,8 +447,8 @@ export function ProjectTeam({
             </ul>
           )}
           {team.changes.length > 0 && (
-            <details>
-              <summary>Ultime modifiche al team</summary>
+            <section className="team-changes">
+              <h3>Ultime modifiche al team</h3>
               <ol>
                 {team.changes.map((c) => (
                   <li key={c.revision}>
@@ -357,7 +458,7 @@ export function ProjectTeam({
                   </li>
                 ))}
               </ol>
-            </details>
+            </section>
           )}
         </>
       )}

@@ -1,14 +1,51 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, request } from "./model";
+import { ApiError, request, workspaceModuleLabels } from "./model";
+import type { WorkspaceModule } from "./model";
+import {
+  CalendarDays,
+  Files,
+  FolderKanban,
+  ListChecks,
+  MessageCircle,
+  NotebookPen,
+  Receipt,
+  Video,
+  type LucideIcon,
+} from "lucide-react";
+
+const moduleIcons: Record<WorkspaceModule, LucideIcon> = {
+  calendar: CalendarDays,
+  chat: MessageCircle,
+  finance: Receipt,
+  meetings: Video,
+  notes: NotebookPen,
+  projects: FolderKanban,
+  storage: Files,
+  tasks: ListChecks,
+};
 import { FreshLogin } from "./project-team";
 
-const labels = { calendar: "Calendario", notes: "Note" };
 interface ModuleSetting {
-  module: keyof typeof labels;
+  module: WorkspaceModule;
   enabled: boolean;
   revision: number;
   can_enable: boolean;
 }
+
+const deactivationMessages: Partial<Record<WorkspaceModule, string>> = {
+  projects:
+    "Disattivare Progetti sospende anche Attività, Calendario e Riunioni.",
+  calendar: "Disattivare Calendario sospende anche Riunioni.",
+  storage: "Disattivare File sospende anche gli allegati di Note e Attività.",
+};
+
+const activationRequirements: Partial<Record<WorkspaceModule, string>> = {
+  calendar: "Richiede Progetti",
+  chat: "Richiede il servizio Chat",
+  meetings: "Richiede Calendario e il servizio audio e video",
+  storage: "Richiede una quota",
+  tasks: "Richiede Progetti",
+};
 
 export function WorkspaceModuleAdministration({
   workspace,
@@ -86,13 +123,9 @@ export function WorkspaceModuleAdministration({
       });
       if (signal.aborted) return;
       setPending(null);
-      setSettings(
-        (current) =>
-          current?.map((row) => (row.module === saved.module ? saved : row)) ??
-          null,
-      );
       setFeedback(saved.enabled ? "Modulo attivato." : "Modulo disattivato.");
       changed();
+      await load(signal);
     } catch (reason) {
       if (signal.aborted) return;
       if (reason instanceof ApiError && reason.status === 401) expire();
@@ -129,82 +162,92 @@ export function WorkspaceModuleAdministration({
         </button>
       )}
       {pending && (
-        <fieldset>
+        <fieldset className="settings-confirm">
           <legend>
             {pending.enabled ? "Disattivare" : "Attivare"}{" "}
-            {labels[pending.module]}?
+            {workspaceModuleLabels[pending.module]}?
           </legend>
           {pending.enabled && (
-            <p>La disattivazione sospende l’accesso al modulo nel workspace.</p>
+            <p>
+              {deactivationMessages[pending.module] ??
+                "La disattivazione sospende l’accesso al modulo nel workspace."}
+            </p>
           )}
-          <button
-            type="button"
-            className={pending.enabled ? "danger" : "primary"}
-            disabled={busy}
-            onClick={() => void save(pending)}
-          >
-            {pending.enabled
-              ? "Conferma disattivazione"
-              : "Conferma attivazione"}
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy}
-            onClick={() => {
-              setPending(null);
-              setError("");
-            }}
-          >
-            Annulla
-          </button>
+          <span className="settings-confirm-actions">
+            <button
+              type="button"
+              className={pending.enabled ? "danger" : "primary"}
+              disabled={busy}
+              onClick={() => void save(pending)}
+            >
+              {pending.enabled
+                ? "Conferma disattivazione"
+                : "Conferma attivazione"}
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => {
+                setPending(null);
+                setError("");
+              }}
+            >
+              Annulla
+            </button>
+          </span>
         </fieldset>
       )}
       {settings?.length ? (
-        <table aria-label="Moduli configurabili">
-          <thead>
-            <tr>
-              <th scope="col">Modulo</th>
-              <th scope="col">Stato</th>
-              <th scope="col">Azioni</th>
-            </tr>
-          </thead>
-          <tbody>
-            {settings.map((setting) => (
-              <tr key={setting.module}>
-                <td>{labels[setting.module]}</td>
-                <td>
-                  {setting.enabled && setting.can_enable
-                    ? "Attivo"
-                    : "Disattivato"}
-                  {!setting.can_enable && <small>Richiede Progetti</small>}
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="secondary"
-                    aria-label={
-                      (setting.enabled ? "Disattiva " : "Attiva ") +
-                      labels[setting.module]
-                    }
-                    disabled={
-                      busy ||
-                      pending !== null ||
-                      (!setting.enabled && !setting.can_enable)
-                    }
-                    onClick={() => {
-                      setPending(setting);
-                      setFeedback("");
-                      setError("");
-                    }}
-                  >
-                    {setting.enabled ? "Disattiva" : "Attiva"}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="module-grid" aria-label="Moduli configurabili">
+          {settings.map((setting) => {
+            const Icon = moduleIcons[setting.module];
+            const state = setting.enabled
+              ? setting.can_enable
+                ? "Attivo"
+                : "Sospeso"
+              : "Disattivato";
+            return (
+              <li
+                key={setting.module}
+                className={"module-card" + (setting.enabled ? " on" : "")}
+              >
+                <span className="module-icon" aria-hidden="true">
+                  <Icon size={18} />
+                </span>
+                <span className="module-text">
+                  <strong>{workspaceModuleLabels[setting.module]}</strong>
+                  <span className={"module-state " + state.toLowerCase()}>
+                    {state}
+                  </span>
+                  {!setting.can_enable && (
+                    <small>{activationRequirements[setting.module]}</small>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="secondary"
+                  aria-label={
+                    (setting.enabled ? "Disattiva " : "Attiva ") +
+                    workspaceModuleLabels[setting.module]
+                  }
+                  disabled={
+                    busy ||
+                    pending !== null ||
+                    (!setting.enabled && !setting.can_enable)
+                  }
+                  onClick={() => {
+                    setPending(setting);
+                    setFeedback("");
+                    setError("");
+                  }}
+                >
+                  {setting.enabled ? "Disattiva" : "Attiva"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       ) : (
         settings && <p role="status">Nessun modulo configurabile.</p>
       )}

@@ -1,0 +1,80 @@
+openapi: 3.1.0
+info:
+  title: Forma platform workspace role administration
+  version: 1.0.0
+  description: Owner-role administration for OWN-02 and AUTH-08.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /platform/workspace-roles/{workspace}/{account}:
+    parameters:
+      - name: workspace
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: account
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: readPlatformWorkspaceRole
+      description: The sitting Owner can look up the current Admin or User role of a known active workspace member other than themselves, with recent MFA.
+      responses:
+        "200": { $ref: "#/components/responses/WorkspaceRole" }
+        "400": { description: Invalid workspace or account ID. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Unavailable" }
+        "428": { $ref: "#/components/responses/RecentAuthentication" }
+    put:
+      operationId: changePlatformWorkspaceRole
+      description: Changes the local role and records the action atomically. Independent capability grants and other memberships remain intact. An exact retry returns the receipt while the caller and target retain eligibility.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceRole" }
+      responses:
+        "200": { $ref: "#/components/responses/WorkspaceRole" }
+        "400": { description: Invalid change or idempotency key. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Unavailable" }
+        "409":
+          {
+            description: Stale revision,
+            unchanged role or conflicting idempotency key.,
+          }
+        "428": { $ref: "#/components/responses/RecentAuthentication" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  responses:
+    WorkspaceRole:
+      description: Current role for reads and recorded role for changes.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/WorkspaceRole" }
+    Unauthorized: { description: A live session is required. }
+    Forbidden:
+      {
+        description: Workspace role administration is unavailable to this account or the requested role belongs to the caller.,
+      }
+    Unavailable: { description: Workspace or active membership unavailable. }
+    RecentAuthentication:
+      { description: Recent multifactor authentication is required. }
+  schemas:
+    WorkspaceRole:
+      type: object
+      additionalProperties: false
+      required: [role, revision]
+      properties:
+        role: { enum: [admin, user] }
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }

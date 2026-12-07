@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma dashboard metrics
-  version: 1.1.0
-  description: Operational indicators in the workspace overview for DASH-03 and SRS §5.12 P0.
+  version: 1.5.0
+  description: Workspace indicators, personal widget layouts and task activity reports for DASH-01 and DASH-03–05.
 servers:
   - url: /api/v1
 security:
@@ -18,21 +18,148 @@ paths:
       operationId: getDashboardOverview
       responses:
         "200":
-          description: Existing workspace overview with current authorized metrics.
+          description: Workspace overview with upcoming visible events and current authorized metrics.
           content:
             application/json:
               schema:
                 type: object
-                required: [metrics]
+                required: [metrics, upcomingEvents, layout]
                 properties:
+                  layout: { $ref: "#/components/schemas/Layout" }
                   metrics: { $ref: "#/components/schemas/Metrics" }
+                  meetingsAvailable: { const: true }
+                  canScheduleMeeting: { const: true }
+                  modules:
+                    type: object
+                    properties:
+                      chat:
+                        {
+                          const: true,
+                          description: Chat is configured and enabled for this workspace.,
+                        }
+                  upcomingEvents:
+                    type: array
+                    maxItems: 5
+                    description: Visible ongoing or upcoming events in the current civil day and following six days in the viewer's timezone. Cancelled and declined events are excluded. Empty when Calendar is disabled.
+                    items: { $ref: "#/components/schemas/UpcomingEvent" }
         "400": { description: Invalid workspace ID. }
         "401": { description: Invalid session. }
         "403": { description: Workspace unavailable to the caller. }
+  /workspaces/{workspace}/overview/layout:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    put:
+      operationId: saveDashboardLayout
+      description: Sets the visible widgets in display order for the caller's own workspace membership. Revision zero represents defaults. Repeating the current selection returns its current revision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Layout" }
+      responses:
+        "200":
+          description: The saved widget selection.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Layout" }
+        "400": { description: Invalid widget selection or revision. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace unavailable to the caller. }
+        "409": { description: A different layout has already been saved. }
+  /workspaces/{workspace}/overview/reports:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: getDashboardActivityReport
+      description: Counts currently visible tasks by creation, completion and due date over an inclusive range of up to 366 days in the caller's profile timezone. A team filter selects projects associated with the selected visible workspace team. Projects and Tasks must be enabled.
+      parameters:
+        - in: query
+          name: from
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: through
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: project
+          schema: { type: string, format: uuid }
+        - in: query
+          name: team
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Counts of tasks and the total estimated minutes of tasks due in the period.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [created, completed, scheduled, estimated_minutes]
+                properties:
+                  created: { type: integer, minimum: 0 }
+                  completed: { type: integer, minimum: 0 }
+                  scheduled: { type: integer, minimum: 0 }
+                  estimated_minutes: { type: string, pattern: "^[0-9]+$" }
+        "400": { description: Invalid scope identifier or date range. }
+        "401": { description: Invalid session. }
+        "403":
+          {
+            description: Workspace or required modules unavailable to the caller.,
+          }
+        "404":
+          { description: Selected project or team unavailable to the caller. }
 components:
+  parameters:
+    Workspace:
+      in: path
+      name: workspace
+      required: true
+      schema: { type: string, format: uuid }
   securitySchemes:
     session: { type: apiKey, in: cookie, name: forma_session }
   schemas:
+    Layout:
+      type: object
+      required: [widgets, revision]
+      properties:
+        widgets:
+          type: array
+          uniqueItems: true
+          maxItems: 5
+          items:
+            {
+              type: string,
+              enum: [activity, events, tasks, deadlines, projects],
+            }
+        revision: { type: integer, minimum: 0 }
+    UpcomingEvent:
+      type: object
+      required:
+        [
+          id,
+          title,
+          event_day,
+          last_day,
+          project_id,
+          visibility,
+          starts_at,
+          ends_at,
+          time_zone,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        meeting_id: { type: string, format: uuid }
+        title: { type: string }
+        event_day: { type: string, format: date }
+        last_day:
+          type: string
+          format: date
+          description: Inclusive final civil date. Timed events use the viewer's timezone.
+        project_id: { type: [string, "null"], format: uuid }
+        visibility: { enum: [personal, project, workspace] }
+        starts_at: { type: [string, "null"], format: date-time }
+        ends_at: { type: [string, "null"], format: date-time }
+        time_zone: { type: [string, "null"] }
     Metrics:
       type: object
       required:

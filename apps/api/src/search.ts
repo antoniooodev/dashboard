@@ -11,9 +11,18 @@ import type { Request } from "express";
 import { uuid } from "./creation.js";
 import { inWorkspace } from "./database.js";
 import { session } from "./identity.js";
+import { meetingsConfigured } from "./meeting-media.js";
 
 const pageSize = 30;
-const types = ["all", "projects", "tasks", "notes", "files"];
+const types = [
+  "all",
+  "projects",
+  "tasks",
+  "notes",
+  "files",
+  "meetings",
+  "messages",
+];
 
 function readCursor(input: unknown, type: number) {
   if (input === undefined) return [0, null] as const;
@@ -21,7 +30,11 @@ function readCursor(input: unknown, type: number) {
     throw new BadRequestException();
   const rank = Number(input[0]);
   const id = input.slice(2);
-  if (!(rank >= 1 && rank <= 4) || (type && type !== rank) || !uuid.test(id))
+  if (
+    !(rank >= 1 && rank < types.length) ||
+    (type && type !== rank) ||
+    !uuid.test(id)
+  )
     throw new BadRequestException();
   return [rank, id] as const;
 }
@@ -39,7 +52,7 @@ export class SearchController {
     if (
       typeof query !== "string" ||
       query.length > 160 ||
-      query.includes("\0") ||
+      /[\0\p{Surrogate}]/u.test(query) ||
       (resultType !== undefined && typeof resultType !== "string")
     )
       throw new BadRequestException();
@@ -82,7 +95,15 @@ export class SearchController {
           WHERE a.workspace_id=$1 AND $7 AND a.ready AND a.trashed_at IS NULL AND
             (f.id IS NOT NULL OR can_access_task_attachment(a.workspace_id,a.task_id,false) OR
               EXISTS (SELECT FROM visible_note_pages n WHERE n.workspace_id=a.workspace_id AND n.id=a.page_id AND NOT n.archived)) AND
-            (strpos(lower(a.filename),lower($2))>0 OR strpos(lower(f.name),lower($2))>0)
+            (strpos(lower(a.filename),lower($2))>0 OR strpos(lower(f.name),lower($2))>0 OR
+              (f.id IS NOT NULL AND a.search_document @@ plainto_tsquery('simple',$2)))
+          UNION ALL
+          SELECT 5,m.id,jsonb_build_object('kind','meeting','id',m.id,'title',m.title)
+          FROM search_meetings($1,$2,CASE WHEN $9::int=5 THEN $8::uuid END) m WHERE $11
+          UNION ALL
+          SELECT 6,m.id,jsonb_build_object('kind','message','id',m.id,'title',m.excerpt,
+            'thread_id',m.thread_id,'sequence',m.seq,'thread_title',m.thread_title)
+          FROM search_chat_messages($1,$2,CASE WHEN $9::int=6 THEN $8::uuid END) m WHERE $12
         )
         SELECT rank,id,item FROM matches
         WHERE $8::uuid IS NULL OR (rank,id)>($9::int,$8::uuid)
@@ -98,6 +119,10 @@ export class SearchController {
             previousId,
             previousType,
             pageSize + 1,
+            meetingsConfigured &&
+              modules.meetings &&
+              (type === 0 || type === 5),
+            modules.chat && (type === 0 || type === 6),
           ],
         );
         const page = rows.slice(0, pageSize);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("ADM-07 · workspace configuration audit scopes reads and paginates committed changes", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-settings-audit-"));
-  const origin = "http://127.0.0.1:55627";
+  const origin = "http://127.0.0.1:25627";
   let cluster, child, owner, runtime;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -24,7 +24,7 @@ test("ADM-07 · workspace configuration audit scopes reads and paginates committ
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55626);
+  cluster = await startLocalDatabase(directory, 25626);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -40,7 +40,7 @@ test("ADM-07 · workspace configuration audit scopes reads and paginates committ
       DATABASE_URL: cluster.url,
       NODE_ENV: "test",
       DASHBOARD_LOCAL: "1",
-      API_PORT: "55627",
+      API_PORT: "25627",
       PUBLIC_ORIGIN: origin,
       // Quota metadata changes require storage configuration and do not access storage.
       S3_ENDPOINT: "http://127.0.0.1:1",
@@ -147,10 +147,12 @@ test("ADM-07 · workspace configuration audit scopes reads and paginates committ
   for (const table of [
     "workspace_settings_audit_readers",
     "workspace_settings_audit_entries",
+    "workspace_invitation_security_events",
     "workspace_module_changes",
     "workspace_calendar_publisher_events",
     "workspace_storage_quota_events",
     "workspace_timezone_changes",
+    "workspace_team_events",
   ]) {
     await assert.rejects(runtime.query("SELECT * FROM " + table), {
       code: "42501",
@@ -241,6 +243,81 @@ test("ADM-07 · workspace configuration audit scopes reads and paginates committ
   ])
     assert.equal((await audit(reader, query)).status, 400);
 
+  const invitationSecurity = "?source=invitation_security";
+  assert.deepEqual(await getPage(reader, invitationSecurity), {
+    events: [],
+    next: null,
+  });
+  async function invite(actor, email) {
+    const response = await api(
+      "workspaces/" + actor.workspace + "/admin/invitations",
+      { ...actor, method: "POST", body: { email } },
+    );
+    assert.equal(response.status, 201);
+    const { id, url } = await response.json();
+    const token = new URL(url).hash.slice(1);
+    return { id, digest: createHash("sha256").update(token).digest("hex") };
+  }
+  const firstInvite = await invite(operator, "candidate@example.invalid");
+  const otherInvite = await invite(other, "peer@example.invalid");
+  const cancelled = await invite(operator, "cancelled@example.invalid");
+  const expired = await invite(operator, "expired@example.invalid");
+  await owner.query(
+    "UPDATE workspace_invitations SET cancelled_at=now() WHERE workspace_id=$1 AND id=$2",
+    [workspace, cancelled.id],
+  );
+  await owner.query(
+    "UPDATE workspace_invitations SET expires_at=now()-interval '1 minute' WHERE workspace_id=$1 AND id=$2",
+    [workspace, expired.id],
+  );
+  async function redeem({ digest }, address = "different@example.invalid") {
+    const {
+      rows: [row],
+    } = await runtime.query(
+      "SELECT accept_workspace_invitation($1,$2,$3,$4,$5) AS id",
+      [
+        digest,
+        "https://identity.example.invalid",
+        randomUUID(),
+        address,
+        "Applicant",
+      ],
+    );
+    return row.id;
+  }
+  for (const attempt of [
+    firstInvite,
+    firstInvite,
+    otherInvite,
+    cancelled,
+    expired,
+    { digest: "b".repeat(64) },
+  ])
+    assert.equal(await redeem(attempt), null);
+  assert.ok(await redeem(firstInvite, "candidate@example.invalid"));
+  assert.equal(await redeem(firstInvite), null);
+  const signal = await getPage(reader, invitationSecurity);
+  assert.deepEqual(signal, {
+    events: [
+      {
+        source: "invitation_security",
+        actor_name: null,
+        target_name: null,
+        occurred_at: signal.events[0]?.occurred_at,
+        change: { reason: "verified_recipient_mismatch" },
+      },
+    ],
+    next: null,
+  });
+  assert.ok(Number.isFinite(Date.parse(signal.events[0].occurred_at)));
+  await owner.query(
+    "UPDATE workspace_invitations SET expires_at=now()-interval '1 minute' WHERE workspace_id=$1 AND id=$2",
+    [workspace, firstInvite.id],
+  );
+  assert.deepEqual(await getPage(reader, invitationSecurity), signal);
+  assert.deepEqual((await getPage(reader)).events[0], signal.events[0]);
+  assert.equal((await audit(other, invitationSecurity)).status, 403);
+
   // Historical entries share a sub-millisecond timestamp across two sources.
   await owner.query(
     `INSERT INTO workspace_storage_quota_events(workspace_id,revision,actor_id,previous_quota_bytes,quota_bytes,occurred_at)
@@ -256,13 +333,13 @@ test("ADM-07 · workspace configuration audit scopes reads and paginates committ
   const first = await getPage(reader);
   assert.equal(first.events.length, 50);
   assert.ok(first.next);
-  assert.equal(first.events.at(-1).change.quotaBytes, "8");
+  assert.equal(first.events.at(-1).change.quotaBytes, "9");
   const before = "?before=" + first.next;
   const older = await getPage(reader, before);
   assert.equal(older.next, null);
   assert.deepEqual(
     older.events.map(({ source, change }) => change.quotaBytes ?? source),
-    ["7", "6", "5", "4", "3", "calendar_publisher"],
+    ["8", "7", "6", "5", "4", "3", "calendar_publisher"],
   );
   assert.equal(
     (await audit(reader, "?source=storage_quota&before=" + first.next)).status,
@@ -295,12 +372,110 @@ test("ADM-07 · workspace configuration audit scopes reads and paginates committ
   assert.equal(confirmed.status, 204);
   reader.cookie = confirmed.headers.get("set-cookie").split(";")[0];
   assert.deepEqual(await getPage(reader, before), older);
+
+  const teamId = randomUUID();
+  const teamPath = "/teams/" + teamId;
+  assert.equal(
+    (
+      await update(teamPath, {
+        name: "Operations",
+        members: [operator.id],
+        revision: 0,
+      })
+    ).status,
+    200,
+  );
+  const renamedTeam = {
+    name: "Service Operations",
+    members: [reader.id],
+    revision: 1,
+  };
+  for (let attempt = 0; attempt < 2; attempt++)
+    assert.equal((await update(teamPath, renamedTeam)).status, 200);
+  assert.equal(
+    (
+      await update(
+        teamPath,
+        { name: "Other workspace", members: [other.id], revision: 0 },
+        other,
+        other.workspace,
+      )
+    ).status,
+    200,
+  );
+
+  const teamAudit = await getPage(reader, "?source=team");
+  assert.equal(teamAudit.next, null);
+  assert.deepEqual(
+    teamAudit.events.map(({ change }) => change),
+    [
+      {
+        teamName: "Service Operations",
+        previousTeamName: "Operations",
+        created: false,
+        memberCount: 1,
+        previousMemberCount: 1,
+        addedMemberCount: 1,
+        removedMemberCount: 1,
+      },
+      {
+        teamName: "Operations",
+        previousTeamName: null,
+        created: true,
+        memberCount: 1,
+        previousMemberCount: null,
+        addedMemberCount: null,
+        removedMemberCount: null,
+      },
+    ],
+  );
+  for (const event of teamAudit.events) {
+    assert.equal(event.source, "team");
+    assert.equal(event.actor_name, operator.profile.name);
+    assert.equal(event.target_name, null);
+    assert.ok(Number.isFinite(Date.parse(event.occurred_at)));
+  }
+  const auditBody = JSON.stringify(teamAudit);
+  for (const id of [teamId, operator.id, reader.id, other.id])
+    assert.ok(!auditBody.includes(id));
+
+  for (let revision = 2; revision <= 51; revision++) {
+    const response = await update(teamPath, {
+      name: "Service Operations " + revision,
+      members: [reader.id],
+      revision,
+    });
+    assert.equal(response.status, 200, await response.text());
+  }
+  const firstTeams = await getPage(reader, "?source=team");
+  assert.equal(firstTeams.events.length, 50);
+  assert.ok(firstTeams.next);
+  assert.ok(
+    !Buffer.from(firstTeams.next, "base64url").toString().includes(teamId),
+  );
+  const teamBefore = "?source=team&before=" + firstTeams.next;
+  assert.deepEqual(await getPage(reader, teamBefore), teamAudit);
+  assert.equal(
+    (await audit(reader, "?source=timezone&before=" + firstTeams.next)).status,
+    400,
+  );
+  assert.equal((await audit(reader, "?before=" + firstTeams.next)).status, 400);
+  assert.equal(
+    (
+      await api(
+        "workspaces/" + other.workspace + "/admin/settings-audit" + teamBefore,
+        other,
+      )
+    ).status,
+    400,
+  );
   await owner.query(
     "UPDATE workspace_settings_audit_readers SET expires_at=now()-interval '1 second' WHERE workspace_id=$1 AND user_id=$2",
     [workspace, reader.id],
   );
   assert.equal((await overview(reader)).canReadWorkspaceSettingsAudit, false);
   assert.equal((await audit(reader, before)).status, 403);
+  assert.equal((await audit(reader, teamBefore)).status, 403);
   await owner.query("UPDATE workspaces SET active=false WHERE id=$1", [
     workspace,
   ]);

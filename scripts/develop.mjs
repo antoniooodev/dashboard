@@ -1,28 +1,117 @@
 import { spawn } from "node:child_process";
-import { startLocalDatabase } from "./local-database.mjs";
+import { createServer } from "node:net";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { parseEnv } from "node:util";
 import { setTimeout as wait } from "node:timers/promises";
 
 const port = Number(process.env.PORT || 3100),
-  apiPort = Number(process.env.API_PORT || 4311);
+  apiPort = Number(process.env.API_PORT || 4311),
+  chatPort = Number(process.env.CHAT_PORT || 4331),
+  postgresPort = Number(process.env.PGPORT || 55431);
 if (process.env.NODE_ENV === "production")
   throw new Error("Use a provisioned database and OIDC for production.");
-const db = await startLocalDatabase(
-  path.resolve(".local"),
-  Number(process.env.PGPORT || 55431),
-);
 const apiOrigin = "http://127.0.0.1:" + apiPort,
   origin = "http://127.0.0.1:" + port;
-let savedAttachmentSettings = {};
-try {
-  savedAttachmentSettings = parseEnv(
-    await readFile(".local/attachment-api.env", "utf8"),
+const databaseDirectory = path.resolve(".local");
+const ports = [
+  ["PORT", port],
+  ["API_PORT", apiPort],
+  ["CHAT_PORT", chatPort],
+  ["PGPORT", postgresPort],
+];
+const portNumbers = ports.map(([, number]) => number);
+if (
+  portNumbers.some(
+    (number) => !Number.isInteger(number) || number < 1 || number > 65535,
+  ) ||
+  new Set(portNumbers).size !== portNumbers.length
+)
+  throw new Error(
+    "PORT, API_PORT, CHAT_PORT and PGPORT must be distinct valid TCP ports.",
   );
-} catch (error) {
-  if (error.code !== "ENOENT") throw error;
+
+function portInUse(number) {
+  const server = createServer();
+  return new Promise((resolve, reject) => {
+    server.once("error", (error) => {
+      if (error.code === "EADDRINUSE") resolve(true);
+      else reject(error);
+    });
+    server.listen(number, "127.0.0.1", () =>
+      server.close(() => resolve(false)),
+    );
+  });
 }
+
+async function localApiReady(base) {
+  try {
+    const response = await fetch(base + "/api/v1/auth/mode", {
+      signal: AbortSignal.timeout(1200),
+      redirect: "error",
+    });
+    return response.ok && (await response.json()).local === true;
+  } catch {
+    return false;
+  }
+}
+
+async function usesThisDatabase() {
+  try {
+    const content = await readFile(
+      path.join(databaseDirectory, "postgres", "postmaster.pid"),
+      "utf8",
+    );
+    const [pid, directory, , runningPort] = content.split("\n");
+    if (
+      directory !== path.join(databaseDirectory, "postgres") ||
+      Number(runningPort) !== postgresPort
+    )
+      return false;
+    if (!/^[1-9][0-9]*$/.test(pid)) return false;
+    process.kill(Number(pid), 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const occupied = await Promise.all(portNumbers.map(portInUse));
+if (occupied[0] && occupied[1] && occupied[3] && (await usesThisDatabase())) {
+  const [webReady, apiReady] = await Promise.all([
+    localApiReady(origin),
+    localApiReady(apiOrigin),
+  ]);
+  if (webReady && apiReady) {
+    console.log("Dashboard already running: " + origin);
+    process.exit(0);
+  }
+}
+const conflicts = ports
+  .filter((_configuration, index) => occupied[index])
+  .map(([setting, number]) => setting + "=" + number);
+if (conflicts.length)
+  throw new Error(
+    "Local ports already in use: " +
+      conflicts.join(", ") +
+      ". Stop the other process or change those port settings.",
+  );
+
+async function readLocalSettings(file) {
+  try {
+    return parseEnv(await readFile(file, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return {};
+  }
+}
+
+const [savedAttachmentSettings, savedMeetingSettings, savedVaultSettings] =
+  await Promise.all([
+    readLocalSettings(".local/attachment-api.env"),
+    readLocalSettings(".local/meetings-api.env"),
+    readLocalSettings(".local/vault-preview.env"),
+  ]);
 const env = {
   ...process.env,
   NODE_ENV: "development",
@@ -30,9 +119,45 @@ const env = {
   API_PORT: String(apiPort),
   PUBLIC_ORIGIN: origin,
   CORE_API_ORIGIN: apiOrigin,
+  CHAT_API_ORIGIN: "http://127.0.0.1:" + chatPort,
   NEXT_TELEMETRY_DISABLED: "1",
 };
+delete env.CHAT_DATABASE_URL;
+const previewOrigin = "http://localhost:55336";
+if (
+  env.PERSONAL_VAULT_PREVIEW_ORIGIN === undefined &&
+  savedVaultSettings.PERSONAL_VAULT_PREVIEW_ORIGIN === previewOrigin &&
+  (await fetch(previewOrigin + "/api/health/ready", {
+    signal: AbortSignal.timeout(1500),
+  }).then(
+    (response) => response.ok,
+    () => false,
+  ))
+) {
+  env.PERSONAL_VAULT_PREVIEW_ORIGIN = previewOrigin;
+}
+const meetingKeys = [
+  "MEETINGS_SFU_URL",
+  "MEETINGS_API_KEY",
+  "MEETINGS_API_SECRET",
+];
+const meetingSettings = {};
+const meetingsHealthPort = env.MEETINGS_WORKER_HEALTH_PORT;
+delete env.MEETINGS_WORKER_HEALTH_PORT;
+delete env.MEETINGS_WORKER_DATABASE_URL;
+for (const key of meetingKeys) {
+  const value = env[key] ?? savedMeetingSettings[key];
+  if (value) meetingSettings[key] = value;
+  delete env[key];
+}
+const enableMeetingFixtures = meetingKeys.every((key) => meetingSettings[key]);
 const attachmentSettings = {};
+const vaultBridgeSettings = {
+  VAULT_CORE_BRIDGE_TOKEN: env.VAULT_CORE_BRIDGE_TOKEN,
+  VAULT_CORE_BRIDGE_ISSUER: env.VAULT_CORE_BRIDGE_ISSUER,
+};
+delete env.VAULT_CORE_BRIDGE_TOKEN;
+delete env.VAULT_CORE_BRIDGE_ISSUER;
 delete env.AUTH_TRUSTED_CLIENT_IP_KEY;
 const invitationMailTokenKey = env.INVITATION_MAIL_TOKEN_KEY;
 for (const key of [
@@ -54,6 +179,11 @@ for (const key of [
   if (value) attachmentSettings[key] = value;
   delete env[key];
 }
+const { startLocalDatabase } = await import("./local-database.mjs");
+const db = await startLocalDatabase(databaseDirectory, postgresPort, {
+  enableMeetingFixtures,
+  enableChat: true,
+});
 const children = [];
 let stopping = false;
 async function stop(code = 0) {
@@ -63,13 +193,16 @@ async function stop(code = 0) {
   await db.stop();
   process.exit(code);
 }
-function launch(args, environment = env) {
+function launch(args, environment = env, required = true) {
   const child = spawn(process.execPath, args, {
     env: environment,
     stdio: "inherit",
   });
   children.push(child);
-  child.once("exit", (code) => void stop(code ?? 1));
+  child.once("exit", (code) => {
+    if (required) void stop(code ?? 1);
+    else if (!stopping) console.error("A background worker stopped.");
+  });
 }
 process.on("SIGINT", () => void stop());
 process.on("SIGTERM", () => void stop());
@@ -83,17 +216,41 @@ if (code !== 0) await stop(1);
 launch(["apps/api/dist/main.js"], {
   ...env,
   ...attachmentSettings,
+  ...meetingSettings,
+  ...vaultBridgeSettings,
+  LOCAL_MEETINGS_FIXTURES: enableMeetingFixtures ? "1" : "0",
+  LOCAL_CHAT_FIXTURES: "1",
+  CHAT_SERVICE_ENABLED: "1",
+  MEETINGS_DURABLE_WORKER: enableMeetingFixtures ? "1" : "0",
   INVITATION_MAIL_TOKEN_KEY: invitationMailTokenKey,
   DATABASE_URL: db.url,
 });
+launch(
+  ["services/chat/server.mjs"],
+  {
+    PATH: process.env.PATH,
+    NODE_ENV: "development",
+    PUBLIC_ORIGIN: origin,
+    CHAT_PORT: String(chatPort),
+    CHAT_DATABASE_URL: db.chatUrl,
+  },
+  false,
+);
+if (enableMeetingFixtures) {
+  launch(
+    ["services/meetings/worker.mjs"],
+    {
+      ...env,
+      ...meetingSettings,
+      MEETINGS_WORKER_DATABASE_URL: db.meetingsWorkerUrl,
+      MEETINGS_WORKER_HEALTH_PORT: meetingsHealthPort,
+    },
+    false,
+  );
+}
 let ready = false;
 for (let attempt = 0; attempt < 100; attempt++) {
-  if (
-    await fetch(apiOrigin + "/api/v1/auth/mode").then(
-      (r) => r.ok,
-      () => false,
-    )
-  ) {
+  if (await localApiReady(apiOrigin)) {
     ready = true;
     break;
   }
@@ -113,4 +270,15 @@ launch([
   "-p",
   String(port),
 ]);
-console.log("Dashboard: " + origin);
+for (let attempt = 0; attempt < 100 && !stopping; attempt++) {
+  if (await localApiReady(origin)) {
+    console.log("Dashboard: " + origin);
+    break;
+  }
+  if (attempt === 99) {
+    console.error(
+      "The dashboard could not reach the local Core API at " + origin + ".",
+    );
+    await stop(1);
+  } else await wait(100);
+}

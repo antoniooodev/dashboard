@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma task details
-  version: 1.0.0
-  description: Task creation and versioned detail editing under TASK-01/02.
+  version: 1.2.0
+  description: Task creation, explicit project sharing, recurrence and versioned detail editing under TASK-01/02/04/06.
 servers:
   - url: /api/v1
 security:
@@ -10,20 +10,36 @@ security:
 paths:
   /workspaces/{workspace}/tasks:
     parameters:
-      - $ref: '#/components/parameters/workspace'
+      - $ref: "#/components/parameters/workspace"
     post:
       operationId: createTask
+      description: Creates a private task by default. Optional parent and recurrence settings are applied in the same transaction. A recurring task preserves its interval from start to due date and has separate revisions for each occurrence.
       parameters:
         - in: header
           name: Idempotency-Key
-          schema: {type: string, format: uuid}
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/Fields'}
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Fields"
+                - type: object
+                  properties:
+                    share_with_project: { type: boolean, default: false }
+                    parent_id: { type: string, format: uuid }
+                    recurrence:
+                      type: object
+                      additionalProperties: false
+                      required: [frequency, count]
+                      properties:
+                        frequency: { enum: [daily, weekly, monthly, yearly] }
+                        interval:
+                          { type: integer, minimum: 1, maximum: 30, default: 1 }
+                        count: { type: integer, minimum: 2, maximum: 100 }
       responses:
-        '201':
+        "201":
           description: Created task or matching replay.
           content:
             application/json:
@@ -31,39 +47,68 @@ paths:
                 type: object
                 required: [id]
                 properties:
-                  id: {type: string, format: uuid}
-        '400': {description: Invalid task fields.}
-        '401': {description: Invalid session.}
-        '403': {description: Invalid origin, inactive workspace membership or disabled Tasks.}
-        '404': {description: Project not visible in this workspace.}
-        '409': {description: Idempotency key already used with a different payload.}
+                  id: { type: string, format: uuid }
+                  series_id: { type: string, format: uuid }
+                  count: { type: integer, minimum: 2, maximum: 100 }
+        "400": { description: Invalid task fields. }
+        "401": { description: Invalid session. }
+        "403":
+          {
+            description: Invalid origin,
+            inactive workspace membership,
+            disabled Tasks or missing project membership when sharing.,
+          }
+        "404":
+          {
+            description: Project not visible in this workspace or a replayed shared task is no longer visible.,
+          }
+        "409":
+          {
+            description: Idempotency key already used with a different payload.,
+          }
+        "428":
+          {
+            description: Recent authentication required to share with the project.,
+          }
   /workspaces/{workspace}/tasks/{id}/details:
     parameters:
-      - $ref: '#/components/parameters/workspace'
+      - $ref: "#/components/parameters/workspace"
       - in: path
         name: id
         required: true
-        schema: {type: string, format: uuid}
+        schema: { type: string, format: uuid }
     get:
       operationId: readTaskDetails
       responses:
-        '200':
+        "200":
           description: Current visible task details and revision.
           content:
             application/json:
               schema:
                 allOf:
-                  - $ref: '#/components/schemas/Fields'
+                  - $ref: "#/components/schemas/Fields"
                   - type: object
-                    required: [id, shared, version, description, starts_on, tags, checklist]
+                    required:
+                      [
+                        id,
+                        shared,
+                        version,
+                        description,
+                        starts_on,
+                        tags,
+                        checklist,
+                      ]
                     properties:
-                      id: {type: string, format: uuid}
-                      shared: {type: boolean}
-                      version: {type: integer, minimum: 1}
-        '400': {description: Invalid task or workspace ID.}
-        '401': {description: Invalid session.}
-        '403': {description: Inactive workspace membership or disabled Tasks.}
-        '404': {description: Task not visible in this workspace.}
+                      id: { type: string, format: uuid }
+                      shared: { type: boolean }
+                      version: { type: integer, minimum: 1 }
+                      series_ordinal:
+                        { type: integer, minimum: 1, maximum: 100 }
+                      series_size: { type: integer, minimum: 2, maximum: 100 }
+        "400": { description: Invalid task or workspace ID. }
+        "401": { description: Invalid session. }
+        "403": { description: Inactive workspace membership or disabled Tasks. }
+        "404": { description: Task not visible in this workspace. }
     put:
       operationId: updateTaskDetails
       description: Updates details for the private task owner or current assignee. Omitted metadata retains its stored value. Use null to clear the start date and empty arrays to clear tags or the checklist.
@@ -73,44 +118,57 @@ paths:
           application/json:
             schema:
               allOf:
-                - $ref: '#/components/schemas/Fields'
-                - $ref: '#/components/schemas/Revision'
+                - $ref: "#/components/schemas/Fields"
+                - $ref: "#/components/schemas/Revision"
       responses:
-        '200':
+        "200":
           description: Updated task revision.
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Revision'}
-        '400': {description: Invalid fields or a resulting start date after the due date.}
-        '401': {description: Invalid session.}
-        '403': {description: Invalid origin, inactive workspace membership or disabled Tasks.}
-        '404': {description: Task or project outside the caller's edit scope.}
-        '409': {description: Stale task revision or attempt to move a shared task to another project.}
+              schema: { $ref: "#/components/schemas/Revision" }
+        "400":
+          {
+            description: Invalid fields or a resulting start date after the due date.,
+          }
+        "401": { description: Invalid session. }
+        "403":
+          {
+            description: Invalid origin,
+            inactive workspace membership or disabled Tasks.,
+          }
+        "404": { description: Task or project outside the caller's edit scope. }
+        "409":
+          {
+            description: Stale task revision or attempt to move a shared task to another project.,
+          }
 components:
   securitySchemes:
-    session: {type: apiKey, in: cookie, name: forma_session}
+    session: { type: apiKey, in: cookie, name: forma_session }
   parameters:
     workspace:
       in: path
       name: workspace
       required: true
-      schema: {type: string, format: uuid}
+      schema: { type: string, format: uuid }
   schemas:
     Fields:
       type: object
       required: [title, project_id, due, priority]
       properties:
-        title: {type: string, minLength: 1, maxLength: 160}
-        project_id: {type: string, format: uuid}
-        due: {type: string, format: date}
-        priority: {type: string, enum: [Bassa, Media, Alta, Urgente]}
-        description: {type: string, maxLength: 4000}
-        starts_on: {type: [string, 'null'], format: date}
+        title: { type: string, minLength: 1, maxLength: 160 }
+        project_id: { type: string, format: uuid }
+        due: { type: string, format: date }
+        priority: { type: string, enum: [Bassa, Media, Alta, Urgente] }
+        milestone: { type: boolean }
+        estimated_minutes:
+          { type: [integer, "null"], minimum: 1, maximum: 600000 }
+        description: { type: string, maxLength: 4000 }
+        starts_on: { type: [string, "null"], format: date }
         tags:
           type: array
           maxItems: 12
           description: Case-insensitively unique labels without commas.
-          items: {type: string, minLength: 1, maxLength: 32}
+          items: { type: string, minLength: 1, maxLength: 32 }
         checklist:
           type: array
           maxItems: 24
@@ -119,11 +177,11 @@ components:
             type: object
             required: [id, text, checked]
             properties:
-              id: {type: string, format: uuid}
-              text: {type: string, minLength: 1, maxLength: 180}
-              checked: {type: boolean}
+              id: { type: string, format: uuid }
+              text: { type: string, minLength: 1, maxLength: 180 }
+              checked: { type: boolean }
     Revision:
       type: object
       required: [version]
       properties:
-        version: {type: integer, minimum: 1}
+        version: { type: integer, minimum: 1 }

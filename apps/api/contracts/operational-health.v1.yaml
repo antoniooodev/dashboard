@@ -1,0 +1,38 @@
+openapi: 3.1.0
+info:
+  title: Forma core operational probes
+  version: 1.0.0
+  description: Local API liveness and database readiness for SRS section 14.2.
+servers:
+  - url: http://127.0.0.1:4311
+paths:
+  /internal/health/live:
+    get:
+      operationId: getCoreLiveness
+      responses:
+        "200": { $ref: "#/components/responses/Healthy" }
+  /internal/health/ready:
+    get:
+      operationId: getCoreReadiness
+      responses:
+        "200": { $ref: "#/components/responses/Healthy" }
+        "503":
+          description: PostgreSQL could not be reached or queried within the probe budget.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: unavailable }
+components:
+  responses:
+    Healthy:
+      description: Probe succeeded. The response is never cached.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status: { const: ok }

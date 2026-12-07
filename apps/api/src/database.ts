@@ -11,7 +11,26 @@ export const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
   max: 8,
 });
+pool.on("error", () =>
+  console.warn("An idle PostgreSQL connection closed unexpectedly."),
+);
 pg.types.setTypeParser(1082, (value) => value);
+export const workspaceModules = [
+  "calendar",
+  "chat",
+  "finance",
+  "meetings",
+  "notes",
+  "projects",
+  "storage",
+  "tasks",
+] as const;
+export const chatConfigured = process.env.CHAT_SERVICE_ENABLED === "1";
+export type WorkspaceModule = (typeof workspaceModules)[number];
+export function isWorkspaceModule(value: string): value is WorkspaceModule {
+  return workspaceModules.some((module) => module === value);
+}
+
 export const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
@@ -50,25 +69,11 @@ export async function currentUser(
 export async function inWorkspace<T>(
   token: string,
   workspace: string,
-  module:
-    | "overview"
-    | "projects"
-    | "tasks"
-    | "calendar"
-    | "notes"
-    | "storage"
-    | "finance",
+  module: "overview" | WorkspaceModule,
   action: (
     db: PoolClient,
     id: string,
-    modules: {
-      projects: boolean;
-      tasks: boolean;
-      calendar: boolean;
-      notes: boolean;
-      storage: boolean;
-      finance: boolean;
-    },
+    modules: Record<WorkspaceModule, boolean>,
   ) => Promise<T>,
   { changeAccess = false, recordActivity = true } = {},
 ) {
@@ -91,7 +96,7 @@ export async function inWorkspace<T>(
       [workspace, user.id],
     );
     const { rows } = await db.query(
-      "SELECT workspace_module_enabled($1,'projects') AS projects,workspace_module_enabled($1,'tasks') AS tasks, workspace_module_enabled($1,'calendar') AS calendar,notes_enabled($1) AS notes,storage_enabled($1) AND $2::boolean AS storage,finance_enabled($1) AS finance",
+      "SELECT workspace_module_enabled($1,'projects') AS projects,workspace_module_enabled($1,'tasks') AS tasks, workspace_module_enabled($1,'calendar') AS calendar,notes_enabled($1) AS notes,storage_enabled($1) AND $2::boolean AS storage,finance_enabled($1) AS finance, meeting_enabled($1) AS meetings,chat_enabled($1) AND $3::boolean AS chat",
       [
         workspace,
         Boolean(
@@ -102,6 +107,7 @@ export async function inWorkspace<T>(
           process.env.CLAMAV_HOST &&
           process.env.CLAMAV_PORT,
         ),
+        chatConfigured,
       ],
     );
     if (module !== "overview" && !rows[0][module])

@@ -15,9 +15,13 @@ import type { Request } from "express";
 import type { PoolClient } from "pg";
 import { inWorkspace } from "./database.js";
 import { session } from "./identity.js";
+import {
+  requireTaskProjectMembership,
+  shareTaskWithProject,
+} from "./task-sharing.js";
 
 type TeamRole = "member" | "delegate" | "removed";
-const validVersion = (v: unknown) =>
+const validVersion = (v: unknown): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 2147483647;
 
 async function manager(db: PoolClient, w: string, p: string) {
@@ -52,7 +56,9 @@ export class CollaborationController {
         [w, p, lead],
       );
       const { rows: tasks } = await db.query(
-        "SELECT id,title,version,assignee_id FROM tasks WHERE workspace_id=$1 AND project_id=$2 AND shared ORDER BY title,id",
+        `SELECT id,title,version,assignee_id,priority,
+           CASE WHEN completed_at IS NULL THEN uncompleted_status ELSE 'done' END AS status
+         FROM tasks WHERE workspace_id=$1 AND project_id=$2 AND shared ORDER BY title,id`,
         [w, p],
       );
       const { rows: changes } = await db.query(
@@ -155,7 +161,8 @@ export class CollaborationController {
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: { version?: number },
   ) {
-    if (!validVersion(body?.version)) throw new BadRequestException();
+    const version = body?.version;
+    if (!validVersion(version)) throw new BadRequestException();
     return inWorkspace(
       session(req),
       w,
@@ -164,26 +171,12 @@ export class CollaborationController {
         const {
           rows: [task],
         } = await db.query(
-          "SELECT project_id,version,shared FROM tasks WHERE workspace_id=$1 AND id=$2 AND owner_id=$3",
+          "SELECT project_id FROM tasks WHERE workspace_id=$1 AND id=$2 AND owner_id=$3",
           [w, id, user],
         );
         if (!task) throw new NotFoundException();
-        if (
-          !(
-            await db.query(
-              "SELECT 1 FROM project_members WHERE workspace_id=$1 AND project_id=$2 AND user_id=$3",
-              [w, task.project_id, user],
-            )
-          ).rowCount
-        )
-          throw new ForbiddenException();
-        if (task.version !== body.version || task.shared)
-          throw new ConflictException();
-        const result = await db.query(
-          "UPDATE tasks SET shared=true,assignee_id=$3 WHERE workspace_id=$1 AND id=$2 RETURNING version",
-          [w, id, user],
-        );
-        return result.rows[0];
+        await requireTaskProjectMembership(db, w, task.project_id, user);
+        return shareTaskWithProject(db, w, id, user, version);
       },
       { changeAccess: true },
     );

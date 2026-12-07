@@ -12,11 +12,13 @@ import {
   Put,
   Query,
   Req,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import type { Request } from "express";
 import { uuid } from "./creation.js";
 import { digest, inWorkspace } from "./database.js";
 import { membershipAdminEnabled, session } from "./identity.js";
+import { assistedResetEnabled } from "./platform-credential-resets.js";
 
 const pageSize = 50;
 
@@ -32,6 +34,8 @@ interface Member {
   role: "user" | "admin";
   revision: number;
   canChangeStatus: boolean;
+  canOffboard?: true;
+  canResetCredentials?: true;
 }
 
 @Controller("workspaces/:workspace/admin/members")
@@ -91,7 +95,11 @@ export class MemberDirectoryController {
            coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.name,t.id) FROM teams t),'[]') AS teams,
            ($7::uuid IS NULL OR EXISTS(SELECT FROM teams WHERE id=$7)) AS "teamAvailable",
            coalesce((SELECT jsonb_agg(to_jsonb(c) || jsonb_build_object(
-             'canChangeStatus',$6::boolean AND c.status<>'revoked' AND can_change_membership_status($1,c.id)) ORDER BY c.id)
+             'canChangeStatus',$6::boolean AND c.status<>'revoked' AND can_change_membership_status($1,c.id)) ||
+             CASE WHEN $6::boolean AND c.status<>'revoked' AND can_prepare_workspace_offboarding($1,c.id)
+               THEN '{"canOffboard":true}'::jsonb ELSE '{}'::jsonb END ||
+             CASE WHEN $9::boolean AND c.status='active' AND can_request_workspace_credential_reset($1,c.id)
+               THEN '{"canResetCredentials":true}'::jsonb ELSE '{}'::jsonb END ORDER BY c.id)
              FROM candidates c),'[]') AS members
          FROM scoped
          HAVING can_read_workspace_members($1)`,
@@ -104,6 +112,7 @@ export class MemberDirectoryController {
           membershipAdminEnabled,
           team ?? null,
           role === "all" ? null : role,
+          membershipAdminEnabled && assistedResetEnabled,
         ],
       );
       const page = rows[0];
@@ -150,10 +159,22 @@ export class MemberDirectoryController {
         if (!membershipAdminEnabled) throw new ForbiddenException();
         const {
           rows: [result],
-        } = await db.query(
-          "SELECT outcome,revision FROM transition_workspace_membership($1,$2,$3,$4,$5)",
-          [workspace, member, body.status, body.revision, digest(token)],
-        );
+        } = await db
+          .query(
+            "SELECT outcome,revision FROM transition_workspace_membership($1,$2,$3,$4,$5)",
+            [workspace, member, body.status, body.revision, digest(token)],
+          )
+          .catch((error: unknown) => {
+            if (
+              error instanceof Error &&
+              "code" in error &&
+              error.code === "PT422"
+            )
+              throw new UnprocessableEntityException(
+                "Company resources must be handed over before revocation",
+              );
+            throw error;
+          });
         if (result.outcome === "conflict") throw new ConflictException();
         if (result.outcome === "mfa_required")
           throw new HttpException(

@@ -36,6 +36,16 @@ export default function NoteBlockEditor({
   const view = useRef<EditorView | null>(null);
   const first = useRef(initial);
   const notify = useRef(onEdit);
+  // Block menu opened by typing "/" at the start of an empty block.
+  const [slash, setSlash] = useState<{
+    query: string;
+    from: number;
+    top: number;
+    left: number;
+  } | null>(null);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const slashState = useRef({ open: false, index: 0, count: 0 });
+  const pickSlash = useRef<(index: number) => void>(() => {});
   const [link, setLink] = useState(false),
     [href, setHref] = useState(""),
     [message, setMessage] = useState("");
@@ -70,9 +80,39 @@ export default function NoteBlockEditor({
         "aria-readonly": String(readOnly),
       },
       editable: () => !readOnly,
+      handleKeyDown(_, event) {
+        const menu = slashState.current;
+        if (!menu.open || !menu.count) return false;
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          setSlashIndex((menu.index + step + menu.count) % menu.count);
+          return true;
+        }
+        if (event.key === "Enter") {
+          pickSlash.current(menu.index);
+          return true;
+        }
+        if (event.key === "Escape") {
+          setSlash(null);
+          return true;
+        }
+        return false;
+      },
       dispatchTransaction(tr) {
         const result = editor.state.applyTransaction(tr);
         editor.updateState(result.state);
+        const { $from, empty } = result.state.selection;
+        const before = $from.parent.textBetween(0, $from.parentOffset);
+        const match = empty && /^\/([\p{L}]*)$/u.exec(before);
+        if (match && $from.parent.isTextblock) {
+          const box = editor.coordsAtPos($from.pos);
+          setSlash({
+            query: match[1].toLowerCase(),
+            from: $from.pos - before.length,
+            top: box.bottom + 6,
+            left: box.left,
+          });
+        } else setSlash(null);
         if (result.transactions.some((t) => t.docChanged)) {
           const doc = result.state.doc;
           notify.current(
@@ -151,6 +191,40 @@ export default function NoteBlockEditor({
     ["Aggiungi riga", addRowAfter],
     ["Aggiungi colonna", addColumnAfter],
   ];
+  const blockChoices = formats.filter(([name]) =>
+    [
+      "Testo",
+      "Titolo",
+      "Elenco puntato",
+      "Elenco numerato",
+      "Checklist",
+      "Citazione",
+      "Codice",
+      "Tabella",
+    ].includes(name),
+  );
+  const slashMatches = slash
+    ? blockChoices.filter(([name]) => name.toLowerCase().includes(slash.query))
+    : [];
+  const activeSlash = Math.min(
+    slashIndex,
+    Math.max(0, slashMatches.length - 1),
+  );
+  slashState.current = {
+    open: Boolean(slash),
+    index: activeSlash,
+    count: slashMatches.length,
+  };
+  pickSlash.current = (index) => {
+    const editor = view.current;
+    const choice = slashMatches[index];
+    if (!editor || !slash || !choice) return;
+    const { to } = editor.state.selection;
+    editor.dispatch(editor.state.tr.delete(slash.from, to));
+    setSlash(null);
+    setSlashIndex(0);
+    run(choice[1]);
+  };
   function applyLink() {
     if (!validNoteLink(href)) {
       setMessage("Inserisci un indirizzo HTTP o HTTPS valido.");
@@ -215,6 +289,31 @@ export default function NoteBlockEditor({
       )}
       {message && <p role="status">{message}</p>}
       <div ref={host} />
+      {slash && slashMatches.length > 0 && (
+        <ul
+          className="note-slash"
+          role="listbox"
+          aria-label="Inserisci un blocco"
+          style={{ top: slash.top, left: slash.left }}
+        >
+          {slashMatches.map(([name], index) => (
+            <li
+              key={name}
+              role="option"
+              aria-selected={index === activeSlash}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                pickSlash.current(index);
+              }}
+            >
+              {name}
+            </li>
+          ))}
+          <li role="presentation" className="note-slash-help">
+            ↑↓ e Invio · Esc per chiudere
+          </li>
+        </ul>
+      )}
     </section>
   );
 }

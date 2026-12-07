@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("CAL-02 and ADM-04 calendar publishing administration is scoped, transactional and revocable", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-calendar-publishers-"));
-  const origin = "http://127.0.0.1:55579";
+  const origin = "http://127.0.0.1:25579";
   let cluster, child, owner, runtime;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -24,7 +24,7 @@ test("CAL-02 and ADM-04 calendar publishing administration is scoped, transactio
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55578);
+  cluster = await startLocalDatabase(directory, 25578);
   const credentials = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -40,7 +40,7 @@ test("CAL-02 and ADM-04 calendar publishing administration is scoped, transactio
       DATABASE_URL: cluster.url,
       NODE_ENV: "test",
       DASHBOARD_LOCAL: "1",
-      API_PORT: "55579",
+      API_PORT: "25579",
       PUBLIC_ORIGIN: origin,
     },
     stdio: ["ignore", "ignore", "inherit"],

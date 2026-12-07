@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma workspace invitations
-  version: 1.2.0
-  description: Workspace-scoped invitation issuance and acceptance using a verified OIDC email under AUTH-02, AUTH-07/08 and ADM-01/02.
+  version: 1.3.0
+  description: Workspace-scoped invitation issuance, inventory and verified OIDC acceptance under AUTH-02, AUTH-07/08 and ADM-01/02/07.
 servers:
   - url: /api/v1
 paths:
@@ -12,20 +12,38 @@ paths:
     get:
       operationId: listWorkspaceInvitations
       security: [{ session: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            {
+              type: string,
+              enum: [all, pending, accepted, cancelled, expired],
+              default: all,
+            }
+          description: Expired includes unconsumed invitations whose issuer no longer has authority.
+        - name: before
+          in: query
+          schema: { type: string, maxLength: 120, pattern: "^[A-Za-z0-9_-]+$" }
+          description: Use the previous response's next cursor with the same workspace and status filter.
       responses:
         "200":
-          description: The 50 most recent invitations and the number of currently pending invitations.
+          description: Up to 50 invitations in descending issuance and ID order. The pending count covers the entire authorized workspace, regardless of filter or page.
           content:
             application/json:
               schema:
                 type: object
-                required: [pending, invitations]
+                required: [pending, invitations, next]
                 properties:
                   pending: { type: integer, minimum: 0 }
                   invitations:
                     type: array
                     maxItems: 50
                     items: { $ref: "#/components/schemas/Invitation" }
+                  next:
+                    type: [string, "null"]
+                    description: Cursor for the next page or null when the final page is reached.
+        "400": { description: Invalid status filter or cursor. }
         "403": { description: An active invitation delegation is required. }
         "428": { description: Recent multifactor authentication required. }
     post:

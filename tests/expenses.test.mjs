@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace scope, revisions and exact totals", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-expenses-"));
-  const origin = "http://127.0.0.1:55822";
+  const origin = "http://127.0.0.1:25822";
   let cluster, child, owner, runtime;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -24,7 +24,7 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 55821);
+  cluster = await startLocalDatabase(directory, 25821);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -40,7 +40,7 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
       DATABASE_URL: cluster.url,
       DASHBOARD_LOCAL: "1",
       NODE_ENV: "test",
-      API_PORT: "55822",
+      API_PORT: "25822",
       PUBLIC_ORIGIN: origin,
     },
     stdio: ["ignore", "ignore", "inherit"],
@@ -159,6 +159,9 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
     "?from=2028-03-01&to=2028-02-29",
     "?currency=ZZZ",
     "?currency=EUR&currency=USD",
+    "?q=one&q=two",
+    "?q=%00",
+    "?q=" + "a".repeat(161),
   ])
     assert.equal((await api(path() + query, alice)).status, 400);
 
@@ -231,7 +234,13 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
     { ...fields, amount: "999999999999999999.89" },
     { ...fields, amount: "0.01" },
     { ...fields, amount: "11", currency: "JPY" },
-    { ...fields, amount: "2.345", currency: "KWD", spent_on: "2028-03-01" },
+    {
+      ...fields,
+      amount: "2.345",
+      currency: "KWD",
+      category: "Trasferte",
+      spent_on: "2028-03-01",
+    },
   ];
   for (const expenses of otherFields) await json(create(expenses), 201);
   assert.deepEqual((await list()).totals, [
@@ -270,6 +279,43 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
     currency: "USD",
     amount: "0.18",
   });
+  const categoryQuery = "?q=%20tRaSpOrTi%20";
+  const categoryPage = await list(categoryQuery);
+  assert.equal(categoryPage.items.length, 20);
+  assert.ok(categoryPage.next);
+  const categoryTail = await list(
+    categoryQuery + "&before=" + categoryPage.next,
+  );
+  const categoryItems = [...categoryPage.items, ...categoryTail.items];
+  assert.equal(new Set(categoryItems.map(({ id }) => id)).size, 22);
+  assert.ok(categoryItems.every(({ category }) => category === "Trasporti"));
+  assert.deepEqual(categoryTail.totals, categoryPage.totals);
+  assert.deepEqual(
+    categoryPage.totals,
+    firstPage.totals.filter(({ currency }) => currency !== "KWD"),
+  );
+  const descriptionQuery = "?q=PaGiNaTiOn&currency=USD&to=2028-02-29";
+  const descriptionMatch = await list(descriptionQuery);
+  assert.equal(descriptionMatch.items.length, 18);
+  assert.deepEqual(descriptionMatch.totals, [
+    { currency: "USD", amount: "0.18" },
+  ]);
+  assert.deepEqual((await list("?q=%25")).items, []);
+  const unrelatedCursor = firstPage.items.find(({ description }) =>
+    description.startsWith("Pagination "),
+  ).id;
+  assert.deepEqual(
+    (await list("?q=Biglietto&before=" + unrelatedCursor)).items,
+    [],
+  );
+  assert.deepEqual(
+    (await list(categoryQuery, bob)).items.map(({ id }) => id),
+    [bobsDraft.id],
+  );
+  assert.deepEqual(
+    (await list(categoryQuery, alice, secondTenant)).items.map(({ id }) => id),
+    [otherDraft.id],
+  );
 
   assert.equal(
     (await runtime.query("SELECT id FROM expense_drafts")).rowCount,
@@ -358,4 +404,972 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
     workspace,
   ]);
   assert.equal((await json(api(path() + "/" + first.id, alice))).revision, 2);
+
+  await t.test(
+    "FIN-02 and FIN-04 · project references preserve private draft scope",
+    async () => {
+      const projects = (tenant = workspace) =>
+        json(api(path(tenant) + "/project-options", alice));
+      const draft = (id, actor = alice) => api(path() + "/" + id, actor);
+      const filter = (project) => "?project_id=" + project.id;
+      const overview = (project, actor = alice) =>
+        api(
+          "workspaces/" + workspace + "/projects/" + project.id + "/overview",
+          actor,
+        );
+      const [project, replacement] = await projects();
+      const [foreign] = await projects(secondTenant);
+      assert.notEqual(project.id, foreign.id);
+      assert.equal(
+        (await api(path(disabled) + "/project-options", alice)).status,
+        403,
+      );
+      assert.equal(
+        (await api(path() + "?project_id=invalid", alice)).status,
+        400,
+      );
+      assert.equal(
+        (await create({ ...fields, project_id: foreign.id })).status,
+        400,
+      );
+      assert.equal(
+        (await create({ ...fields, project_id: ["invalid"] })).status,
+        400,
+      );
+
+      const linkKey = randomUUID();
+      const { id } = await json(
+        create({ ...fields, project_id: project.id }, { key: linkKey }),
+        201,
+      );
+      assert.deepEqual(
+        await json(
+          create(
+            { ...fields, project_id: project.id.toUpperCase() },
+            { key: linkKey },
+          ),
+          201,
+        ),
+        { id },
+      );
+      assert.equal((await create(fields, { key: linkKey })).status, 409);
+      assert.deepEqual((await json(draft(id))).project, project);
+
+      await owner.query(
+        "UPDATE memberships SET active=true WHERE workspace_id=$1 AND user_id=$2",
+        [workspace, bob.id],
+      );
+      assert.equal((await draft(id, bob)).status, 404);
+      assert.equal(
+        (await update(id, { ...fields, project_id: null, revision: 1 }, bob))
+          .status,
+        404,
+      );
+      const bobLinked = await json(
+        create(
+          { ...fields, project_id: project.id, amount: "99" },
+          { actor: bob },
+        ),
+        201,
+      );
+      assert.deepEqual(
+        (await list(filter(project), bob)).items.map(({ id }) => id),
+        [bobLinked.id],
+      );
+
+      for (let index = 0; index < 21; index++)
+        await json(
+          create({
+            ...fields,
+            description: "Project pagination " + index,
+            amount: "0.01",
+            project_id: project.id,
+          }),
+          201,
+        );
+      const page = await list(filter(project) + "&currency=EUR");
+      const remainder = await list(
+        filter(project) + "&currency=EUR&before=" + page.next,
+      );
+      assert.equal(page.items.length, 20);
+      assert.equal(remainder.items.length, 2);
+      assert.equal(remainder.next, null);
+      assert.equal(
+        new Set([...page.items, ...remainder.items].map(({ id }) => id)).size,
+        22,
+      );
+      assert.deepEqual(page.totals, [{ currency: "EUR", amount: "0.31" }]);
+      assert.deepEqual(page.totals, remainder.totals);
+      await json(
+        create({
+          ...fields,
+          currency: "USD",
+          amount: "0.19",
+          project_id: project.id,
+        }),
+        201,
+      );
+      assert.deepEqual((await json(overview(project))).expenseTotals, [
+        { currency: "EUR", amount: "0.31" },
+        { currency: "USD", amount: "0.19" },
+      ]);
+      assert.deepEqual((await json(overview(project, bob))).expenseTotals, [
+        { currency: "EUR", amount: "99" },
+      ]);
+      assert.equal((await overview(foreign)).status, 404);
+      await owner.query(
+        "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='finance'",
+        [workspace],
+      );
+      assert.deepEqual((await json(overview(project))).expenseTotals, []);
+      await owner.query("INSERT INTO workspace_modules VALUES($1,'finance')", [
+        workspace,
+      ]);
+      assert.deepEqual((await list(filter(foreign))).items, []);
+      assert.equal(
+        (await list(filter(replacement) + "&before=" + page.next)).items.length,
+        0,
+      );
+
+      await scopedAs(alice, async () => {
+        await assert.rejects(
+          runtime.query("UPDATE expense_drafts SET project_id=$1 WHERE id=$2", [
+            foreign.id,
+            id,
+          ]),
+          { code: "PT400" },
+        );
+      });
+      const relink = await json(
+        update(id, { ...fields, project_id: replacement.id, revision: 1 }),
+      );
+      assert.equal(relink.revision, 2);
+      assert.deepEqual(relink.project, replacement);
+      assert.equal(
+        (await update(id, { ...fields, project_id: null, revision: 1 })).status,
+        409,
+      );
+
+      await owner.query(
+        "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='projects'",
+        [workspace],
+      );
+      assert.deepEqual(await projects(), []);
+      assert.deepEqual(await list(filter(replacement)), {
+        items: [],
+        next: null,
+        totals: [],
+      });
+      assert.equal("project" in (await json(draft(id))), false);
+      assert.equal(
+        (await create({ ...fields, project_id: project.id }, { key: linkKey }))
+          .status,
+        400,
+      );
+      assert.equal(
+        (await update(id, { ...fields, project_id: null, revision: 2 })).status,
+        400,
+      );
+      const legacyEdit = await json(update(id, { ...fields, revision: 2 }));
+      assert.equal("project" in legacyEdit, false);
+      assert.equal(legacyEdit.revision, 3);
+      await owner.query("INSERT INTO workspace_modules VALUES($1,'projects')", [
+        workspace,
+      ]);
+      assert.deepEqual((await json(draft(id))).project, replacement);
+      const cleared = await json(
+        update(id, { ...fields, project_id: null, revision: 3 }),
+      );
+      assert.equal("project" in cleared, false);
+      assert.equal(cleared.revision, 4);
+    },
+  );
+
+  await t.test(
+    "FIN-02/03 · configured claims enforce delegated review, revisions and current access",
+    async () => {
+      const peer = await signIn();
+      await owner.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+        [workspace, peer.id],
+      );
+      const options = (actor = alice, tenant = workspace) =>
+        api(path(tenant) + "/claim-options", actor);
+      const queue = (actor = bob, cursor = "") =>
+        api(path() + "/claims" + cursor, actor);
+      const claim = (id, actor = alice, tenant = workspace) =>
+        api(path(tenant) + "/" + id + "/claim", actor);
+      const submit = ({
+        id = first.id,
+        actor = alice,
+        tenant = workspace,
+        key = randomUUID(),
+        ...body
+      } = {}) =>
+        api(path(tenant) + "/" + id + "/claim", {
+          ...actor,
+          method: "POST",
+          key,
+          body: {
+            revision: 2,
+            approver_id: bob.id,
+            cost_center_code: "TRAVEL",
+            ...body,
+          },
+        });
+      const change = (
+        action,
+        revision,
+        {
+          id = first.id,
+          actor = bob,
+          key = randomUUID(),
+          reason = "Synthetic review",
+        } = {},
+      ) =>
+        api(path() + "/" + id + "/claim", {
+          ...actor,
+          method: "PUT",
+          key,
+          body: { action, revision, reason },
+        });
+      assert.deepEqual(await json(options()), {
+        enabled: false,
+        receipt_policy: null,
+        cost_center_required: false,
+        allow_cancel: false,
+        allow_reimbursement: false,
+        can_review: false,
+        approvers: [],
+        cost_centers: [],
+        limits: [],
+      });
+      assert.equal((await queue()).status, 403);
+      assert.equal((await submit()).status, 422);
+      assert.equal((await options(peer, secondTenant)).status, 403);
+
+      await owner.query(
+        `INSERT INTO finance_workflow_policies
+           (workspace_id,receipt_policy,cost_center_required,allow_cancel,allow_reimbursement)
+         VALUES($1,'required',true,true,true),($2,'none',true,false,false)`,
+        [workspace, secondTenant],
+      );
+      await owner.query(
+        "INSERT INTO finance_allowed_currencies(workspace_id,currency,max_amount) VALUES($1,'EUR',0.10),($1,'USD',NULL),($2,'EUR',100)",
+        [workspace, secondTenant],
+      );
+      await owner.query(
+        `INSERT INTO finance_cost_centers(workspace_id,code,name,active)
+         VALUES($1,'TRAVEL','Trasferte',true),($1,'INACTIVE','Chiuse',false),
+               ($2,'FOREIGN','Centro di altra società',true)`,
+        [workspace, secondTenant],
+      );
+      await owner.query(
+        `INSERT INTO finance_approver_delegations(workspace_id,user_id,expires_at,can_reimburse)
+         VALUES($1,$2,now()+interval '1 hour',true),($1,$3,now()+interval '1 hour',false),
+               ($1,$4,now()-interval '1 hour',true)`,
+        [workspace, bob.id, alice.id, peer.id],
+      );
+      assert.equal((await json(options())).receipt_policy, "required");
+      assert.equal((await submit()).status, 422);
+      await owner.query(
+        "UPDATE finance_workflow_policies SET receipt_policy='none' WHERE workspace_id=$1",
+        [workspace],
+      );
+      const config = await json(options());
+      assert.deepEqual(
+        await json(options(alice, workspace.toUpperCase())),
+        config,
+      );
+      assert.equal(config.enabled, true);
+      assert.equal(config.can_review, true);
+      assert.deepEqual(
+        config.approvers.map(({ id }) => id),
+        [bob.id],
+      );
+      assert.deepEqual(config.cost_centers, [
+        { code: "TRAVEL", name: "Trasferte" },
+      ]);
+      assert.deepEqual(config.limits, [
+        { currency: "EUR", max_amount: "0.1" },
+        { currency: "USD", max_amount: null },
+      ]);
+
+      assert.equal((await submit({ key: "invalid" })).status, 400);
+      assert.equal((await submit({ revision: 1 })).status, 409);
+      assert.equal((await submit({ cost_center_code: " " })).status, 400);
+      for (const cost_center_code of [null, "INACTIVE", "FOREIGN"])
+        assert.equal((await submit({ cost_center_code })).status, 422);
+      for (const approver_id of [alice.id, peer.id, randomUUID()])
+        assert.equal((await submit({ approver_id })).status, 403);
+      assert.equal((await submit({ actor: peer })).status, 404);
+      assert.equal((await submit({ tenant: secondTenant })).status, 404);
+      assert.equal((await claim(first.id)).status, 404);
+      for (const body of [
+        { ...fields, amount: "0.11" },
+        { ...fields, amount: "1", currency: "JPY" },
+      ]) {
+        const { id } = await json(create(body), 201);
+        assert.equal((await submit({ id, revision: 1 })).status, 422);
+      }
+
+      const submissionKey = randomUUID();
+      const [submitted, replayed] = await Promise.all([
+        json(submit({ key: submissionKey, cost_center_code: "travel" }), 201),
+        json(submit({ key: submissionKey }), 201),
+      ]);
+      assert.deepEqual(replayed, submitted);
+      assert.equal(submitted.id, first.id);
+      assert.equal(submitted.status, "submitted");
+      assert.equal(submitted.revision, 1);
+      assert.equal(submitted.amount, "0.1");
+      assert.equal(submitted.cost_center_code, "TRAVEL");
+      assert.deepEqual(submitted.actions, ["cancel"]);
+      assert.deepEqual(
+        submitted.history.map(({ status }) => status),
+        ["submitted"],
+      );
+      assert.equal((await submit()).status, 409);
+      assert.equal(
+        (await submit({ key: submissionKey, cost_center_code: null })).status,
+        409,
+      );
+      assert.equal(
+        (await update(first.id, { ...fields, revision: 2 })).status,
+        409,
+      );
+      await scopedAs(alice, async () => {
+        await assert.rejects(
+          runtime.query("UPDATE expense_drafts SET amount=1 WHERE id=$1", [
+            first.id,
+          ]),
+          { code: "PT409" },
+        );
+      });
+      assert.deepEqual(
+        (await json(api(path() + "/" + first.id, alice))).claim,
+        { status: "submitted", revision: 1 },
+      );
+      assert.equal((await api(path() + "/" + first.id, bob)).status, 404);
+      assert.equal((await claim(first.id, peer)).status, 404);
+      assert.equal((await claim(first.id, alice, secondTenant)).status, 404);
+      assert.equal((await queue(peer)).status, 403);
+      assert.equal((await queue(bob, "?before=invalid")).status, 400);
+      assert.deepEqual(
+        (await json(queue())).items.map(({ id }) => id),
+        [first.id],
+      );
+      assert.deepEqual((await json(queue(alice))).items, []);
+      assert.deepEqual((await json(claim(first.id, bob))).actions.sort(), [
+        "approve",
+        "reject",
+      ]);
+      assert.equal("project_id" in (await json(claim(first.id, bob))), false);
+      assert.equal((await change("approve", 1, { actor: alice })).status, 403);
+      assert.equal((await change("approve", 1, { reason: " " })).status, 400);
+
+      const bobDigest = createHash("sha256")
+        .update(bob.cookie.split("=")[1])
+        .digest("hex");
+      await owner.query(
+        "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE digest=$1",
+        [bobDigest],
+      );
+      assert.equal((await change("approve", 1)).status, 428);
+      await owner.query(
+        "UPDATE sessions SET authenticated_at=now() WHERE digest=$1",
+        [bobDigest],
+      );
+      const decisionKey = randomUUID();
+      const [approved, sameDecision] = await Promise.all([
+        json(change("approve", 1, { key: decisionKey }), 200),
+        json(change("approve", 1, { key: decisionKey }), 200),
+      ]);
+      assert.deepEqual(sameDecision, approved);
+      assert.equal(approved.status, "approved");
+      assert.equal(approved.revision, 2);
+      assert.equal(
+        (await change("approve", 1, { key: decisionKey, reason: "Different" }))
+          .status,
+        409,
+      );
+      assert.equal((await change("reject", 1)).status, 409);
+      await owner.query(
+        "UPDATE finance_approver_delegations SET can_reimburse=false WHERE workspace_id=$1 AND user_id=$2",
+        [workspace, bob.id],
+      );
+      assert.equal((await change("reimburse", 2)).status, 403);
+      await owner.query(
+        "UPDATE finance_approver_delegations SET can_reimburse=true WHERE workspace_id=$1 AND user_id=$2",
+        [workspace, bob.id],
+      );
+      const reimbursed = await json(change("reimburse", 2));
+      assert.equal(reimbursed.status, "reimbursed");
+      assert.deepEqual(
+        reimbursed.history.map(({ status, reason }) => ({ status, reason })),
+        [
+          { status: "submitted", reason: null },
+          { status: "approved", reason: "Synthetic review" },
+          { status: "reimbursed", reason: "Synthetic review" },
+        ],
+      );
+
+      const cancelled = await json(create(fields), 201);
+      await json(submit({ id: cancelled.id, revision: 1 }), 201);
+      assert.equal(
+        (
+          await json(
+            change("cancel", 1, {
+              id: cancelled.id,
+              actor: alice,
+              reason: null,
+            }),
+          )
+        ).status,
+        "cancelled",
+      );
+      const rejected = await json(create(fields), 201);
+      await json(submit({ id: rejected.id, revision: 1 }), 201);
+      assert.equal(
+        (await json(change("reject", 1, { id: rejected.id }))).status,
+        "rejected",
+      );
+      await owner.query(
+        "UPDATE finance_approver_delegations SET expires_at=now()-interval '1 minute' WHERE workspace_id=$1 AND user_id=$2",
+        [workspace, bob.id],
+      );
+      assert.equal((await queue()).status, 403);
+      assert.equal((await claim(first.id, bob)).status, 404);
+      assert.equal((await json(claim(first.id))).status, "reimbursed");
+    },
+  );
+
+  await t.test(
+    "FIN-04 / ADM-08 · delegated expense reports aggregate only submitted snapshots",
+    async () => {
+      const reporter = await signIn();
+      const access = (actor = reporter, tenant = workspace) =>
+        api(path(tenant) + "/report-access", actor);
+      const report = (query = "", actor = reporter, tenant = workspace) =>
+        api(path(tenant) + "/report" + query, actor);
+      assert.equal((await report("", undefined, disabled)).status, 403);
+      assert.equal((await api(path() + "/report")).status, 401);
+      assert.equal((await report()).status, 403);
+      await owner.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$3),($2,$3)",
+        [workspace, secondTenant, reporter.id],
+      );
+      assert.deepEqual(await json(access()), { can_read: false });
+      assert.equal((await report("", alice)).status, 403);
+      await owner.query(
+        "INSERT INTO finance_report_readers VALUES($1,$2,now()+interval '1 hour')",
+        [workspace, reporter.id],
+      );
+      assert.deepEqual(await json(access()), { can_read: true });
+      assert.deepEqual(await json(access(reporter, secondTenant)), {
+        can_read: false,
+      });
+      assert.equal((await report("", reporter, secondTenant)).status, 403);
+      assert.equal(
+        (await api(path() + "/" + first.id + "/claim", reporter)).status,
+        404,
+      );
+      assert.equal((await api(path() + "/claims", reporter)).status, 403);
+
+      const reporterDigest = createHash("sha256")
+        .update(reporter.cookie.split("=")[1])
+        .digest("hex");
+      await owner.query(
+        "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE digest=$1",
+        [reporterDigest],
+      );
+      assert.deepEqual(await json(access()), { can_read: true });
+      assert.equal((await report()).status, 428);
+      await owner.query(
+        "UPDATE sessions SET authenticated_at=now(),membership_mfa=false WHERE digest=$1",
+        [reporterDigest],
+      );
+      assert.equal((await report()).status, 428);
+      await owner.query(
+        "UPDATE sessions SET membership_mfa=true WHERE digest=$1",
+        [reporterDigest],
+      );
+      for (const query of [
+        "?from=2028-02-30",
+        "?from=2028-03-01&to=2028-02-29",
+        "?to=2028-02-29&to=2028-03-01",
+        "?after=EUR:draft",
+        "?after=EUR:approved&after=USD:submitted",
+      ])
+        assert.equal((await report(query)).status, 400);
+
+      await owner.query(
+        "UPDATE finance_approver_delegations SET expires_at=now()+interval '1 hour' WHERE workspace_id=$1 AND user_id=$2",
+        [workspace, bob.id],
+      );
+      await owner.query(
+        "INSERT INTO finance_approver_delegations VALUES($1,$2,now()+interval '1 hour',false)",
+        [secondTenant, alice.id],
+      );
+      async function submitSnapshot(
+        values,
+        {
+          actor = alice,
+          approver = bob,
+          tenant = workspace,
+          center = "TRAVEL",
+        } = {},
+      ) {
+        const { id } = await json(
+          create({ ...fields, ...values }, { actor, tenant }),
+          201,
+        );
+        return json(
+          api(path(tenant) + "/" + id + "/claim", {
+            ...actor,
+            method: "POST",
+            key: randomUUID(),
+            body: {
+              revision: 1,
+              approver_id: approver.id,
+              cost_center_code: center,
+            },
+          }),
+          201,
+        );
+      }
+      await submitSnapshot({
+        currency: "USD",
+        amount: "999999999999999999.89",
+      });
+      await submitSnapshot({ currency: "USD", amount: "0.11" });
+      await submitSnapshot({
+        currency: "USD",
+        spent_on: "2028-03-01",
+        amount: "7",
+      });
+      await submitSnapshot(
+        { amount: "88" },
+        {
+          actor: bob,
+          approver: alice,
+          tenant: secondTenant,
+          center: "FOREIGN",
+        },
+      );
+
+      const cut = "?from=2028-02-29&to=2028-02-29";
+      assert.deepEqual(await json(report(cut)), {
+        from: "2028-02-29",
+        to: "2028-02-29",
+        items: [
+          { currency: "EUR", status: "cancelled", count: "1", amount: "0.1" },
+          { currency: "EUR", status: "reimbursed", count: "1", amount: "0.1" },
+          { currency: "EUR", status: "rejected", count: "1", amount: "0.1" },
+          {
+            currency: "USD",
+            status: "submitted",
+            count: "2",
+            amount: "1000000000000000000",
+          },
+        ],
+        next: null,
+      });
+      assert.deepEqual(await json(report("?from=2028-03-01")), {
+        from: "2028-03-01",
+        to: null,
+        items: [
+          { currency: "USD", status: "submitted", count: "1", amount: "7" },
+        ],
+        next: null,
+      });
+      assert.deepEqual((await json(report("?to=2028-02-28"))).items, []);
+      const month = (query = "", actor = reporter) =>
+        api(
+          path() + "/monthly-report?from=2028-02-01&to=2028-03-31" + query,
+          actor,
+        );
+      const options = () =>
+        api(path() + "/monthly-report/workspaces", reporter);
+      assert.deepEqual(
+        (await json(options())).map(({ id }) => id),
+        [workspace],
+      );
+      assert.equal((await month(`&include=${secondTenant}`)).status, 403);
+      assert.equal((await month("", alice)).status, 403);
+
+      await owner.query(
+        "INSERT INTO finance_report_readers VALUES($1,$2,now()+interval '1 hour')",
+        [secondTenant, reporter.id],
+      );
+      assert.deepEqual((await json(report("", reporter, secondTenant))).items, [
+        { currency: "EUR", status: "submitted", count: "1", amount: "88" },
+      ]);
+      const filter = `&include=${secondTenant}`;
+      const consolidated = await json(month(filter));
+      assert.equal(consolidated.workspace_count, 2);
+      assert.deepEqual(
+        new Set((await json(options())).map(({ id }) => id)),
+        new Set([workspace, secondTenant]),
+      );
+      assert.equal((await month(filter + `,${disabled}`)).status, 403);
+      assert.equal(
+        (await json(month(filter + `,${workspace},${secondTenant}`)))
+          .workspace_count,
+        2,
+      );
+      assert.deepEqual(
+        consolidated.items.filter(({ status }) => status === "submitted"),
+        [
+          {
+            month: "2028-02",
+            currency: "EUR",
+            status: "submitted",
+            count: "1",
+            amount: "88",
+          },
+          {
+            month: "2028-02",
+            currency: "USD",
+            status: "submitted",
+            count: "2",
+            amount: "1000000000000000000",
+          },
+          {
+            month: "2028-03",
+            currency: "USD",
+            status: "submitted",
+            count: "1",
+            amount: "7",
+          },
+        ],
+      );
+      const csv = await month(filter + "&format=csv");
+      assert.equal(csv.status, 200);
+      assert.match(csv.headers.get("content-type"), /^text\/csv/);
+      assert.match(csv.headers.get("content-disposition"), /^attachment;/);
+      assert.match(csv.headers.get("cache-control"), /no-store/);
+      assert.match(
+        await csv.text(),
+        /2028-02,USD,submitted,2,1000000000000000000/,
+      );
+      const workbook = await month(filter + "&format=xlsx");
+      assert.equal(workbook.status, 200);
+      assert.equal(
+        workbook.headers.get("content-type"),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+      const bytes = Buffer.from(await workbook.arrayBuffer());
+      assert.equal(bytes.readUInt32LE(0), 0x04034b50);
+      assert.ok(bytes.includes("xl/worksheets/sheet1.xml"));
+      await owner.query(
+        "UPDATE finance_report_readers SET expires_at=now()-interval '1 minute' WHERE workspace_id=$1 AND user_id=$2",
+        [secondTenant, reporter.id],
+      );
+      assert.equal((await month(filter + "&format=xlsx")).status, 403);
+      await owner.query(
+        "UPDATE finance_report_readers SET expires_at=now()+interval '1 hour' WHERE workspace_id=$1 AND user_id=$2",
+        [secondTenant, reporter.id],
+      );
+
+      const extraCurrencies = Intl.supportedValuesOf("currency")
+        .filter((currency) => currency !== "EUR" && currency !== "USD")
+        .slice(0, 49);
+      await owner.query(
+        "INSERT INTO finance_allowed_currencies SELECT $1,currency,NULL FROM unnest($2::text[]) currency",
+        [workspace, extraCurrencies],
+      );
+      for (const currency of extraCurrencies)
+        await submitSnapshot({ currency, amount: "1" });
+      const page = await json(report(cut));
+      assert.equal(page.items.length, 50);
+      assert.ok(page.next);
+      const tail = await json(report(cut + "&after=" + page.next));
+      assert.equal(tail.items.length, 3);
+      assert.equal(tail.next, null);
+      assert.equal(
+        new Set(
+          [...page.items, ...tail.items].map(
+            ({ currency, status }) => currency + ":" + status,
+          ),
+        ).size,
+        53,
+      );
+
+      await scopedAs(reporter, async () => {
+        await assert.rejects(
+          runtime.query("SELECT * FROM finance_report_readers"),
+          { code: "42501" },
+        );
+      });
+      await scopedAs(reporter, async () => {
+        await assert.rejects(
+          runtime.query("SELECT amount FROM finance_expense_claims"),
+          { code: "42501" },
+        );
+      });
+      await scopedAs(reporter, async () => {
+        await assert.rejects(
+          runtime.query(
+            "SELECT * FROM read_finance_report($1,$2,NULL,NULL,NULL,NULL)",
+            [secondTenant, reporterDigest],
+          ),
+          { code: "42501" },
+        );
+      });
+      await owner.query(
+        "UPDATE finance_report_readers SET expires_at=now()-interval '1 minute' WHERE workspace_id=$1 AND user_id=$2",
+        [workspace, reporter.id],
+      );
+      assert.equal((await report(cut + "&after=" + page.next)).status, 403);
+      assert.deepEqual(await json(access()), { can_read: false });
+      await owner.query(
+        "DELETE FROM finance_report_readers WHERE workspace_id=$1 AND user_id=$2",
+        [workspace, reporter.id],
+      );
+      assert.equal((await report()).status, 403);
+      await owner.query(
+        "UPDATE memberships SET active=false WHERE workspace_id=$1 AND user_id=$2",
+        [secondTenant, reporter.id],
+      );
+      assert.equal((await report("", reporter, secondTenant)).status, 403);
+      await owner.query(
+        "INSERT INTO finance_report_readers VALUES($1,$2,now()+interval '1 hour')",
+        [workspace, reporter.id],
+      );
+      await owner.query(
+        "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='finance'",
+        [workspace],
+      );
+      assert.equal((await access()).status, 403);
+      assert.equal((await report()).status, 403);
+    },
+  );
+
+  await t.test(
+    "FIN-02/03 and PROJ-03 · reopening preserves the previous claim and keeps project totals separated",
+    async () => {
+      await owner.query("INSERT INTO workspace_modules VALUES($1,'finance')", [
+        workspace,
+      ]);
+      await owner.query(
+        "UPDATE finance_approver_delegations SET expires_at=now()+interval '1 hour' WHERE workspace_id=$1 AND user_id=$2",
+        [workspace, bob.id],
+      );
+      const project = (await json(api(path() + "/project-options", alice)))[0];
+      const overview = (actor = alice, tenant = workspace) =>
+        api(
+          "workspaces/" + tenant + "/projects/" + project.id + "/overview",
+          actor,
+        );
+      const baseline = (await json(overview())).expenseTotals;
+      const original = {
+        ...fields,
+        amount: "48.19",
+        currency: "USD",
+        description: "Synthetic reimbursement correction",
+        project_id: project.id,
+      };
+      const endpoint = (id, tenant = workspace) =>
+        path(tenant) + "/" + id + "/claim";
+      const submit = (id, revision = 1) =>
+        api(endpoint(id), {
+          ...alice,
+          method: "POST",
+          key: randomUUID(),
+          body: { revision, approver_id: bob.id, cost_center_code: "TRAVEL" },
+        });
+      const reject = (id) =>
+        api(endpoint(id), {
+          ...bob,
+          method: "PUT",
+          key: randomUUID(),
+          body: {
+            action: "reject",
+            revision: 1,
+            reason: "Synthetic correction needed",
+          },
+        });
+      const reopen = (
+        id,
+        {
+          actor = alice,
+          tenant = workspace,
+          revision = 2,
+          key = randomUUID(),
+        } = {},
+      ) =>
+        api(endpoint(id, tenant) + "/reopen", {
+          ...actor,
+          method: "POST",
+          key,
+          body: { revision },
+        });
+      const { id } = await json(create(original), 201);
+      await json(submit(id), 201);
+      assert.equal((await reopen(id, { revision: 1 })).status, 422);
+      await json(reject(id));
+      const previous = await json(api(endpoint(id), alice));
+      assert.deepEqual(previous.reopening, {
+        can_reopen: false,
+        draft_id: null,
+        has_claim: false,
+      });
+      assert.equal((await reopen(id)).status, 422);
+      await owner.query(
+        "UPDATE finance_workflow_policies SET allow_reopen=true WHERE workspace_id=$1",
+        [workspace],
+      );
+      assert.equal((await reopen(id, { revision: 1 })).status, 409);
+      assert.equal((await reopen(id, { actor: bob })).status, 404);
+      assert.equal((await reopen(id, { tenant: secondTenant })).status, 404);
+      assert.equal((await reopen(first.id, { revision: 3 })).status, 422);
+      assert.equal((await reopen(id, { key: "invalid" })).status, 400);
+      const key = randomUUID();
+      const [created, duplicate] = await Promise.all([
+        json(reopen(id, { key }), 201),
+        json(reopen(id, { key }), 201),
+      ]);
+      assert.deepEqual(duplicate, created);
+      const nextId = created.id;
+      assert.notEqual(nextId, id);
+      assert.equal(created.has_claim, false);
+      assert.equal((await reopen(id)).status, 409);
+      assert.equal((await reopen(id, { key, revision: 1 })).status, 409);
+      assert.equal((await api(path() + "/" + nextId, bob)).status, 404);
+      assert.equal((await api(endpoint(nextId), bob)).status, 404);
+      const next = await json(api(path() + "/" + nextId, alice));
+      for (const field of [
+        "spent_on",
+        "amount",
+        "currency",
+        "category",
+        "description",
+      ])
+        assert.equal(next[field], original[field]);
+      assert.equal(next.project.id, project.id);
+      assert.equal(next.revision, 1);
+      assert.equal(next.claim, undefined);
+      const draftOverview = await json(overview());
+      assert.deepEqual(
+        draftOverview.expenseTotals.filter(
+          ({ currency }) => currency !== "USD",
+        ),
+        baseline.filter(({ currency }) => currency !== "USD"),
+      );
+      assert.deepEqual(
+        draftOverview.expenseTotals.find(({ currency }) => currency === "USD"),
+        { currency: "USD", amount: "48.38" },
+      );
+      assert.deepEqual(draftOverview.claimTotals, [
+        { currency: "USD", status: "rejected", amount: "48.19" },
+      ]);
+      const reopened = await json(api(endpoint(id), alice));
+      assert.deepEqual(reopened.reopening, {
+        can_reopen: false,
+        draft_id: nextId,
+        has_claim: false,
+      });
+      assert.deepEqual(reopened.history, previous.history);
+      assert.equal(reopened.amount, original.amount);
+      assert.equal("reopening" in (await json(api(endpoint(id), bob))), false);
+      await scopedAs(alice, async () => {
+        await assert.rejects(
+          runtime.query("SELECT * FROM finance_claim_reopenings"),
+          { code: "42501" },
+        );
+      });
+      await json(update(nextId, { ...original, amount: "47.01", revision: 1 }));
+      const successor = await json(submit(nextId, 2), 201);
+      assert.equal(successor.amount, "47.01");
+      const submittedOverview = await json(overview());
+      assert.deepEqual(submittedOverview.expenseTotals, baseline);
+      assert.deepEqual(submittedOverview.claimTotals, [
+        { currency: "USD", status: "rejected", amount: "48.19" },
+        { currency: "USD", status: "submitted", amount: "47.01" },
+      ]);
+      assert.deepEqual((await json(overview(bob))).claimTotals, []);
+      assert.equal((await overview(alice, secondTenant)).status, 404);
+      await owner.query(
+        "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='finance'",
+        [workspace],
+      );
+      const disabledOverview = await json(overview());
+      assert.deepEqual(disabledOverview.expenseTotals, []);
+      assert.deepEqual(disabledOverview.claimTotals, []);
+      await owner.query("INSERT INTO workspace_modules VALUES($1,'finance')", [
+        workspace,
+      ]);
+      assert.deepEqual(
+        successor.history.map(({ status, reason }) => ({ status, reason })),
+        [{ status: "submitted", reason: null }],
+      );
+      assert.equal((await json(api(endpoint(id), alice))).amount, "48.19");
+      for (const [status, expenseId, amount] of [
+        ["rejected", id, "48.19"],
+        ["submitted", nextId, "47.01"],
+      ]) {
+        const { items, totals } = await json(
+          api(
+            path() +
+              "?q=Synthetic%20reimbursement%20correction&status=" +
+              status,
+            alice,
+          ),
+        );
+        assert.deepEqual(
+          items.map(({ id }) => id),
+          [expenseId],
+        );
+        assert.deepEqual(totals, [{ currency: "USD", amount }]);
+      }
+      assert.equal(
+        (await api(path() + "?status=undefined", alice)).status,
+        400,
+      );
+      await owner.query(
+        "UPDATE finance_workflow_policies SET allow_reopen=false WHERE workspace_id=$1",
+        [workspace],
+      );
+      assert.deepEqual(await json(reopen(id, { key }), 201), {
+        id: nextId,
+        has_claim: true,
+      });
+      assert.deepEqual((await json(api(endpoint(id), alice))).reopening, {
+        can_reopen: false,
+        draft_id: nextId,
+        has_claim: true,
+      });
+
+      const second = await json(create(original), 201);
+      await json(submit(second.id), 201);
+      await json(
+        api(endpoint(second.id), {
+          ...alice,
+          method: "PUT",
+          key: randomUUID(),
+          body: { action: "cancel", revision: 1 },
+        }),
+      );
+      await owner.query(
+        "UPDATE finance_workflow_policies SET allow_reopen=true WHERE workspace_id=$1",
+        [workspace],
+      );
+      assert.equal((await reopen(second.id, { key })).status, 409);
+      await owner.query(
+        "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='projects'",
+        [workspace],
+      );
+      const cancelledCopy = await json(reopen(second.id), 201);
+      assert.equal(
+        (await json(api(path() + "/" + cancelledCopy.id, alice))).project,
+        undefined,
+      );
+      await owner.query(
+        "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='finance'",
+        [workspace],
+      );
+      assert.equal((await reopen(id, { key })).status, 403);
+    },
+  );
 });

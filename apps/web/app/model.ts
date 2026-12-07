@@ -33,6 +33,7 @@ export interface ProjectDetails extends Pick<
   starts_on: string | null;
   ends_on: string | null;
   lead_name: string | null;
+  workspace_team: { id: string; name: string } | null;
   can_edit: boolean;
   version: number;
 }
@@ -57,6 +58,9 @@ export interface Task {
   due: string;
   done: boolean;
   version: number;
+  milestone?: boolean;
+  starts_on?: string;
+  estimated_minutes?: number;
 }
 export function isOpenTask(task: Task) {
   return !task.done && task.status !== "cancelled";
@@ -68,12 +72,22 @@ export interface ChecklistItem {
 }
 export interface TaskDetails extends Pick<
   Task,
-  "id" | "title" | "project_id" | "due" | "priority" | "shared" | "version"
+  | "id"
+  | "title"
+  | "project_id"
+  | "due"
+  | "priority"
+  | "shared"
+  | "version"
+  | "milestone"
+  | "estimated_minutes"
 > {
   description: string;
   starts_on: string | null;
   tags: string[];
   checklist: ChecklistItem[];
+  series_ordinal?: number;
+  series_size?: number;
 }
 export interface EventTiming {
   starts_at: string | null;
@@ -111,6 +125,11 @@ export function localEventDay(instant: string, zone: string) {
   }).format(new Date(instant));
 }
 export interface CalendarEvent extends EventTiming {
+  meeting_id?: string;
+  series_id?: string;
+  series_ordinal?: number;
+  series_size?: number;
+  series_original_day?: string;
   last_day: string;
   description: string;
   cancelled: boolean;
@@ -118,11 +137,38 @@ export interface CalendarEvent extends EventTiming {
   event_version: number;
   id: string;
   title: string;
-  visibility: "project" | "workspace";
+  visibility: "personal" | "project" | "workspace";
   project_id: string | null;
   event_day: string;
   response: "pending" | "accepted" | "tentative" | "declined" | null;
   version: number | null;
+}
+
+const calendarDateRange = new Intl.DateTimeFormat("it-IT", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+
+export function calendarDateLabel({
+  event_day,
+  last_day,
+}: Pick<CalendarEvent, "event_day" | "last_day">) {
+  return event_day === last_day
+    ? displayDay(event_day)
+    : calendarDateRange.formatRange(
+        new Date(event_day + "T00:00:00Z"),
+        new Date(last_day + "T00:00:00Z"),
+      );
+}
+
+export function calendarAudience(
+  event: Pick<CalendarEvent, "project_id" | "visibility">,
+  projects: Map<string, Project>,
+) {
+  if (event.visibility === "personal") return "Personale";
+  if (event.project_id)
+    return projects.get(event.project_id)?.name ?? "Progetto";
+  return "Aziendale";
 }
 export interface Day {
   day: string;
@@ -131,7 +177,32 @@ export interface Day {
 }
 export type MembershipStatus = "active" | "suspended" | "revoked";
 
+export const workspaceModuleLabels = {
+  calendar: "Calendario",
+  chat: "Chat",
+  finance: "Spese",
+  meetings: "Riunioni",
+  notes: "Note",
+  projects: "Progetti",
+  storage: "File",
+  tasks: "Attività",
+};
+export type WorkspaceModule = keyof typeof workspaceModuleLabels;
+
+export const dashboardWidgetLabels = {
+  activity: "Andamento attività",
+  events: "Prossimi eventi",
+  tasks: "Le mie attività",
+  deadlines: "In agenda",
+  projects: "Progetti",
+};
+export type DashboardWidget = keyof typeof dashboardWidgetLabels;
+export type DashboardLayout = { widgets: DashboardWidget[]; revision: number };
+
 export interface Overview {
+  layout: DashboardLayout;
+  meetingsAvailable?: true;
+  canScheduleMeeting?: true;
   metrics: {
     snapshotAt: string;
     projects: number | null;
@@ -154,10 +225,24 @@ export interface Overview {
   calendarUpdates: (EventTiming &
     Pick<
       CalendarEvent,
-      "id" | "title" | "event_day" | "cancelled" | "event_version"
+      "id" | "title" | "event_day" | "last_day" | "cancelled" | "event_version"
     >)[];
   invitations: (EventTiming &
-    Pick<CalendarEvent, "id" | "title" | "event_day" | "project_id">)[];
+    Pick<
+      CalendarEvent,
+      "id" | "title" | "event_day" | "last_day" | "project_id"
+    >)[];
+  upcomingEvents: (EventTiming &
+    Pick<
+      CalendarEvent,
+      | "id"
+      | "title"
+      | "event_day"
+      | "last_day"
+      | "project_id"
+      | "visibility"
+      | "meeting_id"
+    >)[];
   assignments: { id: string; title: string; occurred_at: string }[];
   canCreateProject: boolean;
   canPublishWorkspaceEvent: boolean;
@@ -165,33 +250,37 @@ export interface Overview {
   canReadMembershipAudit: boolean;
   canReadWorkspaceSettingsAudit: boolean;
   canManageInvitations: boolean;
+  canManageWorkspaceTeams: boolean;
   canManageCalendarPublishers: boolean;
   canManageWorkspaceModules: boolean;
   canManageWorkspaceTimezone: boolean;
   workspaceTimezone: string;
-  modules: {
-    projects: boolean;
-    tasks: boolean;
-    calendar: boolean;
-    notes: boolean;
-    storage: boolean;
-    finance: boolean;
-  };
+  modules: Record<WorkspaceModule, boolean>;
   projects: Project[];
   tasks: Task[];
   trend: Day[];
 }
 export interface Profile {
+  account_id: string;
   language: "it" | "en";
   avatar_color: "violet" | "blue" | "teal" | "amber";
   event_reminders: boolean;
+  event_reminder_minutes: number;
+  event_quiet_hours: { start: string; end: string } | null;
   task_deadline_notices: boolean;
   calendar_notices: boolean;
   task_assignment_notices: boolean;
+  finance_notices: boolean;
   timezone: string;
   version: number;
   name: string;
   workspaces: { id: string; name: string }[];
+  personal_vault_preview_url?: string;
+  can_manage_platform_workspaces?: true;
+  can_manage_platform_holdings?: true;
+  can_read_platform_audit?: true;
+  can_read_platform_recovery?: true;
+  platform_ownership_role?: "owner" | "nominee";
 }
 export class ApiError extends Error {
   constructor(readonly status: number) {
@@ -201,8 +290,9 @@ export class ApiError extends Error {
 export async function request<T>(
   path: string,
   options?: RequestInit,
+  prefix = "/api/v1/",
 ): Promise<T> {
-  const response = await fetch("/api/v1/" + path, {
+  const response = await fetch(prefix + path, {
     ...options,
     cache: "no-store",
     headers: { "Content-Type": "application/json", ...options?.headers },

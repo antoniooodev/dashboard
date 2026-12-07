@@ -1,0 +1,127 @@
+openapi: 3.1.0
+info:
+  title: Forma personal draft templates
+  version: 1.1.0
+  description: Private task, project and note draft templates under TASK-08, PROJ-06 and NOTE-06.
+servers: [{ url: /api/v1 }]
+security: [{ session: [] }]
+paths:
+  /workspaces/{workspace}/templates/{kind}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Kind"
+    get:
+      operationId: listPersonalDraftTemplates
+      responses:
+        "200":
+          description: The caller's models for the selected module in name order.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items: { $ref: "#/components/schemas/Template" }
+        "403": { description: The workspace or module is unavailable. }
+  /workspaces/{workspace}/templates/{kind}/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Kind"
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: savePersonalDraftTemplate
+      description: Creates a private template for an explicit UUID. Task templates copy checklist text without completion state. Project templates copy name, category, color and description. Note templates copy title, structured blocks or plain text, and tags. Dates, identifiers, attachments and access are set independently for each new resource. Canonical field data is bounded to 20,000 bytes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, fields]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 160 }
+                fields:
+                  {
+                    type: object,
+                    description: Compatible task,
+                    project or note draft fields.,
+                  }
+      responses:
+        "200":
+          description: The new template or the unchanged result of an identical retry.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Template" }
+        "400": { description: Invalid template definition. }
+        "403": { description: The workspace or module is unavailable. }
+        "409":
+          {
+            description: Conflicting definition,
+            duplicate name or 50-template limit.,
+          }
+    delete:
+      operationId: removePersonalDraftTemplate
+      responses:
+        "204":
+          {
+            description: The requested template is absent from the caller's collection.,
+          }
+        "403": { description: The workspace or module is unavailable. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    Workspace:
+      name: workspace
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Kind:
+      name: kind
+      in: path
+      required: true
+      schema: { type: string, enum: [task, project, note] }
+  schemas:
+    Template:
+      type: object
+      required: [id, name, fields]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        fields:
+          oneOf:
+            - type: object
+              required:
+                [
+                  title,
+                  priority,
+                  description,
+                  tags,
+                  checklist,
+                  milestone,
+                  estimated_minutes,
+                ]
+              properties:
+                title: { type: string }
+                priority: { enum: [Urgente, Alta, Media, Bassa] }
+                description: { type: string }
+                tags: { type: array, items: { type: string } }
+                checklist: { type: array, items: { type: string } }
+                milestone: { type: boolean }
+                estimated_minutes: { type: [integer, "null"] }
+            - type: object
+              required: [name, category, color, description]
+              properties:
+                name: { type: string }
+                category: { type: string }
+                color: { enum: [violet, teal, blue, amber] }
+                description: { type: string }
+            - type: object
+              required: [title, content, blocks, tags]
+              properties:
+                title: { type: string }
+                content: { type: string }
+                blocks: { type: [object, "null"] }
+                tags: { type: array, items: { type: string } }

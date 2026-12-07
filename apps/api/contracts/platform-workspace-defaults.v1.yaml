@@ -1,0 +1,102 @@
+openapi: 3.1.0
+info:
+  title: Platform workspace defaults
+  version: 1.0.0
+  description: OWN-03. Configure an initial set of modules and an explicit Storage policy for new workspace drafts.
+paths:
+  /api/v1/platform/workspace-defaults:
+    get:
+      operationId: readPlatformWorkspaceDefaults
+      responses:
+        "200":
+          description: Current defaults for new drafts. Initial revision zero has no modules or Storage policy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Defaults"
+        "401":
+          description: Session required.
+        "403":
+          description: Current platform Owner authority required.
+        "428":
+          description: Recent MFA required.
+    put:
+      operationId: changePlatformWorkspaceDefaults
+      description: >-
+        Publish a revision for new drafts created through the platform workspace API.
+        Existing workspaces retain their current settings, including prior drafts.
+        The same idempotency key and payload return the original result.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Defaults"
+      responses:
+        "200":
+          description: Committed defaults and revision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Defaults"
+        "400":
+          description: Invalid shape, values or request key.
+        "401":
+          description: Session required.
+        "403":
+          description: Current platform Owner authority required.
+        "409":
+          description: Stale revision, unchanged defaults, or reused key with changed values.
+        "422":
+          description: Calendar or Tasks require Projects. Storage requires an explicit policy.
+        "428":
+          description: Recent MFA required.
+security:
+  - session: []
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: forma_session
+  schemas:
+    Defaults:
+      type: object
+      additionalProperties: false
+      required: [revision, modules, storage]
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        modules:
+          type: array
+          maxItems: 6
+          uniqueItems: true
+          items:
+            type: string
+            enum: [calendar, finance, notes, projects, storage, tasks]
+        storage:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/StoragePolicy"
+    StoragePolicy:
+      type: object
+      additionalProperties: false
+      required: [quota_bytes, retention_days]
+      properties:
+        quota_bytes:
+          type: string
+          pattern: "^[1-9][0-9]{0,18}$"
+          description: Exact byte quota from 1 to 9223372036854775807.
+        retention_days:
+          type: integer
+          minimum: 0
+          maximum: 36500

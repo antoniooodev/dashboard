@@ -1,0 +1,134 @@
+openapi: 3.1.0
+info:
+  title: Forma expense receipts
+  version: 1.0.0
+  description: Private expense evidence under FIN-01. An active workspace membership and Finance and Storage availability are required.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/finance/expenses/{expense}/receipts:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Expense"
+    get:
+      operationId: listExpenseReceipts
+      description: Only the owner or the claim's currently delegated assignee can list receipts. Pending uploads are visible only to the owner. Removed receipts are excluded.
+      responses:
+        "200":
+          description: Receipt capabilities and evidence visible to the caller.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled]
+                properties:
+                  enabled: { type: boolean }
+                  writable: { type: boolean }
+                  removable: { type: boolean }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Receipt" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Unavailable" }
+  /workspaces/{workspace}/finance/expenses/{expense}/receipts/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Expense"
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: uploadExpenseReceipt
+      description: Reserve an immutable receipt, scan its contents and publish it. The owner of an unsubmitted draft can retry with the same UUID and exact file. The receipt policy must be optional or required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [filename, data]
+              properties:
+                filename:
+                  { type: string, maxLength: 120, examples: [receipt.pdf] }
+                data:
+                  { type: string, contentEncoding: base64, maxLength: 2796204 }
+      responses:
+        "200":
+          description: Published receipt.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receipt" }
+        "400": { description: Invalid or rejected receipt. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Unavailable" }
+        "409":
+          {
+            description: The receipt identifier was already used for a different file or its state changed.,
+          }
+        "413": { description: The receipt exceeds the workspace storage quota. }
+        "503": { description: The receipt scan could not be completed. }
+    get:
+      operationId: downloadExpenseReceipt
+      description: Serve scanned, non-removed bytes after applying current receipt access. A receipt URL never confers access.
+      responses:
+        "200":
+          description: Downloadable attachment. PDF, PNG and plain text are accepted, up to 2 MiB.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Unavailable" }
+        "503": { description: Stored bytes failed digest validation. }
+    delete:
+      operationId: removeExpenseReceipt
+      description: Before submission, discard a pending upload or move a published receipt out of the expense. Published bytes remain charged to the workspace and are excluded from ordinary file purge.
+      responses:
+        "200":
+          description: Receipt removed from use.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Unavailable" }
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: forma_session
+  parameters:
+    Workspace:
+      in: path
+      name: workspace
+      required: true
+      schema: { type: string, format: uuid }
+    Expense:
+      in: path
+      name: expense
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Unauthorized: { description: An active session is required. }
+    Forbidden: { description: Workspace or Finance access is unavailable. }
+    Unavailable:
+      { description: The expense or receipt is unavailable to the caller. }
+  schemas:
+    Receipt:
+      type: object
+      required: [id, filename, size_bytes, ready]
+      properties:
+        id: { type: string, format: uuid }
+        filename: { type: string }
+        size_bytes: { type: integer, minimum: 1, maximum: 2097152 }
+        ready: { type: boolean }

@@ -1,0 +1,214 @@
+openapi: 3.1.0
+info:
+  title: Forma calendar resources
+  version: 1.0.0
+  description: Workspace room and equipment availability and reservations under CAL-07.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/calendar/resources:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      operationId: listCalendarResources
+      description: Lists active resources. Delegated Calendar administrators also see archived resources.
+      responses:
+        "200":
+          description: The current catalog and resource management capability.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [resources, can_manage]
+                properties:
+                  resources:
+                    type: array
+                    items: { $ref: "#/components/schemas/Resource" }
+                  can_manage: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createCalendarResource
+      description: Creates an active resource. Requires a live Calendar module delegation and recent MFA.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResourceInput" }
+      responses:
+        "201": { $ref: "#/components/responses/ResourceId" }
+        "400": { $ref: "#/components/responses/InvalidInput" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: The name is in use by an active resource. }
+        "428": { description: Recent MFA is required. }
+  /workspaces/{workspace}/calendar/resources/{resource}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/resource"
+    put:
+      operationId: changeCalendarResource
+      description: Revises or archives a resource. Archival requires that all bookings have ended or have been cancelled. Requires a live Calendar module delegation and recent MFA.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Resource" }
+      responses:
+        "200": { $ref: "#/components/responses/ResourceId" }
+        "400": { $ref: "#/components/responses/InvalidInput" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Resource unavailable. }
+        "409":
+          {
+            description: Stale revision,
+            active name conflict or live booking blocks archival.,
+          }
+        "428": { description: Recent MFA is required. }
+  /workspaces/{workspace}/calendar/resources/{resource}/bookings:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/resource"
+    get:
+      operationId: listCalendarResourceBookings
+      description: Shows occupied intervals across up to 42 inclusive civil days in the current member's time zone. Only the booking owner receives its ID.
+      parameters:
+        - in: query
+          name: from
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Visible intervals.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - $ref: "#/components/schemas/TimeRange"
+                    - type: object
+                      required: [id]
+                      properties:
+                        id: { type: [string, "null"], format: uuid }
+        "400": { $ref: "#/components/responses/InvalidInput" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Resource unavailable. }
+    post:
+      operationId: bookCalendarResource
+      description: Books a free interval for the current member. The member, workspace and request key scope the retry receipt.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TimeRange" }
+      responses:
+        "201": { $ref: "#/components/responses/ResourceId" }
+        "400": { $ref: "#/components/responses/InvalidInput" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Resource unavailable. }
+        "409":
+          {
+            description: The interval is occupied or the retry payload changed.,
+          }
+  /workspaces/{workspace}/calendar/resources/{resource}/bookings/{booking}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/resource"
+      - in: path
+        name: booking
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      operationId: cancelCalendarResourceBooking
+      description: Cancels the current member's reservation. Repeating a cancellation is safe.
+      responses:
+        "204": { description: Reservation cancelled. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Reservation unavailable. }
+        "409": { description: Reservation already ended. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    workspace:
+      {
+        in: path,
+        name: workspace,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    resource:
+      {
+        in: path,
+        name: resource,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+  responses:
+    ResourceId:
+      description: Resource or reservation identifier.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id]
+            properties:
+              id: { type: string, format: uuid }
+    InvalidInput:
+      { description: Invalid input or a booking start that has already passed. }
+    Unauthorized: { description: Invalid session. }
+    Forbidden:
+      {
+        description: Origin,
+        membership,
+        Calendar availability or authorization failed.,
+      }
+  schemas:
+    ResourceInput:
+      type: object
+      required: [name, kind, location]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        kind: { enum: [room, equipment] }
+        location: { type: string, maxLength: 200 }
+    Resource:
+      allOf:
+        - $ref: "#/components/schemas/ResourceInput"
+        - type: object
+          required: [active, revision]
+          properties:
+            id: { type: string, format: uuid }
+            active: { type: boolean }
+            revision: { type: integer, minimum: 1 }
+    TimeRange:
+      type: object
+      required: [starts_at, ends_at]
+      properties:
+        starts_at:
+          {
+            type: string,
+            format: date-time,
+            description: UTC start with whole seconds.,
+          }
+        ends_at:
+          {
+            type: string,
+            format: date-time,
+            description: Exclusive UTC end with whole seconds.,
+          }

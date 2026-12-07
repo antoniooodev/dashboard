@@ -3,7 +3,15 @@ import { access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
-export async function startLocalDatabase(directory, port) {
+export async function startLocalDatabase(
+  directory,
+  port,
+  {
+    enableMeetingFixtures = false,
+    enableMeetingWorker = enableMeetingFixtures,
+    enableChat = false,
+  } = {},
+) {
   if (process.env.NODE_ENV === "production")
     throw new Error("Local development database is disabled in production.");
   process.umask(0o077);
@@ -23,7 +31,16 @@ export async function startLocalDatabase(directory, port) {
       mode: 0o600,
     });
   }
+  if (enableMeetingWorker && keys.meetingsWorker === undefined) {
+    keys.meetingsWorker = randomBytes(32).toString("hex");
+    await writeFile(credentials, JSON.stringify(keys), { mode: 0o600 });
+  }
+  if (enableChat && keys.chat === undefined) {
+    keys.chat = randomBytes(32).toString("hex");
+    await writeFile(credentials, JSON.stringify(keys), { mode: 0o600 });
+  }
   const data = path.resolve(directory, "postgres");
+  let startupDetails = [];
   const cluster = new EmbeddedPostgres({
     databaseDir: data,
     port,
@@ -33,14 +50,30 @@ export async function startLocalDatabase(directory, port) {
     persistent: true,
     autoRehydrateSymlinks: true,
     postgresFlags: ["-h", "127.0.0.1", "-k", path.resolve(directory)],
-    onLog: () => {},
+    onLog(message) {
+      const details = message
+        .split(/\r?\n/)
+        .filter((line) => /\b(?:FATAL|PANIC|HINT):\s/.test(line));
+      if (details.length)
+        startupDetails = [...startupDetails, ...details].slice(-4);
+    },
   });
   const existing = await access(path.join(data, "PG_VERSION")).then(
     () => true,
     () => false,
   );
-  if (!existing) await cluster.initialise();
-  await cluster.start();
+  try {
+    if (!existing) await cluster.initialise();
+    await cluster.start();
+  } catch (cause) {
+    throw new Error(
+      [
+        "Local PostgreSQL could not start on port " + port + ".",
+        ...startupDetails,
+      ].join("\n"),
+      { cause },
+    );
+  }
   const db = cluster.getPgClient("postgres", "127.0.0.1");
   try {
     await db.connect();
@@ -197,6 +230,15 @@ export async function startLocalDatabase(directory, port) {
            WHERE i.issuer='local-development' AND m.active AND m.may_create_projects AND w.name='Studio Atlas'
            ON CONFLICT DO NOTHING`,
         );
+      if (name === "078_workspace_module_controls.sql")
+        await db.query(
+          `INSERT INTO workspace_module_delegations(workspace_id,user_id,module)
+           SELECT d.workspace_id,d.user_id,feature.name FROM workspace_module_delegations d
+           JOIN identities i ON i.id=d.user_id
+           CROSS JOIN (VALUES ('finance'),('projects'),('storage'),('tasks')) feature(name)
+           WHERE d.module='calendar' AND d.expires_at IS NULL AND i.issuer='local-development'
+           ON CONFLICT DO NOTHING`,
+        );
       await db.query("INSERT INTO schema_migrations(name) VALUES($1)", [name]);
     }
     const demoRepair = "restore-demo-project-leads.sql";
@@ -218,6 +260,30 @@ export async function startLocalDatabase(directory, port) {
          WHERE i.issuer='local-development' AND m.active AND m.may_create_projects
          ON CONFLICT DO NOTHING`,
       );
+    if (enableMeetingFixtures) {
+      const { rowCount } = await db.query(
+        "INSERT INTO schema_migrations(name) VALUES('provision-local-meetings') ON CONFLICT DO NOTHING RETURNING name",
+      );
+      if (rowCount)
+        await db.query(
+          `WITH fixture_operators AS (
+             SELECT d.workspace_id,d.user_id FROM workspace_module_delegations d
+             JOIN memberships m ON m.workspace_id=d.workspace_id AND m.user_id=d.user_id
+             JOIN identities i ON i.id=m.user_id JOIN workspaces w ON w.id=m.workspace_id
+             WHERE d.module='calendar' AND d.expires_at IS NULL AND m.active AND m.may_create_projects
+               AND i.issuer='local-development' AND i.enabled AND w.active AND w.name='Studio Atlas'
+           ), enabled_fixtures AS (
+             INSERT INTO workspace_modules(workspace_id,module)
+             SELECT DISTINCT f.workspace_id,'meetings' FROM fixture_operators f
+             WHERE workspace_module_enabled(f.workspace_id,'calendar') AND NOT EXISTS (
+               SELECT FROM workspace_module_changes h WHERE h.workspace_id=f.workspace_id AND h.module='meetings'
+             )
+             ON CONFLICT DO NOTHING
+           )
+           INSERT INTO workspace_module_delegations(workspace_id,user_id,module)
+           SELECT workspace_id,user_id,'meetings' FROM fixture_operators ON CONFLICT DO NOTHING`,
+        );
+    }
     await db.query(
       "GRANT INSERT ON workspace_calendar_publishers TO dashboard_runtime",
     );
@@ -399,6 +465,62 @@ export async function startLocalDatabase(directory, port) {
          WHERE m.workspace_id=workspace_settings_audit_readers.workspace_id AND m.user_id=app_user_id()
            AND m.may_create_projects AND i.issuer='local-development' AND w.name='Studio Atlas'))`,
     );
+    if (enableMeetingWorker) {
+      if (!/^[a-f0-9]{64}$/.test(keys.meetingsWorker))
+        throw new Error("Invalid local worker configuration");
+      const { rowCount } = await db.query(
+        "SELECT 1 FROM pg_roles WHERE rolname='local_meetings_worker'",
+      );
+      if (!rowCount)
+        await db.query(
+          "CREATE ROLE local_meetings_worker LOGIN PASSWORD '" +
+            keys.meetingsWorker +
+            "'",
+        );
+      await db.query(`
+        INSERT INTO meeting_media_worker_logins VALUES ('local_meetings_worker') ON CONFLICT DO NOTHING;
+        GRANT EXECUTE ON FUNCTION reconcile_meeting_media_sessions(),claim_meeting_media_job(),
+          finish_meeting_media_job(uuid,uuid,boolean) TO local_meetings_worker
+      `);
+    }
+    if (enableChat) {
+      if (!/^[a-f0-9]{64}$/.test(keys.chat))
+        throw new Error("Invalid local Chat configuration");
+      const { rowCount: roleExists } = await db.query(
+        "SELECT 1 FROM pg_roles WHERE rolname='local_chat_service'",
+      );
+      if (!roleExists)
+        await db.query(
+          "CREATE ROLE local_chat_service LOGIN PASSWORD '" + keys.chat + "'",
+        );
+      await db.query(`
+        GRANT EXECUTE ON FUNCTION list_chat_threads(uuid,text,uuid),list_chat_members(uuid,text,text),
+          create_chat_thread(uuid,text,uuid,text,uuid[]),read_chat_thread(uuid,text,uuid,integer),
+          send_chat_message(uuid,text,uuid,uuid,text),mark_chat_read(uuid,text,uuid,integer),
+          leave_chat_group(uuid,text,uuid),chat_event_revision(uuid,text),set_chat_reaction(uuid,text,uuid,integer,text,boolean)
+          TO local_chat_service
+      `);
+      const { rowCount: provision } = await db.query(
+        "INSERT INTO schema_migrations(name) VALUES('provision-local-chat') ON CONFLICT DO NOTHING RETURNING name",
+      );
+      if (provision)
+        await db.query(`
+          WITH fixture_operators AS (
+            SELECT d.workspace_id,d.user_id FROM workspace_module_delegations d
+            JOIN memberships m ON m.workspace_id=d.workspace_id AND m.user_id=d.user_id
+            JOIN identities i ON i.id=m.user_id JOIN workspaces w ON w.id=m.workspace_id
+            WHERE d.module='calendar' AND d.expires_at IS NULL AND m.active AND m.may_create_projects
+              AND i.issuer='local-development' AND i.enabled AND w.active AND w.name='Studio Atlas'
+          ), enabled_fixtures AS (
+            INSERT INTO workspace_modules(workspace_id,module)
+            SELECT DISTINCT f.workspace_id,'chat' FROM fixture_operators f
+            WHERE NOT EXISTS (SELECT FROM workspace_module_changes h WHERE h.workspace_id=f.workspace_id AND h.module='chat')
+            ON CONFLICT DO NOTHING
+          )
+          INSERT INTO workspace_module_delegations(workspace_id,user_id,module)
+          SELECT workspace_id,user_id,'chat' FROM fixture_operators ON CONFLICT DO NOTHING
+        `);
+    }
     await db.query("COMMIT");
   } catch (error) {
     await db.end();
@@ -413,6 +535,12 @@ export async function startLocalDatabase(directory, port) {
       "@127.0.0.1:" +
       port +
       "/postgres",
+    meetingsWorkerUrl: enableMeetingWorker
+      ? `postgresql://local_meetings_worker:${keys.meetingsWorker}@127.0.0.1:${port}/postgres`
+      : undefined,
+    chatUrl: enableChat
+      ? `postgresql://local_chat_service:${keys.chat}@127.0.0.1:${port}/postgres`
+      : undefined,
     stop: () => cluster.stop(),
   };
 }

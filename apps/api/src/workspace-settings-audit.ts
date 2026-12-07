@@ -10,15 +10,17 @@ import {
   Req,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { digest, inWorkspace } from "./database.js";
+import { digest, inWorkspace, workspaceModules } from "./database.js";
 import { membershipAdminEnabled, session } from "./identity.js";
 
 const pageSize = 50;
 const entryKeys = {
-  module: /^(calendar|notes)$/,
+  module: new RegExp("^(" + workspaceModules.join("|") + ")$"),
   calendar_publisher: /^[a-f0-9]{64}$/,
   storage_quota: /^-$/,
   timezone: /^-$/,
+  team: /^[a-f0-9]{64}$/,
+  invitation_security: /^[a-f0-9]{64}$/,
 };
 type Source = keyof typeof entryKeys;
 
@@ -32,7 +34,7 @@ interface AuditRow extends AuditCursor {
   occurred_at: Date;
   actor_name: string | null;
   target_name: string | null;
-  change: Record<string, string | boolean>;
+  change: Record<string, string | boolean | number | null>;
 }
 
 function isSource(value: unknown): value is Source {

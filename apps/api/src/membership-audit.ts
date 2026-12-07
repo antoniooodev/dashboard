@@ -13,6 +13,7 @@ import type { Request } from "express";
 import { uuid } from "./creation.js";
 import { digest, inWorkspace } from "./database.js";
 import { membershipAdminEnabled, session } from "./identity.js";
+import type { OffboardingCounts } from "./workspace-offboarding.js";
 
 const pageSize = 50;
 
@@ -24,6 +25,7 @@ interface MembershipAuditEvent {
   status: "active" | "suspended" | "revoked";
   revision: number;
   occurred_at: string;
+  offboarding: OffboardingCounts | null;
 }
 
 @Controller("workspaces/:workspace/admin/audit")
@@ -68,7 +70,9 @@ export class MembershipAuditController {
         if (!membershipAdminEnabled) throw new ForbiddenException();
         const { rows } = await db
           .query<MembershipAuditEvent>(
-            "SELECT * FROM read_workspace_membership_audit_log($1,$2,$3,$4,$5)",
+            `SELECT e.*,CASE WHEN e.status='revoked' THEN
+               read_workspace_offboarding_counts($1,e.member_id,e.revision,$2) END AS offboarding
+             FROM read_workspace_membership_audit_log($1,$2,$3,$4,$5) e`,
             [
               workspace,
               digest(token),
@@ -90,7 +94,12 @@ export class MembershipAuditController {
             }
             throw error;
           });
-        const events = rows.slice(0, pageSize);
+        const events = rows
+          .slice(0, pageSize)
+          .map(({ offboarding, ...event }) => ({
+            ...event,
+            ...(offboarding && { offboarding }),
+          }));
         const last = events.at(-1);
         return {
           events,
