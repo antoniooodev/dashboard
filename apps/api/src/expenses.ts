@@ -171,21 +171,28 @@ function claimQuery<T = unknown>(
   workspace: string,
   query: string,
   parameters: unknown[] | ((storage: boolean) => unknown[]) = [],
+  changeAccess = false,
 ) {
   const token = session(req);
   const tenant = workspace.toLowerCase();
-  return inWorkspace(token, tenant, "finance", async (db, _user, modules) => {
-    const values =
-      typeof parameters === "function"
-        ? parameters(modules.storage)
-        : parameters;
-    const {
-      rows: [{ value }],
-    } = await db
-      .query<{ value: T }>(query, [tenant, digest(token), ...values])
-      .catch(claimError);
-    return value;
-  });
+  return inWorkspace(
+    token,
+    tenant,
+    "finance",
+    async (db, _user, modules) => {
+      const values =
+        typeof parameters === "function"
+          ? parameters(modules.storage)
+          : parameters;
+      const {
+        rows: [{ value }],
+      } = await db
+        .query<{ value: T }>(query, [tenant, digest(token), ...values])
+        .catch(claimError);
+      return value;
+    },
+    { changeAccess },
+  );
 }
 
 function expenseDate(value: unknown) {
@@ -340,6 +347,49 @@ export class ExpensesController {
          THEN jsonb_build_object('receipts_available',$3::boolean) ELSE '{}'::jsonb END AS value
        FROM (SELECT finance_claim_options($1,$2) AS options) claim_policy`,
       (storage) => [storage],
+    );
+  }
+
+  @Get("categories") readCategories(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT read_finance_categories($1,$2) AS value",
+    );
+  }
+
+  @Put("categories") changeCategories(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body() body: { revision?: unknown; categories?: unknown } | null,
+  ) {
+    const revision = body?.revision;
+    const categories = body?.categories;
+    if (
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision >= 2147483647 ||
+      !Array.isArray(categories) ||
+      categories.length > 40 ||
+      categories.some(
+        (name) =>
+          typeof name !== "string" ||
+          !name.trim() ||
+          name.trim().length > 120 ||
+          /[\p{Cc}\p{Surrogate}]/u.test(name),
+      )
+    )
+      throw new BadRequestException("Invalid Finance categories");
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT change_finance_categories($1,$2,$3,$4) AS value",
+      [revision, categories.map((name: string) => name.trim())],
+      true,
     );
   }
 

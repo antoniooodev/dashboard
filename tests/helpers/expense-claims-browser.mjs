@@ -119,6 +119,32 @@ export async function verifyExpenseClaimsBrowser(
       return page;
     };
     const form = await openExpenses(applicant, true);
+    const categories = form
+      .locator("details")
+      .filter({ hasText: "Categorie di rimborso" });
+    await categories
+      .getByText("Categorie di rimborso", { exact: true })
+      .press("Enter");
+    await categories.getByLabel("Una categoria per riga").fill("Materiali");
+    const categoryResponse = form.waitForResponse(
+      (response) =>
+        response.url().endsWith("/finance/expenses/categories") &&
+        response.request().method() === "PUT",
+    );
+    await categories.getByRole("button", { name: "Salva categorie" }).click();
+    if ((await categoryResponse).status() === 428) {
+      await categories
+        .getByRole("button", { name: "Conferma accesso", exact: true })
+        .click();
+    }
+    await categories
+      .getByRole("status")
+      .filter({ hasText: "Categorie salvate." })
+      .waitFor();
+    await checkAccessibility(form, "Mobile Finance categories");
+    await categories
+      .getByText("Categorie di rimborso", { exact: true })
+      .press("Enter");
     await form
       .getByRole("button", {
         name: "Richiedi rimborso per Richiesta sintetica di laboratorio",
