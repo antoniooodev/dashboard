@@ -25,6 +25,7 @@ const protectedWorkspaceTables = [
   "meeting_media_jobs",
   "meeting_room_sessions",
   "memberships",
+  "note_comment_mentions",
   "note_readers",
   "note_sharing",
   "platform_credential_reset_attempts",

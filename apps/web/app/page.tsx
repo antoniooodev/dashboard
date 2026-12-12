@@ -2337,12 +2337,14 @@ export default function Dashboard() {
               data?.modules.tasks ||
               data?.modules.finance ||
               data?.modules.storage ||
+              data?.modules.notes ||
               data?.modules.chat
                 ? workspace
                 : ""
             }
             zone={profile?.timezone ?? "UTC"}
             chatEnabled={Boolean(data?.modules.chat)}
+            notesEnabled={Boolean(data?.modules.notes)}
             refresh={refresh}
             expire={expire}
             changed={() => setRefresh((n) => n + 1)}
@@ -2383,6 +2385,16 @@ export default function Dashboard() {
               if (n.source === "chat") {
                 navigate("Chat");
                 setChatThread({ id: n.resource_id });
+                return;
+              }
+              if (n.source === "notes") {
+                await request(
+                  `workspaces/${workspace}/notes/${n.resource_id}`,
+                  { signal },
+                );
+                if (signal.aborted) return;
+                navigate("Note");
+                setRequestedNote(n.resource_id);
                 return;
               }
               const current = await request<Overview>(

@@ -22,6 +22,7 @@ type WorkspaceNotice = {
       kind: "storage_warning" | "storage_full";
     }
   | { source: "chat"; event_day: null; kind: "chat_message" }
+  | { source: "notes"; event_day: null; kind: "note_mention" }
   | {
       source: "finance";
       event_day: null;
@@ -69,11 +70,13 @@ const labels = {
   storage_warning: "Quota quasi esaurita",
   storage_full: "Quota esaurita",
   chat_message: "Messaggio",
+  note_mention: "Menzione in una nota",
 };
 
 type NotificationProps = {
   workspace: string;
   chatEnabled: boolean;
+  notesEnabled: boolean;
   zone: string;
   refresh: number;
   expire: () => void;
@@ -159,6 +162,7 @@ export function Notifications(props: NotificationProps) {
               <option value="finance">Rimborsi</option>
               <option value="storage">Spazio</option>
               {props.chatEnabled && <option value="chat">Chat</option>}
+              {props.notesEnabled && <option value="notes">Note</option>}
             </select>
           </PropertyChip>
         )}

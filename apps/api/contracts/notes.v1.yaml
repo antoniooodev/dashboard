@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace note pages
-  version: 1.10.0
+  version: 1.11.0
   description: Workspace pages, private attachments, scoped reading, page comments, owner-only history and document transfer under NOTE-01–07.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
@@ -136,7 +136,7 @@ paths:
         default: { $ref: "#/components/responses/denied" }
     post:
       operationId: postNoteComment
-      description: Appends a plain-text comment as the current member. Requires live access to read the active page. Identical retries return the same comment ID.
+      description: Appends a plain-text comment as the current member. Requires live access to read the active page. Mention recipients must currently read the page and receive an in-app notice. Identical retries return the same comment ID.
       parameters:
         - in: header
           name: Idempotency-Key
@@ -151,6 +151,12 @@ paths:
               required: [body]
               properties:
                 body: { type: string, minLength: 1, maxLength: 4000 }
+                mentions:
+                  type: array
+                  maxItems: 10
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+                  description: Optional member IDs from the active page audience. Self-mentions are rejected.
       responses:
         "201":
           description: Comment ID.
@@ -165,6 +171,39 @@ paths:
           {
             description: The key was already used with a different page or comment.,
           }
+        "422":
+          { description: A selected recipient cannot currently read the page. }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/notes/{id}/comments/mention-options:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
+    get:
+      operationId: findNoteCommentMentionRecipients
+      description: Finds current readers of an active page the caller can read. The caller is excluded. No access is granted by a mention.
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        "200":
+          description: Up to 15 matching readers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 15
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
         default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/notes/{id}/parent:
     parameters:

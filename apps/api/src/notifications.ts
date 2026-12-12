@@ -28,7 +28,8 @@ function isInboxSource(value: unknown) {
     value === "deadline" ||
     value === "finance" ||
     value === "storage" ||
-    value === "chat"
+    value === "chat" ||
+    value === "notes"
   );
 }
 
@@ -98,6 +99,10 @@ export class NotificationsController {
           UNION ALL
           SELECT 'chat',n.id,n.thread_id,n.title,NULL::date,'chat_message',n.occurred_at,n.is_read,NULL::date
           FROM visible_chat_notices($1) n WHERE $8::boolean AND ($6::text IS NULL OR $6='chat')
+          UNION ALL
+          SELECT 'notes',n.id,n.page_id,p.title,NULL::date,'note_mention',n.occurred_at,n.read_at IS NOT NULL,NULL::date
+          FROM note_comment_mentions n JOIN visible_note_pages p ON (p.workspace_id,p.id)=(n.workspace_id,n.page_id)
+          WHERE n.workspace_id=$1 AND ($6::text IS NULL OR $6='notes')
         ), anchor AS (
           SELECT coalesce(occurred_at,'-infinity') AS sort_at,source,id FROM visible WHERE source=$3 AND id=$4
         )
@@ -198,6 +203,22 @@ export class NotificationsController {
          )
          SELECT 1 FROM notice`,
         [workspace, id, user],
+      );
+      if (!rowCount) throw new NotFoundException();
+    });
+  }
+
+  @Put("notes/:id/read")
+  @HttpCode(204)
+  readNoteMention(
+    @Req() req: Request,
+    @Query("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return inWorkspace(session(req), workspace, "notes", async (db) => {
+      const { rowCount } = await db.query(
+        "UPDATE note_comment_mentions SET read_at=coalesce(read_at,now()) WHERE workspace_id=$1 AND id=$2",
+        [workspace, id],
       );
       if (!rowCount) throw new NotFoundException();
     });

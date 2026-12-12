@@ -9,10 +9,11 @@ import {
   Post,
   Query,
   Req,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import type { Request } from "express";
 import type { PoolClient } from "pg";
-import { field, reserveCreation } from "./creation.js";
+import { field, reserveCreation, uuid } from "./creation.js";
 import { inWorkspace } from "./database.js";
 import { session } from "./identity.js";
 
@@ -30,6 +31,29 @@ async function requireActivePage(
 
 @Controller("workspaces/:workspace/notes/:page/comments")
 export class NoteCommentsController {
+  @Get("mention-options") mentionOptions(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("page", ParseUUIDPipe) page: string,
+    @Query("q") query: unknown,
+  ) {
+    if (
+      typeof query !== "string" ||
+      !query.trim() ||
+      query.length > 100 ||
+      /[\p{Cc}\p{Surrogate}]/u.test(query)
+    )
+      throw new BadRequestException();
+    return inWorkspace(session(req), workspace, "notes", async (db) => {
+      await requireActivePage(db, workspace, page);
+      const { rows } = await db.query(
+        "SELECT * FROM search_note_comment_mentions($1,$2,$3)",
+        [workspace, page, query],
+      );
+      return { items: rows };
+    });
+  }
+
   @Get() list(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
@@ -58,7 +82,24 @@ export class NoteCommentsController {
   ) {
     const comment = field(body, "body", 4000);
     const key = req.get("idempotency-key");
-    if (!key || comment.includes("\0") || /\p{Surrogate}/u.test(comment))
+    const mentions: unknown =
+      body && typeof body === "object"
+        ? Reflect.get(body, "mentions")
+        : undefined;
+    if (
+      !key ||
+      comment.includes("\0") ||
+      /\p{Surrogate}/u.test(comment) ||
+      (mentions !== undefined &&
+        (!Array.isArray(mentions) ||
+          mentions.length > 10 ||
+          !mentions.every((id) => typeof id === "string" && uuid.test(id))))
+    )
+      throw new BadRequestException();
+    const recipients: string[] = (mentions ?? [])
+      .map((id: string) => id.toLowerCase())
+      .sort();
+    if (new Set(recipients).size !== recipients.length)
       throw new BadRequestException();
     return inWorkspace(session(req), workspace, "notes", async (db, user) => {
       await requireActivePage(db, workspace, page);
@@ -68,13 +109,26 @@ export class NoteCommentsController {
         user,
         "note_comment",
         key,
-        [page.toLowerCase(), comment],
+        [page.toLowerCase(), comment, ...recipients],
       );
-      if (!replay)
+      if (!replay) {
         await db.query(
           "INSERT INTO note_comments(workspace_id,page_id,id,author_id,body) VALUES($1,$2,$3,$4,$5)",
           [workspace, page, id, user, comment],
         );
+        if (recipients.length) {
+          const {
+            rows: [{ issued }],
+          } = await db.query<{ issued: boolean }>(
+            "SELECT issue_note_comment_mentions($1,$2,$3,$4) AS issued",
+            [workspace, page, id, recipients],
+          );
+          if (!issued)
+            throw new UnprocessableEntityException(
+              "A mentioned member cannot read this page",
+            );
+        }
+      }
       return { id };
     });
   }

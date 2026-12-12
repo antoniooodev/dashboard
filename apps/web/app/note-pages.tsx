@@ -1305,6 +1305,7 @@ function NoteEditor({
         {commentsOpen && !initial.archived && (
           <div id={commentsId}>
             <ResourceComments
+              canMention
               path={path}
               timezone={timezone}
               refresh={refresh}
