@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1509,6 +1509,168 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
       );
       assert.equal((await reconcile()).status, 403);
       assert.equal((await api(claimPath, delegate)).status, 404);
+    },
+  );
+  await t.test(
+    "FIN-07 and AUTH-10 · schedules create private drafts once through an expiring service scope",
+    async (scenario) => {
+      const applicant = await signIn();
+      const peer = await signIn();
+      const tenant = applicant.workspaces.find(
+        ({ name }) => name === "Studio Atlas",
+      ).id;
+      await owner.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+        [tenant, peer.id],
+      );
+      const recurring = path(tenant) + "/recurring";
+      const id = randomUUID();
+      const original = {
+        kind: "subscription",
+        frequency: "monthly",
+        first_on: new Date().toISOString().slice(0, 10),
+        amount: "12.35",
+        currency: "EUR",
+        category: "Synthetic category",
+        description: "Synthetic subscription",
+      };
+      const schedule = (target, fields, actor = applicant) =>
+        api(recurring + "/" + target, {
+          ...actor,
+          method: "PUT",
+          body: fields,
+        });
+      const stop = (target, actor = applicant) =>
+        api(recurring + "/" + target + "/stop", { ...actor, method: "PUT" });
+      const [first, repeated] = await Promise.all([
+        json(schedule(id, original)),
+        json(schedule(id, original)),
+      ]);
+      assert.deepEqual(first, repeated);
+      assert.equal(first.next_on, original.first_on);
+      assert.equal(
+        (await schedule(id, { ...original, amount: "14" })).status,
+        409,
+      );
+      assert.equal(
+        (await schedule(randomUUID(), { ...original, amount: "1.222" })).status,
+        400,
+      );
+      assert.equal((await stop(id, peer)).status, 404);
+      assert.deepEqual((await json(api(recurring, peer))).items, []);
+      assert.equal(
+        (await api(path(secondTenant) + "/recurring", applicant)).status,
+        403,
+      );
+      assert.equal((await stop(id)).status, 204);
+      assert.equal((await stop(id)).status, 204);
+      const due = randomUUID();
+      await json(schedule(due, { ...original, ends_on: original.first_on }));
+      await owner.query(
+        "UPDATE finance_recurring_expenses SET first_on='2024-01-31',next_on='2024-01-31',ends_on='2024-03-31' WHERE workspace_id=$1 AND id=$2",
+        [tenant, due],
+      );
+      const password = randomBytes(32).toString("hex");
+      await owner.query(
+        "CREATE ROLE synthetic_finance_processor LOGIN PASSWORD '" +
+          password +
+          "'",
+      );
+      await owner.query(
+        "GRANT dashboard_finance_processor TO synthetic_finance_processor",
+      );
+      const processorUrl = new URL(cluster.url);
+      processorUrl.username = "synthetic_finance_processor";
+      processorUrl.password = password;
+      const processor = new pg.Pool({ connectionString: processorUrl.href });
+      scenario.after(() => processor.end());
+      await assert.rejects(processor.query("SELECT * FROM expense_drafts"), {
+        code: "42501",
+      });
+      await assert.rejects(
+        runtime.query("SELECT process_finance_recurring_expenses($1)", [
+          tenant,
+        ]),
+        { code: "42501" },
+      );
+      await assert.rejects(
+        processor.query("SELECT process_finance_recurring_expenses($1)", [
+          tenant,
+        ]),
+        { code: "42501" },
+      );
+      await owner.query(
+        "INSERT INTO workspace_finance_processors(workspace_id,processor,expires_at) VALUES($1,'synthetic_finance_processor',now()+interval '1 hour')",
+        [tenant],
+      );
+      await assert.rejects(
+        processor.query("SELECT process_finance_recurring_expenses($1)", [
+          secondTenant,
+        ]),
+        { code: "42501" },
+      );
+      await Promise.all([
+        processor.query("SELECT process_finance_recurring_expenses($1)", [
+          tenant,
+        ]),
+        processor.query("SELECT process_finance_recurring_expenses($1)", [
+          tenant,
+        ]),
+      ]);
+      const worker = spawn(process.execPath, ["services/finance/worker.mjs"], {
+        env: {
+          ...process.env,
+          FINANCE_WORKER_DATABASE_URL: processorUrl.href,
+          FINANCE_WORKER_HEALTH_PORT: "25823",
+          FINANCE_WORKER_INTERVAL_MS: "1000",
+        },
+        stdio: ["ignore", "ignore", "inherit"],
+      });
+      scenario.after(async () => {
+        if (worker.exitCode !== null || worker.signalCode !== null) return;
+        const exited = once(worker, "exit");
+        worker.kill();
+        await exited;
+      });
+      for (let attempt = 0; attempt < 75; attempt++) {
+        assert.equal(worker.exitCode, null);
+        if (
+          (await fetch("http://127.0.0.1:25823/internal/health/ready").then(
+            (response) => response.ok,
+            () => false,
+          )) &&
+          (await list("", applicant, tenant)).items.length === 3
+        )
+          break;
+        await wait(60);
+      }
+      assert.deepEqual(
+        (await list("", applicant, tenant)).items
+          .map(({ spent_on, amount, status }) => [spent_on, amount, status])
+          .sort(),
+        [
+          ["2024-01-31", "12.35", "draft"],
+          ["2024-02-29", "12.35", "draft"],
+          ["2024-03-31", "12.35", "draft"],
+        ],
+      );
+      assert.deepEqual((await list("", peer, tenant)).items, []);
+      assert.equal(
+        (await json(api(recurring, applicant))).items.find(
+          (item) => item.id === due,
+        ).next_on,
+        null,
+      );
+      await owner.query(
+        "UPDATE workspace_finance_processors SET expires_at=now()-interval '1 minute' WHERE workspace_id=$1",
+        [tenant],
+      );
+      await assert.rejects(
+        processor.query("SELECT process_finance_recurring_expenses($1)", [
+          tenant,
+        ]),
+        { code: "42501" },
+      );
     },
   );
   await t.test(

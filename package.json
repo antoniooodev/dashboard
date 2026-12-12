@@ -14,6 +14,7 @@
     "start:invitation-mail-worker": "node services/invitations/worker.mjs",
     "start:meetings-worker": "node services/meetings/worker.mjs",
     "start:storage-worker": "node services/storage/worker.mjs",
+    "start:finance-worker": "node services/finance/worker.mjs",
     "start:web": "next start apps/web",
     "smoke:core": "node scripts/core-release-smoke.mjs",
     "lint": "oxlint apps/api/src apps/web/app scripts services tests",

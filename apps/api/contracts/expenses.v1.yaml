@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma expenses and reimbursement claims
-  version: 1.9.0
+  version: 1.10.0
   description: Private capture, delegated reimbursement claims, category policy, reconciliation and authorized aggregate reports under FIN-01–07 and ADM-08.
 servers:
   - url: /api/v1
@@ -153,6 +153,70 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           { description: The draft revision changed or its claim locked it. }
+  /workspaces/{workspace}/finance/expenses/recurring:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: listRecurringExpenses
+      description: FIN-07. Lists the caller's private recurring expenses and subscriptions.
+      parameters:
+        - in: query
+          name: after
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: A page of up to 40 schedules.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    {
+                      type: array,
+                      items: { $ref: "#/components/schemas/RecurringSchedule" },
+                    }
+                  next: { type: [string, "null"], format: uuid }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /workspaces/{workspace}/finance/expenses/recurring/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Expense"
+    put:
+      operationId: createRecurringExpense
+      description: Creates a private schedule from the first civil date in the saved profile timezone. Replaying a schedule with the same configuration returns its current state. Each due occurrence generates one private draft. Short months use the last valid day and later months use the original day again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecurringInput" }
+      responses:
+        "200":
+          description: Current schedule identifier, next date and stop time.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecurringStatus" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          {
+            description: The schedule identifier was used with different fields.,
+          }
+  /workspaces/{workspace}/finance/expenses/recurring/{id}/stop:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Expense"
+    put:
+      operationId: stopRecurringExpense
+      description: Ends future draft creation for this schedule. Drafts already generated retain their independent history.
+      responses:
+        "204": { description: Schedule stopped. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /workspaces/{workspace}/finance/expenses/categories:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -574,6 +638,31 @@ components:
     ClaimPolicy:
       description: The request does not satisfy workspace Finance policy.
   schemas:
+    RecurringInput:
+      type: object
+      required:
+        [kind, frequency, amount, currency, category, description, first_on]
+      properties:
+        kind: { type: string, enum: [expense, subscription] }
+        frequency: { type: string, enum: [weekly, monthly, yearly] }
+        amount:
+          { type: string, pattern: "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,4})?$" }
+        currency: { $ref: "#/components/schemas/Currency" }
+        category: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: string, minLength: 1, maxLength: 2000 }
+        first_on: { type: string, format: date }
+        ends_on: { type: [string, "null"], format: date }
+    RecurringStatus:
+      type: object
+      required: [id, next_on, stopped_at]
+      properties:
+        id: { type: string, format: uuid }
+        next_on: { type: [string, "null"], format: date }
+        stopped_at: { type: [string, "null"], format: date-time }
+    RecurringSchedule:
+      allOf:
+        - $ref: "#/components/schemas/RecurringInput"
+        - $ref: "#/components/schemas/RecurringStatus"
     CategoryList:
       type: array
       maxItems: 40

@@ -5,6 +5,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  HttpCode,
   HttpException,
   NotFoundException,
   Param,
@@ -348,6 +349,115 @@ export class ExpensesController {
        FROM (SELECT finance_claim_options($1,$2) AS options) claim_policy`,
       (storage) => [storage],
     );
+  }
+
+  @Get("recurring") listRecurringExpenses(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Query("after", new ParseUUIDPipe({ optional: true })) after?: string,
+  ) {
+    return inWorkspace(session(req), workspace, "finance", async (db, user) => {
+      const { rows } = await db.query(
+        `SELECT id,kind,frequency,first_on,ends_on,next_on,trim_scale(amount)::text AS amount,
+                currency,category,description,stopped_at
+         FROM finance_recurring_expenses WHERE workspace_id=$1 AND owner_id=$2
+           AND ($3::uuid IS NULL OR id>$3) ORDER BY id LIMIT 41`,
+        [workspace, user, after ?? null],
+      );
+      return {
+        items: rows.slice(0, 40),
+        next: rows.length > 40 ? rows[39].id : null,
+      };
+    });
+  }
+
+  @Put("recurring/:id") createRecurringExpense(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body()
+    body:
+      | ({
+          kind?: unknown;
+          frequency?: unknown;
+          first_on?: unknown;
+          ends_on?: unknown;
+        } & Record<string, unknown>)
+      | null,
+  ) {
+    const kind = body?.kind;
+    const frequency = body?.frequency;
+    if (kind !== "expense" && kind !== "subscription")
+      throw new BadRequestException("Invalid recurring expense kind");
+    if (
+      frequency !== "weekly" &&
+      frequency !== "monthly" &&
+      frequency !== "yearly"
+    )
+      throw new BadRequestException("Invalid recurring expense frequency");
+    const first = expenseDate(body?.first_on);
+    const ends = body?.ends_on == null ? null : expenseDate(body.ends_on);
+    if (ends && ends < first)
+      throw new BadRequestException("Invalid recurrence dates");
+    const [, amount, currency, category, description] = draftFields({
+      ...body,
+      spent_on: first,
+    });
+    return inWorkspace(session(req), workspace, "finance", async (db, user) => {
+      const fields = [
+        workspace,
+        id,
+        user,
+        kind,
+        frequency,
+        first,
+        ends,
+        amount,
+        currency,
+        category,
+        description,
+      ];
+      await db.query(
+        `INSERT INTO finance_recurring_expenses(workspace_id,id,owner_id,kind,frequency,first_on,ends_on,next_on,amount,currency,category,description,time_zone)
+         SELECT $1,$2,$3,$4,$5,$6,$7,$6,$8,$9,$10,$11,current_setting('TimeZone')
+         WHERE $6::date BETWEEN current_date AND (current_date+interval '1 year')::date
+         ON CONFLICT(workspace_id,id) DO NOTHING`,
+        fields,
+      );
+      const {
+        rows: [schedule],
+      } = await db.query(
+        `SELECT stopped_at, next_on,
+           ROW(kind,frequency,first_on,ends_on,amount,currency,category,description)
+             IS NOT DISTINCT FROM ROW($4::text,$5::text,$6::date,$7::date,$8::numeric,$9::text,$10::text,$11::text) AS matches
+         FROM finance_recurring_expenses WHERE workspace_id=$1 AND id=$2 AND owner_id=$3`,
+        fields,
+      );
+      if (!schedule)
+        throw new BadRequestException(
+          "Recurring expense unavailable for these dates",
+        );
+      if (!schedule.matches)
+        throw new ConflictException("Recurring expense request conflicts");
+      return { id, next_on: schedule.next_on, stopped_at: schedule.stopped_at };
+    });
+  }
+
+  @Put("recurring/:id/stop")
+  @HttpCode(204)
+  async stopRecurringExpense(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    await inWorkspace(session(req), workspace, "finance", async (db, user) => {
+      const result = await db.query(
+        `UPDATE finance_recurring_expenses SET stopped_at=coalesce(stopped_at,clock_timestamp()),next_on=NULL
+         WHERE workspace_id=$1 AND owner_id=$2 AND id=$3`,
+        [workspace, user, id],
+      );
+      if (!result.rowCount) throw new NotFoundException();
+    });
   }
 
   @Get("categories") readCategories(
