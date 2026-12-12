@@ -187,6 +187,28 @@ try {
   const nav = page.getByRole("navigation", { name: "Navigazione principale" });
   const chat = nav.getByRole("button", { name: "Chat", exact: true });
   if (await chat.count()) {
+    const keys = JSON.parse(await readFile(".local/database.json", "utf8"));
+    const chatFixture = new pg.Client({
+      host: "127.0.0.1",
+      port: Number(process.env.PGPORT || 55431),
+      user: "local_owner",
+      password: keys.admin,
+      database: "postgres",
+    });
+    await chatFixture.connect();
+    try {
+      const { rowCount } = await chatFixture.query(
+        `INSERT INTO project_members(workspace_id,project_id,user_id)
+         SELECT p.workspace_id,p.id,m.user_id FROM projects p
+         JOIN memberships m ON m.workspace_id=p.workspace_id
+         JOIN identities i ON i.id=m.user_id AND i.name='Collaboratore demo'
+         WHERE p.workspace_id=$1 AND p.name='Operations hub' ON CONFLICT DO NOTHING`,
+        [selectedWorkspace.id],
+      );
+      assert.equal(rowCount, 1);
+    } finally {
+      await chatFixture.end();
+    }
     await chat.click();
     const opened = page.waitForResponse((response) =>
       /\/api\/chat\/v1\/workspaces\/[^/]+\/threads\/[0-9a-f-]{36}$/.test(
@@ -200,6 +222,19 @@ try {
     assert.equal((await opened).status(), 200);
     const composer = page.getByRole("textbox", { name: "Scrivi un messaggio" });
     await composer.fill("Reazione sintetica di verifica");
+    const mentionSection = page
+      .locator("form.chat-compose details")
+      .filter({ hasText: "Menziona persone" });
+    await mentionSection
+      .getByText("Menziona persone", { exact: true })
+      .press("Enter");
+    await mentionSection
+      .getByRole("searchbox", { name: "Cerca tra i partecipanti" })
+      .fill("Collaboratore");
+    await mentionSection
+      .getByRole("button", { name: "Menziona Collaboratore demo" })
+      .click();
+    await checkAccessibility(page, "Chat mention composer");
     await page.getByRole("button", { name: "Invia", exact: true }).click();
     const entry = page
       .getByRole("log", { name: "Cronologia della conversazione" })
@@ -1132,6 +1167,10 @@ try {
     const trashWorkspace = href.pathname.split("/")[4];
     await retentionAdmin.connect();
     try {
+      await retentionAdmin.query(
+        "INSERT INTO workspace_external_storage(workspace_id) VALUES($1)",
+        [trashWorkspace],
+      );
       const configureRetention = (days) =>
         retentionAdmin.query(
           "UPDATE workspace_storage_policies SET retention_days=$2 WHERE workspace_id=$1",
@@ -1206,6 +1245,65 @@ try {
     await searchFiles.getByLabel("Tipo di risultato").selectOption("files");
     await searchFiles.getByLabel("Cerca nel workspace").fill("verbena");
     await searchFiles.getByRole("link", { name: /guida\.md/ }).waitFor();
+    await page.keyboard.press("Escape");
+    await library
+      .getByRole("button", { name: "Impostazioni cartella" })
+      .click();
+    await library.getByLabel("Visibilità cartella").selectOption("workspace");
+    await library.getByRole("button", { name: "Salva cartella" }).click();
+    await libraryScope.selectOption("workspace");
+    await library
+      .getByRole("button", { name: "Manuali condivisi", exact: true })
+      .click();
+    const externalLinkButton = library.getByRole("button", {
+      name: "Link esterni di guida.md",
+      exact: true,
+    });
+    await externalLinkButton.click();
+    const share = page.getByRole("region", { name: "Condivisione esterna" });
+    const linkResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes("/external-links/") &&
+        response.request().method() === "PUT",
+    );
+    await share
+      .getByRole("button", { name: "Crea link valido per un’ora" })
+      .click();
+    if ((await linkResponse).status() === 428)
+      await share
+        .getByRole("button", { name: "Conferma accesso", exact: true })
+        .click();
+    await share.getByRole("textbox", { name: "Link temporaneo" }).waitFor();
+    await checkAccessibility(page, "File external link");
+    const sharedUrl = await share
+      .getByRole("textbox", { name: "Link temporaneo" })
+      .inputValue();
+    const recipient = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+    });
+    try {
+      const publicPage = await recipient.newPage();
+      await publicPage.goto(sharedUrl);
+      const downloaded = publicPage.waitForEvent("download");
+      await publicPage.getByRole("button", { name: "Scarica file" }).click();
+      assert.equal(
+        await readFile(await (await downloaded).path(), "utf8"),
+        "# Verbena sintetica",
+      );
+      await page.bringToFront();
+      if (!(await share.isVisible())) await externalLinkButton.click();
+      await share
+        .getByRole("button", { name: "Revoca link", exact: true })
+        .click();
+      await share.getByText("Link revocato.", { exact: true }).waitFor();
+      await publicPage.getByRole("button", { name: "Scarica file" }).click();
+      await publicPage
+        .getByRole("alert")
+        .filter({ hasText: "Questo link è scaduto" })
+        .waitFor();
+    } finally {
+      await recipient.close();
+    }
     await page.keyboard.press("Escape");
   }
   await nav.getByRole("button", { name: "Panoramica", exact: true }).click();
