@@ -25,6 +25,7 @@ import { StorageQuotaController } from "./storage-quota.js";
 import {
   ExpenseReceiptsController,
   FolderFilesController,
+  SharedFileDownloadController,
   AttachmentController,
   TaskFilesController,
 } from "./attachments.js";
@@ -105,6 +106,7 @@ import { pool } from "./database.js";
     ExpenseReceiptsController,
     AttachmentController,
     FolderFilesController,
+    SharedFileDownloadController,
     StorageFoldersController,
     StorageUsageController,
     StorageQuotaController,

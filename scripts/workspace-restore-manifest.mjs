@@ -46,6 +46,7 @@ const protectedWorkspaceTables = [
   "project_plan_events",
   "project_plans",
   "project_resource_allocations",
+  "storage_external_links",
   "storage_file_purge_events",
   "storage_quota_levels",
   "storage_quota_notices",
@@ -62,6 +63,7 @@ const protectedWorkspaceTables = [
   "workspace_configuration_templates",
   "workspace_credential_reset_delegations",
   "workspace_draft_templates",
+  "workspace_external_storage",
   "workspace_holding_events",
   "workspace_holding_links",
   "workspace_invitation_mail_delegations",
@@ -116,6 +118,13 @@ const taskPlanningSnapshot = {
   source: `(SELECT workspace_id,id,series_id,series_ordinal,series_size,milestone,estimated_minutes
     FROM public.tasks WHERE series_id IS NOT NULL OR milestone OR estimated_minutes IS NOT NULL)`,
 };
+const externalLinkFilesSnapshot = {
+  table_name: "public.note_attachments (external link state)",
+  scope_column: "workspace_id",
+  source: `(SELECT a.workspace_id,a.id,a.folder_id,a.file_revision,a.external_share_generation,a.ready,a.trashed_at,a.purging
+    FROM public.note_attachments a WHERE EXISTS (SELECT FROM public.storage_external_links l
+      WHERE (l.workspace_id,l.folder_id,l.file_id)=(a.workspace_id,a.folder_id,a.id)))`,
+};
 const offboardedResponsibilities = [
   { kind: "project", table: "projects", authority: "lead_id" },
   { kind: "task", table: "tasks", authority: "assignee_id" },
@@ -135,6 +144,7 @@ const protectedWorkspaceSnapshots = [
   claimedReceiptsSnapshot.table_name,
   calendarSeriesSnapshot.table_name,
   taskPlanningSnapshot.table_name,
+  externalLinkFilesSnapshot.table_name,
   ...offboardedResponsibilities.map(({ table_name }) => table_name),
 ];
 
@@ -226,6 +236,7 @@ export async function captureWorkspaceManifest(
             claimedReceiptsSnapshot,
             calendarSeriesSnapshot,
             taskPlanningSnapshot,
+            externalLinkFilesSnapshot,
             ...offboardedResponsibilities,
           ]
         : scopedTables,
