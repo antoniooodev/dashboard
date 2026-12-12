@@ -7,6 +7,7 @@ import { FileDrop } from "./file-drop";
 import { useIsland } from "./island";
 import { PopoverButton } from "./menu";
 import { FileVersions } from "./file-versions";
+import { FileExternalLinks } from "./file-external-links";
 import { PdfPreview } from "./pdf-preview";
 
 const maxBytes = 2097152;
@@ -78,6 +79,7 @@ export function NoteAttachments({
     [usage, setUsage] = useState<Usage | null>(null),
     [fresh, setFresh] = useState(false),
     [enabled, setEnabled] = useState(false),
+    [externalLinks, setExternalLinks] = useState(false),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [reload, setReload] = useState(0);
@@ -93,13 +95,19 @@ export function NoteAttachments({
   const trash = files.filter((file) => file.trashed_at && canManage(file));
   useEffect(() => {
     const abort = new AbortController();
-    request<{ enabled: boolean; files: Attachment[]; usage?: Usage }>(base, {
+    request<{
+      enabled: boolean;
+      files: Attachment[];
+      usage?: Usage;
+      external_links?: true;
+    }>(base, {
       signal: abort.signal,
     }).then(
       (result) => {
         if (!abort.signal.aborted) {
           setUsage(result.usage ?? null);
           setEnabled(result.enabled);
+          setExternalLinks(Boolean(result.external_links));
           setFiles(result.files);
         }
       },
@@ -108,6 +116,7 @@ export function NoteAttachments({
           setFiles([]);
           setUsage(null);
           setEnabled(false);
+          setExternalLinks(false);
           setMessage("File non disponibili.");
         }
       },
@@ -340,6 +349,14 @@ export function NoteAttachments({
                     key={file.file_revision}
                     filename={file.filename}
                     href={"/api/v1/" + base + "/" + file.id}
+                  />
+                )}
+                {folder && owned && file.ready && externalLinks && (
+                  <FileExternalLinks
+                    name={file.filename}
+                    path={base + "/" + file.id}
+                    disabled={busy}
+                    expire={expire}
                   />
                 )}
                 {folder && owned && file.ready && (

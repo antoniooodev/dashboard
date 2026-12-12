@@ -3739,6 +3739,150 @@ test("FILE-01–07 · folders enforce scope, recover versions, index text and sh
   assert.equal((await save("personal", "read", 6)).status, 200);
   assert.deepEqual(await globalSearch(tokenB, first.id, "amber quince"), []);
 });
+test("FILE-06 · external downloads bind the capability to current access and publication", async () => {
+  if (!process.env.S3_ENDPOINT) return;
+  let token = await signup();
+  const {
+    workspaces: [first, other],
+    account_id: issuer,
+  } = await (await api("me", token)).json();
+  const folderId = randomUUID();
+  const fileId = randomUUID();
+  const folder = `workspaces/${first.id}/storage/folders/${folderId}`;
+  const file = folder + "/files/" + fileId;
+  const links = file + "/external-links";
+  const save = (scope, revision) =>
+    api(folder, token, "PUT", {
+      name: "Synthetic share folder",
+      scope,
+      revision,
+      access_mode: scope === "personal" ? "read" : "edit",
+    });
+  const content = (text) => ({
+    filename: "guide.txt",
+    data: Buffer.from(text).toString("base64"),
+  });
+  const issue = (id = randomUUID(), actor = token) =>
+    api(links + "/" + id, actor, "PUT", { minutes: 45 });
+  const revoke = (id) => api(links + "/" + id, token, "DELETE");
+  const redeem = (url, workspace = first.id, from = origin) =>
+    api(
+      "storage/shared-download",
+      null,
+      "POST",
+      { workspace, token: url.split(".").at(-1) },
+      from,
+    );
+  async function createLink(id) {
+    const response = await issue(id);
+    const body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.match(body.url, /^\/condivisione-file#/);
+    return body;
+  }
+  await client.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [first.id, userB],
+  );
+  assert.equal((await save("workspace", 0)).status, 200);
+  assert.equal(
+    (await api(file, token, "PUT", content("Original shared bytes"))).status,
+    200,
+  );
+  assert.equal((await issue()).status, 404);
+  const credentials = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const owner = new pg.Client({
+    host: "127.0.0.1",
+    port: 24318,
+    database: "postgres",
+    user: "local_owner",
+    password: credentials.admin,
+  });
+  await owner.connect();
+  try {
+    await owner.query(
+      "INSERT INTO workspace_external_storage(workspace_id) VALUES($1)",
+      [first.id],
+    );
+    assert.equal((await issue(randomUUID(), tokenB)).status, 404);
+    await owner.query(
+      "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+      [issuer],
+    );
+    assert.equal((await issue()).status, 428);
+    const confirmed = await api("auth/local/confirm", token, "POST");
+    assert.equal(confirmed.status, 204);
+    token = confirmed.headers.get("set-cookie").split(";")[0];
+    const id = randomUUID();
+    const [left, right] = await Promise.all([issue(id), issue(id)]);
+    const results = await Promise.all([left.json(), right.json()]);
+    assert.deepEqual([left.status, right.status], [200, 200]);
+    assert.equal(results.filter(({ url }) => url).length, 1);
+    const { url } = results.find(({ url }) => url);
+    const download = await redeem(url);
+    assert.equal(download.status, 200);
+    assert.equal(await download.text(), "Original shared bytes");
+    assert.equal(download.headers.get("cache-control"), "private, no-store");
+    assert.equal((await redeem(url, other.id)).status, 404);
+    assert.equal(
+      (await redeem(url, first.id, "http://127.0.0.1:29999")).status,
+      403,
+    );
+    assert.deepEqual(
+      (await (await api(links, token)).json()).items.map(({ id }) => id),
+      [id],
+    );
+    await assert.rejects(
+      client.query("SELECT token_digest FROM storage_external_links"),
+      { code: "42501" },
+    );
+    assert.equal((await revoke(id)).status, 204);
+    assert.equal((await revoke(id)).status, 204);
+    assert.equal((await redeem(url)).status, 404);
+
+    const replaced = await createLink();
+    assert.equal(
+      (
+        await api(file + "/content", token, "PATCH", {
+          ...content("Replacement shared bytes"),
+          revision: 1,
+          upload_id: randomUUID(),
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await redeem(replaced.url)).status, 404);
+    const trashed = await createLink();
+    assert.equal((await api(file, token, "DELETE")).status, 200);
+    assert.equal((await redeem(trashed.url)).status, 404);
+    assert.equal((await api(file + "/restore", token, "POST")).status, 201);
+    assert.equal((await redeem(trashed.url)).status, 404);
+    const expired = await createLink();
+    await owner.query(
+      "UPDATE storage_external_links SET issued_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' WHERE workspace_id=$1 AND id=$2",
+      [first.id, expired.id],
+    );
+    assert.equal((await redeem(expired.url)).status, 404);
+    const withdrawn = await createLink();
+    await owner.query(
+      "DELETE FROM workspace_external_storage WHERE workspace_id=$1",
+      [first.id],
+    );
+    await owner.query(
+      "INSERT INTO workspace_external_storage(workspace_id) VALUES($1)",
+      [first.id],
+    );
+    assert.equal((await redeem(withdrawn.url)).status, 404);
+    const scope = await createLink();
+    assert.equal((await save("personal", 1)).status, 200);
+    assert.equal((await redeem(scope.url)).status, 404);
+    assert.equal((await issue()).status, 404);
+  } finally {
+    await owner.end();
+  }
+});
 test("FILE-05 · delegated retention worker rechecks holds and resumes after interrupted storage deletion", async () => {
   const token = await signup();
   const [home, other] = (await (await api("me", token)).json()).workspaces;
