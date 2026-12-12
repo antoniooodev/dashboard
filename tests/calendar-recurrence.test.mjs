@@ -563,6 +563,66 @@ test("CAL-05 and AC-08 · recurring events preserve local time, permissions and 
         ).status,
         400,
       );
+      const openRule = file(
+        [
+          "BEGIN:VEVENT",
+          "UID:open-weekly-test",
+          "SUMMARY:Synthetic open calendar series",
+          "DTSTART;TZID=Europe/Rome:20270321T100000",
+          "DURATION:PT45M",
+          "RRULE:FREQ=WEEKLY",
+          "END:VEVENT",
+          "",
+        ].join("\r\n"),
+      );
+      const openImport = (from, through, actor = member, ics = openRule) =>
+        api(importPath, actor, "POST", { ics, open_series: { from, through } });
+      assert.equal((await openImport("2027-03-21", "2028-04-04")).status, 400);
+      assert.equal(
+        (await openImport("2027-03-21", "2027-04-04", stranger)).status,
+        403,
+      );
+      assert.deepEqual(
+        await result(openImport("2027-03-21", "2027-04-04"), 201),
+        { created: 3, existing: 0 },
+      );
+      assert.deepEqual(
+        await result(openImport("2027-03-28", "2027-04-11"), 201),
+        { created: 1, existing: 2 },
+      );
+      const openEvents = (
+        await result(api(calendar + "?from=2027-03-21&to=2027-04-11", member))
+      ).filter(({ title }) => title === "Synthetic open calendar series");
+      assert.deepEqual(
+        openEvents.map(({ starts_at }) => starts_at),
+        [
+          "2027-03-21T09:00:00.000Z",
+          "2027-03-28T08:00:00.000Z",
+          "2027-04-04T08:00:00.000Z",
+          "2027-04-11T08:00:00.000Z",
+        ],
+      );
+      assert.ok(
+        openEvents.every(
+          ({ visibility, series_id }) =>
+            visibility === "personal" && !series_id,
+        ),
+      );
+      assert.equal(
+        (await api(calendar + "/" + openEvents[0].id, organizer)).status,
+        404,
+      );
+      assert.equal(
+        (
+          await openImport(
+            "2027-03-28",
+            "2027-04-11",
+            member,
+            openRule.replace("PT45M", "PT60M"),
+          )
+        ).status,
+        409,
+      );
       assert.deepEqual(await result(upload(file(timed)), 201), {
         created: 1,
         existing: 0,

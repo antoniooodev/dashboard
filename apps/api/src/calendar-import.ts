@@ -6,12 +6,14 @@ type ImportInstance = {
   title: string;
   description: string;
   originalDay?: string;
+  position?: string;
   schedule:
     | { kind: "all_day"; event_day: string; last_day: string }
     | { kind: "timed"; starts_at: string; ends_at: string; time_zone: string };
 };
 type ImportGroup = { uid: string; instances: ImportInstance[] };
 type ImportSchedule = ImportInstance["schedule"];
+export type OpenSeriesWindow = { from: string; through: string };
 
 function importedZone(property: ICAL.Property, utc: boolean, fallback: string) {
   const zone = property.getParameter("tzid");
@@ -139,6 +141,8 @@ function recurrenceLocations(
   event: ICAL.Component,
   schedule: ImportSchedule,
   fallback: string,
+  window: OpenSeriesWindow | undefined,
+  earlierExceptions: Set<string>,
 ) {
   const timed = schedule.kind === "timed";
   const points = new Set([timed ? schedule.starts_at : schedule.event_day]);
@@ -152,7 +156,7 @@ function recurrenceLocations(
       !Number.isInteger(rule.interval) ||
       rule.interval < 1 ||
       rule.interval > 30 ||
-      (!rule.count && !rule.until) ||
+      (!rule.count && !rule.until && !window) ||
       (rule.count != null &&
         (!Number.isInteger(rule.count) ||
           rule.count < 1 ||
@@ -160,7 +164,7 @@ function recurrenceLocations(
           rule.until))
     )
       throw new BadRequestException(
-        "ICS recurrence needs a finite end and at most 100 occurrences",
+        "ICS recurrence needs a finite end or an explicit import window",
       );
     if (
       Object.values(rule.parts).reduce(
@@ -194,11 +198,23 @@ function recurrenceLocations(
     const iterator = localRule.iterator(localAnchor);
     let accepted = 0;
     let complete = false;
-    for (let attempt = 0; attempt < 512; attempt++) {
+    for (let attempt = 0; attempt < (window ? 20000 : 512); attempt++) {
       const current = iterator.next();
       if (!current) break;
-      const local = current.toString();
+      if (current.year > 9999 && window) {
+        complete = true;
+        break;
+      }
       if (current.year < 1 || current.year > 9999) throw new RangeError();
+      const local = current.toString();
+      if (window) {
+        const day = local.slice(0, 10);
+        if (day > window.through) {
+          complete = true;
+          break;
+        }
+        if (day < window.from && !earlierExceptions.has(day)) continue;
+      }
       let point: string;
       if (timed) {
         const time = Temporal.PlainDateTime.from(local);
@@ -215,7 +231,11 @@ function recurrenceLocations(
         break;
       }
       points.add(point);
-      if (points.size > 100) break;
+      if (!window && points.size > 100) break;
+      if (window && points.size > 512)
+        throw new BadRequestException(
+          "ICS import window contains too many occurrences",
+        );
       if (++accepted === count) {
         complete = true;
         break;
@@ -235,6 +255,15 @@ function recurrenceLocations(
       .flatMap((property) => dateLocations(property, timed, fallback)),
   );
   return { points: [...points].sort(), excluded };
+}
+
+function originalCivilDay(schedule: ImportSchedule, position: string) {
+  return schedule.kind === "timed"
+    ? Temporal.Instant.from(position)
+        .toZonedDateTimeISO(schedule.time_zone)
+        .toPlainDate()
+        .toString()
+    : position;
 }
 
 function occurrenceSchedule(
@@ -307,6 +336,7 @@ function importGroup(
   uid: string,
   events: ICAL.Component[],
   fallback: string,
+  openSeries: OpenSeriesWindow | undefined,
 ): ImportGroup {
   const masters = events.filter((event) => !event.hasProperty("recurrence-id"));
   if (masters.length !== 1) throw new RangeError();
@@ -323,7 +353,11 @@ function importGroup(
     return { uid, instances: [{ ...content, schedule }] };
   }
   const timed = schedule.kind === "timed";
-  const { points, excluded } = recurrenceLocations(master, schedule, fallback);
+  const rule = master.getFirstPropertyValue("rrule");
+  const window =
+    rule instanceof ICAL.Recur && !rule.count && !rule.until
+      ? openSeries
+      : undefined;
   const overrides = new Map<
     string,
     { event: ICAL.Component; affectsFuture: boolean }
@@ -341,6 +375,20 @@ function importGroup(
     if (!key || overrides.has(key)) throw new RangeError();
     overrides.set(key, { event, affectsFuture });
   }
+  const earlierExceptions = new Set(
+    window
+      ? [...overrides.keys()]
+          .map((key) => originalCivilDay(schedule, key))
+          .filter((day) => day < window.from)
+      : [],
+  );
+  const { points, excluded } = recurrenceLocations(
+    master,
+    schedule,
+    fallback,
+    window,
+    earlierExceptions,
+  );
   const instances: ImportInstance[] = [];
   let activeRange: {
     anchor: string;
@@ -374,12 +422,9 @@ function importGroup(
         : activeRange && activeRange.schedule === null
     )
       continue;
-    const originalDay = timed
-      ? Temporal.Instant.from(position)
-          .toZonedDateTimeISO(schedule.time_zone)
-          .toPlainDate()
-          .toString()
-      : position;
+    const originalDay = originalCivilDay(schedule, position);
+    if (window && (originalDay < window.from || originalDay > window.through))
+      continue;
     let occurrence: ImportSchedule;
     let occurrenceContent = content;
     if (override) {
@@ -409,11 +454,14 @@ function importGroup(
       ...occurrenceContent,
       schedule: occurrence,
       originalDay,
+      ...(window && { position }),
     });
   }
   if (
-    [...overrides.values()].some(
-      ({ event, affectsFuture }) => affectsFuture || !cancelled(event),
+    [...overrides].some(
+      ([position, { event, affectsFuture }]) =>
+        (!window || originalCivilDay(schedule, position) <= window.through) &&
+        (affectsFuture || !cancelled(event)),
     )
   )
     throw new RangeError();
@@ -423,6 +471,7 @@ function importGroup(
 export function importCalendar(
   value: unknown,
   fallback: string,
+  openSeries?: OpenSeriesWindow,
 ): ImportGroup[] {
   if (
     typeof value !== "string" ||
@@ -456,7 +505,7 @@ export function importCalendar(
     const imported = [];
     let count = 0;
     for (const uid of [...groups.keys()].sort()) {
-      const group = importGroup(uid, groups.get(uid)!, fallback);
+      const group = importGroup(uid, groups.get(uid)!, fallback, openSeries);
       count += group.instances.length;
       if (count > 100)
         throw new BadRequestException(

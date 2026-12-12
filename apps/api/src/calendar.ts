@@ -356,8 +356,26 @@ export class CalendarController {
   @Post("import.ics") import(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
-    @Body() body: { ics?: unknown } | null,
+    @Body()
+    body: {
+      ics?: unknown;
+      open_series?: { from?: unknown; through?: unknown };
+    } | null,
   ) {
+    const selection = body?.open_series;
+    const window =
+      selection === undefined
+        ? undefined
+        : {
+            from: civilDay(selection?.from),
+            through: civilDay(selection?.through),
+          };
+    if (
+      window &&
+      (window.through < window.from ||
+        Date.parse(window.through) - Date.parse(window.from) > 365 * 86400000)
+    )
+      throw new BadRequestException("Invalid open calendar series window");
     return inWorkspace(
       session(req),
       workspace,
@@ -366,80 +384,91 @@ export class CalendarController {
         const {
           rows: [{ zone }],
         } = await db.query("SELECT current_setting('TimeZone') AS zone");
-        const groups = importCalendar(body?.ics, zone);
+        const groups = importCalendar(body?.ics, zone, window);
         let created = 0;
         let existing = 0;
         const checkedZones = new Set<string>();
         for (const group of groups) {
-          const events = group.instances.map((event) => ({
+          const parsed = group.instances.map((event) => ({
             title: field(event, "title", 160),
             description: eventDescription(event.description),
             schedule: scheduleInput(event.schedule),
             originalDay: event.originalDay ?? null,
+            ...(event.position && { position: event.position }),
           }));
-          for (const event of events) {
-            if (event.title.includes("\0")) throw new BadRequestException();
-            const eventZone = event.schedule.zone;
-            if (eventZone && !checkedZones.has(eventZone)) {
-              await checkTimeZone(db, eventZone);
-              checkedZones.add(eventZone);
+          const batches = parsed[0].position
+            ? parsed.map((event) => [event])
+            : [parsed];
+          for (const events of batches) {
+            for (const event of events) {
+              if (event.title.includes("\0")) throw new BadRequestException();
+              const eventZone = event.schedule.zone;
+              if (eventZone && !checkedZones.has(eventZone)) {
+                await checkTimeZone(db, eventZone);
+                checkedZones.add(eventZone);
+              }
             }
-          }
-          const first = events[0];
-          const series = events.length > 1;
-          const key = digest("calendar-import:" + group.uid)
-            .slice(0, 32)
-            .replace(
-              /^(........)(....)(....)(....)(............)$/,
-              "$1-$2-$3-$4-$5",
+            const first = events[0];
+            const series = events.length > 1;
+            const key = digest(
+              first.position
+                ? "calendar-import-occurrence:" +
+                    JSON.stringify([group.uid, first.position])
+                : "calendar-import:" + group.uid,
+            )
+              .slice(0, 32)
+              .replace(
+                /^(........)(....)(....)(....)(............)$/,
+                "$1-$2-$3-$4-$5",
+              );
+            const { id, replay } = await reserveCreation(
+              db,
+              workspace,
+              user,
+              "calendar_event",
+              key,
+              series
+                ? ["ics import series", group.uid, JSON.stringify(events)]
+                : [
+                    "ics import",
+                    group.uid,
+                    first.title,
+                    first.description,
+                    JSON.stringify(first.schedule),
+                  ],
             );
-          const { id, replay } = await reserveCreation(
-            db,
-            workspace,
-            user,
-            "calendar_event",
-            key,
-            series
-              ? ["ics import series", group.uid, JSON.stringify(events)]
-              : [
-                  "ics import",
-                  group.uid,
-                  first.title,
-                  first.description,
-                  JSON.stringify(first.schedule),
-                ],
-          );
-          if (replay) {
-            existing += events.length;
-            continue;
-          }
-          for (const [
-            index,
-            { title, description, schedule, originalDay },
-          ] of events.entries()) {
-            await db.query(
-              `INSERT INTO calendar_events(workspace_id,id,organizer_id,title,description,event_day,event_last_day,starts_at,ends_at,time_zone,personal,
+            if (replay) {
+              existing += events.length;
+              continue;
+            }
+            for (const [
+              index,
+              { title, description, schedule, originalDay },
+            ] of events.entries()) {
+              await db.query(
+                `INSERT INTO calendar_events(workspace_id,id,organizer_id,title,description,event_day,event_last_day,starts_at,ends_at,time_zone,personal,
                  series_id,series_ordinal,series_size,series_original_day)
                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,$11,$12,$13,$14)`,
-              [
-                workspace,
-                index === 0 ? id : randomUUID(),
-                user,
-                title,
-                description,
-                schedule.day,
-                schedule.lastDay,
-                schedule.start,
-                schedule.end,
-                schedule.zone,
-                series ? id : null,
-                series ? index + 1 : null,
-                series ? events.length : null,
-                series ? originalDay : null,
-              ],
-            );
+                [
+                  workspace,
+                  index === 0 ? id : randomUUID(),
+                  user,
+                  title,
+                  description,
+                  schedule.day,
+                  schedule.lastDay,
+                  schedule.start,
+                  schedule.end,
+                  schedule.zone,
+                  series ? id : null,
+                  series ? index + 1 : null,
+                  series ? events.length : null,
+                  series ? originalDay : null,
+                ],
+              );
+            }
+            created += events.length;
           }
-          created += events.length;
         }
         return { created, existing };
       },
