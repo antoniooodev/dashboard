@@ -42,22 +42,22 @@
     letter-spacing: var(--tracking-tighter);
     color: var(--color-text);
   }
-  .brand > b {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: var(--radius-sm);
-    background: var(--color-text);
-    color: var(--color-canvas);
+  .brand .logo-mark {
+    flex: none;
   }
-  .brand > b svg {
-    width: 15px;
-    height: 15px;
+  .logo-accent {
+    fill: var(--color-accent);
   }
-  .brand span {
-    margin-left: calc(-1 * var(--space-2));
-    color: var(--color-accent-text);
+  .logo-soft {
+    fill-opacity: 0.55;
+  }
+  .logo-ink {
+    fill: var(--color-text);
+  }
+  .brand-name {
+    font-size: 19px;
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.035em;
   }
   .brand .drawer-close {
     margin-left: auto;
@@ -96,11 +96,9 @@
     line-height: var(--leading-sm);
   }
   .workspace small {
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
-    line-height: var(--leading-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+    color: var(--color-text-muted);
   }
   .workspace > svg {
     color: var(--color-text-muted);
@@ -133,12 +131,10 @@
     min-height: 28px;
     margin: var(--space-5) 0 var(--space-1);
     padding: 0 var(--space-2-5);
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
-    line-height: var(--leading-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
     color: var(--color-text-muted);
+    font-weight: var(--weight-medium);
   }
   .nav-label button {
     display: grid;
@@ -407,12 +403,13 @@
   }
   .dayline {
     margin-bottom: var(--space-1-5);
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
-    line-height: var(--leading-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
     color: var(--color-text-muted);
+    font-weight: var(--weight-medium);
+  }
+  .dayline::first-letter {
+    text-transform: uppercase;
   }
   .page-heading h1 {
     overflow-wrap: anywhere;

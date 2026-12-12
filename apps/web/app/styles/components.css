@@ -261,11 +261,9 @@
     color: var(--color-text-muted);
   }
   .card-header > small {
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
-    line-height: var(--leading-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+    font-weight: var(--weight-medium);
   }
   .card > .tabs:first-child {
     margin: calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad)) 0;
@@ -484,12 +482,10 @@
     border: 1px solid var(--color-border);
   }
   .date-tile small {
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
+    font-size: var(--text-xs);
     line-height: 14px;
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
     color: var(--color-text-muted);
+    font-weight: var(--weight-medium);
   }
   .date-tile b {
     font-size: var(--text-md);
@@ -810,12 +806,9 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
-    line-height: var(--leading-label);
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
     font-weight: var(--weight-regular);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
     color: var(--color-text-muted);
   }
   .metric-icon {

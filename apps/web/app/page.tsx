@@ -37,6 +37,7 @@ import {
 } from "./icons";
 import { MenuButton, MenuItem } from "./menu";
 import { ProjectSwitcher } from "./project-switcher";
+import { Brand } from "./logo";
 import { PropertyChip } from "./composer-ui";
 import {
   ComposerTabs,
@@ -820,12 +821,7 @@ export default function Dashboard() {
   if (auth !== "ready")
     return (
       <main className="entry">
-        <div className="brand">
-          <b>
-            <Layers3 />
-          </b>
-          forma<span>.</span>
-        </div>
+        <Brand />
         {auth === "loading" ? (
           <p role="status">
             <LoaderCircle className="spin" /> Apertura workspace…
@@ -1212,11 +1208,7 @@ export default function Dashboard() {
         aria-label={nav ? "Menu workspace" : undefined}
         className={nav ? "sidebar open" : "sidebar"}
       >
-        <div className="brand">
-          <b>
-            <Layers3 strokeWidth={2.5} />
-          </b>
-          forma<span>.</span>
+        <Brand>
           {nav && (
             <button
               className="drawer-close icon-btn"
@@ -1226,7 +1218,7 @@ export default function Dashboard() {
               <X size={18} />
             </button>
           )}
-        </div>
+        </Brand>
         <div className="workspace">
           <span className="workspace-avatar">
             {active?.name.charAt(0) || "W"}
