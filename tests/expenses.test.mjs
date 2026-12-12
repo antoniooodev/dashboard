@@ -1511,4 +1511,123 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
       assert.equal((await api(claimPath, delegate)).status, 404);
     },
   );
+  await t.test(
+    "FIN-05 · delegated categories apply to new claims and preserve earlier submissions",
+    async () => {
+      const applicant = await signIn();
+      const reviewer = await signIn();
+      const tenant = applicant.workspaces.find(
+        ({ name }) => name === "Studio Atlas",
+      ).id;
+      await owner.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+        [tenant, reviewer.id],
+      );
+      await owner.query(
+        `INSERT INTO finance_workflow_policies(workspace_id,receipt_policy,cost_center_required,allow_cancel,allow_reimbursement)
+       VALUES($1,'none',false,false,false)`,
+        [tenant],
+      );
+      await owner.query(
+        "INSERT INTO finance_allowed_currencies(workspace_id,currency) VALUES($1,'EUR')",
+        [tenant],
+      );
+      await owner.query(
+        `INSERT INTO finance_approver_delegations(workspace_id,user_id,expires_at,can_reimburse)
+       VALUES($1,$2,now()+interval '1 hour',false)`,
+        [tenant, reviewer.id],
+      );
+      const base = path(tenant);
+      const setup = {
+        spent_on: "2020-06-15",
+        amount: "12.5",
+        currency: "EUR",
+        description: "Synthetic category policy",
+      };
+      async function draft(category) {
+        return json(
+          api(base, {
+            ...applicant,
+            method: "POST",
+            key: randomUUID(),
+            body: { ...setup, category },
+          }),
+          201,
+        );
+      }
+      const review = (id, key) =>
+        api(base + "/" + id + "/claim", {
+          ...applicant,
+          method: "POST",
+          key,
+          body: { revision: 1, approver_id: reviewer.id },
+        });
+      const read = (actor) => api(base + "/categories", actor);
+      const save = (actor, revision, categories) =>
+        api(base + "/categories", {
+          ...actor,
+          method: "PUT",
+          body: { revision, categories },
+        });
+      const original = await draft("Legacy category");
+      const originalKey = randomUUID();
+      await json(review(original.id, originalKey), 201);
+      assert.equal((await read(alice)).status, 403);
+      assert.equal((await save(reviewer, 0, ["Training"])).status, 403);
+      await owner.query(
+        `INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at)
+       VALUES($1,$2,'finance',now()+interval '1 hour')
+       ON CONFLICT(workspace_id,user_id,module) DO UPDATE SET expires_at=excluded.expires_at`,
+        [tenant, applicant.id],
+      );
+      await owner.query(
+        "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+        [applicant.id],
+      );
+      assert.equal((await save(applicant, 0, ["Training"])).status, 428);
+      const confirmation = await api("auth/local/confirm", {
+        ...applicant,
+        method: "POST",
+      });
+      assert.equal(confirmation.status, 204);
+      applicant.cookie = confirmation.headers.get("set-cookie").split(";")[0];
+      assert.equal(
+        (await save(applicant, 0, ["Training", " Training "])).status,
+        400,
+      );
+      const [saved, retried] = await Promise.all([
+        json(save(applicant, 0, ["Training"])),
+        json(save(applicant, 0, ["Training"])),
+      ]);
+      assert.deepEqual(saved, {
+        revision: 1,
+        categories: ["Training"],
+        can_manage: true,
+      });
+      assert.deepEqual(retried, saved);
+      assert.deepEqual(await json(read(reviewer)), {
+        ...saved,
+        can_manage: false,
+      });
+      assert.equal((await save(applicant, 0, [])).status, 409);
+      assert.equal(
+        (await json(review(original.id, originalKey), 201)).category,
+        "Legacy category",
+      );
+      const blocked = await draft("Legacy category");
+      assert.equal((await review(blocked.id, randomUUID())).status, 422);
+      const allowed = await draft("Training");
+      assert.equal(
+        (await json(review(allowed.id, randomUUID()), 201)).category,
+        "Training",
+      );
+      await json(save(applicant, 1, []));
+      await json(review(blocked.id, randomUUID()), 201);
+      await owner.query(
+        "DELETE FROM workspace_module_delegations WHERE workspace_id=$1 AND user_id=$2 AND module='finance'",
+        [tenant, applicant.id],
+      );
+      assert.equal((await save(applicant, 2, ["Training"])).status, 403);
+    },
+  );
 });

@@ -205,6 +205,7 @@ export function ExpenseApprovalQueue({
 export function ExpenseClaimDialog({
   target,
   options,
+  categories,
   path,
   formatMoney,
   expire,
@@ -214,6 +215,7 @@ export function ExpenseClaimDialog({
 }: {
   target: ClaimTarget;
   options: ClaimOptions | null;
+  categories: string[];
   path: string;
   formatMoney: FormatMoney;
   expire: () => void;
@@ -400,15 +402,17 @@ export function ExpenseClaimDialog({
   );
   const submissionBlocked = !options?.enabled
     ? "Le richieste di rimborso non sono attive in questo workspace."
-    : options.receipt_policy !== "none" && !options.receipts_available
-      ? "Il caricamento dei giustificativi è al momento non disponibile."
-      : !options.approvers.length
-        ? "Non ci sono approvatori disponibili."
-        : !currencyRule
-          ? "La valuta di questa bozza non è prevista dalla policy."
-          : options.cost_center_required && !options.cost_centers.length
-            ? "Non ci sono centri di costo disponibili."
-            : "";
+    : draft && categories.length > 0 && !categories.includes(draft.category)
+      ? "Modifica la bozza e scegli una categoria ammessa per il rimborso."
+      : options.receipt_policy !== "none" && !options.receipts_available
+        ? "Il caricamento dei giustificativi è al momento non disponibile."
+        : !options.approvers.length
+          ? "Non ci sono approvatori disponibili."
+          : !currencyRule
+            ? "La valuta di questa bozza non è prevista dalla policy."
+            : options.cost_center_required && !options.cost_centers.length
+              ? "Non ci sono centri di costo disponibili."
+              : "";
   const editing = draft && !claim;
   const requireReceipt = editing && options?.receipt_policy === "required";
   const removeReceipts =

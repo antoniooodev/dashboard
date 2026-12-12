@@ -19,6 +19,10 @@ import {
 } from "./expense-claims";
 import type { ClaimOptions, ClaimSummary, ClaimTarget } from "./expense-claims";
 import { ExpenseReport } from "./expense-report";
+import {
+  FinanceCategorySettings,
+  type FinanceCategories,
+} from "./finance-categories";
 
 interface ExpenseFields {
   spent_on: string;
@@ -48,6 +52,14 @@ interface ExpenseList {
 }
 
 const currencies = Intl.supportedValuesOf("currency");
+const defaultCategories = [
+  "Viaggi",
+  "Alloggio",
+  "Vitto",
+  "Materiali",
+  "Software",
+  "Formazione",
+];
 const dateFormat = new Intl.DateTimeFormat("it-IT", {
   dateStyle: "medium",
   timeZone: "UTC",
@@ -67,6 +79,7 @@ export function formatExpenseAmount(amount: string, currency: string) {
 function ExpenseEditor({
   path,
   projects,
+  categories,
   draftId,
   today,
   expire,
@@ -77,6 +90,7 @@ function ExpenseEditor({
 }: {
   path: string;
   projects: ExpenseProject[];
+  categories: string[];
   draftId: string | null;
   today: string;
   expire: () => void;
@@ -317,16 +331,11 @@ function ExpenseEditor({
               />
             </label>
             <datalist id="expense-categories">
-              {[
-                "Viaggi",
-                "Alloggio",
-                "Vitto",
-                "Materiali",
-                "Software",
-                "Formazione",
-              ].map((category) => (
-                <option key={category} value={category} />
-              ))}
+              {(categories.length ? categories : defaultCategories).map(
+                (category) => (
+                  <option key={category} value={category} />
+                ),
+              )}
             </datalist>
             {projects.length > 0 && (
               <PropertyChip
@@ -394,6 +403,8 @@ export function Expenses({
   const [list, setList] = useState<ExpenseList | null>(null);
   const [projects, setProjects] = useState<ExpenseProject[]>([]);
   const [claimOptions, setClaimOptions] = useState<ClaimOptions | null>(null);
+  const [categoryPolicy, setCategoryPolicy] =
+    useState<FinanceCategories | null>(null);
   const [filters, setFilters] = useState(() =>
     startProject
       ? new URLSearchParams({ project_id: startProject }).toString()
@@ -452,6 +463,18 @@ export function Expenses({
       (reason) => {
         if (controller.signal.aborted) return;
         setClaimOptions(null);
+        if (reason instanceof ApiError && reason.status === 401) expire();
+      },
+    );
+    request<FinanceCategories>(path + "/categories", {
+      signal: controller.signal,
+    }).then(
+      (policy) => {
+        if (!controller.signal.aborted) setCategoryPolicy(policy);
+      },
+      (reason) => {
+        if (controller.signal.aborted) return;
+        setCategoryPolicy(null);
         if (reason instanceof ApiError && reason.status === 401) expire();
       },
     );
@@ -722,6 +745,7 @@ export function Expenses({
         )}
         {editor && (
           <ExpenseEditor
+            categories={categoryPolicy?.categories ?? []}
             path={path}
             projects={projects}
             draftId={editor.id}
@@ -751,6 +775,15 @@ export function Expenses({
           revision={refresh}
         />
       )}
+      {categoryPolicy?.can_manage && (
+        <FinanceCategorySettings
+          path={path + "/categories"}
+          policy={categoryPolicy}
+          updated={setCategoryPolicy}
+          reload={reload}
+          expire={expire}
+        />
+      )}
       <ExpenseReport
         path={path}
         today={today}
@@ -765,6 +798,7 @@ export function Expenses({
           }
           expire={expire}
           options={claimOptions}
+          categories={categoryPolicy?.categories ?? []}
           path={path}
           target={claimTarget}
           formatMoney={formatExpenseAmount}

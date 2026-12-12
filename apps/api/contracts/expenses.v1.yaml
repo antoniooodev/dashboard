@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma expenses and reimbursement claims
-  version: 1.8.0
-  description: Private capture, delegated reimbursement claims, manual reconciliation and authorized aggregate reports under FIN-01–04, FIN-06–07 and ADM-08.
+  version: 1.9.0
+  description: Private capture, delegated reimbursement claims, category policy, reconciliation and authorized aggregate reports under FIN-01–07 and ADM-08.
 servers:
   - url: /api/v1
 security:
@@ -153,6 +153,47 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           { description: The draft revision changed or its claim locked it. }
+  /workspaces/{workspace}/finance/expenses/categories:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: readExpenseCategories
+      description: Returns the effective FIN-05 category policy for new claims.
+      responses:
+        "200":
+          description: The current category list and revision with the caller's management capability.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CategoryPolicy" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      operationId: changeExpenseCategories
+      description: Replaces the list after recent MFA and a current Finance module delegation. An empty list permits free-form categories. New submissions must match a listed category exactly. Existing claims retain their stored category.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, categories]
+              properties:
+                revision: { type: integer, minimum: 0 }
+                categories: { $ref: "#/components/schemas/CategoryList" }
+      responses:
+        "200":
+          description: Committed category list and revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CategoryPolicy" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          {
+            description: The category list changed since the requested revision.,
+          }
+        "428": { description: Recent multifactor authentication required. }
   /workspaces/{workspace}/finance/expenses/claim-options:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -533,6 +574,18 @@ components:
     ClaimPolicy:
       description: The request does not satisfy workspace Finance policy.
   schemas:
+    CategoryList:
+      type: array
+      maxItems: 40
+      uniqueItems: true
+      items: { type: string, minLength: 1, maxLength: 120 }
+    CategoryPolicy:
+      type: object
+      required: [revision, categories, can_manage]
+      properties:
+        revision: { type: integer, minimum: 0 }
+        categories: { $ref: "#/components/schemas/CategoryList" }
+        can_manage: { type: boolean }
     Reconciliation:
       type: object
       required: [paid_on, reference]
