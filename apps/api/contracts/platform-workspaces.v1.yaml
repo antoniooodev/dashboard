@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma platform workspace and holding lifecycle
-  version: 1.5.0
+  version: 1.6.0
   description: Delegated workspace and holding operations under WS-01, WS-02, WS-06, OWN-01, OWN-05, OWN-06, AUTH-08 and SEC-07.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
@@ -305,6 +305,53 @@ paths:
       responses:
         "201": { $ref: "#/components/responses/Holding" }
         default: { $ref: "#/components/responses/Rejected" }
+  /platform/holdings/{holding}/resource-report:
+    get:
+      operationId: readHoldingResourceReport
+      description: OWN-07 and SRS §5.12. The current platform Owner needs recent MFA and a current operator grant for the requested active holding. Aggregates include only active linked workspaces with Projects enabled and allocations for active members. Each allocation whose civil dates overlap the inclusive period contributes its full planned minutes.
+      parameters:
+        - in: path
+          name: holding
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: from
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: through
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: A snapshot of aggregate counts and integer minutes as decimal strings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [
+                    holding_id,
+                    from,
+                    through,
+                    as_of,
+                    workspace_count,
+                    allocation_count,
+                    planned_minutes,
+                  ]
+                properties:
+                  holding_id: { type: string, format: uuid }
+                  from: { type: string, format: date }
+                  through: { type: string, format: date }
+                  as_of: { type: string, format: date-time }
+                  workspace_count: { type: string, pattern: "^[0-9]+$" }
+                  allocation_count: { type: string, pattern: "^[0-9]+$" }
+                  planned_minutes: { type: string, pattern: "^[0-9]+$" }
+        "400": { description: Invalid period or more than 366 inclusive days. }
+        "401": { description: Active session required. }
+        "403": { description: Current Owner and target holding grant required. }
+        "404": { description: Holding is unavailable in its current state. }
+        "428": { description: Recent multifactor authentication required. }
   /platform/holdings/{holding}:
     put:
       operationId: changePlatformHolding
@@ -510,6 +557,11 @@ components:
           items: { $ref: "#/components/schemas/Workspace" }
         next: { type: [string, "null"], format: uuid }
         can_create: { type: boolean }
+        can_report:
+          {
+            const: true,
+            description: Available to the current Owner in the Holding console.,
+          }
         can_manage_member_limits:
           {
             const: true,

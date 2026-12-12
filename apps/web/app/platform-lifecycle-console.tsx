@@ -7,6 +7,7 @@ import { FreshLogin } from "./project-team";
 import { WorkspaceHoldingAssignment } from "./workspace-holding-assignment";
 import { WorkspaceConfigurationClone } from "./workspace-configuration-clone";
 import { WorkspaceMemberLimit } from "./workspace-member-limit";
+import { HoldingResourceReport } from "./holding-resource-report";
 
 const copy = {
   workspace: {
@@ -63,6 +64,7 @@ interface WorkspacePage {
   can_create: boolean;
   can_clone?: true;
   can_manage_member_limits?: true;
+  can_report?: true;
 }
 
 function errorStatus(error: unknown) {
@@ -95,6 +97,8 @@ export function PlatformLifecycleConsole({
   const [editing, setEditing] = useState<Workspace | null>(null);
   const [association, setAssociation] = useState<Workspace | null>(null);
   const [cloning, setCloning] = useState<Workspace | null>(null);
+  const [reporting, setReporting] = useState<Workspace | null>(null);
+  const reportButton = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState({ name: "", state: "draft" as State });
   const [createName, setCreateName] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -323,6 +327,20 @@ export function PlatformLifecycleConsole({
                           Duplica configurazione
                         </button>
                       )}
+                      {data.can_report && workspace.state === "active" && (
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={busy || Boolean(editing || reporting)}
+                          aria-label={"Allocazioni di " + workspace.name}
+                          onClick={(event) => {
+                            reportButton.current = event.currentTarget;
+                            setReporting(workspace);
+                          }}
+                        >
+                          Allocazioni
+                        </button>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -339,6 +357,15 @@ export function PlatformLifecycleConsole({
                   ? "Mostra altri workspace"
                   : "Mostra altre holding"}
               </button>
+            )}
+            {reporting && data.can_report && (
+              <HoldingResourceReport
+                holding={reporting}
+                close={() => {
+                  setReporting(null);
+                  requestAnimationFrame(() => reportButton.current?.focus());
+                }}
+              />
             )}
             {editing && (
               <form
