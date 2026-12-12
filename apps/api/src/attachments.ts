@@ -29,7 +29,7 @@ import { createHash } from "node:crypto";
 import { createConnection } from "node:net";
 import type { PoolClient } from "pg";
 import { inWorkspace } from "./database.js";
-import { attachmentContentType } from "./attachment-format.js";
+import { attachmentContentType, isLibraryText } from "./attachment-format.js";
 import { uuid } from "./creation.js";
 import { session } from "./identity.js";
 
@@ -117,10 +117,10 @@ async function scan(bytes: Buffer) {
     });
   });
 }
-function decodeFile(body: { filename: string; data: string }) {
+function decodeFile(body: { filename: string; data: string }, library = false) {
   if (
     typeof body?.filename !== "string" ||
-    !/^[\p{L}\p{N} _().-]{1,116}\.(txt|png|pdf)$/iu.test(body.filename) ||
+    !/^[\p{L}\p{N} _().-]{1,116}\.(txt|png|pdf|md)$/iu.test(body.filename) ||
     typeof body.data !== "string" ||
     body.data.length > 2796204
   )
@@ -132,13 +132,13 @@ function decodeFile(body: { filename: string; data: string }) {
     bytes.toString("base64") !== body.data
   )
     throw new BadRequestException();
-  const contentType = attachmentContentType(body.filename, bytes);
+  const contentType = attachmentContentType(body.filename, bytes, library);
   const digest = createHash("sha256").update(bytes).digest("hex");
   return { bytes, contentType, digest };
 }
 
 function searchableText(filename: string, bytes: Buffer) {
-  if (!filename.toLowerCase().endsWith(".txt")) return null;
+  if (!isLibraryText(filename)) return null;
   return bytes
     .toString("utf8")
     .slice(0, 32768)
@@ -282,7 +282,10 @@ abstract class StoredFilesController {
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: { filename: string; data: string },
   ) {
-    const { bytes, contentType, digest } = decodeFile(body);
+    const { bytes, contentType, digest } = decodeFile(
+      body,
+      this.module === "storage",
+    );
     const token = session(req);
     const ready = await inWorkspace(token, w, this.module, async (db, user) => {
       if (!(await this.access(db, w, page, "upload")))
@@ -720,11 +723,10 @@ export class FolderFilesController extends StoredFilesController {
   ) {
     return inWorkspace(session(req), w, "storage", async (db) => {
       const row = await this.requireActiveFile(db, w, folder, id, true);
-      if (!row.filename.toLowerCase().endsWith(".txt"))
-        throw new BadRequestException();
+      if (!isLibraryText(row.filename)) throw new BadRequestException();
       if (!row.indexed) {
         const { bytes } = await this.readObject(w, folder, row.object_id, row);
-        attachmentContentType(row.filename, bytes);
+        attachmentContentType(row.filename, bytes, true);
         await db.query(
           "UPDATE note_attachments SET search_document=to_tsvector('simple',$3::text) WHERE workspace_id=$1 AND id=$2",
           [w, id, searchableText(row.filename, bytes)],
@@ -779,7 +781,7 @@ export class FolderFilesController extends StoredFilesController {
       body.upload_id.toLowerCase() === id.toLowerCase()
     )
       throw new BadRequestException();
-    const { bytes, contentType, digest } = decodeFile(body);
+    const { bytes, contentType, digest } = decodeFile(body, true);
     const token = session(req);
     const target = async (db: PoolClient) => {
       if (!(await this.access(db, w, folder))) throw new NotFoundException();

@@ -3680,6 +3680,64 @@ test("FILE-01–07 · folders enforce scope, recover versions, index text and sh
   );
   assert.equal((await save("personal", "read", 4)).status, 200);
   assert.equal((await save("workspace", "edit", 3)).status, 409);
+
+  const markdownId = randomUUID();
+  const markdown = files + "/" + markdownId;
+  const markdownBody = (text) => ({
+    filename: "guide.md",
+    data: Buffer.from(text).toString("base64"),
+  });
+  assert.equal(
+    (await api(markdown, token, "PUT", markdownBody("bad\0text"))).status,
+    400,
+  );
+  assert.equal(
+    (await api(markdown, token, "PUT", { filename: "guide.md", data: "/w==" }))
+      .status,
+    400,
+  );
+  const plainText = "# Indigo persimmon\n\nSynthetic Markdown content";
+  assert.equal(
+    (await api(markdown, token, "PUT", markdownBody(plainText))).status,
+    200,
+  );
+  const downloaded = await api(markdown, token);
+  assert.match(downloaded.headers.get("content-disposition"), /^attachment/);
+  assert.equal(await downloaded.text(), plainText);
+  assert.deepEqual(await globalSearch(token, first.id, "indigo persimmon"), [
+    markdownId,
+  ]);
+  assert.deepEqual(
+    await globalSearch(tokenB, first.id, "indigo persimmon"),
+    [],
+  );
+  assert.deepEqual(
+    await globalSearch(token, second.id, "indigo persimmon"),
+    [],
+  );
+  assert.equal((await save("workspace", "read", 5)).status, 200);
+  assert.deepEqual(await globalSearch(tokenB, first.id, "indigo persimmon"), [
+    markdownId,
+  ]);
+  assert.equal(
+    (
+      await api(markdown + "/content", token, "PATCH", {
+        ...markdownBody("# Amber quince"),
+        revision: 1,
+        upload_id: randomUUID(),
+      })
+    ).status,
+    200,
+  );
+  assert.deepEqual(
+    await globalSearch(tokenB, first.id, "indigo persimmon"),
+    [],
+  );
+  assert.deepEqual(await globalSearch(tokenB, first.id, "amber quince"), [
+    markdownId,
+  ]);
+  assert.equal((await save("personal", "read", 6)).status, 200);
+  assert.deepEqual(await globalSearch(tokenB, first.id, "amber quince"), []);
 });
 test("FILE-05 · delegated retention worker rechecks holds and resumes after interrupted storage deletion", async () => {
   const token = await signup();

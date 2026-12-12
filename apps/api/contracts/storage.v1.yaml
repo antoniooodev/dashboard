@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace storage
-  version: 1.7.0
+  version: 1.8.0
   description: Workspace folders, scoped files, quota and retention under FILE-01 through FILE-05, WS-05 and ADM-05/06.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
@@ -204,7 +204,7 @@ paths:
       - $ref: "#/components/parameters/FileId"
     put:
       operationId: indexExistingFolderText
-      description: FILE-07. Requires edit access to a folder containing a published TXT file. Builds an index of the first 32,768 UTF-16 code units from the digest-verified bytes. Repeating the request preserves an existing index.
+      description: FILE-07. Requires edit access to a folder containing a published TXT or Markdown file. Builds a plain-text index of the first 32,768 UTF-16 code units from the digest-verified bytes. Repeating the request preserves an existing index.
       responses:
         "200":
           description: Index available.
@@ -298,7 +298,7 @@ paths:
           schema: { enum: [personal, project, workspace] }
       responses:
         "200":
-          description: Up to 50 currently visible, published files matching the file or folder name or all query terms in indexed TXT content, sorted by file ID.
+          description: Up to 50 currently visible, published files matching the file or folder name or all query terms in indexed TXT or Markdown content, sorted by file ID.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LibraryFilePage" }
@@ -553,7 +553,7 @@ components:
           {
             type: string,
             contentEncoding: base64,
-            description: "UTF-8 text (.txt), PNG (.png), or PDF (.pdf) up to 2 MiB before encoding.",
+            description: "UTF-8 text (.txt or .md), PNG (.png), or PDF (.pdf) up to 2 MiB before encoding. Markdown is scanned and indexed as plain text.",
           }
     Replacement:
       allOf:

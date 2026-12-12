@@ -288,9 +288,19 @@ export function NoteAttachments({
       )}
       {owned && (
         <FileDrop
-          label="Carica un allegato (.txt, .png o .pdf, massimo 2 MiB)"
-          accept=".txt,.png,.pdf,text/plain,image/png,application/pdf"
-          constraints="TXT, PNG o PDF · fino a 2 MiB ciascuno"
+          label={
+            folder
+              ? "Carica un allegato (.txt, .md, .png o .pdf, massimo 2 MiB)"
+              : "Carica un allegato (.txt, .png o .pdf, massimo 2 MiB)"
+          }
+          accept={
+            ".txt,.png,.pdf,text/plain,image/png,application/pdf" +
+            (folder ? ",.md,text/markdown" : "")
+          }
+          constraints={
+            (folder ? "TXT, MD, PNG o PDF" : "TXT, PNG o PDF") +
+            " · fino a 2 MiB ciascuno"
+          }
           compact={!folder}
           disabled={busy}
           onFiles={(list) => void uploadMany(list)}
@@ -353,7 +363,7 @@ export function NoteAttachments({
                   owned &&
                   file.ready &&
                   file.indexed === false &&
-                  /\.txt$/i.test(file.filename) && (
+                  /\.(txt|md)$/i.test(file.filename) && (
                     <button
                       type="button"
                       className="secondary"
