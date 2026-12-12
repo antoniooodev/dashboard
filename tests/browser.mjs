@@ -2783,6 +2783,35 @@ try {
     .getByText("Nessun progetto prerequisito.", { exact: true })
     .waitFor();
   await projectDetails.getByText("Dipendenze", { exact: true }).click();
+  const projectPlanningStepUp = await context.request.post(
+    origin + "/api/v1/auth/local/confirm",
+    { headers: { Origin: origin } },
+  );
+  assert.equal(projectPlanningStepUp.status(), 204);
+  await projectDetails.getByText("Budget e risorse", { exact: true }).click();
+  const projectBudget = projectDetails.getByRole("form", {
+    name: "Budget del progetto",
+  });
+  const budgetAmount = projectBudget.getByLabel("Budget pianificato");
+  await budgetAmount.fill("2750,50");
+  await projectBudget.getByLabel("Valuta ISO").fill("EUR");
+  await projectBudget.getByRole("button", { name: "Salva budget" }).click();
+  await projectDetails
+    .getByText("Pianificazione salvata.", { exact: true })
+    .waitFor();
+  assert.equal(await budgetAmount.inputValue(), "2750.5");
+  const resources = projectDetails.getByRole("region", {
+    name: "Allocazioni del progetto",
+  });
+  const resourceMember = resources.getByLabel("Persona da assegnare");
+  await resourceMember.selectOption({ index: 1 });
+  await resources.getByLabel("Minuti assegnati").fill("240");
+  await resources.getByLabel("Inizio allocazione").fill("2027-04-01");
+  await resources.getByLabel("Fine allocazione").fill("2027-04-04");
+  await resources.getByRole("button", { name: "Salva allocazione" }).click();
+  await resources.getByText(/240 min/).waitFor();
+  await checkAccessibility(page, "Mobile project plan");
+  await projectDetails.getByText("Budget e risorse", { exact: true }).click();
   await projectDetails
     .getByRole("button", { name: "Modifica progetto" })
     .click();

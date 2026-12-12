@@ -152,6 +152,11 @@
     padding: var(--space-3) var(--pad-x);
     border-bottom: 1px solid var(--color-border);
   }
+  .project-planning {
+    display: grid;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+  }
   .project-team-actions {
     display: flex;
     flex-wrap: wrap;

@@ -7,6 +7,7 @@ import type { Request, Response, NextFunction } from "express";
 import { IdentityController, local, origin } from "./identity.js";
 import { DashboardController } from "./dashboard.js";
 import { ProjectsController } from "./projects.js";
+import { ProjectPlanningController } from "./project-planning.js";
 import { CollaborationController } from "./collaboration.js";
 import { NoteSharingController } from "./note-sharing.js";
 import { WorkspaceTeamsController } from "./workspace-teams.js";
@@ -82,6 +83,7 @@ import { pool } from "./database.js";
     PlatformOffboardingDelegationsController,
     DashboardController,
     ProjectsController,
+    ProjectPlanningController,
     TaskLinksController,
     TaskRelationshipsController,
     TaskWorkLogsController,

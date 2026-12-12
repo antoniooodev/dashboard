@@ -731,4 +731,132 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
       );
     },
   );
+  await t.test(
+    "PROJ-05 · planned budget and allocations require live management and fresh authentication",
+    async () => {
+      const plannedProject = await result(
+        api(root + "/projects", author, "POST", {
+          name: "Synthetic budget and allocation project",
+          category: "Synthetic",
+          color: "teal",
+        }),
+        201,
+      );
+      const projectBase = root + "/projects/" + plannedProject.id;
+      const path = projectBase + "/planning";
+      const existing = await result(api(path, author));
+      assert.equal(existing.revision, 0);
+      assert.equal(existing.budget, null);
+      assert.equal((await api(path, peer)).status, 404);
+      assert.equal((await api(path, outsider)).status, 403);
+      await provisioning.query(
+        "UPDATE sessions SET authenticated_at=now()-interval '1 hour' WHERE user_id=$1",
+        [author.id],
+      );
+      const budget = {
+        revision: 0,
+        budget: { amount: "1200.50", currency: "EUR" },
+      };
+      assert.equal((await api(path, author, "PUT", budget)).status, 428);
+      const confirm = await api("auth/local/confirm", author, "POST");
+      assert.equal(confirm.status, 204);
+      const lead = {
+        ...author,
+        cookie: confirm.headers.get("set-cookie").split(";")[0],
+      };
+      const membership = projectBase + "/members/" + peer.id;
+      assert.deepEqual(
+        await result(
+          api(membership, lead, "PUT", { role: "member", version: 0 }),
+        ),
+        { version: 1 },
+      );
+      assert.equal((await api(path, peer)).status, 404);
+      const saved = await result(api(path, lead, "PUT", budget));
+      assert.equal(saved.revision, 1);
+      assert.deepEqual(saved.budget, { amount: "1200.5", currency: "EUR" });
+      assert.deepEqual(await result(api(path, lead, "PUT", budget)), saved);
+      const allocation = {
+        member_id: peer.id,
+        starts_on: "2031-02-01",
+        ends_on: "2031-02-28",
+        minutes: 1200,
+      };
+      assert.equal(
+        (
+          await api(path, lead, "PUT", {
+            revision: 1,
+            allocation: { ...allocation, member_id: outsider.id },
+          })
+        ).status,
+        404,
+      );
+      assert.equal(
+        (
+          await api(path, lead, "PUT", {
+            revision: 1,
+            allocation: { ...allocation, ends_on: "2031-01-31" },
+          })
+        ).status,
+        400,
+      );
+      const changes = await Promise.all([
+        api(path, lead, "PUT", { revision: 1, allocation }),
+        api(path, lead, "PUT", {
+          revision: 1,
+          allocation: { ...allocation, minutes: 90 },
+        }),
+      ]);
+      assert.deepEqual(changes.map(({ status }) => status).sort(), [200, 409]);
+      const updated = await changes.find(({ ok }) => ok).json();
+      assert.equal(updated.revision, 2);
+      assert.equal(
+        updated.roster.find(({ id }) => id === peer.id).allocation.starts_on,
+        "2031-02-01",
+      );
+      assert.deepEqual(
+        await result(
+          api(membership, lead, "PUT", { role: "delegate", version: 1 }),
+        ),
+        { version: 2 },
+      );
+      assert.deepEqual(await result(api(path, peer)), updated);
+      assert.deepEqual(
+        await result(
+          api(membership, lead, "PUT", { role: "member", version: 2 }),
+        ),
+        { version: 3 },
+      );
+      assert.equal((await api(path, peer)).status, 404);
+      assert.deepEqual(
+        await result(
+          api(membership, lead, "PUT", { role: "removed", version: 3 }),
+        ),
+        { version: 4 },
+      );
+      assert.equal(
+        (await result(api(path, lead))).roster.some(({ id }) => id === peer.id),
+        false,
+      );
+      const setup = [author.workspace, plannedProject.id];
+      assert.equal(
+        (
+          await provisioning.query(
+            "SELECT 1 FROM project_resource_allocations WHERE workspace_id=$1 AND project_id=$2",
+            setup,
+          )
+        ).rowCount,
+        0,
+      );
+      assert.equal(
+        (
+          await provisioning.query(
+            "SELECT 1 FROM project_plan_events WHERE workspace_id=$1 AND project_id=$2",
+            setup,
+          )
+        ).rowCount,
+        2,
+      );
+    },
+  );
 });

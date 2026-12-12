@@ -385,6 +385,7 @@ try {
     /\/details$/,
     "/dependencies",
   );
+  const projectPlanning = projectDetails.replace(/\/details$/, "/planning");
   const prerequisiteProject = firstProjects.find((id) => id !== seedProject.id);
   assert.ok(prerequisiteProject);
   const peerProjects = (
@@ -916,6 +917,27 @@ try {
       .status,
     204,
   );
+  const plannedBudget = { amount: "1250.5", currency: "EUR" };
+  assert.equal(
+    (
+      await api(projectPlanning, author, "PUT", {
+        revision: 0,
+        budget: plannedBudget,
+      })
+    ).status,
+    200,
+  );
+  const allocation = await api(projectPlanning, author, "PUT", {
+    revision: 1,
+    allocation: {
+      member_id: accounts[0],
+      starts_on: "2027-01-08",
+      ends_on: "2027-01-15",
+      minutes: 360,
+    },
+  });
+  assert.equal(allocation.status, 200);
+  const currentProjectPlan = await allocation.json();
   await ownerConnection(source, 54511, async (db) => {
     await db.query(
       "INSERT INTO platform_workspace_provisioners(operator_id,expires_at) VALUES($1,now()+interval '1 hour')",
@@ -1701,6 +1723,21 @@ try {
   const planning = "public.tasks (planning metadata)";
   const taskRelationships = "public.task_relationships";
   const projectRelationships = "public.project_dependencies";
+  const projectPlanTables = {
+    "public.project_plan_events": 2,
+    "public.project_plans": 1,
+    "public.project_resource_allocations": 1,
+  };
+  for (const [table, count] of Object.entries(projectPlanTables)) {
+    assert.equal(servingManifest.tables[table].count, count);
+    assert.deepEqual(
+      copiedManifest.tables[table],
+      servingManifest.tables[table],
+    );
+    copiedManifest.tables[table].digest = sha256(
+      "Synthetic project plan fingerprint mismatch " + table,
+    );
+  }
   assert.equal(servingManifest.tables[projectRelationships].count, 1);
   assert.deepEqual(
     copiedManifest.tables[projectRelationships],
@@ -1889,6 +1926,7 @@ try {
     noteMentions,
     delegationRows,
     projectRelationships,
+    ...Object.keys(projectPlanTables),
     taskRelationships,
     vaultDepartures,
     configurationTemplates,
@@ -2062,6 +2100,10 @@ try {
     assert.deepEqual(
       (await details(projectPrerequisites, author)).items.map(({ id }) => id),
       [prerequisiteProject],
+    );
+    assert.deepEqual(
+      await details(projectPlanning, author),
+      currentProjectPlan,
     );
     assert.deepEqual(await details(companyAvailability, author), {
       enabled: true,

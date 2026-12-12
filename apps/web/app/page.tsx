@@ -2749,6 +2749,7 @@ export default function Dashboard() {
             <ProjectDetails
               key={workspace + detailsProjectId}
               teamsPath={"workspaces/" + workspace + "/projects/team-options"}
+              canManage={byId.get(detailsProjectId)?.can_manage === true}
               path={
                 "workspaces/" +
                 workspace +

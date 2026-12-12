@@ -5,6 +5,7 @@ import { ApiError, projectStatusLabels, request } from "./model";
 import type { ProjectDetails as Details } from "./model";
 import { ProjectOverviewPanel } from "./project-overview";
 import { ProjectDependencies } from "./project-dependencies";
+import { ProjectPlanning } from "./project-planning";
 import type { ProjectResource } from "./project-overview";
 import { DraftTemplates, type ProjectTemplateFields } from "./draft-templates";
 import {
@@ -332,6 +333,7 @@ function formatDate(date: string | null) {
 export function ProjectDetails({
   path,
   teamsPath,
+  canManage,
   expire,
   changed,
   openResource,
@@ -340,6 +342,7 @@ export function ProjectDetails({
 }: {
   path: string;
   teamsPath: string;
+  canManage: boolean;
   expire: () => void;
   changed: () => void;
   openResource?: (resource: ProjectResource) => void;
@@ -492,6 +495,12 @@ export function ProjectDetails({
               path={path.replace(/\/details$/, "")}
               expire={expire}
             />
+            {canManage && (
+              <ProjectPlanning
+                path={path.replace(/\/details$/, "/planning")}
+                expire={expire}
+              />
+            )}
           </section>
         ))}
     </>

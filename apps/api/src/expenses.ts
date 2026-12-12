@@ -208,8 +208,7 @@ function expenseCurrency(value: unknown) {
   return value;
 }
 
-function draftFields(body: unknown) {
-  const spentOn = expenseDate(field(body, "spent_on", 10));
+export function exactMoney(body: unknown) {
   const currency = expenseCurrency(field(body, "currency", 3));
   const rawAmount = field(body, "amount", 23);
   const match = /^(0|[1-9]\d{0,17})(?:\.(\d{1,4}))?$/.exec(rawAmount);
@@ -222,6 +221,12 @@ function draftFields(body: unknown) {
   const fraction = match[2]?.replace(/0+$/, "");
   if (match[1] === "0" && !fraction) throw new BadRequestException();
   const amount = fraction ? match[1] + "." + fraction : match[1];
+  return { amount, currency };
+}
+
+function draftFields(body: unknown) {
+  const spentOn = expenseDate(field(body, "spent_on", 10));
+  const { amount, currency } = exactMoney(body);
   const category = field(body, "category", 120);
   const description = field(body, "description", 2000);
   if (
