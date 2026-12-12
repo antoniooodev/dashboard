@@ -7,6 +7,7 @@ import { FileDrop } from "./file-drop";
 import { useIsland } from "./island";
 import { PopoverButton } from "./menu";
 import { FileVersions } from "./file-versions";
+import { PdfPreview } from "./pdf-preview";
 
 const maxBytes = 2097152;
 
@@ -324,8 +325,9 @@ export function NoteAttachments({
                 </small>
               </span>
               <span className="file-actions">
-                {file.ready && /\.(png|txt)$/i.test(file.filename) && (
+                {file.ready && /\.(png|txt|pdf)$/i.test(file.filename) && (
                   <FilePreview
+                    key={file.file_revision}
                     filename={file.filename}
                     href={"/api/v1/" + base + "/" + file.id}
                   />
@@ -528,21 +530,21 @@ function ReplaceFile({
   );
 }
 
-/** Quick look at an image or the start of a text file (layer 2). */
 function FilePreview({ filename, href }: { filename: string; href: string }) {
+  const type = extension(filename);
   return (
     <PopoverButton
       label={"Anteprima di " + filename}
       className="secondary"
       placement="bottom-end"
       panelClassName="file-preview"
-      content={() =>
-        filename.toLowerCase().endsWith(".png") ? (
-          <img src={href} alt={"Anteprima di " + filename} />
-        ) : (
-          <TextPreview href={href} />
-        )
-      }
+      content={() => {
+        if (type === "PNG")
+          return <img src={href} alt={"Anteprima di " + filename} />;
+        if (type === "PDF")
+          return <PdfPreview filename={filename} href={href} />;
+        return <TextPreview href={href} />;
+      }}
     >
       Anteprima
       <span className="visually-hidden">{" di " + filename}</span>

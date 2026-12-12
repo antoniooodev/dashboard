@@ -39,6 +39,7 @@
     "next": "16.4.6",
     "nodemailer": "10.5.0",
     "openid-client": "6.9.0",
+    "pdfjs-dist": "6.5.438",
     "pg": "8.23.1",
     "prosemirror-commands": "1.7.2",
     "prosemirror-history": "1.5.1",

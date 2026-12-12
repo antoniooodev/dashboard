@@ -2762,12 +2762,20 @@
   .float-panel.file-preview {
     width: min(420px, calc(100vw - var(--space-4)));
   }
-  .file-preview img {
+  .file-preview img,
+  .file-preview canvas:not([hidden]) {
     display: block;
     max-width: 100%;
     max-height: 60dvh;
     margin: 0 auto;
     border-radius: var(--radius-md);
+  }
+  .file-preview-pages {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
   .file-preview pre {
     max-height: 50dvh;
