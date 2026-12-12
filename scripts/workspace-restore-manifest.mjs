@@ -7,6 +7,8 @@ const protectedWorkspaceTables = [
   "calendar_resource_changes",
   "calendar_resources",
   "calendar_workspace_availability_sharing",
+  "chat_channel_membership_events",
+  "chat_channels",
   "chat_messages",
   "chat_message_mentions",
   "chat_participants",

@@ -498,7 +498,10 @@ export async function startLocalDatabase(
           create_chat_thread(uuid,text,uuid,text,uuid[]),read_chat_thread(uuid,text,uuid,integer),
           send_chat_message(uuid,text,uuid,uuid,text),mark_chat_read(uuid,text,uuid,integer),
           leave_chat_group(uuid,text,uuid),chat_event_revision(uuid,text),set_chat_reaction(uuid,text,uuid,integer,text,boolean),
-          search_chat_mentions(uuid,text,uuid,text),send_chat_message_with_mentions(uuid,text,uuid,uuid,text,uuid[])
+          search_chat_mentions(uuid,text,uuid,text),send_chat_message_with_mentions(uuid,text,uuid,uuid,text,uuid[]),
+          create_chat_channel(uuid,text,uuid,text,uuid[]),list_chat_with_channels(uuid,text,uuid),
+          read_chat_with_channel(uuid,text,uuid,integer),read_chat_channel_roster(uuid,text,uuid),
+          change_chat_channel_roster(uuid,text,uuid,uuid,boolean,integer)
           TO local_chat_service
       `);
       const { rowCount: provision } = await db.query(

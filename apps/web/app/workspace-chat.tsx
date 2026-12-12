@@ -18,12 +18,15 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { ApiError, request } from "./model";
 import { PopoverButton } from "./menu";
 import { MentionPicker, type MentionRecipient } from "./mention-picker";
+import { FreshLogin } from "./project-team";
+import { ChatChannelRoster } from "./chat-channel-roster";
 
 type Conversation = {
   id: string;
   title: string;
   unread: number;
   is_group: boolean;
+  is_channel?: true;
   project_id: string | null;
   last_seq: number;
 };
@@ -44,8 +47,12 @@ type Message = {
   reactions?: Reaction[];
 };
 type ConversationPage = {
-  thread: Pick<Conversation, "id" | "title" | "is_group" | "project_id"> & {
+  thread: Pick<
+    Conversation,
+    "id" | "title" | "is_group" | "is_channel" | "project_id"
+  > & {
     participants: string[];
+    can_manage_channel?: boolean;
   };
   messages: Message[];
   next: number | null;
@@ -227,6 +234,9 @@ export function WorkspaceChat({
                   {thread.project_id && (
                     <small className="chat-project-label">Progetto</small>
                   )}
+                  {thread.is_channel && (
+                    <small className="chat-project-label">Canale</small>
+                  )}
                 </span>
                 {thread.unread > 0 && (
                   <strong aria-label={thread.unread + " messaggi non letti"}>
@@ -304,6 +314,8 @@ function NewConversation({
   const [people, setPeople] = useState<Person[]>([]);
   const [selected, setSelected] = useState<Person[]>([]);
   const [title, setTitle] = useState("");
+  const [channel, setChannel] = useState(false);
+  const [fresh, setFresh] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef<{ key: string; id: string } | null>(null);
@@ -342,15 +354,16 @@ function NewConversation({
     );
   }
 
-  async function create(event: FormEvent) {
-    event.preventDefault();
+  async function create() {
     if (busy || !selected.length) return;
     const members = selected.map(({ id }) => id).sort();
     const name = title.trim() || null;
-    const key = JSON.stringify([name, members]);
+    if (channel && !name) return;
+    const key = JSON.stringify([name, members, channel]);
     if (pending.current?.key !== key)
       pending.current = { key, id: crypto.randomUUID() };
     setBusy(true);
+    setFresh(false);
     setError("");
     try {
       const result = await request<{ id: string }>(
@@ -361,6 +374,7 @@ function NewConversation({
             id: pending.current.id,
             title: name,
             members,
+            ...(channel && { is_channel: true }),
           }),
         },
         chatPrefix,
@@ -368,6 +382,8 @@ function NewConversation({
       open(result.id);
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) expire();
+      else if (reason instanceof ApiError && reason.status === 428)
+        setFresh(true);
       else
         setError(
           "Impossibile avviare la conversazione. Verifica i partecipanti e riprova.",
@@ -396,27 +412,52 @@ function NewConversation({
           <X size={18} aria-hidden="true" />
         </button>
       </div>
-      <form className="composer-form" onSubmit={(event) => void create(event)}>
+      <form
+        className="composer-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void create();
+        }}
+      >
+        <label>
+          <input
+            type="checkbox"
+            checked={channel}
+            disabled={busy}
+            onChange={(event) => setChannel(event.target.checked)}
+          />{" "}
+          Canale privato
+        </label>
         <label className="composer-title">
-          <span className="visually-hidden">Nome del gruppo</span>
+          <span className="visually-hidden">
+            {channel ? "Nome del canale" : "Nome del gruppo"}
+          </span>
           <input
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             maxLength={100}
-            required={group}
-            placeholder={group ? "Dai un nome al gruppo" : "Nome del gruppo"}
+            required={group || channel}
+            placeholder={
+              channel
+                ? "Nome del canale"
+                : group
+                  ? "Dai un nome al gruppo"
+                  : "Nome del gruppo"
+            }
           />
         </label>
         <p className="composer-note">
-          {selected.length === 0
-            ? "Scegli una persona per un messaggio diretto, o più persone per un gruppo."
-            : group
-              ? "Gruppo di " +
-                (selected.length + 1) +
-                " persone, te compreso: il nome è obbligatorio."
-              : "Messaggio diretto con " +
-                selected[0].name +
-                ". Il nome è facoltativo."}
+          {channel
+            ? "Scegli chi può accedere al canale e alla sua cronologia."
+            : selected.length === 0
+              ? "Scegli una persona per un messaggio diretto, o più persone per un gruppo."
+              : group
+                ? "Gruppo di " +
+                  (selected.length + 1) +
+                  " persone, te compreso: il nome è obbligatorio."
+                : "Messaggio diretto con " +
+                  selected[0].name +
+                  ". Il nome è facoltativo."}
         </p>
         <fieldset className="composer-people chat-people">
           <legend>
@@ -502,9 +543,17 @@ function NewConversation({
             type="submit"
             disabled={busy || selected.length === 0 || (group && !title.trim())}
           >
-            Avvia conversazione
+            {channel ? "Crea canale" : "Avvia conversazione"}
           </button>
         </footer>
+        {fresh && (
+          <FreshLogin
+            membership
+            newTab
+            description="Conferma l’accesso e crea di nuovo il canale."
+            confirmed={() => void create()}
+          />
+        )}
       </form>
     </div>
   );
@@ -810,16 +859,35 @@ function ConversationView({
             <p>{data.thread.participants.join(", ")}</p>
           )}
         </div>
-        {data?.thread.is_group && !confirmLeave && (
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy}
-            onClick={() => setConfirmLeave(true)}
+        {data?.thread.can_manage_channel && (
+          <PopoverButton
+            label="Gestisci partecipanti del canale"
+            placement="bottom-end"
+            content={() => (
+              <ChatChannelRoster
+                base={base}
+                thread={thread}
+                prefix={chatPrefix}
+                expire={expire}
+                changed={refresh}
+              />
+            )}
           >
-            Esci dal gruppo
-          </button>
+            Partecipanti
+          </PopoverButton>
         )}
+        {data?.thread.is_group &&
+          !data.thread.can_manage_channel &&
+          !confirmLeave && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => setConfirmLeave(true)}
+            >
+              {data.thread.is_channel ? "Esci dal canale" : "Esci dal gruppo"}
+            </button>
+          )}
       </div>
       {!live && (
         <p className="chat-status" role="status">
@@ -828,7 +896,11 @@ function ConversationView({
       )}
       {confirmLeave && (
         <div className="chat-confirm">
-          <p>Uscire da questa conversazione di gruppo?</p>
+          <p>
+            {data?.thread.is_channel
+              ? "Uscire da questo canale?"
+              : "Uscire da questa conversazione di gruppo?"}
+          </p>
           <button
             type="button"
             className="secondary"

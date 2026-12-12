@@ -44,7 +44,13 @@ async function checkDatabase() {
       AND NOT has_table_privilege(current_user,'public.chat_messages','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_reactions','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_message_mentions','SELECT,INSERT,UPDATE,DELETE')
-      AND has_function_privilege(current_user,'public.list_chat_threads(uuid,text,uuid)','EXECUTE')
+      AND NOT has_table_privilege(current_user,'public.chat_channels','SELECT,INSERT,UPDATE,DELETE')
+      AND NOT has_table_privilege(current_user,'public.chat_channel_membership_events','SELECT,INSERT,UPDATE,DELETE')
+      AND has_function_privilege(current_user,'public.list_chat_with_channels(uuid,text,uuid)','EXECUTE')
+      AND has_function_privilege(current_user,'public.read_chat_with_channel(uuid,text,uuid,integer)','EXECUTE')
+      AND has_function_privilege(current_user,'public.create_chat_channel(uuid,text,uuid,text,uuid[])','EXECUTE')
+      AND has_function_privilege(current_user,'public.read_chat_channel_roster(uuid,text,uuid)','EXECUTE')
+      AND has_function_privilege(current_user,'public.change_chat_channel_roster(uuid,text,uuid,uuid,boolean,integer)','EXECUTE')
       AND has_function_privilege(current_user,'public.chat_event_revision(uuid,text)','EXECUTE')
       AND has_function_privilege(current_user,'public.set_chat_reaction(uuid,text,uuid,integer,text,boolean)','EXECUTE')
       AND has_function_privilege(current_user,'public.search_chat_mentions(uuid,text,uuid,text)','EXECUTE')
@@ -59,7 +65,14 @@ const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const app = express();
 const stop = new AbortController();
 let activeStreams = 0;
-const errors = { PT400: 400, PT401: 401, 42501: 403, PT404: 404, PT409: 409 };
+const errors = {
+  PT400: 400,
+  PT401: 401,
+  42501: 403,
+  PT404: 404,
+  PT409: 409,
+  PT428: 428,
+};
 app.disable("x-powered-by");
 app.use((_req, res, next) => {
   res.set({
@@ -123,7 +136,7 @@ app.get(prefix + "/threads", async (req, res) => {
   const rows = await chat(
     req,
     res,
-    "SELECT list_chat_threads($1,$2,$3) AS result",
+    "SELECT list_chat_with_channels($1,$2,$3) AS result",
     [before ?? null],
   );
   res.json({
@@ -149,10 +162,12 @@ app.get(prefix + "/members", async (req, res) => {
   });
 });
 app.post(prefix + "/threads", async (req, res) => {
-  const { id, title = null, members } = req.body ?? {};
+  const { id, title = null, members, is_channel = false } = req.body ?? {};
   if (
     typeof id !== "string" ||
     !uuid.test(id) ||
+    typeof is_channel !== "boolean" ||
+    (is_channel && title === null) ||
     (title !== null &&
       (typeof title !== "string" ||
         title.length > 100 ||
@@ -167,7 +182,9 @@ app.post(prefix + "/threads", async (req, res) => {
   const thread = await chat(
     req,
     res,
-    "SELECT create_chat_thread($1,$2,$3,$4,$5) AS result",
+    is_channel
+      ? "SELECT create_chat_channel($1,$2,$3,$4,$5) AS result"
+      : "SELECT create_chat_thread($1,$2,$3,$4,$5) AS result",
     [id, title, members],
   );
   res.status(201).json({ id: thread });
@@ -188,7 +205,7 @@ app.get(prefix + "/threads/:thread", async (req, res) => {
   const { thread, messages } = await chat(
     req,
     res,
-    "SELECT read_chat_thread($1,$2,$3,$4) AS result",
+    "SELECT read_chat_with_channel($1,$2,$3,$4) AS result",
     [req.params.thread, before ?? null],
   );
   res.json({
@@ -197,6 +214,38 @@ app.get(prefix + "/threads/:thread", async (req, res) => {
     next: messages.length > 50 ? messages[49].seq : null,
   });
 });
+app.get(prefix + "/threads/:thread/channel-members", async (req, res) => {
+  res.json(
+    await chat(
+      req,
+      res,
+      "SELECT read_chat_channel_roster($1,$2,$3) AS result",
+      [req.params.thread],
+    ),
+  );
+});
+app.put(
+  prefix + "/threads/:thread/channel-members/:member",
+  async (req, res) => {
+    const { present, revision } = req.body ?? {};
+    if (
+      !uuid.test(req.params.member) ||
+      typeof present !== "boolean" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision > 2147483647
+    )
+      return res.sendStatus(400);
+    res.json(
+      await chat(
+        req,
+        res,
+        "SELECT change_chat_channel_roster($1,$2,$3,$4,$5,$6) AS result",
+        [req.params.thread, req.params.member, present, revision],
+      ),
+    );
+  },
+);
 app.get(prefix + "/threads/:thread/mention-options", async (req, res) => {
   const search = req.query.q;
   if (
