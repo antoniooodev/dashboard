@@ -1363,11 +1363,12 @@ try {
       );
       await page.bringToFront();
       if (!(await share.isVisible())) {
-        if (!(await externalLinkButton.isVisible())) {
-          await library
-            .getByRole("button", { name: "Manuali condivisi", exact: true })
-            .click();
-        }
+        await page.goto(origin + "/?w=" + selectedWorkspace.id);
+        await nav.getByRole("button", { name: "File", exact: true }).click();
+        await libraryScope.selectOption("workspace");
+        await library
+          .getByRole("button", { name: "Manuali condivisi", exact: true })
+          .click();
         await externalLinkButton.click();
       }
       await share
