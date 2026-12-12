@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, request } from "./model";
-import { CircleDot, Copy, Mail } from "lucide-react";
+import { CircleDot, Copy, Mail } from "./icons";
 import { PropertyChip } from "./composer-ui";
 import { FreshLogin } from "./project-team";
 

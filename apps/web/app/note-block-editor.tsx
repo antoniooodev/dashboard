@@ -1,6 +1,6 @@
 import "prosemirror-view/style/prosemirror.css";
 import "prosemirror-tables/style/tables.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditorState, TextSelection, type Command } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { baseKeymap, setBlockType, wrapIn } from "prosemirror-commands";
@@ -22,20 +22,24 @@ import {
   noteSchema as schema,
   validNoteLink,
 } from "../../api/src/note-document";
+import { changedNoteBlocks } from "./note-block-merge";
 
 export default function NoteBlockEditor({
   initial,
   readOnly,
   onEdit,
+  incoming,
 }: {
   initial: object;
   readOnly: boolean;
   onEdit: (blocks: object, text: string) => void;
+  incoming?: object;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const first = useRef(initial);
   const notify = useRef(onEdit);
+  const initialReadOnly = useRef(readOnly);
   // Block menu opened by typing "/" at the start of an empty block.
   const [slash, setSlash] = useState<{
     query: string;
@@ -77,9 +81,9 @@ export default function NoteBlockEditor({
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": "Contenuto a blocchi",
-        "aria-readonly": String(readOnly),
+        "aria-readonly": String(initialReadOnly.current),
       },
-      editable: () => !readOnly,
+      editable: () => !initialReadOnly.current,
       handleKeyDown(_, event) {
         const menu = slashState.current;
         if (!menu.open || !menu.count) return false;
@@ -113,7 +117,10 @@ export default function NoteBlockEditor({
             left: box.left,
           });
         } else setSlash(null);
-        if (result.transactions.some((t) => t.docChanged)) {
+        if (
+          !tr.getMeta("noteRemoteUpdate") &&
+          result.transactions.some((t) => t.docChanged)
+        ) {
           const doc = result.state.doc;
           notify.current(
             doc.toJSON(),
@@ -127,7 +134,39 @@ export default function NoteBlockEditor({
       view.current = null;
       editor.destroy();
     };
+  }, []);
+  useEffect(() => {
+    view.current?.setProps({
+      attributes: {
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-label": "Contenuto a blocchi",
+        "aria-readonly": String(readOnly),
+      },
+      editable: () => !readOnly,
+    });
   }, [readOnly]);
+  useLayoutEffect(() => {
+    const editor = view.current;
+    if (!editor || !incoming) return;
+    const current = editor.state.doc;
+    const latest = schema.nodeFromJSON(incoming);
+    if (current.eq(latest)) return;
+    const change = changedNoteBlocks(current, latest);
+    let from = 0;
+    let to = 0;
+    for (let index = 0; index < change.to; index++) {
+      const size = current.child(index).nodeSize;
+      if (index < change.from) from += size;
+      to += size;
+    }
+    editor.dispatch(
+      editor.state.tr
+        .replaceWith(from, to, change.blocks)
+        .setMeta("noteRemoteUpdate", true)
+        .setMeta("addToHistory", false),
+    );
+  }, [incoming]);
   function run(command: Command) {
     const editor = view.current;
     if (!editor || readOnly) return;

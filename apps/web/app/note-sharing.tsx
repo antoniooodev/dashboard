@@ -9,6 +9,7 @@ interface Audience {
   scope: string;
   revision: number;
   readers: string[];
+  editors: string[];
   project_id: string | null;
   team_id: string | null;
 }
@@ -28,9 +29,11 @@ const labels = {
 export function NoteSharing({
   path,
   expire,
+  changed,
 }: {
   path: string;
   expire: () => void;
+  changed?: (canCollaborate: boolean) => void;
 }) {
   const [settings, setSettings] = useState<Settings | null>(null),
     [draft, setDraft] = useState<Audience | null>(null),
@@ -69,6 +72,7 @@ export function NoteSharing({
       });
       setDraft(saved);
       setSettings((s) => s && { ...s, access: saved });
+      changed?.(saved.editors.length > 0);
       setStatus("Permessi salvati.");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) expire();
@@ -87,7 +91,7 @@ export function NoteSharing({
   }
   return (
     <fieldset disabled={busy}>
-      <legend>Condivisione in lettura</legend>
+      <legend>Accesso alla pagina</legend>
       {draft && settings && (
         <>
           <label>
@@ -100,6 +104,7 @@ export function NoteSharing({
                   ...draft,
                   scope: e.target.value,
                   readers: [],
+                  editors: [],
                   project_id: null,
                   team_id: null,
                 });
@@ -125,21 +130,49 @@ export function NoteSharing({
               <select
                 multiple
                 value={draft.readers}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const readers = Array.from(
+                    e.target.selectedOptions,
+                    (o) => o.value,
+                  );
                   setDraft({
                     ...draft,
-                    readers: Array.from(
-                      e.target.selectedOptions,
-                      (o) => o.value,
-                    ),
-                  })
-                }
+                    readers,
+                    editors: draft.editors.filter((id) => readers.includes(id)),
+                  });
+                }}
               >
                 {settings.people.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
                 ))}
+              </select>
+            </label>
+          )}
+          {draft.scope === "named" && draft.readers.length > 0 && (
+            <label>
+              Persone che possono modificare
+              <select
+                multiple
+                value={draft.editors}
+                onChange={(event) => {
+                  setDraft({
+                    ...draft,
+                    editors: Array.from(
+                      event.target.selectedOptions,
+                      (option) => option.value,
+                    ),
+                  });
+                }}
+              >
+                {settings.people
+                  .filter(({ id }) => draft.readers.includes(id))
+                  .map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
               </select>
             </label>
           )}

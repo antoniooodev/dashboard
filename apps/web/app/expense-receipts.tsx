@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, request } from "./model";
 import { FileDrop } from "./file-drop";
-import { Camera } from "lucide-react";
+import { Camera } from "./icons";
 import { photoToPng } from "./photo-receipt";
 
 interface Receipt {

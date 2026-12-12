@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { CalendarDays, Clock, Globe, Sun } from "lucide-react";
+import { CalendarDays, Clock, Globe, Sun } from "./icons";
 import { PropertyChip } from "./composer-ui";
 import { Temporal } from "@js-temporal/polyfill";
 import type { CalendarEvent } from "./model";

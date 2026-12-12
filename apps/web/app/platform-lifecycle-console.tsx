@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "./icons";
 import { ApiError, request } from "./model";
 import { FreshLogin } from "./project-team";
 import { WorkspaceHoldingAssignment } from "./workspace-holding-assignment";
 import { WorkspaceConfigurationClone } from "./workspace-configuration-clone";
+import { WorkspaceMemberLimit } from "./workspace-member-limit";
 
 const copy = {
   workspace: {
@@ -61,6 +62,7 @@ interface WorkspacePage {
   next: string | null;
   can_create: boolean;
   can_clone?: true;
+  can_manage_member_limits?: true;
 }
 
 function errorStatus(error: unknown) {
@@ -405,6 +407,9 @@ export function PlatformLifecycleConsole({
                   </button>
                 </fieldset>
               </form>
+            )}
+            {editing && data.can_manage_member_limits && (
+              <WorkspaceMemberLimit key={editing.id} workspace={editing.id} />
             )}
             {association && (
               <WorkspaceHoldingAssignment

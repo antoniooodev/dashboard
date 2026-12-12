@@ -9,7 +9,7 @@ export async function openRecoveryEmail(browser, origin, token) {
   });
   try {
     await context.addCookies([
-      { name: "forma_session", url: origin, value: token, secure: true },
+      { name: "__Host-forma_session", url: origin, value: token, secure: true },
     ]);
     const page = await context.newPage();
     const profileResponse = page.waitForResponse(
@@ -93,7 +93,7 @@ export async function verifyRecoveryEmailInBrowser({
     await recovery.waitFor();
     const session = await context.cookies(origin);
     assert.equal(
-      session.find((cookie) => cookie.name === "forma_session")?.value,
+      session.find((cookie) => cookie.name === "__Host-forma_session")?.value,
       token,
     );
     console.log(

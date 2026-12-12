@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronRight } from "./icons";
 import { ApiError, request, scheduleLabel, type CalendarEvent } from "./model";
 
 type Reminder = Pick<

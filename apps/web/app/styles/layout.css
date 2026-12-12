@@ -42,22 +42,22 @@
     letter-spacing: var(--tracking-tighter);
     color: var(--color-text);
   }
-  .brand > b {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: var(--radius-sm);
-    background: var(--color-text);
-    color: var(--color-canvas);
+  .brand .logo-mark {
+    flex: none;
   }
-  .brand > b svg {
-    width: 15px;
-    height: 15px;
+  .logo-accent {
+    fill: var(--color-accent);
   }
-  .brand span {
-    margin-left: calc(-1 * var(--space-2));
-    color: var(--color-accent-text);
+  .logo-soft {
+    fill-opacity: 0.55;
+  }
+  .logo-ink {
+    fill: var(--color-text);
+  }
+  .brand-name {
+    font-size: 19px;
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.035em;
   }
   .brand .drawer-close {
     margin-left: auto;
@@ -96,11 +96,9 @@
     line-height: var(--leading-sm);
   }
   .workspace small {
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
-    line-height: var(--leading-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+    color: var(--color-text-muted);
   }
   .workspace > svg {
     color: var(--color-text-muted);
@@ -116,12 +114,12 @@
   .workspace-avatar {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 32px;
+    height: 32px;
     flex: none;
-    border-radius: var(--radius-sm);
-    background: var(--color-text);
-    color: var(--color-canvas);
+    border-radius: var(--radius-md);
+    background: var(--color-accent-soft);
+    color: var(--color-accent-text);
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
   }
@@ -133,12 +131,10 @@
     min-height: 28px;
     margin: var(--space-5) 0 var(--space-1);
     padding: 0 var(--space-2-5);
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
-    line-height: var(--leading-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
     color: var(--color-text-muted);
+    font-weight: var(--weight-medium);
   }
   .nav-label button {
     display: grid;
@@ -158,8 +154,43 @@
   }
 
   .sidebar nav {
+    position: relative;
     display: grid;
-    gap: 1px;
+    gap: 2px;
+  }
+  /* Section names inside the main navigation. */
+  .nav-group {
+    display: flex;
+    align-items: flex-end;
+    min-height: 30px;
+    padding: var(--space-3) var(--space-2-5) var(--space-1);
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+    font-weight: var(--weight-medium);
+    color: var(--color-text-muted);
+  }
+  /* One highlight slides to the current page; script sets its position. */
+  .nav-indicator {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--nav-h, 0px);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    box-shadow:
+      var(--shadow-xs),
+      0 0 0 1px var(--color-border);
+    opacity: 0;
+    transform: translateY(var(--nav-y, 0px));
+    pointer-events: none;
+    transition:
+      transform var(--dur-pop) var(--ease-spring),
+      height var(--dur-base) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out);
+  }
+  .sidebar nav[data-indicator] .nav-indicator {
+    opacity: 1;
   }
   .sidebar nav :is(button, a),
   .side-bottom > :is(button, a) {
@@ -179,14 +210,16 @@
       background-color var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
   }
+  .sidebar nav :is(button, a) {
+    position: relative;
+  }
   .sidebar nav :is(button, a) svg,
   .side-bottom > :is(button, a) svg {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     flex: none;
     color: var(--color-text-muted);
   }
-  .nav-short,
   .rail-create,
   .rail-project,
   .rail-theme,
@@ -209,12 +242,17 @@
     color: var(--color-text);
   }
   .sidebar nav button[aria-current="page"] {
-    background: var(--color-surface-hover);
     color: var(--color-text);
     font-weight: var(--weight-medium);
   }
+  .sidebar nav:not([data-indicator]) button[aria-current="page"] {
+    background: var(--color-surface-hover);
+  }
+  .sidebar nav[data-indicator] button[aria-current="page"]:hover {
+    background: transparent;
+  }
   .sidebar nav button[aria-current="page"] svg {
-    color: var(--color-text);
+    color: var(--color-accent-text);
   }
   .sidebar nav button:disabled {
     opacity: 0.5;
@@ -407,12 +445,13 @@
   }
   .dayline {
     margin-bottom: var(--space-1-5);
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
-    line-height: var(--leading-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
     color: var(--color-text-muted);
+    font-weight: var(--weight-medium);
+  }
+  .dayline::first-letter {
+    text-transform: uppercase;
   }
   .page-heading h1 {
     overflow-wrap: anywhere;
@@ -471,220 +510,226 @@
   }
 
   /*
-   * Strati shell (841px and wider): an icon rail on the canvas (layer 0) and
-   * the page in an inset, rounded sheet (layer 1) that scrolls on its own.
-   * The drawer below 841px keeps the full labelled navigation.
+   * Desktop shell (841px and wider): a labelled sidebar on the canvas
+   * (layer 0) and the page in an inset, rounded sheet (layer 1) that scrolls
+   * on its own. Below 841px the same sidebar becomes the drawer.
    */
   @media (min-width: 841px) {
     .shell {
-      grid-template-columns: var(--rail-w) minmax(0, 1fr);
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
       height: 100dvh;
       overflow: hidden;
       background: var(--color-canvas);
     }
     .sidebar {
-      align-items: center;
-      gap: 2px;
-      width: var(--rail-w);
-      padding: var(--space-3) var(--space-1-5);
+      gap: var(--space-1);
+      padding: var(--space-3);
       overflow-x: hidden;
       background: transparent;
       border-right: 0;
     }
-    .sidebar .brand,
     .sidebar .nav-label,
     .sidebar .project-nav {
       display: none;
     }
-    .workspace {
-      justify-content: center;
-      width: 44px;
-      min-height: 44px;
-      padding: 0;
-      margin-bottom: var(--space-1);
-    }
-    .workspace > div,
-    .workspace > svg {
-      display: none;
-    }
-    .workspace-avatar {
-      width: 34px;
-      height: 34px;
-      border-radius: var(--radius-lg);
-    }
     .rail-create,
+    .rail-project,
     .rail-theme,
     .rail-account {
-      display: grid;
-      place-items: center;
+      display: flex;
+      align-items: center;
       flex: none;
     }
     .rail-create {
-      width: 44px;
-      height: 36px;
-      margin-bottom: var(--space-3);
-      border-radius: var(--radius-lg);
-      color: var(--color-text);
-      background: var(--color-surface-hover);
-      transition: background-color var(--dur-fast) var(--ease-out);
+      gap: var(--space-2);
+      height: var(--control-h-lg);
+      margin: var(--space-2) 0 var(--space-1);
+      padding: 0 var(--space-3);
+      border-radius: var(--radius-md);
+      font-size: var(--text-base);
+      font-weight: var(--weight-medium);
+      color: var(--color-accent-contrast);
+      background: var(--color-accent);
+      box-shadow: var(--highlight-inset), var(--shadow-xs);
+      transition:
+        background-color var(--dur-fast) var(--ease-out),
+        transform var(--dur-press) var(--ease-out);
     }
     .rail-create:hover,
     .rail-create[aria-expanded="true"] {
-      color: var(--color-accent-contrast);
-      background: var(--color-accent);
+      background: var(--color-accent-hover);
     }
-    .sidebar nav {
-      width: 100%;
-      gap: 2px;
+    .rail-create:active {
+      transform: scale(0.98);
     }
-    .sidebar nav button {
-      position: relative;
-      flex-direction: column;
-      justify-content: center;
-      gap: 4px;
-      min-height: 52px;
-      padding: var(--space-1-5) 0;
-      border-radius: var(--radius-lg);
-      text-align: center;
-      color: var(--color-text-muted);
-    }
-    .sidebar nav button svg {
-      width: 18px;
-      height: 18px;
-      color: currentColor;
-    }
-    .sidebar nav button[aria-current="page"] {
-      font-weight: var(--weight-regular);
-    }
-    .nav-text {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-    .nav-short {
-      display: block;
-      max-width: 100%;
-      overflow: hidden;
-      font-size: var(--text-label);
-      line-height: var(--leading-label);
-      white-space: nowrap;
-      text-overflow: ellipsis;
-    }
-    .sidebar nav .nav-count {
-      position: absolute;
-      top: 4px;
-      left: calc(50% + 5px);
-      min-width: 16px;
-      height: 16px;
-      padding: 0 4px;
-      margin: 0;
-      border-radius: var(--radius-full);
-      font-family: var(--font-sans);
-      font-size: 10px;
-      font-weight: var(--weight-semibold);
-      line-height: 16px;
-      text-align: center;
-      color: var(--color-accent-contrast);
-      background: var(--color-accent);
-    }
-    /* Project switcher: the open project's icon, or a neutral folder. */
+    /* Project switcher: the open project's icon and name. */
     .rail-project {
-      display: grid;
-      place-items: center;
-      flex: none;
-      width: 44px;
-      height: 44px;
-      margin: calc(-1 * var(--space-2)) 0 var(--space-3);
-      padding: 0;
+      gap: var(--space-2-5);
+      width: 100%;
+      min-height: 46px;
+      margin-bottom: var(--space-1);
+      padding: var(--space-1-5) var(--space-2);
       border: 0;
-      border-radius: var(--radius-lg);
+      border-radius: var(--radius-md);
       background: transparent;
+      text-align: start;
+      color: var(--color-text);
+      transition: background-color var(--dur-fast) var(--ease-out);
     }
     .rail-project:hover,
     .rail-project[aria-expanded="true"] {
       background: var(--color-surface-hover);
     }
     .rail-project-mark {
-      position: relative;
       display: grid;
       place-items: center;
+      flex: none;
     }
     .rail-project-mark .project-icon {
       width: 30px;
       height: 30px;
-      border-radius: 9px;
-    }
-    /* A small chevron hints that the tile opens a switcher. */
-    .rail-project-mark::after {
-      content: "";
-      position: absolute;
-      right: -5px;
-      bottom: -3px;
-      width: 9px;
-      height: 9px;
-      border-radius: var(--radius-full);
-      background: var(--color-text-muted)
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M3 4l2 2 2-2' fill='none' stroke='white' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-        center / 9px no-repeat;
-      box-shadow: 0 0 0 2px var(--color-canvas);
+      border-radius: var(--radius-sm);
     }
     .rail-project-mark.none {
       width: 30px;
       height: 30px;
       border: 1px dashed var(--color-border-strong);
-      border-radius: 9px;
+      border-radius: var(--radius-sm);
       color: var(--color-text-muted);
     }
-    .rail-theme {
-      display: grid;
-      place-items: center;
-      width: 40px;
-      height: 36px;
+    .rail-project-label {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .rail-project-label small {
+      font-size: var(--text-xs);
+      line-height: var(--leading-xs);
+      color: var(--color-text-muted);
+    }
+    .rail-project-label strong {
+      overflow: hidden;
+      font-size: var(--text-sm);
+      line-height: var(--leading-sm);
+      font-weight: var(--weight-semibold);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .sidebar nav :is(button, a) {
+      font-size: var(--text-base);
+      line-height: var(--leading-base);
+    }
+    /* Footer: account and theme. */
+    .sidebar-foot {
+      display: flex;
+      align-items: center;
+      gap: var(--space-1);
       margin-top: auto;
-      margin-bottom: var(--space-1);
-      border-radius: var(--radius-md);
-      color: var(--color-text-muted);
-    }
-    .rail-theme:hover {
-      color: var(--color-text);
-      background: var(--color-surface-hover);
-    }
-    /* The rail carries the theme switch; the account panel does not repeat it. */
-    .side-bottom > .drawer-theme {
-      display: none;
+      padding-top: var(--space-3);
     }
     .rail-account {
-      width: 40px;
-      height: 40px;
-      border-radius: var(--radius-full);
+      flex: 1;
+      min-width: 0;
+      gap: var(--space-2-5);
+      height: 48px;
+      padding: 0 var(--space-2);
+      border-radius: var(--radius-md);
+      text-align: start;
+      color: var(--color-text);
+      transition: background-color var(--dur-fast) var(--ease-out);
     }
     .rail-account:hover,
     .rail-account[aria-expanded="true"] {
       background: var(--color-surface-hover);
     }
-    /* The account panel floats beside the rail (layer 2). */
-    .side-bottom {
+    .rail-account > svg {
+      flex: none;
+      margin-inline-start: auto;
+      color: var(--color-text-muted);
+    }
+    .rail-account-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .rail-account-text strong,
+    .rail-account-text small {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .rail-account-text strong {
+      font-size: var(--text-sm);
+      line-height: var(--leading-sm);
+      font-weight: var(--weight-semibold);
+    }
+    .rail-account-text small {
+      font-size: var(--text-xs);
+      line-height: var(--leading-xs);
+      color: var(--color-text-muted);
+    }
+    .rail-theme {
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-md);
+      color: var(--color-text-muted);
+      transition:
+        background-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out);
+    }
+    .rail-theme:hover {
+      color: var(--color-text);
+      background: var(--color-surface-hover);
+    }
+    /* The footer carries the theme switch; the account panel does not repeat it. */
+    .side-bottom > .drawer-theme {
       display: none;
     }
-    .side-bottom.open {
+    /* The account panel floats above the account button (layer 2). It stays
+     * rendered so it can spring open and play its exit. */
+    .side-bottom {
       position: fixed;
-      left: calc(var(--rail-w) - var(--space-1));
-      bottom: var(--sheet-inset);
+      left: var(--space-3);
+      bottom: calc(var(--space-3) + 56px);
       z-index: var(--z-float);
       display: grid;
       width: 288px;
-      max-height: calc(100dvh - 2 * var(--sheet-inset));
+      max-height: calc(100dvh - 96px);
       margin: 0;
       padding: var(--space-1-5);
       overflow-y: auto;
-      background: var(--color-float);
+      background: var(--color-float-solid);
       border: 1px solid var(--color-float-border);
       border-radius: var(--radius-float);
       box-shadow: var(--shadow-float);
-      animation: float-in var(--dur-base) var(--ease-out);
+      transform-origin: 32px 100%;
+      visibility: hidden;
+      opacity: 0;
+      transform: scale(0.94) translateY(6px);
+      pointer-events: none;
+      transition:
+        opacity var(--dur-exit) var(--ease-exit),
+        transform var(--dur-exit) var(--ease-exit),
+        visibility 0s linear var(--dur-exit);
+    }
+    .side-bottom.open {
+      visibility: visible;
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+      transition:
+        opacity 0s,
+        transform var(--dur-pop) var(--ease-spring),
+        visibility 0s;
+    }
+    @supports (backdrop-filter: blur(1px)) or
+      (-webkit-backdrop-filter: blur(1px)) {
+      .side-bottom {
+        background: var(--color-float);
+        -webkit-backdrop-filter: blur(var(--blur-float)) saturate(1.6);
+        backdrop-filter: blur(var(--blur-float)) saturate(1.6);
+      }
     }
     .side-bottom .profile {
       margin-top: var(--space-1-5);

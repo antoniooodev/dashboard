@@ -14,6 +14,12 @@ export interface Project {
   color: string;
   total: number;
   completed: number;
+  code: string;
+  status: keyof typeof projectStatusLabels;
+  starts_on: string | null;
+  ends_on: string | null;
+  workspace_team: { id: string; name: string } | null;
+  visible_progress: { total: number; completed: number } | null;
 }
 export const projectStatusLabels = {
   planned: "Pianificato",

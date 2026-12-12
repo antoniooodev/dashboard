@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma project details
-  version: 1.1.0
-  description: Project creation and versioned metadata under PROJ-01.
+  version: 1.2.0
+  description: Project creation, versioned metadata and prerequisites under PROJ-01 and PROJ-05.
 servers:
   - url: /api/v1
 security:
@@ -145,16 +145,110 @@ paths:
           }
         "409":
           { description: Duplicate workspace code or stale metadata version. }
+  /workspaces/{workspace}/projects/{id}/dependencies:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      operationId: listProjectDependencies
+      description: Returns a page of prerequisites currently visible with the source project.
+      parameters:
+        - in: query
+          name: after
+          schema: { type: string, format: uuid }
+          description: The previous page's cursor.
+      responses:
+        "200":
+          description: Up to 20 prerequisites, a continuation cursor and the caller's current mutation authority.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next, can_manage]
+                properties:
+                  items:
+                    {
+                      type: array,
+                      items: { $ref: "#/components/schemas/Prerequisite" },
+                    }
+                  next: { type: [string, "null"], format: uuid }
+                  can_manage: { type: boolean }
+        "403": { description: Workspace or Projects unavailable. }
+        "404": { description: Project unavailable. }
+  /workspaces/{workspace}/projects/{id}/dependency-options:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      operationId: findProjectPrerequisites
+      description: A current source project manager can search for visible projects by name or code. Existing prerequisites and the source are excluded.
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string, maxLength: 120 }
+      responses:
+        "200":
+          description: Up to 20 candidates and an indication to narrow the search if more match.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more]
+                properties:
+                  items:
+                    {
+                      type: array,
+                      items: { $ref: "#/components/schemas/Prerequisite" },
+                    }
+                  more: { type: boolean }
+        "400": { description: Invalid search text. }
+        "403": { description: Workspace or Projects unavailable. }
+        "404": { description: Source project unavailable to this manager. }
+  /workspaces/{workspace}/projects/{id}/dependencies/{prerequisite}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/ProjectId"
+      - in: path
+        name: prerequisite
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: addProjectPrerequisite
+      description: Sets a prerequisite in the same workspace. Requires current source project management authority. The graph rejects self-dependencies and cycles. Repeating an existing link preserves it.
+      responses:
+        "204": { description: Prerequisite saved. }
+        "403": { description: Workspace or Projects unavailable. }
+        "404": { description: Source or prerequisite unavailable. }
+        "409": { description: The link would create a cycle. }
+    delete:
+      operationId: removeProjectPrerequisite
+      responses:
+        "204": { description: The link is absent from the source project. }
+        "403": { description: Workspace or Projects unavailable. }
+        "404": { description: Source project unavailable to this manager. }
 components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: forma_session }
   parameters:
+    ProjectId:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
     Workspace:
       in: path
       name: workspace
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    Prerequisite:
+      type: object
+      required: [id, name, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status:
+          { enum: [planned, active, on_hold, completed, cancelled, archived] }
     WorkspaceTeam:
       type: object
       required: [id, name]

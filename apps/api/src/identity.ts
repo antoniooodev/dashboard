@@ -41,6 +41,11 @@ const personalVaultPreview = vaultPreviewUrl(
   local,
 );
 const secure = new URL(origin).protocol === "https:";
+// On HTTPS the __Host- prefix makes browsers reject cookies that a sibling
+// subdomain sets for the parent domain, so no other origin can plant a session.
+const cookiePrefix = secure ? "__Host-" : "";
+const sessionCookie = cookiePrefix + "forma_session";
+const loginCookie = cookiePrefix + "forma_login";
 const cookieOptions = {
   httpOnly: true,
   secure,
@@ -56,7 +61,7 @@ export function cookie(req: Request, name: string) {
       ?.slice(name.length + 1) || ""
   );
 }
-export const session = (req: Request) => cookie(req, "forma_session");
+export const session = (req: Request) => cookie(req, sessionCookie);
 async function lockAccountSession(db: PoolClient, token: string) {
   if (!token) throw new UnauthorizedException();
   const {
@@ -247,7 +252,7 @@ export class IdentityController {
       ),
     );
     res
-      .cookie("forma_session", token, { ...cookieOptions, maxAge: 8 * 3600000 })
+      .cookie(sessionCookie, token, { ...cookieOptions, maxAge: 8 * 3600000 })
       .status(201)
       .end();
   }
@@ -273,7 +278,7 @@ export class IdentityController {
       return issue(db, user.id, req, Math.floor(Date.now() / 1000), true);
     });
     res
-      .cookie("forma_session", token, { ...cookieOptions, maxAge: 8 * 3600000 })
+      .cookie(sessionCookie, token, { ...cookieOptions, maxAge: 8 * 3600000 })
       .status(204)
       .end();
   }
@@ -295,7 +300,7 @@ export class IdentityController {
       initiator: bind === "1" ? digest(token) : undefined,
     });
     res
-      .cookie("forma_login", state, { ...cookieOptions, maxAge: 300000 })
+      .cookie(loginCookie, state, { ...cookieOptions, maxAge: 300000 })
       .redirect(url.href);
   }
 
@@ -307,7 +312,7 @@ export class IdentityController {
     await limitAuthFlow("recovery", req, res);
     const { state, url } = await startLogin(true, { recovery: true });
     res
-      .cookie("forma_login", state, { ...cookieOptions, maxAge: 300000 })
+      .cookie(loginCookie, state, { ...cookieOptions, maxAge: 300000 })
       .redirect(url.href);
   }
 
@@ -329,7 +334,7 @@ export class IdentityController {
     );
     if (!result.allowed) throw new ForbiddenException();
     const { state, url } = await startLogin(true, { invitation });
-    res.cookie("forma_login", state, { ...cookieOptions, maxAge: 300000 });
+    res.cookie(loginCookie, state, { ...cookieOptions, maxAge: 300000 });
     return { authorizationUrl: url.href };
   }
 
@@ -338,7 +343,7 @@ export class IdentityController {
     @Res() res: Response,
   ) {
     if (local) throw new NotFoundException();
-    const state = cookie(req, "forma_login"),
+    const state = cookie(req, loginCookie),
       url = new URL(req.originalUrl, origin);
     if (!state || state !== url.searchParams.get("state"))
       throw new UnauthorizedException();
@@ -354,7 +359,7 @@ export class IdentityController {
     ).rows[0];
     if (!flow) throw new UnauthorizedException();
     if (flow.recovery) {
-      res.clearCookie("forma_login", cookieOptions).redirect("/");
+      res.clearCookie(loginCookie, cookieOptions).redirect("/");
       return;
     }
     const config = await configuration();
@@ -398,16 +403,23 @@ export class IdentityController {
             ? claims.name.replaceAll("\0", "").trim().slice(0, 80)
             : "";
         userId = (
-          await db.query(
-            "SELECT accept_workspace_invitation($1,$2,$3,$4,$5) AS id",
-            [
+          await db
+            .query("SELECT accept_workspace_invitation($1,$2,$3,$4,$5) AS id", [
               flow.invitation_digest,
               claims.iss,
               claims.sub,
               email,
               name || "New member",
-            ],
-          )
+            ])
+            .catch((error: unknown) => {
+              if (
+                error instanceof Error &&
+                "code" in error &&
+                error.code === "PT429"
+              )
+                throw new ForbiddenException();
+              throw error;
+            })
         ).rows[0].id;
         // A verified recipient mismatch can commit an audit entry without an account session.
         if (!userId) return null;
@@ -439,8 +451,8 @@ export class IdentityController {
     });
     if (!token) throw new ForbiddenException();
     res
-      .clearCookie("forma_login", cookieOptions)
-      .cookie("forma_session", token, { ...cookieOptions, maxAge: 8 * 3600000 })
+      .clearCookie(loginCookie, cookieOptions)
+      .cookie(sessionCookie, token, { ...cookieOptions, maxAge: 8 * 3600000 })
       .redirect("/");
   }
 
@@ -754,7 +766,7 @@ export class IdentityController {
       accountAction: providerAction,
       initiator: digest(token),
     });
-    res.cookie("forma_login", state, { ...cookieOptions, maxAge: 300000 });
+    res.cookie(loginCookie, state, { ...cookieOptions, maxAge: 300000 });
     return { authorizationUrl: url.href };
   }
 
@@ -820,7 +832,7 @@ export class IdentityController {
     @Body("provider") provider: unknown,
     @Res() res: Response,
   ) {
-    const requestedLogin = cookie(req, "forma_login");
+    const requestedLogin = cookie(req, loginCookie);
     const active = await transaction(async (db) => {
       if (requestedLogin)
         await db.query("DELETE FROM login_flows WHERE digest=$1", [
@@ -843,8 +855,8 @@ export class IdentityController {
       return Boolean(ended.active);
     });
     res
-      .clearCookie("forma_session", cookieOptions)
-      .clearCookie("forma_login", cookieOptions);
+      .clearCookie(sessionCookie, cookieOptions)
+      .clearCookie(loginCookie, cookieOptions);
     if (active && upstreamLogoutEnabled && provider === true) {
       res.status(200).json({ providerLogoutUrl: await upstreamLogoutUrl() });
       return;

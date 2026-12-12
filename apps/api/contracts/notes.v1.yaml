@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace note pages
-  version: 1.10.0
+  version: 1.12.0
   description: Workspace pages, private attachments, scoped reading, page comments, owner-only history and document transfer under NOTE-01–07.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
@@ -100,6 +100,65 @@ paths:
         "200": { $ref: "#/components/responses/page" }
         "409": { description: Conflicting revision or archived content edit }
         default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/notes/{id}/collaboration:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
+    get:
+      operationId: readCollaborativeNoteBody
+      description: Returns the current body of an active named page to its owner or a current named editor. Owners can open the shared editor when the page has an editor grant.
+      parameters:
+        - in: query
+          name: known
+          schema: { type: integer, minimum: 1 }
+          description: The previously observed page version. An unchanged body returns only its version and an unchanged indicator.
+      responses:
+        "200":
+          description: Current visible body or an unchanged indicator for the current version.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [version, blocks, content]
+                    properties:
+                      version: { type: integer }
+                      blocks:
+                        oneOf:
+                          - { $ref: "#/components/schemas/BlockDocument" }
+                          - { type: "null" }
+                      content: { type: string }
+                  - type: object
+                    required: [version, unchanged]
+                    properties:
+                      version: { type: integer }
+                      unchanged: { const: true }
+        default: { $ref: "#/components/responses/denied" }
+    put:
+      operationId: updateCollaborativeNoteBody
+      description: Writes a new structured body at the expected page version. Identical retries return the current version. Metadata, sharing and history use their existing owner-only permissions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, blocks]
+              properties:
+                version: { type: integer, minimum: 1, maximum: 2147483646 }
+                blocks: { $ref: "#/components/schemas/BlockDocument" }
+      responses:
+        "200":
+          description: Current version after applying the body.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version]
+                properties:
+                  version: { type: integer }
+        "409": { description: A different note version has been saved. }
+        default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/notes/{id}/comments:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -136,7 +195,7 @@ paths:
         default: { $ref: "#/components/responses/denied" }
     post:
       operationId: postNoteComment
-      description: Appends a plain-text comment as the current member. Requires live access to read the active page. Identical retries return the same comment ID.
+      description: Appends a plain-text comment as the current member. Requires live access to read the active page. Mention recipients must currently read the page and receive an in-app notice. Identical retries return the same comment ID.
       parameters:
         - in: header
           name: Idempotency-Key
@@ -151,6 +210,12 @@ paths:
               required: [body]
               properties:
                 body: { type: string, minLength: 1, maxLength: 4000 }
+                mentions:
+                  type: array
+                  maxItems: 10
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+                  description: Optional member IDs from the active page audience. Self-mentions are rejected.
       responses:
         "201":
           description: Comment ID.
@@ -165,6 +230,39 @@ paths:
           {
             description: The key was already used with a different page or comment.,
           }
+        "422":
+          { description: A selected recipient cannot currently read the page. }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/notes/{id}/comments/mention-options:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/id"
+    get:
+      operationId: findNoteCommentMentionRecipients
+      description: Finds current readers of an active page the caller can read. The caller is excluded. No access is granted by a mention.
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        "200":
+          description: Up to 15 matching readers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 15
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
         default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/notes/{id}/parent:
     parameters:
@@ -318,6 +416,11 @@ paths:
                     maxItems: 100,
                     items: { type: string, format: uuid },
                   }
+                editors:
+                  type: array
+                  maxItems: 100
+                  items: { type: string, format: uuid }
+                  description: Selected named readers who may also edit the body. Omitting editors preserves grants for retained readers.
                 project_id: { type: [string, "null"], format: uuid }
                 team_id: { type: [string, "null"], format: uuid }
       responses:
@@ -473,13 +576,18 @@ components:
       }
   responses:
     page:
-      description: Current personal page.
+      description: Current authorized page.
       content:
         application/json:
           schema:
             allOf:
               - $ref: "#/components/schemas/Summary"
               - $ref: "#/components/schemas/Content"
+              - type: object
+                properties:
+                  can_collaborate:
+                    type: boolean
+                    description: Present on page details when the caller can open the shared editor under current grants.
     denied:
       description: Invalid input (400), expired session (401), inactive workspace or module (403), unavailable resource (404), or conflicting write (409).
   schemas:

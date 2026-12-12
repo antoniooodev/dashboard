@@ -21,7 +21,8 @@ async function audience(db: PoolClient, w: string, id: string) {
     rows: [row],
   } = await db.query(
     `SELECT coalesce(s.scope,'private') AS scope,s.project_id,s.team_id,coalesce(s.revision,0) AS revision,
-    ARRAY(SELECT r.user_id FROM note_readers r WHERE r.workspace_id=p.workspace_id AND r.page_id=p.id ORDER BY r.user_id) AS readers
+    ARRAY(SELECT r.user_id FROM note_readers r WHERE (r.workspace_id,r.page_id)=(p.workspace_id,p.id) ORDER BY r.user_id) AS readers,
+    ARRAY(SELECT r.user_id FROM note_readers r WHERE (r.workspace_id,r.page_id)=(p.workspace_id,p.id) AND r.can_edit ORDER BY r.user_id) AS editors
     FROM note_pages p LEFT JOIN note_sharing s ON s.workspace_id=p.workspace_id AND s.page_id=p.id
     WHERE p.workspace_id=$1 AND p.id=$2`,
     [w, id],
@@ -35,6 +36,7 @@ interface Sharing {
   project_id?: string | null;
   team_id?: string | null;
   readers?: string[];
+  editors?: string[];
 }
 @Controller("workspaces/:workspace/notes/:id/sharing")
 export class NoteSharingController {
@@ -89,16 +91,28 @@ export class NoteSharingController {
       !Array.isArray(readers) ||
       readers.length > 100 ||
       readers.some((v) => typeof v !== "string" || !uuid.test(v)) ||
-      (body.scope === "named") !== Boolean(readers.length)
+      (body.scope === "named") !== Boolean(readers.length) ||
+      (body.editors !== undefined &&
+        (!Array.isArray(body.editors) ||
+          body.editors.length > 100 ||
+          body.editors.some((v) => typeof v !== "string" || !uuid.test(v))))
     )
       throw new BadRequestException();
     const targets = [...new Set(readers.map((v) => v.toLowerCase()))].sort();
+    const requestedEditors =
+      body.editors &&
+      [...new Set(body.editors.map((v) => v.toLowerCase()))].sort();
+    if (requestedEditors?.some((v) => !targets.includes(v)))
+      throw new BadRequestException("Editors require named page access");
     return inWorkspace(
       session(req),
       w,
       "notes",
       async (db, user) => {
         const current = await audience(db, w, id);
+        const editors =
+          requestedEditors ??
+          current.editors.filter((id: string) => targets.includes(id));
         if (
           project &&
           !(
@@ -134,7 +148,8 @@ export class NoteSharingController {
           current.scope === body.scope &&
           current.project_id === project &&
           current.team_id === team &&
-          JSON.stringify(current.readers) === JSON.stringify(targets)
+          JSON.stringify(current.readers) === JSON.stringify(targets) &&
+          JSON.stringify(current.editors) === JSON.stringify(editors)
         )
           return current;
         if (current.revision !== body.revision) throw new ConflictException();
@@ -149,18 +164,19 @@ export class NoteSharingController {
           [w, id],
         );
         await db.query(
-          "INSERT INTO note_readers SELECT $1,$2,$3,unnest($4::uuid[])",
-          [w, id, user, targets],
+          "INSERT INTO note_readers(workspace_id,page_id,owner_id,user_id,can_edit) SELECT $1,$2,$3,reader,reader=ANY($5::uuid[]) FROM unnest($4::uuid[]) reader",
+          [w, id, user, targets, editors],
         );
         await db.query(
-          "INSERT INTO note_sharing_events(workspace_id,page_id,revision,actor_id,scope,project_id,team_id,readers) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
-          [w, id, revision, user, body.scope, project, team, targets],
+          "INSERT INTO note_sharing_events(workspace_id,page_id,revision,actor_id,scope,project_id,team_id,readers,editors) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+          [w, id, revision, user, body.scope, project, team, targets, editors],
         );
         return {
           scope: body.scope,
           project_id: project,
           team_id: team,
           readers: targets,
+          editors,
           revision,
         };
       },

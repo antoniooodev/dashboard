@@ -13,7 +13,7 @@ import {
   SmilePlus,
   ThumbsUp,
   X,
-} from "lucide-react";
+} from "./icons";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { ApiError, request } from "./model";
 import { PopoverButton } from "./menu";

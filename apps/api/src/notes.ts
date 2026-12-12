@@ -7,6 +7,7 @@ import {
   Get,
   NotFoundException,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Post,
   Put,
@@ -195,11 +196,86 @@ export class NotesController {
   ) {
     return inWorkspace(session(req), w, "notes", async (db) => {
       const { rows } = await db.query(
-        `SELECT ${columns},content,blocks,owned FROM visible_note_pages WHERE workspace_id=$1 AND id=$2`,
+        `SELECT ${columns},content,blocks,owned,EXISTS(
+           SELECT FROM collaborative_note_pages WHERE workspace_id=$1 AND id=$2
+         ) AS can_collaborate FROM visible_note_pages WHERE workspace_id=$1 AND id=$2`,
         [w, id],
       );
       if (!rows.length) throw new NotFoundException();
-      return rows[0];
+      const { can_collaborate, ...page } = rows[0];
+      return can_collaborate ? { ...page, can_collaborate } : page;
+    });
+  }
+  @Get(":id/collaboration") collaboration(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) w: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Query("known", new ParseIntPipe({ optional: true })) known?: number,
+  ) {
+    if (known !== undefined && (known < 1 || known > 2147483647))
+      throw new BadRequestException("Invalid note version");
+    return inWorkspace(
+      session(req),
+      w,
+      "notes",
+      async (db) => {
+        const {
+          rows: [snapshot],
+        } = await db.query(
+          "SELECT version,blocks,content FROM collaborative_note_pages WHERE workspace_id=$1 AND id=$2",
+          [w, id],
+        );
+        if (!snapshot) throw new NotFoundException();
+        return snapshot.version === known
+          ? { version: known, unchanged: true }
+          : snapshot;
+      },
+      { recordActivity: false },
+    );
+  }
+
+  @Put(":id/collaboration") saveCollaboration(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) w: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: { version?: unknown; blocks?: unknown } | null,
+  ) {
+    const version = body?.version;
+    if (
+      typeof version !== "number" ||
+      !Number.isInteger(version) ||
+      version < 1 ||
+      version >= 2147483647
+    )
+      throw new BadRequestException("Invalid note version");
+    let doc;
+    try {
+      doc = parseNoteDocument(body?.blocks);
+    } catch {
+      throw new BadRequestException("Invalid note document");
+    }
+    return inWorkspace(session(req), w, "notes", async (db) => {
+      try {
+        const {
+          rows: [result],
+        } = await db.query<{ version: number }>(
+          "SELECT save_note_collaboration($1,$2,$3,$4,$5) AS version",
+          [
+            w,
+            id,
+            version,
+            JSON.stringify(doc.toJSON()),
+            doc.textBetween(0, doc.content.size, "\n", "\n"),
+          ],
+        );
+        return result;
+      } catch (reason) {
+        if (reason instanceof Error && "code" in reason) {
+          if (reason.code === "PT404") throw new NotFoundException();
+          if (reason.code === "PT409") throw new ConflictException();
+        }
+        throw reason;
+      }
     });
   }
   @Post("import") importMarkdown(

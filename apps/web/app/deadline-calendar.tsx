@@ -7,7 +7,7 @@ import {
   Download,
   Upload,
   Users,
-} from "lucide-react";
+} from "./icons";
 import { PropertyChip } from "./composer-ui";
 import { CalendarResources } from "./calendar-resources";
 import { CalendarAvailabilitySharing } from "./calendar-availability-sharing";

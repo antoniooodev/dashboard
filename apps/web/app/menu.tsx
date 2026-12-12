@@ -12,10 +12,11 @@ import {
 } from "react";
 
 /**
- * Anchored floating layer (Strati layer 2). The panel renders in the top
- * layer through the Popover API, so it sits above dialogs and is never
- * clipped by a scrolling ancestor. Placement flips when the viewport has no
- * room. Escape closes only this layer and returns focus to the trigger.
+ * Anchored floating layer (layer 2). The panel renders in the top layer
+ * through the Popover API, so it sits above dialogs and is never clipped by a
+ * scrolling ancestor. Placement flips when the viewport has no room. The
+ * panel grows from its trigger and plays a short exit before it hides.
+ * Escape closes only this layer and returns focus to the trigger.
  */
 export type Placement =
   | "bottom-start"
@@ -27,6 +28,14 @@ export type Placement =
 
 const gap = 6;
 const margin = 8;
+/** Matches --dur-exit; the panel stays in the top layer while it leaves. */
+const exitMs = 160;
+
+function exitDelay() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? 0
+    : exitMs;
+}
 
 function place(trigger: HTMLElement, panel: HTMLElement, placement: Placement) {
   const anchor = trigger.getBoundingClientRect();
@@ -61,10 +70,28 @@ function place(trigger: HTMLElement, panel: HTMLElement, placement: Placement) {
   );
   panel.style.top = top + "px";
   panel.style.left = left + "px";
+  // Grow from the side that faces the trigger.
+  const clamp = (value: number, max: number) =>
+    Math.min(Math.max(value, 0), max);
+  const originX =
+    side === "right"
+      ? left >= anchor.right
+        ? 0
+        : width
+      : clamp(anchor.left + anchor.width / 2 - left, width);
+  const originY =
+    side === "right"
+      ? clamp(anchor.top + anchor.height / 2 - top, height)
+      : top >= anchor.bottom
+        ? 0
+        : height;
+  panel.style.transformOrigin = originX + "px " + originY + "px";
 }
 
 type Layer = {
   open: boolean;
+  /** True while the panel is open or playing its exit. */
+  present: boolean;
   setOpen: (open: boolean) => void;
   close: (restoreFocus?: boolean) => void;
   trigger: React.RefObject<HTMLButtonElement | null>;
@@ -77,6 +104,7 @@ function useFloatingLayer(
   onOpenChange?: (open: boolean) => void,
 ): Layer {
   const [open, setOpenState] = useState(false);
+  const [present, setPresent] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -99,9 +127,18 @@ function useFloatingLayer(
     const anchor = trigger.current;
     if (!element || !anchor) return;
     if (!open) {
-      if (element.matches(":popover-open")) element.hidePopover();
-      return;
+      if (!element.matches(":popover-open")) return;
+      element.dataset.state = "closed";
+      element.inert = true;
+      const timer = window.setTimeout(() => {
+        element.hidePopover();
+        setPresent(false);
+      }, exitDelay());
+      return () => window.clearTimeout(timer);
     }
+    setPresent(true);
+    element.dataset.state = "open";
+    element.inert = false;
     if (!element.matches(":popover-open")) element.showPopover();
     place(anchor, element, placement);
     const reposition = () => place(anchor, element, placement);
@@ -137,7 +174,7 @@ function useFloatingLayer(
       document.removeEventListener("keydown", keys, true);
     };
   }, [open, close]);
-  return { open, setOpen, close, trigger, panel, id };
+  return { open, present, setOpen, close, trigger, panel, id };
 }
 
 const MenuClose = createContext<(restoreFocus?: boolean) => void>(() => {});
@@ -175,7 +212,7 @@ export function MenuButton({
   onOpenChange?: (open: boolean) => void;
 }) {
   const layer = useFloatingLayer(placement, onOpenChange);
-  const { open, setOpen, close, trigger, panel, id } = layer;
+  const { open, present, setOpen, close, trigger, panel, id } = layer;
   const focusFirst = useRef<"first" | "last">("first");
   useEffect(() => {
     if (!open) return;
@@ -228,7 +265,9 @@ export function MenuButton({
           else if (event.key === "Tab") close(false);
         }}
       >
-        <MenuClose.Provider value={close}>{open && content}</MenuClose.Provider>
+        <MenuClose.Provider value={close}>
+          {(open || present) && content}
+        </MenuClose.Provider>
       </div>
     </>
   );
@@ -315,10 +354,8 @@ export function PopoverButton({
   disabled?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
-  const { open, setOpen, close, trigger, panel, id } = useFloatingLayer(
-    placement,
-    onOpenChange,
-  );
+  const { open, present, setOpen, close, trigger, panel, id } =
+    useFloatingLayer(placement, onOpenChange);
   useEffect(() => {
     if (!open) return;
     panel.current
@@ -349,7 +386,7 @@ export function PopoverButton({
         aria-label={label}
         className={"float-panel " + panelClassName}
       >
-        {open && content(close)}
+        {(open || present) && content(close)}
       </div>
     </>
   );

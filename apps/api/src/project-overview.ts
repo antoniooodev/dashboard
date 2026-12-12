@@ -58,11 +58,48 @@ type Modules = {
   storage: boolean;
 };
 
+export const projectExportLimit = 10000;
+
+export async function readProjectPrerequisites(
+  db: PoolClient,
+  workspace: string,
+  project: string,
+  limit: number,
+  after: string | null = null,
+) {
+  const { rows } = await db.query(
+    `SELECT p.id,p.name,p.status FROM project_dependencies d JOIN projects p
+      ON p.workspace_id=d.workspace_id AND p.id=d.prerequisite_id
+      WHERE d.workspace_id=$1 AND d.project_id=$2 AND ($3::uuid IS NULL OR p.id>$3)
+      ORDER BY p.id LIMIT $4`,
+    [workspace, project, after, limit],
+  );
+  return rows;
+}
+
+export async function readProjectDetails(
+  db: PoolClient,
+  workspace: string,
+  project: string,
+) {
+  const { rows } = await db.query(
+    `SELECT p.id,p.code,p.name,p.category,p.color,p.description,p.status,p.starts_on,p.ends_on,
+      p.details_version AS version,i.name AS lead_name,coalesce(p.lead_id=app_user_id(),false) AS can_edit,
+      CASE WHEN t.id IS NOT NULL THEN json_build_object('id',t.id,'name',t.name) END AS workspace_team
+     FROM projects p LEFT JOIN identities i ON i.id=p.lead_id
+     LEFT JOIN workspace_teams t ON t.workspace_id=p.workspace_id AND t.id=p.workspace_team_id
+     WHERE p.workspace_id=$1 AND p.id=$2`,
+    [workspace, project],
+  );
+  return rows[0] ?? null;
+}
+
 export async function readProjectOverview(
   db: PoolClient,
   workspace: string,
   project: string,
   modules: Modules,
+  exporting = false,
 ) {
   const {
     rows: [result],
@@ -71,6 +108,7 @@ export async function readProjectOverview(
        SELECT workspace_id,id FROM projects WHERE workspace_id=$1 AND id=$2
      ), scoped_tasks AS MATERIALIZED (
        SELECT t.workspace_id,t.id,t.title,t.completed_at,t.uncompleted_status,t.created_at,t.milestone,
+         t.description,t.starts_on,t.due,t.priority,t.estimated_minutes,
          coalesce(NOT t.shared OR t.assignee_id=app_user_id(),false) AS editable
        FROM selected_project p JOIN tasks t ON t.workspace_id=p.workspace_id AND t.project_id=p.id
        WHERE $3::boolean
@@ -114,22 +152,32 @@ export async function readProjectOverview(
      ), resources AS MATERIALIZED (
        SELECT 'task'::text AS kind,id,title,NULL::date AS day,false AS cancelled,
          jsonb_build_object('kind','task','id',id,'title',title,'editable',editable)
-         || CASE WHEN milestone THEN '{"milestone":true}'::jsonb ELSE '{}'::jsonb END AS item
+         || CASE WHEN milestone THEN '{"milestone":true}'::jsonb ELSE '{}'::jsonb END AS item,
+         CASE WHEN $7::boolean THEN jsonb_build_object(
+             'description',description,'starts_on',starts_on,'due',due,'priority',priority,
+             'estimated_minutes',estimated_minutes,'status',
+             CASE WHEN completed_at IS NOT NULL THEN 'done' ELSE uncompleted_status END
+           ) ELSE '{}'::jsonb END AS report_fields
        FROM scoped_tasks
        UNION ALL
-       SELECT 'note',id,title,NULL,false,jsonb_build_object('kind','note','id',id,'title',title)
+       SELECT 'note',id,title,NULL,false,jsonb_build_object('kind','note','id',id,'title',title),
+         CASE WHEN $7::boolean THEN jsonb_build_object('updated_at',updated_at) ELSE '{}'::jsonb END
        FROM scoped_notes
        UNION ALL
        SELECT 'event',id,title,event_day,cancelled,
-         jsonb_strip_nulls(jsonb_build_object('kind','event','id',id,'title',title,'day',event_day,'meeting_id',meeting_id))
+         jsonb_strip_nulls(jsonb_build_object('kind','event','id',id,'title',title,'day',event_day,'meeting_id',meeting_id)),
+         CASE WHEN $7::boolean THEN jsonb_build_object('cancelled',cancelled) ELSE '{}'::jsonb END
        FROM scoped_events
        UNION ALL
        SELECT 'file',id,title,NULL,false,
-         jsonb_build_object('kind','file','id',id,'title',title,'downloadPath',"downloadPath")
+         jsonb_build_object('kind','file','id',id,'title',title,'downloadPath',"downloadPath"),'{}'::jsonb
        FROM scoped_files
+     ), resource_count AS (
+       SELECT count(*)::int AS total FROM resources WHERE $7::boolean
      ), ranked AS (
-       SELECT kind,item,row_number() OVER (PARTITION BY kind ORDER BY day,title,id) AS position
-       FROM resources WHERE NOT cancelled
+       SELECT kind,item || report_fields AS item,
+         row_number() OVER (PARTITION BY kind ORDER BY day,title,id) AS position
+       FROM resources WHERE NOT cancelled OR $7::boolean
      ), activity AS (
        SELECT 'task_created'::text AS kind,t.created_at AS at,'task'::text AS target,t.id,t.id::text AS change
        FROM scoped_tasks t
@@ -160,8 +208,11 @@ export async function readProjectOverview(
        (SELECT jsonb_build_object('completed',completed,'total',total,
          'percentage',coalesce(round(completed*100.0/nullif(total,0)),0)) FROM metrics) AS progress,
        (SELECT coalesce(jsonb_object_agg(g.kind,g.items),'{}') FROM (
-         SELECT kind,jsonb_agg(item ORDER BY position) AS items FROM ranked WHERE position<=20 GROUP BY kind
+         SELECT kind,jsonb_agg(item ORDER BY position) AS items FROM ranked
+         WHERE position <= $8 AND (SELECT total FROM resource_count) <= $8
+         GROUP BY kind
        ) g) AS resources,
+       (SELECT total FROM resource_count) AS "resourceCount",
        (SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r."occurredAt" DESC,r.kind,r.id),'[]') FROM recent r) AS activity
      FROM selected_project`,
     [
@@ -171,6 +222,8 @@ export async function readProjectOverview(
       modules.notes,
       modules.calendar,
       modules.storage,
+      exporting,
+      exporting ? projectExportLimit : 20,
     ],
   );
 
@@ -184,5 +237,6 @@ export async function readProjectOverview(
       files: result.resources.file ?? [],
     },
     activity: result.activity,
+    ...(exporting && { resourceCount: Number(result.resourceCount) }),
   };
 }

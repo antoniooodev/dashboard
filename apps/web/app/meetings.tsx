@@ -8,13 +8,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import {
-  ArrowLeft,
-  ChevronRight,
-  FolderKanban,
-  Search,
-  Video,
-} from "lucide-react";
+import { ArrowLeft, ChevronRight, FolderKanban, Search, Video } from "./icons";
 import { PropertyChip } from "./composer-ui";
 import { DeviceCheck } from "./device-check";
 import { EventScheduleFields } from "./event-schedule";

@@ -45,6 +45,7 @@ export function CalendarConflicts({
   frequency = "",
   eventId,
   project,
+  workspaceEvent = false,
   customParticipants = false,
   participantIds,
 }: {
@@ -54,6 +55,7 @@ export function CalendarConflicts({
   frequency?: string;
   eventId?: string;
   project?: string | null;
+  workspaceEvent?: boolean;
   customParticipants?: boolean;
   participantIds?: string[];
 }) {
@@ -101,26 +103,28 @@ export function CalendarConflicts({
         recurrence: calendarFormRecurrence(fields, frequency),
         exclude_event_id: eventId,
       };
+      const availabilityPath = project
+        ? path + "/projects/" + project + "/availability"
+        : workspaceEvent
+          ? path + "/workspace/availability"
+          : null;
       const [conflicts, availability] = await Promise.all([
         request<ConflictResult>(path + "/conflicts", {
           method: "POST",
           body: JSON.stringify(draft),
           signal: controller.signal,
         }),
-        project
-          ? request<Participant[]>(
-              path + "/projects/" + project + "/availability",
-              {
-                method: "POST",
-                body: JSON.stringify({
-                  ...draft,
-                  participant_ids: customParticipants
-                    ? fields.getAll("participant_ids")
-                    : participantIds,
-                }),
-                signal: controller.signal,
-              },
-            ).catch((error: unknown) => {
+        availabilityPath
+          ? request<Participant[]>(availabilityPath, {
+              method: "POST",
+              body: JSON.stringify({
+                ...draft,
+                participant_ids: customParticipants
+                  ? fields.getAll("participant_ids")
+                  : participantIds,
+              }),
+              signal: controller.signal,
+            }).catch((error: unknown) => {
               if (error instanceof ApiError && error.status === 401)
                 throw error;
               return null;
@@ -187,8 +191,8 @@ export function CalendarConflicts({
           )}
           {check.result.availability === null && (
             <p>
-              Disponibilità degli invitati non consultabile. Verifica di avere
-              accesso al progetto e seleziona fino a 100 invitati.
+              Disponibilità degli invitati non consultabile. Verifica i permessi
+              sull’evento e seleziona fino a 100 invitati.
             </p>
           )}
           {check.result.availability?.length === 0 && (

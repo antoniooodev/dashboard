@@ -6,7 +6,7 @@ import {
   statusLabels,
   type Task,
 } from "./model";
-import { CircleDot, Flag, UserRound } from "lucide-react";
+import { CircleDot, Flag, UserRound } from "./icons";
 import { PropertyChip } from "./composer-ui";
 
 export function FreshLogin({

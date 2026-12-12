@@ -1,8 +1,11 @@
 /**
  * Above 840px the account, administration and platform entries live in the
- * account panel beside the rail. Opens it when the entry is not on screen
- * (the mobile drawer shows the same entries inline). Right after a reload
- * the first click can land before hydration, so the opening is retried.
+ * account panel above the sidebar footer. Entries outside the panel, such as
+ * the theme switch, are returned as they are. For panel entries the panel's
+ * open state decides, not visibility: a closing panel stays on screen during
+ * its exit transition but no longer takes clicks. Right after a reload the
+ * first click can land before hydration, so the opening is retried. The
+ * mobile drawer shows the same entries inline.
  */
 export async function accountItem(
   page,
@@ -11,7 +14,13 @@ export async function accountItem(
 ) {
   const item = page.getByRole(role, { name, ...options });
   if ((page.viewportSize()?.width ?? 1280) <= 840) return item;
-  if (await item.first().isVisible()) return item;
+  if (
+    (await item.count()) > 0 &&
+    (await item
+      .first()
+      .evaluate((element) => !element.closest("#account-panel")))
+  )
+    return item;
   const trigger = page.getByRole("button", { name: "Account e impostazioni" });
   await trigger.waitFor();
   for (let attempt = 0; attempt < 20; attempt += 1) {

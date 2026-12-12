@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma expenses and reimbursement claims
-  version: 1.7.0
-  description: Private capture, delegated reimbursement claims and authorized aggregate reports under FIN-01–04, FIN-06 and ADM-08.
+  version: 1.8.0
+  description: Private capture, delegated reimbursement claims, manual reconciliation and authorized aggregate reports under FIN-01–04, FIN-06–07 and ADM-08.
 servers:
   - url: /api/v1
 security:
@@ -403,6 +403,54 @@ paths:
           {
             description: Recent multifactor authentication is required for this decision.,
           }
+  /workspaces/{workspace}/finance/expenses/{id}/claim/reconciliation:
+    put:
+      operationId: reconcileExpenseReimbursement
+      description: The currently assigned reimbursement delegate records the date and reference of a reimbursed claim. Requires recent MFA. The recorded details are immutable and an identical retry returns the saved claim.
+      parameters:
+        - in: path
+          name: workspace
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Reconciliation"
+                - type: object
+                  required: [revision]
+                  properties:
+                    revision: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: The reconciled claim.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClaimDetail" }
+        "400": { description: Invalid date, reference or revision. }
+        "401": { description: Invalid session. }
+        "403": { description: Current reimbursement authority is unavailable. }
+        "404": { description: Claim unavailable. }
+        "409":
+          {
+            description: The revision,
+            reconciliation or request key conflicts.,
+          }
+        "422":
+          {
+            description: The current workflow or claim status does not permit reconciliation.,
+          }
+        "428": { description: Recent multifactor authentication required. }
   /workspaces/{workspace}/finance/expenses/{id}/claim/reopen:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -485,6 +533,13 @@ components:
     ClaimPolicy:
       description: The request does not satisfy workspace Finance policy.
   schemas:
+    Reconciliation:
+      type: object
+      required: [paid_on, reference]
+      properties:
+        paid_on: { type: string, format: date }
+        reference:
+          { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$" }
     Currency:
       type: string
       pattern: "^[A-Z]{3}$"
@@ -607,6 +662,13 @@ components:
               type: array
               items: { $ref: "#/components/schemas/ClaimAction" }
               description: Currently available actions. A write rechecks the authority and recent MFA where required.
+            can_reconcile:
+              type: boolean
+              description: Available on a reimbursed claim and evaluated against the current assigned delegation and workspace policy.
+            reconciliation:
+              oneOf:
+                - $ref: "#/components/schemas/Reconciliation"
+                - type: "null"
             reopening:
               type: object
               description: Present for the owner of a rejected or cancelled claim. The successor remains visible to the owner when reopening is disabled later.

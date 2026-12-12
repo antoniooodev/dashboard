@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma dashboard metrics
-  version: 1.5.0
+  version: 1.6.0
   description: Workspace indicators, personal widget layouts and task activity reports for DASH-01 and DASH-03–05.
 servers:
   - url: /api/v1
@@ -27,6 +27,56 @@ paths:
                 properties:
                   layout: { $ref: "#/components/schemas/Layout" }
                   metrics: { $ref: "#/components/schemas/Metrics" }
+                  projects:
+                    type: array
+                    description: Visible projects with PROJ-05 portfolio fields. Personal counts retain their original scope. Portfolio counts include currently visible tasks and exclude cancelled tasks.
+                    items:
+                      type: object
+                      required:
+                        [
+                          id,
+                          name,
+                          category,
+                          color,
+                          code,
+                          status,
+                          starts_on,
+                          ends_on,
+                          workspace_team,
+                          visible_progress,
+                        ]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        category: { type: string }
+                        color: { type: string }
+                        code: { type: string }
+                        status:
+                          {
+                            type: string,
+                            enum:
+                              [
+                                planned,
+                                active,
+                                on_hold,
+                                completed,
+                                cancelled,
+                                archived,
+                              ],
+                          }
+                        starts_on: { type: [string, "null"], format: date }
+                        ends_on: { type: [string, "null"], format: date }
+                        workspace_team:
+                          oneOf:
+                            - $ref: "./project-details.v1.yaml#/components/schemas/WorkspaceTeam"
+                            - type: "null"
+                        visible_progress:
+                          type: [object, "null"]
+                          description: Null when Tasks is disabled.
+                          required: [total, completed]
+                          properties:
+                            total: { type: integer, minimum: 0 }
+                            completed: { type: integer, minimum: 0 }
                   meetingsAvailable: { const: true }
                   canScheduleMeeting: { const: true }
                   modules:
@@ -87,6 +137,10 @@ paths:
         - in: query
           name: team
           schema: { type: string, format: uuid }
+        - in: query
+          name: group
+          schema: { const: day }
+          description: Adds one activity row per day in the inclusive range.
       responses:
         "200":
           description: Counts of tasks and the total estimated minutes of tasks due in the period.
@@ -100,6 +154,20 @@ paths:
                   completed: { type: integer, minimum: 0 }
                   scheduled: { type: integer, minimum: 0 }
                   estimated_minutes: { type: string, pattern: "^[0-9]+$" }
+                  daily:
+                    type: array
+                    maxItems: 366
+                    description: Ordered from the first to the last day. Days without visible activity contain zero counts and estimated minutes.
+                    items:
+                      type: object
+                      required:
+                        [day, created, completed, scheduled, estimated_minutes]
+                      properties:
+                        day: { type: string, format: date }
+                        created: { type: integer, minimum: 0 }
+                        completed: { type: integer, minimum: 0 }
+                        scheduled: { type: integer, minimum: 0 }
+                        estimated_minutes: { type: string, pattern: "^[0-9]+$" }
         "400": { description: Invalid scope identifier or date range. }
         "401": { description: Invalid session. }
         "403":

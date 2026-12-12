@@ -216,7 +216,22 @@ test("Migration 012 preserves private note revisions and establishes leads only 
   }
 });
 test("AC-03 · overview, mutations and RLS require both membership and correct resource scope", async () => {
-  assert.deepEqual(await (await api("auth/mode")).json(), {
+  const mode = await api("auth/mode");
+  assert.deepEqual(
+    {
+      csp: mode.headers.get("content-security-policy"),
+      corp: mode.headers.get("cross-origin-resource-policy"),
+      nosniff: mode.headers.get("x-content-type-options"),
+      cache: mode.headers.get("cache-control"),
+    },
+    {
+      csp: "default-src 'none'; frame-ancestors 'none'",
+      corp: "same-origin",
+      nosniff: "nosniff",
+      cache: "private, no-store",
+    },
+  );
+  assert.deepEqual(await mode.json(), {
     local: true,
     canRecoverAccount: false,
   });
@@ -2745,6 +2760,12 @@ test("NOTE-03/06 · grants, scoped reads, comments and immediate revocation", as
   const page = await create("Shared manual", parent.id);
   const path = base + "/" + page.id;
   const comments = path + "/comments";
+  const mentions = comments + "/mention-options?q=";
+  const notation = "me/notifications?workspace=" + wid + "&source=notes";
+  const candidateName = (
+    await client.query("SELECT name FROM identities WHERE id=$1", [userB])
+  ).rows[0].name;
+  const candidateQuery = mentions + encodeURIComponent(candidateName);
   const post = (actor, text, key = randomUUID()) =>
     api(comments, actor, "POST", { body: text }, origin, key);
   const share = (scope, revision, extra = {}) =>
@@ -2756,6 +2777,8 @@ test("NOTE-03/06 · grants, scoped reads, comments and immediate revocation", as
   );
   assert.equal((await api(path, tokenB)).status, 404);
   assert.equal((await api(comments, tokenB)).status, 404);
+  assert.equal((await api(candidateQuery, tokenB)).status, 404);
+  assert.deepEqual((await (await api(candidateQuery, owner)).json()).items, []);
   assert.equal((await post(tokenB, "Private comment")).status, 404);
   const settings = await (await api(path + "/sharing", owner)).json();
   assert.equal(settings.access.scope, "private");
@@ -2790,6 +2813,69 @@ test("NOTE-03/06 · grants, scoped reads, comments and immediate revocation", as
       .items,
     [],
   );
+  assert.ok(
+    (await (await api(candidateQuery, owner)).json()).items.some(
+      ({ id }) => id === userB,
+    ),
+  );
+  const withMention = {
+    body: "Synthetic comment with a mention",
+    mentions: [userB],
+  };
+  const mentionKey = randomUUID();
+  assert.equal(
+    (
+      await api(
+        comments,
+        owner,
+        "POST",
+        { ...withMention, mentions: [userB, userA] },
+        origin,
+        mentionKey,
+      )
+    ).status,
+    422,
+  );
+  assert.equal(
+    (await api(comments, owner, "POST", withMention, origin, mentionKey))
+      .status,
+    201,
+  );
+  assert.equal(
+    (await api(comments, owner, "POST", withMention, origin, mentionKey))
+      .status,
+    201,
+  );
+  assert.equal(
+    (
+      await api(
+        comments,
+        owner,
+        "POST",
+        { body: withMention.body },
+        origin,
+        mentionKey,
+      )
+    ).status,
+    409,
+  );
+  const mentionItems = (await (await api(notation, tokenB)).json()).items;
+  assert.equal(mentionItems.length, 1);
+  const [mention] = mentionItems;
+  assert.deepEqual(
+    [mention.resource_id, mention.title, mention.kind, mention.is_read],
+    [page.id, page.title, "note_mention", false],
+  );
+  const acknowledge =
+    "me/notifications/notes/" + mention.id + "/read?workspace=" + wid;
+  assert.deepEqual((await (await api(notation, owner)).json()).items, []);
+  assert.equal((await api(acknowledge, owner, "PUT")).status, 404);
+  assert.equal((await api(acknowledge, tokenB, "PUT")).status, 204);
+  assert.equal((await api(acknowledge, tokenB, "PUT")).status, 204);
+  assert.deepEqual(
+    (await (await api(notation + "&status=unread", tokenB)).json()).items,
+    [],
+  );
   assert.equal((await api(comments, tokenA)).status, 403);
   const ownerWorkspaces = (await (await api("me", owner)).json()).workspaces;
   assert.equal(
@@ -2813,6 +2899,8 @@ test("NOTE-03/06 · grants, scoped reads, comments and immediate revocation", as
   assert.equal((await share("workspace", 1)).status, 200);
   assert.equal((await api(path, tokenA)).status, 403);
   assert.equal((await share("private", 2)).status, 200);
+  assert.equal((await api(acknowledge, tokenB, "PUT")).status, 404);
+  assert.deepEqual((await (await api(notation, tokenB)).json()).items, []);
   assert.equal((await api(comments, tokenB)).status, 404);
   assert.equal((await post(tokenB, message, key)).status, 404);
   assert.equal((await api(path + "/export", tokenB)).status, 404);
@@ -2921,6 +3009,11 @@ test("ADM-04 / AUTH-08 / NOTE-03 · authorized workspace team updates control li
       403,
     );
     const project = options.projects[0].id;
+    const candidateName = (
+      await client.query("SELECT name FROM identities WHERE id=$1", [userB])
+    ).rows[0].name;
+    const mentions =
+      path + "/comments/mention-options?q=" + encodeURIComponent(candidateName);
     let revision = 0;
     for (const [scope, id, table, column] of [
       ["team", team, "workspace_team_members", "team_id"],
@@ -2934,6 +3027,7 @@ test("ADM-04 / AUTH-08 / NOTE-03 · authorized workspace team updates control li
       assert.equal(result.status, 200);
       revision++;
       assert.equal((await api(path, tokenB)).status, 404);
+      assert.deepEqual((await (await api(mentions, owner)).json()).items, []);
       if (scope === "team")
         assert.equal((await roster([uid, userB], 1)).status, 200);
       else
@@ -2946,6 +3040,11 @@ test("ADM-04 / AUTH-08 / NOTE-03 · authorized workspace team updates control li
           [wid, id, userB],
         );
       assert.equal((await api(path + "/export", tokenB)).status, 200);
+      assert.ok(
+        (await (await api(mentions, owner)).json()).items.some(
+          ({ id }) => id === userB,
+        ),
+      );
       await admin.query(
         "UPDATE memberships SET active=false WHERE workspace_id=$1 AND user_id=$2",
         [wid, uid],
@@ -2966,6 +3065,7 @@ test("ADM-04 / AUTH-08 / NOTE-03 · authorized workspace team updates control li
           [wid, id, userB],
         );
       assert.equal((await api(path + "/export", tokenB)).status, 404);
+      assert.deepEqual((await (await api(mentions, owner)).json()).items, []);
     }
     assert.deepEqual(
       (
@@ -5913,6 +6013,38 @@ test("DASH-03 / §5.12 P0 · metrics follow current workload, civil dates and st
     scheduled: 0,
     estimated_minutes: "0",
   });
+  const grouped = await api(report + "&group=day", owner);
+  assert.equal(grouped.status, 200);
+  const { daily, ...groupedTotals } = await grouped.json();
+  assert.deepEqual(groupedTotals, totals);
+  assert.equal(daily[0].day, dueFrom);
+  assert.equal(daily.at(-1).day, dueThrough);
+  assert.equal(
+    daily.length,
+    (Date.parse(dueThrough) - Date.parse(dueFrom)) / 86400000 + 1,
+  );
+  for (const field of ["created", "completed", "scheduled"])
+    assert.equal(
+      daily.reduce((sum, day) => sum + day[field], 0),
+      totals[field],
+    );
+  assert.equal(
+    daily.reduce((sum, day) => sum + BigInt(day.estimated_minutes), 0n),
+    BigInt(totals.estimated_minutes),
+  );
+  const peerDaily = (await (await api(report + "&group=day", peer)).json())
+    .daily;
+  assert.equal(peerDaily.length, daily.length);
+  assert.ok(
+    peerDaily.every(
+      (day) =>
+        !day.created &&
+        !day.completed &&
+        !day.scheduled &&
+        day.estimated_minutes === "0",
+    ),
+  );
+  assert.equal((await api(report + "&group=month", owner)).status, 400);
   assert.equal(
     (await api(`${report}&team=${randomUUID()}`, owner)).status,
     404,

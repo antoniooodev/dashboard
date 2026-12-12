@@ -7,6 +7,7 @@ import type { Request, Response, NextFunction } from "express";
 import { IdentityController, local, origin } from "./identity.js";
 import { DashboardController } from "./dashboard.js";
 import { ProjectsController } from "./projects.js";
+import { ProjectPlanningController } from "./project-planning.js";
 import { CollaborationController } from "./collaboration.js";
 import { NoteSharingController } from "./note-sharing.js";
 import { WorkspaceTeamsController } from "./workspace-teams.js";
@@ -82,6 +83,7 @@ import { pool } from "./database.js";
     PlatformOffboardingDelegationsController,
     DashboardController,
     ProjectsController,
+    ProjectPlanningController,
     TaskLinksController,
     TaskRelationshipsController,
     TaskWorkLogsController,
@@ -144,7 +146,14 @@ app.setGlobalPrefix("api/v1", {
   ],
 });
 app.use((req: Request, res: Response, next: NextFunction) => {
+  // API responses are data or downloads, never documents to render.
   res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  res.setHeader("X-Content-Type-Options", "nosniff");
   const providerLogout =
     req.method === "POST" &&
     req.path === providerLogoutPath &&

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "./icons";
 import { displayDay, statusLabels, type Project, type Task } from "./model";
 
 const dayMilliseconds = 86400000;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Globe } from "lucide-react";
+import { Globe } from "./icons";
 import { ApiError, request } from "./model";
 import { FreshLogin } from "./project-team";
 

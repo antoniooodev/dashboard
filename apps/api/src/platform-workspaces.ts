@@ -3,8 +3,10 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
+  HttpCode,
   HttpException,
   NotFoundException,
   Param,
@@ -94,6 +96,31 @@ function workspaceName(body: unknown) {
   if (/[\p{Cc}\p{Surrogate}]/u.test(name))
     throw new BadRequestException("Invalid workspace name");
   return name;
+}
+
+function workspaceCloneInput(
+  req: Request,
+  body: { name?: unknown; snapshot?: unknown; sections?: unknown } | null,
+) {
+  const name = workspaceName(body);
+  const key = req.get("idempotency-key");
+  const { snapshot, sections } = body ?? {};
+  if (
+    !key ||
+    !uuid.test(key) ||
+    typeof snapshot !== "string" ||
+    !/^[0-9a-f]{64}$/.test(snapshot) ||
+    (sections !== undefined &&
+      (!Array.isArray(sections) ||
+        sections.length < 1 ||
+        sections.length > 4 ||
+        new Set(sections).size !== sections.length ||
+        !sections.every((section) =>
+          ["modules", "timezone", "structure", "storage"].includes(section),
+        )))
+  )
+    throw new BadRequestException("Invalid workspace clone configuration");
+  return { name, key, snapshot, sections: sections ?? null };
 }
 
 export function inWorkspaceGovernance<T>(
@@ -253,9 +280,8 @@ export class PlatformWorkspacesController {
         page: { can_create: boolean; items: LifecycleRecord[] };
       }>(commands[resource].list, [token, after ?? null]);
       const items = page.items.slice(0, pageSize);
-      const canClone =
+      const owner =
         resource === "workspace" &&
-        page.can_create &&
         (
           await db.query(
             "SELECT platform_ownership_access($1)='owner' AS allowed",
@@ -264,7 +290,8 @@ export class PlatformWorkspacesController {
         ).rows[0].allowed;
       return {
         can_create: page.can_create,
-        ...(canClone && { can_clone: true }),
+        ...(owner && { can_manage_member_limits: true }),
+        ...(owner && page.can_create && { can_clone: true }),
         items,
         next: page.items.length > pageSize ? items.at(-1)!.id : null,
       };
@@ -276,6 +303,50 @@ export class PlatformWorkspacesController {
     @Body() body: unknown,
   ) {
     return this.create("workspace", req, body);
+  }
+
+  @Get("workspaces/:workspace/member-limit") readMemberLimit(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return this.memberLimit(req, workspace, null, null);
+  }
+
+  @Put("workspaces/:workspace/member-limit") changeMemberLimit(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body() input: { revision?: unknown; member_limit?: unknown } | null,
+  ) {
+    const revision = input?.revision;
+    const limit = input?.member_limit;
+    if (
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision > 2147483647 ||
+      (limit !== null &&
+        (typeof limit !== "number" ||
+          !Number.isInteger(limit) ||
+          limit < 1 ||
+          limit > 2147483647))
+    )
+      throw new BadRequestException("Invalid workspace member limit");
+    return this.memberLimit(req, workspace, revision, limit);
+  }
+
+  private memberLimit(
+    req: Request,
+    workspace: string,
+    revision: number | null,
+    limit: number | null,
+  ) {
+    return inWorkspaceGovernance(req, async (db, token) => {
+      const { rows } = await db.query(
+        "SELECT manage_workspace_member_limit($1,$2,$3,$4) AS capacity",
+        [workspace, token, revision, limit],
+      );
+      return rows[0].capacity;
+    });
   }
 
   @Get("workspaces/:workspace/clone") previewClone(
@@ -294,26 +365,77 @@ export class PlatformWorkspacesController {
   @Post("workspaces/:workspace/clone") cloneWorkspace(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) source: string,
-    @Body() body: { name?: unknown; snapshot?: unknown } | null,
+    @Body()
+    body: {
+      name?: unknown;
+      snapshot?: unknown;
+      sections?: unknown;
+      template_id?: unknown;
+    } | null,
   ) {
-    const name = workspaceName(body);
-    const key = req.get("idempotency-key");
-    const snapshot = body?.snapshot;
+    const { name, key, snapshot, sections } = workspaceCloneInput(req, body);
+    const template = body?.template_id;
     if (
-      !key ||
-      !uuid.test(key) ||
-      typeof snapshot !== "string" ||
-      !/^[0-9a-f]{64}$/.test(snapshot)
+      template !== undefined &&
+      (typeof template !== "string" ||
+        !uuid.test(template) ||
+        sections === null)
     )
-      throw new BadRequestException("Invalid workspace clone configuration");
+      throw new BadRequestException("Invalid workspace template");
     return inWorkspaceGovernance(req, async (db, token) => {
       const {
         rows: [workspace],
       } = await db.query<LifecycleRecord>(
-        "SELECT * FROM clone_platform_workspace($1,$2,$3,$4,$5)",
-        [token, key, name, source, snapshot],
+        "SELECT * FROM clone_platform_workspace($1,$2,$3,$4,$5,$6,$7)",
+        [token, key, name, source, snapshot, sections, template ?? null],
       );
       return workspace;
+    });
+  }
+
+  @Get("workspaces/:workspace/templates") listConfigurationTemplates(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) source: string,
+  ) {
+    return inWorkspaceGovernance(req, async (db, token) => {
+      const { rows } = await db.query(
+        "SELECT list_workspace_configuration_templates($1,$2) AS templates",
+        [token, source],
+      );
+      return rows[0].templates;
+    });
+  }
+
+  @Post("workspaces/:workspace/templates") saveConfigurationTemplate(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) source: string,
+    @Body()
+    body: { name?: unknown; snapshot?: unknown; sections?: unknown } | null,
+  ) {
+    const { name, key, snapshot, sections } = workspaceCloneInput(req, body);
+    if (sections === null)
+      throw new BadRequestException("Workspace template sections are required");
+    return inWorkspaceGovernance(req, async (db, token) => {
+      const { rows } = await db.query(
+        "SELECT save_workspace_configuration_template($1,$2,$3,$4,$5,$6) AS id",
+        [token, source, key, name, snapshot, sections],
+      );
+      return rows[0];
+    });
+  }
+
+  @Delete("workspaces/:workspace/templates/:template")
+  @HttpCode(204)
+  retireConfigurationTemplate(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) source: string,
+    @Param("template", ParseUUIDPipe) template: string,
+  ) {
+    return inWorkspaceGovernance(req, async (db, token) => {
+      await db.query(
+        "SELECT retire_workspace_configuration_template($1,$2,$3)",
+        [token, source, template],
+      );
     });
   }
 

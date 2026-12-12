@@ -261,11 +261,9 @@
     color: var(--color-text-muted);
   }
   .card-header > small {
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
-    line-height: var(--leading-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+    font-weight: var(--weight-medium);
   }
   .card > .tabs:first-child {
     margin: calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad)) 0;
@@ -484,12 +482,10 @@
     border: 1px solid var(--color-border);
   }
   .date-tile small {
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
+    font-size: var(--text-xs);
     line-height: 14px;
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
     color: var(--color-text-muted);
+    font-weight: var(--weight-medium);
   }
   .date-tile b {
     font-size: var(--text-md);
@@ -685,7 +681,11 @@
     width: min(var(--dialog-w-wide), calc(100% - var(--space-8)));
   }
   dialog[open] {
-    animation: dialog-in var(--dur-slow) var(--ease-enter);
+    animation: dialog-in var(--dur-pop) var(--ease-spring) both;
+  }
+  dialog[data-state="closing"] {
+    animation: dialog-out var(--dur-exit) var(--ease-exit) both;
+    pointer-events: none;
   }
   /* Detail panels dock to the right edge at full height. */
   dialog.dialog-side {
@@ -700,7 +700,10 @@
     width: min(var(--side-w-wide), 100%);
   }
   dialog.dialog-side[open] {
-    animation-name: side-in;
+    animation: side-in var(--dur-sheet) var(--ease-glide) both;
+  }
+  dialog.dialog-side[data-state="closing"] {
+    animation: side-out var(--dur-exit) var(--ease-exit) both;
   }
   /* Command palette: anchored near the top so results grow downwards. */
   dialog.dialog-top {
@@ -708,7 +711,12 @@
   }
   dialog::backdrop {
     background: var(--color-overlay);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
     animation: fade-in var(--dur-slow) var(--ease-out);
+  }
+  dialog[data-state="closing"]::backdrop {
+    animation: fade-out var(--dur-exit) var(--ease-exit) both;
   }
   .dialog-inner {
     --pad-x: var(--space-6);
@@ -810,12 +818,9 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    font-family: var(--font-mono);
-    font-size: var(--text-label);
-    line-height: var(--leading-label);
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
     font-weight: var(--weight-regular);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
     color: var(--color-text-muted);
   }
   .metric-icon {
@@ -955,8 +960,10 @@
   }
 
   /*
-   * Floating layer (Strati layer 2): anchored menus and small panels opened
-   * from a button. They render in the top layer; position comes from script.
+   * Floating layer (layer 2): anchored menus and small panels opened from a
+   * button. They render in the top layer; position and transform origin come
+   * from script, so each panel grows from its trigger on a light spring and
+   * leaves on a short exit. Items follow in a cascade.
    */
   :is(.float-menu, .float-panel)[popover] {
     position: fixed;
@@ -964,15 +971,48 @@
     margin: 0;
     padding: var(--space-1-5);
     color: var(--color-text);
-    background: var(--color-float);
+    background: var(--color-float-solid);
     border: 1px solid var(--color-float-border);
     border-radius: var(--radius-float);
     box-shadow: var(--shadow-float);
     overflow: auto;
     max-height: calc(100dvh - var(--space-4));
   }
-  :is(.float-menu, .float-panel):popover-open {
-    animation: float-in var(--dur-base) var(--ease-out);
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    :is(.float-menu, .float-panel)[popover],
+    :is(.island-pill, .island-list) {
+      background: var(--color-float);
+      -webkit-backdrop-filter: blur(var(--blur-float)) saturate(1.6);
+      backdrop-filter: blur(var(--blur-float)) saturate(1.6);
+    }
+  }
+  :is(.float-menu, .float-panel)[data-state="open"] {
+    animation: float-in var(--dur-pop) var(--ease-spring) both;
+  }
+  :is(.float-menu, .float-panel)[data-state="closed"] {
+    animation: float-out var(--dur-exit) var(--ease-exit) both;
+    pointer-events: none;
+  }
+  :is(.float-menu, .float-panel)[data-state="open"] > * {
+    animation: float-item-in var(--dur-pop) var(--ease-spring) both;
+  }
+  :is(.float-menu, .float-panel)[data-state="open"] > :nth-child(2) {
+    animation-delay: calc(var(--stagger) * 1);
+  }
+  :is(.float-menu, .float-panel)[data-state="open"] > :nth-child(3) {
+    animation-delay: calc(var(--stagger) * 2);
+  }
+  :is(.float-menu, .float-panel)[data-state="open"] > :nth-child(4) {
+    animation-delay: calc(var(--stagger) * 3);
+  }
+  :is(.float-menu, .float-panel)[data-state="open"] > :nth-child(5) {
+    animation-delay: calc(var(--stagger) * 4);
+  }
+  :is(.float-menu, .float-panel)[data-state="open"] > :nth-child(6) {
+    animation-delay: calc(var(--stagger) * 5);
+  }
+  :is(.float-menu, .float-panel)[data-state="open"] > :nth-child(n + 7) {
+    animation-delay: calc(var(--stagger) * 6);
   }
   .float-menu {
     display: grid;
@@ -1136,7 +1176,7 @@
   }
   @media (min-width: 841px) {
     .island {
-      left: calc(50% + var(--rail-w) / 2);
+      left: calc(50% + var(--sidebar-w) / 2);
     }
   }
   .island-pill,
@@ -1145,7 +1185,7 @@
     background: var(--color-float);
     border: 1px solid var(--color-float-border);
     box-shadow: var(--shadow-float);
-    animation: float-in var(--dur-base) var(--ease-out);
+    animation: float-in var(--dur-pop) var(--ease-spring) both;
   }
   .island-pill {
     display: flex;
@@ -1255,8 +1295,11 @@
       border-width: 1px 0 0;
       border-radius: var(--radius-float) var(--radius-float) 0 0;
     }
-    :is(.float-menu, .float-panel):popover-open {
-      animation: sheet-up var(--dur-slow) var(--ease-enter);
+    :is(.float-menu, .float-panel)[data-state="open"] {
+      animation: sheet-up var(--dur-sheet) var(--ease-glide) both;
+    }
+    :is(.float-menu, .float-panel)[data-state="closed"] {
+      animation: sheet-down var(--dur-exit) var(--ease-exit) both;
     }
     :is(.float-menu, .float-panel)[popover]::before {
       content: "";

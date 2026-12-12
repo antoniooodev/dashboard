@@ -4,6 +4,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, projectStatusLabels, request } from "./model";
 import type { ProjectDetails as Details } from "./model";
 import { ProjectOverviewPanel } from "./project-overview";
+import { ProjectDependencies } from "./project-dependencies";
+import { ProjectPlanning } from "./project-planning";
 import type { ProjectResource } from "./project-overview";
 import { DraftTemplates, type ProjectTemplateFields } from "./draft-templates";
 import {
@@ -14,7 +16,7 @@ import {
   Palette,
   Shapes,
   Users,
-} from "lucide-react";
+} from "./icons";
 import { PropertyChip } from "./composer-ui";
 
 export type { ProjectResource } from "./project-overview";
@@ -331,6 +333,7 @@ function formatDate(date: string | null) {
 export function ProjectDetails({
   path,
   teamsPath,
+  canManage,
   expire,
   changed,
   openResource,
@@ -339,6 +342,7 @@ export function ProjectDetails({
 }: {
   path: string;
   teamsPath: string;
+  canManage: boolean;
   expire: () => void;
   changed: () => void;
   openResource?: (resource: ProjectResource) => void;
@@ -481,11 +485,22 @@ export function ProjectDetails({
             <ProjectOverviewPanel
               path={path.replace(/\/details$/, "/overview")}
               exportPath={path.replace(/\/details$/, "/task-plan.csv")}
+              reportPath={path.replace(/\/details$/, "/report.json")}
               expire={expire}
               openResource={openResource}
               openExpenses={openExpenses}
               timezone={timezone}
             />
+            <ProjectDependencies
+              path={path.replace(/\/details$/, "")}
+              expire={expire}
+            />
+            {canManage && (
+              <ProjectPlanning
+                path={path.replace(/\/details$/, "/planning")}
+                expire={expire}
+              />
+            )}
           </section>
         ))}
     </>

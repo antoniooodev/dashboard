@@ -73,6 +73,7 @@ function ResourceAction({
 export function ProjectOverviewPanel({
   path,
   exportPath,
+  reportPath,
   expire,
   openResource,
   openExpenses,
@@ -80,6 +81,7 @@ export function ProjectOverviewPanel({
 }: {
   path: string;
   exportPath: string;
+  reportPath: string;
   expire: () => void;
   openResource?: (resource: ProjectResource) => void;
   openExpenses: () => void;
@@ -88,48 +90,64 @@ export function ProjectOverviewPanel({
   const [overview, setOverview] = useState<ProjectOverview | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<"csv" | "json" | null>(null);
   const [exportError, setExportError] = useState("");
   const downloadRequest = useRef<AbortController>(null);
 
   useEffect(() => () => downloadRequest.current?.abort(), []);
 
-  async function downloadTaskPlan() {
+  async function download(format: "csv" | "json") {
     if (downloadRequest.current) return;
     const abort = new AbortController();
     downloadRequest.current = abort;
-    setExporting(true);
+    setExporting(format);
     setExportError("");
+    const csv = format === "csv";
     try {
-      const response = await fetch("/api/v1/" + exportPath, {
-        signal: abort.signal,
-        cache: "no-store",
-      });
+      const response = await fetch(
+        "/api/v1/" + (csv ? exportPath : reportPath),
+        {
+          signal: abort.signal,
+          cache: "no-store",
+        },
+      );
       if (response.status === 401) {
         expire();
         return;
       }
       if (response.status === 413) {
-        setExportError("Il piano contiene più di 10.000 attività.");
+        setExportError(
+          csv
+            ? "Il piano contiene più di 10.000 attività."
+            : "Il report contiene più di 10.000 risorse.",
+        );
         return;
       }
       if (
         !response.ok ||
-        !response.headers.get("content-type")?.startsWith("text/csv")
+        !response.headers
+          .get("content-type")
+          ?.startsWith(csv ? "text/csv" : "application/json")
       )
         throw new Error("Export failed");
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = "forma-piano-attivita.csv";
+      link.download = csv
+        ? "forma-piano-attivita.csv"
+        : "forma-report-progetto.json";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
       if (!abort.signal.aborted)
-        setExportError("Impossibile scaricare il piano attività.");
+        setExportError(
+          csv
+            ? "Impossibile scaricare il piano attività."
+            : "Impossibile scaricare il report del progetto.",
+        );
     } finally {
       downloadRequest.current = null;
-      if (!abort.signal.aborted) setExporting(false);
+      if (!abort.signal.aborted) setExporting(null);
     }
   }
 
@@ -207,16 +225,30 @@ export function ProjectOverviewPanel({
       </section>
       <section aria-label="Risorse del progetto">
         <h3>Risorse del progetto</h3>
-        {overview.resources.tasks.length > 0 && (
+        <div className="toolbar">
+          {overview.resources.tasks.length > 0 && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={exporting !== null}
+              onClick={() => void download("csv")}
+            >
+              {exporting === "csv"
+                ? "Esportazione…"
+                : "Esporta piano attività CSV"}
+            </button>
+          )}
           <button
             type="button"
             className="secondary"
-            disabled={exporting}
-            onClick={() => void downloadTaskPlan()}
+            disabled={exporting !== null}
+            onClick={() => void download("json")}
           >
-            {exporting ? "Esportazione…" : "Esporta piano attività CSV"}
+            {exporting === "json"
+              ? "Esportazione…"
+              : "Esporta report progetto JSON"}
           </button>
-        )}
+        </div>
         {exportError && (
           <p className="error" role="alert">
             {exportError}
