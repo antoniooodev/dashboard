@@ -50,6 +50,7 @@ const protectedWorkspaceTables = [
   "workspace_admin_roles",
   "workspace_calendar_publisher_delegations",
   "workspace_calendar_publishers",
+  "workspace_configuration_templates",
   "workspace_credential_reset_delegations",
   "workspace_holding_events",
   "workspace_holding_links",
