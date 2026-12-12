@@ -8,6 +8,7 @@ import { WorkspaceHoldingAssignment } from "./workspace-holding-assignment";
 import { WorkspaceConfigurationClone } from "./workspace-configuration-clone";
 import { WorkspaceMemberLimit } from "./workspace-member-limit";
 import { HoldingResourceReport } from "./holding-resource-report";
+import { WorkspaceServiceCredentials } from "./workspace-service-credentials";
 
 const copy = {
   workspace: {
@@ -437,6 +438,12 @@ export function PlatformLifecycleConsole({
             )}
             {editing && data.can_manage_member_limits && (
               <WorkspaceMemberLimit key={editing.id} workspace={editing.id} />
+            )}
+            {editing?.state === "active" && data.can_manage_member_limits && (
+              <WorkspaceServiceCredentials
+                key={editing.id + "/service-credentials"}
+                workspace={editing.id}
+              />
             )}
             {association && (
               <WorkspaceHoldingAssignment

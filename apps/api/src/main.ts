@@ -49,6 +49,10 @@ import {
   vaultIdentityPath,
 } from "./vault-identity-context.js";
 import { PlatformWorkspacesController } from "./platform-workspaces.js";
+import {
+  ServiceWorkspaceStatusController,
+  WorkspaceServiceCredentialsController,
+} from "./workspace-service-credentials.js";
 import { PlatformOwnershipController } from "./platform-ownership.js";
 import { PlatformDelegationsController } from "./platform-delegations.js";
 import { PlatformOverviewController } from "./platform-overview.js";
@@ -73,6 +77,8 @@ import { pool } from "./database.js";
     OperationalHealthController,
     VaultIdentityContextController,
     PlatformWorkspacesController,
+    WorkspaceServiceCredentialsController,
+    ServiceWorkspaceStatusController,
     PlatformOwnershipController,
     PlatformDelegationsController,
     PlatformOverviewController,

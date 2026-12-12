@@ -279,6 +279,77 @@ test("OWN-02 and AC-04 · platform Owner succession preserves one Owner and inde
     },
   );
 
+  await t.test(
+    "AUTH-10 · service credentials expire, rotate atomically and carry one workspace scope",
+    async () => {
+      const workspace = first.workspaces[0].id;
+      const other = outsider.workspaces[0].id;
+      const base = `platform/workspaces/${workspace}/service-credentials`;
+      const issue = (id, actor = first, replaces) =>
+        api(base + "/" + id, actor, "PUT", {
+          label: "Synthetic workspace status client",
+          minutes: 45,
+          replaces,
+        });
+      const check = (space, token) =>
+        fetch(origin + "/api/v1/service/workspaces/" + space + "/status", {
+          headers: token ? { Authorization: "Bearer " + token } : {},
+        });
+      const initial = randomUUID();
+      await expect(issue(initial), 403);
+      await db.query(
+        "INSERT INTO platform_workspace_operators(workspace_id,operator_id,expires_at) VALUES($1,$2,now()+interval '1 hour'),($1,$3,now()+interval '1 hour')",
+        [workspace, first.id, successor.id],
+      );
+      await expect(issue(initial, successor), 403);
+      await setAuthentication(first, true, false);
+      await expect(issue(initial), 428);
+      await setAuthentication(first, true, true);
+      const issued = await Promise.all([
+        expect(issue(initial)),
+        expect(issue(initial)),
+      ]);
+      assert.equal(issued.filter(({ token }) => token).length, 1);
+      const { token } = issued.find((item) => item.token);
+      const result = await expect(check(workspace, token));
+      assert.equal(result.workspace_id, workspace);
+      assert.equal(result.status, "active");
+      assert.ok(result.enabled_modules.includes("projects"));
+      assert.equal((await check(other, token)).status, 401);
+      assert.equal(
+        (
+          await fetch(origin + "/api/v1/me", {
+            headers: { Authorization: "Bearer " + token },
+          })
+        ).status,
+        401,
+      );
+      await assert.rejects(
+        runtime.query("SELECT token_digest FROM workspace_service_credentials"),
+        { code: "42501" },
+      );
+      const next = await expect(issue(randomUUID(), first, initial));
+      assert.equal((await check(workspace, token)).status, 401);
+      assert.equal((await check(workspace, next.token)).status, 200);
+      const inventory = await expect(api(base, first));
+      assert.deepEqual(
+        inventory.items.map(({ id }) => id),
+        [next.id],
+      );
+      assert.equal(inventory.items[0].token, undefined);
+      assert.equal(
+        (await api(base + "/" + next.id, first, "DELETE")).status,
+        204,
+      );
+      assert.equal((await check(workspace, next.token)).status, 401);
+      const expiring = await expect(issue(randomUUID()));
+      await db.query(
+        "UPDATE workspace_service_credentials SET issued_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' WHERE workspace_id=$1 AND id=$2",
+        [workspace, expiring.id],
+      );
+      assert.equal((await check(workspace, expiring.token)).status, 401);
+    },
+  );
   const offerKey = randomUUID();
   const repeatedOffers = await Promise.all([
     expect(offer(first, 1, successor.id, offerKey)),

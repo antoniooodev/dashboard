@@ -86,6 +86,7 @@ const protectedWorkspaceTables = [
   "workspace_offboarding_delegation_events",
   "workspace_offboarding_events",
   "workspace_settings_audit_readers",
+  "workspace_service_credentials",
   "workspace_storage_managers",
   "workspace_storage_policies",
   "workspace_storage_quota_delegations",
