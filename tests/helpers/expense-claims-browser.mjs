@@ -42,9 +42,9 @@ export async function verifyExpenseClaimsBrowser(
         201,
       );
     }
-    const workspaces = (
-      await (await applicant.request.get(origin + "/api/v1/me")).json()
-    ).workspaces;
+    const { workspaces, account_id: applicantId } = await (
+      await applicant.request.get(origin + "/api/v1/me")
+    ).json();
     const workspace = workspaces.find(({ name }) => name === "Studio Atlas").id;
     const { value: session } = (await approver.cookies()).find(
       ({ name }) => name === "forma_session",
@@ -79,12 +79,7 @@ export async function verifyExpenseClaimsBrowser(
     );
     await owner.query(
       "INSERT INTO finance_report_readers(workspace_id,user_id,expires_at) SELECT $1,id,now()+interval '20 minutes' FROM identities WHERE id IN ($2,$3)",
-      [
-        workspace,
-        approverId,
-        (await (await applicant.request.get(origin + "/api/v1/me")).json())
-          .account_id,
-      ],
+      [workspace, approverId, applicantId],
     );
 
     const path =
@@ -159,6 +154,10 @@ export async function verifyExpenseClaimsBrowser(
     await form
       .getByRole("button", { name: "Chiudi report", exact: true })
       .click();
+    await owner.query(
+      "DELETE FROM finance_report_readers WHERE workspace_id=$1 AND user_id=$2",
+      [workspace, applicantId],
+    );
     await recurring
       .getByRole("button", { name: "Nuova programmazione" })
       .click();
