@@ -419,6 +419,96 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
     },
   );
 
+  await t.test(
+    "§5.9 · private channels audit live roster changes and protect conversation history",
+    async () => {
+      const channelOwner = await signIn();
+      await admin.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+        [w, channelOwner.id],
+      );
+      await admin.query(
+        "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+        [channelOwner.id],
+      );
+      const id = randomUUID();
+      const initial = {
+        id,
+        title: "Synthetic private channel",
+        members: [peer.id],
+        is_channel: true,
+      };
+      const create = () => chat("/threads", channelOwner, "POST", initial);
+      assert.equal((await create()).status, 428);
+      const confirmed = await api("auth/local/confirm", channelOwner, "POST");
+      assert.equal(confirmed.status, 204);
+      channelOwner.cookie = confirmed.headers.get("set-cookie").split(";")[0];
+      const creation = await Promise.all([create(), create()]);
+      assert.deepEqual(
+        creation.map(({ status }) => status),
+        [201, 201],
+      );
+      const channel = "/threads/" + id;
+      const members = channel + "/channel-members";
+      const update = (member, present, revision, actor = channelOwner) =>
+        chat(members + "/" + member, actor, "PUT", { present, revision });
+      const overview = await (await chat(channel, channelOwner)).json();
+      assert.equal(overview.thread.is_channel, true);
+      assert.equal(overview.thread.can_manage_channel, true);
+      assert.equal(
+        (await (await chat(channel, peer)).json()).thread.can_manage_channel,
+        false,
+      );
+      assert.equal((await chat(channel, uninvited)).status, 404);
+      assert.equal((await chat(channel, otherTenant)).status, 403);
+      assert.equal((await chat(members, peer)).status, 404);
+      assert.equal((await update(uninvited.id, true, 0, peer)).status, 404);
+      assert.equal((await update(otherTenant.id, true, 0)).status, 404);
+      const message = {
+        id: randomUUID(),
+        body: "Synthetic private channel history",
+      };
+      assert.equal(
+        (await chat(channel + "/messages", channelOwner, "POST", message))
+          .status,
+        201,
+      );
+      const additions = await Promise.all([
+        update(uninvited.id, true, 0),
+        update(uninvited.id, true, 0),
+      ]);
+      assert.deepEqual(
+        additions.map(({ status }) => status),
+        [200, 200],
+      );
+      assert.equal(
+        (await (await chat(channel, uninvited)).json()).messages[0].body,
+        message.body,
+      );
+      assert.equal((await update(peer.id, false, 0)).status, 409);
+      assert.equal((await update(peer.id, false, 1)).status, 200);
+      assert.equal((await chat(channel, peer)).status, 404);
+      assert.deepEqual(
+        (await (await search(peer, message.body)).json()).items,
+        [],
+      );
+      assert.equal(
+        (await chat(channel + "/membership", channelOwner, "DELETE")).status,
+        409,
+      );
+      assert.equal(
+        (await chat(channel + "/membership", uninvited, "DELETE")).status,
+        204,
+      );
+      assert.equal((await chat(channel, uninvited)).status, 404);
+      const roster = await (await chat(members, channelOwner)).json();
+      assert.deepEqual(roster, { revision: 3, items: [] });
+      await assert.rejects(
+        chatLogin.query("SELECT * FROM chat_channel_membership_events"),
+        { code: "42501" },
+      );
+    },
+  );
   const group = await chat("/threads", owner, "POST", {
     id: randomUUID(),
     title: "Gruppo di prova",

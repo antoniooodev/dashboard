@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace chat
-  version: 1.2.0
+  version: 1.3.0
   description: Internal workspace messaging (SRS §16 phase 7, P1). Each route requires a live workspace session and enabled Chat.
 servers:
   - url: /api/chat/v1
@@ -50,6 +50,12 @@ paths:
                     description: Client-generated retry key.,
                   }
                 title: { type: [string, "null"], minLength: 1, maxLength: 100 }
+                is_channel:
+                  {
+                    type: boolean,
+                    default: false,
+                    description: Creates a private named channel after recent MFA.,
+                  }
                 members:
                   type: array
                   uniqueItems: true
@@ -109,6 +115,8 @@ paths:
                       id: { type: string, format: uuid }
                       title: { type: string }
                       is_group: { type: boolean }
+                      is_channel: { const: true }
+                      can_manage_channel: { type: boolean }
                       project_id: { type: [string, "null"], format: uuid }
                       participants:
                         type: array
@@ -122,6 +130,51 @@ paths:
           {
             description: The thread is outside the current participant's scope.,
           }
+  /workspaces/{workspace}/threads/{thread}/channel-members:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    get:
+      operationId: readChatChannelRoster
+      description: Returns the current active participants other than the channel creator. The creator must currently be a participant.
+      responses:
+        "200":
+          description: The current roster and revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChannelRoster" }
+        "404": { description: Channel administration unavailable. }
+  /workspaces/{workspace}/threads/{thread}/channel-members/{member}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+      - in: path
+        name: member
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: changeChatChannelMember
+      description: Changes access to the channel and its history for a current workspace member. Requires the creator's current participation and recent MFA.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [present, revision]
+              properties:
+                present: { type: boolean }
+                revision: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: The updated roster and revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChannelRoster" }
+        "404":
+          { description: Channel administration or target member unavailable. }
+        "409": { description: Roster revision changed or channel full. }
+        "428": { description: Recent multifactor authentication required. }
   /workspaces/{workspace}/threads/{thread}/mention-options:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -291,6 +344,20 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    ChannelRoster:
+      type: object
+      required: [revision, items]
+      properties:
+        revision: { type: integer, minimum: 0 }
+        items:
+          type: array
+          maxItems: 19
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
     ThreadSummary:
       type: object
       required: [id, title, is_group, project_id, last_seq, unread, updated_at]
@@ -298,6 +365,7 @@ components:
         id: { type: string, format: uuid }
         title: { type: string }
         is_group: { type: boolean }
+        is_channel: { const: true }
         project_id: { type: [string, "null"], format: uuid }
         last_seq: { type: integer, minimum: 0 }
         unread: { type: integer, minimum: 0 }
