@@ -398,16 +398,23 @@ export class IdentityController {
             ? claims.name.replaceAll("\0", "").trim().slice(0, 80)
             : "";
         userId = (
-          await db.query(
-            "SELECT accept_workspace_invitation($1,$2,$3,$4,$5) AS id",
-            [
+          await db
+            .query("SELECT accept_workspace_invitation($1,$2,$3,$4,$5) AS id", [
               flow.invitation_digest,
               claims.iss,
               claims.sub,
               email,
               name || "New member",
-            ],
-          )
+            ])
+            .catch((error: unknown) => {
+              if (
+                error instanceof Error &&
+                "code" in error &&
+                error.code === "PT429"
+              )
+                throw new ForbiddenException();
+              throw error;
+            })
         ).rows[0].id;
         // A verified recipient mismatch can commit an audit entry without an account session.
         if (!userId) return null;

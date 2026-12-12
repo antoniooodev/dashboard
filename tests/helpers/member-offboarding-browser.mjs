@@ -114,6 +114,83 @@ export async function verifyMemberOffboardingBrowser(
     await owner.query("SELECT bootstrap_platform_owner($1)", [
       ownerProfile.account_id,
     ]);
+    await owner.query(
+      "INSERT INTO platform_workspace_operators(workspace_id,operator_id,expires_at) VALUES($1,$2,now()+interval '10 minutes')",
+      [workspace, ownerProfile.account_id],
+    );
+    await ownerPage.goto(origin + "/gestione-workspace");
+    const configure = ownerPage.getByRole("button", {
+      name: "Configura Studio Atlas",
+    });
+    await configure.click();
+    const seats = ownerPage.getByRole("form", { name: "Limite utenti" });
+    const capacity = seats.getByLabel("Numero massimo di utenti");
+    await capacity.fill("99");
+    await seats.getByRole("button", { name: "Salva limite" }).click();
+    await seats.getByText("Limite utenti aggiornato.").waitFor();
+    await checkAccessibility(ownerPage, "Mobile workspace member capacity");
+    await ownerPage.reload();
+    await configure.click();
+    await seats.getByText(/^Posti occupati/).waitFor();
+    assert.equal(await capacity.inputValue(), "99");
+    await capacity.clear();
+    await seats.getByRole("button", { name: "Salva limite" }).click();
+    await seats.getByText("Limite utenti aggiornato.").waitFor();
+    await owner.query(
+      "INSERT INTO platform_workspace_provisioners(operator_id,expires_at) VALUES($1,now()+interval '10 minutes')",
+      [ownerProfile.account_id],
+    );
+    await ownerPage.reload();
+    const clone = ownerPage.getByRole("button", {
+      name: "Duplica configurazione di Studio Atlas",
+    });
+    await clone.click();
+    const configuration = ownerPage.getByRole("group", {
+      name: "Duplica configurazione di Studio Atlas",
+    });
+    await configuration
+      .getByRole("checkbox", { name: "Moduli", exact: true })
+      .uncheck();
+    await configuration
+      .getByRole("checkbox", { name: "Quota e conservazione file" })
+      .uncheck();
+    await configuration
+      .getByText("Salva come modello", { exact: true })
+      .click();
+    await configuration
+      .getByLabel("Nome del modello")
+      .fill("Modello struttura sintetica");
+    await configuration
+      .getByRole("button", { name: "Salva modello", exact: true })
+      .click();
+    await configuration.getByText("Modello salvato.").waitFor();
+    const selected = configuration.getByRole("combobox", {
+      name: "Modello di workspace",
+    });
+    const saved = selected.getByRole("option", {
+      name: "Modello struttura sintetica",
+    });
+    const templateId = await saved.getAttribute("value");
+    assert.equal(await selected.inputValue(), templateId);
+    await checkAccessibility(
+      ownerPage,
+      "Mobile workspace configuration template",
+    );
+    await configuration
+      .getByLabel("Nome del nuovo workspace")
+      .fill("Bozza da modello sintetico");
+    await configuration
+      .getByRole("button", { name: "Crea copia in bozza" })
+      .click();
+    await ownerPage
+      .getByText("Configurazione duplicata in un nuovo workspace in bozza.")
+      .waitFor();
+    await clone.click();
+    await selected.selectOption(templateId);
+    await configuration
+      .getByRole("button", { name: "Archivia modello" })
+      .click();
+    await configuration.getByText("Modello archiviato.").waitFor();
     await ownerPage.goto(origin + "/ruoli-piattaforma");
     const delegation = ownerPage.getByRole("region", {
       name: "Delega di offboarding",

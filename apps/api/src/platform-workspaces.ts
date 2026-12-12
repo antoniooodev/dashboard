@@ -253,9 +253,8 @@ export class PlatformWorkspacesController {
         page: { can_create: boolean; items: LifecycleRecord[] };
       }>(commands[resource].list, [token, after ?? null]);
       const items = page.items.slice(0, pageSize);
-      const canClone =
+      const owner =
         resource === "workspace" &&
-        page.can_create &&
         (
           await db.query(
             "SELECT platform_ownership_access($1)='owner' AS allowed",
@@ -264,7 +263,8 @@ export class PlatformWorkspacesController {
         ).rows[0].allowed;
       return {
         can_create: page.can_create,
-        ...(canClone && { can_clone: true }),
+        ...(owner && { can_manage_member_limits: true }),
+        ...(owner && page.can_create && { can_clone: true }),
         items,
         next: page.items.length > pageSize ? items.at(-1)!.id : null,
       };
@@ -276,6 +276,50 @@ export class PlatformWorkspacesController {
     @Body() body: unknown,
   ) {
     return this.create("workspace", req, body);
+  }
+
+  @Get("workspaces/:workspace/member-limit") readMemberLimit(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return this.memberLimit(req, workspace, null, null);
+  }
+
+  @Put("workspaces/:workspace/member-limit") changeMemberLimit(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body() input: { revision?: unknown; member_limit?: unknown } | null,
+  ) {
+    const revision = input?.revision;
+    const limit = input?.member_limit;
+    if (
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision > 2147483647 ||
+      (limit !== null &&
+        (typeof limit !== "number" ||
+          !Number.isInteger(limit) ||
+          limit < 1 ||
+          limit > 2147483647))
+    )
+      throw new BadRequestException("Invalid workspace member limit");
+    return this.memberLimit(req, workspace, revision, limit);
+  }
+
+  private memberLimit(
+    req: Request,
+    workspace: string,
+    revision: number | null,
+    limit: number | null,
+  ) {
+    return inWorkspaceGovernance(req, async (db, token) => {
+      const { rows } = await db.query(
+        "SELECT manage_workspace_member_limit($1,$2,$3,$4) AS capacity",
+        [workspace, token, revision, limit],
+      );
+      return rows[0].capacity;
+    });
   }
 
   @Get("workspaces/:workspace/clone") previewClone(

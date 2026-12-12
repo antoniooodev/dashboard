@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma platform workspace and holding lifecycle
-  version: 1.3.0
+  version: 1.4.0
   description: Delegated workspace and holding operations under WS-01, WS-02, WS-06, OWN-01, OWN-05, OWN-06, AUTH-08 and SEC-07.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
@@ -93,6 +93,41 @@ paths:
                 name: { $ref: "#/components/schemas/Name" }
       responses:
         "201": { $ref: "#/components/responses/Workspace" }
+        default: { $ref: "#/components/responses/Rejected" }
+  /platform/workspaces/{workspace}/member-limit:
+    parameters:
+      - name: workspace
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: readWorkspaceMemberLimit
+      description: WS-08. Returns the current limit and occupied seats to the current platform Owner with a live workspace lifecycle grant and recent MFA.
+      responses:
+        "200": { $ref: "#/components/responses/WorkspaceMemberLimit" }
+        default: { $ref: "#/components/responses/Rejected" }
+    put:
+      operationId: changeWorkspaceMemberLimit
+      description: WS-08. Updates the limit and appends an audit revision. Both active and suspended memberships use a seat. Pending invitations use a seat only when accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, member_limit]
+              properties:
+                revision: { type: integer, minimum: 0, maximum: 2147483647 }
+                member_limit:
+                  type: [integer, "null"]
+                  minimum: 1
+                  maximum: 2147483647
+                  description: Null removes the limit.
+      responses:
+        "200": { $ref: "#/components/responses/WorkspaceMemberLimit" }
+        "409": { description: The expected limit revision is stale. }
+        "422":
+          { description: The requested limit is lower than the occupied seats. }
         default: { $ref: "#/components/responses/Rejected" }
   /platform/workspaces/{workspace}/clone:
     parameters:
@@ -321,6 +356,17 @@ components:
                       id: { type: string, format: uuid }
                       name: { $ref: "#/components/schemas/Name" }
                       state: { $ref: "#/components/schemas/State" }
+    WorkspaceMemberLimit:
+      description: Configured member limit, occupied seats and current revision.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [member_limit, used, revision]
+            properties:
+              member_limit: { type: [integer, "null"], minimum: 1 }
+              used: { type: integer, minimum: 0 }
+              revision: { type: integer, minimum: 0 }
     Rejected:
       description: Invalid input (400), inactive session (401), missing or expired delegation (403), conflict (409), unavailable state transition (422), or recent MFA required (428).
   schemas:
@@ -369,6 +415,11 @@ components:
           items: { $ref: "#/components/schemas/Workspace" }
         next: { type: [string, "null"], format: uuid }
         can_create: { type: boolean }
+        can_manage_member_limits:
+          {
+            const: true,
+            description: Available to the current Owner in the Workspace console.,
+          }
         can_clone:
           {
             const: true,

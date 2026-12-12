@@ -1605,6 +1605,37 @@ try {
     (await claimInvitation(unverified, "unverified-member")).result.status,
     403,
   );
+  const capacityFixture = new pg.Client(ownerConfig);
+  await capacityFixture.connect();
+  try {
+    await capacityFixture.query(
+      "INSERT INTO workspace_member_limit_events(workspace_id,revision,member_limit,actor_id) VALUES($1,1,1,$2)",
+      [workspace, platformOwnerId],
+    );
+    const full = await claimInvitation(invited, "invited-member");
+    assert.equal(full.result.status, 403);
+    assert.ok(
+      !full.result.cookies.some((cookie) =>
+        cookie.startsWith("forma_session="),
+      ),
+    );
+    assert.equal((await visit(full.url)).status, 401);
+    assert.equal(
+      (
+        await capacityFixture.query(
+          "SELECT count(*)::int AS used FROM memberships WHERE workspace_id=$1",
+          [workspace],
+        )
+      ).rows[0].used,
+      1,
+    );
+    await capacityFixture.query(
+      "INSERT INTO workspace_member_limit_events(workspace_id,revision,member_limit,actor_id) VALUES($1,2,NULL,$2)",
+      [workspace, platformOwnerId],
+    );
+  } finally {
+    await capacityFixture.end();
+  }
   const accepted = await claimInvitation(invited, "invited-member");
   assert.equal(accepted.result.status, 302);
   assert.equal((await visit(accepted.url)).status, 401);
