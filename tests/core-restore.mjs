@@ -938,7 +938,49 @@ try {
   });
   assert.equal(allocation.status, 200);
   const currentProjectPlan = await allocation.json();
+  const sharedTemplateId = randomUUID();
+  const sharedTemplatePath = `workspaces/${first}/templates/task/shared/${sharedTemplateId}`;
+  const coedited = await api(`workspaces/${first}/notes`, author, "POST", {
+    title: "Synthetic collaborative recovery page",
+    content: "Previous draft",
+  });
+  assert.equal(coedited.status, 201);
+  const coeditedPage = `workspaces/${first}/notes/${(await coedited.json()).id}`;
+  assert.equal(
+    (
+      await api(coeditedPage + "/sharing", author, "PUT", {
+        scope: "named",
+        revision: 0,
+        readers: [accounts[1]],
+        editors: [accounts[1]],
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await api(coeditedPage + "/collaboration", peer, "PUT", {
+        version: 1,
+        blocks: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: "Coedited body after snapshot" }],
+            },
+          ],
+        },
+      })
+    ).status,
+    200,
+  );
   await ownerConnection(source, 54511, async (db) => {
+    await db.query(
+      `INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at)
+       VALUES($1,$2,'tasks',now()+interval '1 hour') ON CONFLICT(workspace_id,user_id,module)
+       DO UPDATE SET expires_at=excluded.expires_at`,
+      [first, accounts[0]],
+    );
     await db.query(
       "INSERT INTO platform_workspace_provisioners(operator_id,expires_at) VALUES($1,now()+interval '1 hour')",
       [ownerProfile.account_id],
@@ -948,6 +990,12 @@ try {
       [first, ownerProfile.account_id],
     );
   });
+  const publication = await api(sharedTemplatePath, author, "PUT", {
+    name: "Synthetic shared recovery template",
+    fields: { title: "Synthetic project checklist", priority: "Media" },
+  });
+  assert.equal(publication.status, 200);
+  const currentSharedTemplate = await details(sharedTemplatePath, peer);
   const cloneScope = "platform/workspaces/" + first;
   const templatePath = cloneScope + "/templates";
   const { snapshot: cloneSnapshot } = await details(
@@ -1723,6 +1771,18 @@ try {
   const planning = "public.tasks (planning metadata)";
   const taskRelationships = "public.task_relationships";
   const projectRelationships = "public.project_dependencies";
+  const collaborationRows = "public.note_collaboration_events";
+  const sharedTemplateRows = "public.workspace_draft_templates";
+  for (const table of [collaborationRows, sharedTemplateRows]) {
+    assert.equal(servingManifest.tables[table].count, 1);
+    assert.deepEqual(
+      copiedManifest.tables[table],
+      servingManifest.tables[table],
+    );
+    copiedManifest.tables[table].digest = sha256(
+      "Synthetic collaboration fingerprint mismatch " + table,
+    );
+  }
   const projectPlanTables = {
     "public.project_plan_events": 2,
     "public.project_plans": 1,
@@ -1923,6 +1983,7 @@ try {
     companySharing,
     chatMessages,
     reopeningRows,
+    collaborationRows,
     noteMentions,
     delegationRows,
     projectRelationships,
@@ -1930,6 +1991,7 @@ try {
     taskRelationships,
     vaultDepartures,
     configurationTemplates,
+    sharedTemplateRows,
     invitationAuditRows,
     memberLimit,
     handoverCalendarHistory,
@@ -2094,6 +2156,14 @@ try {
   );
 
   const verifyServingCopy = async (noteState, fileBytes) => {
+    assert.equal(
+      (await details(coeditedPage + "/collaboration", peer)).content,
+      "Coedited body after snapshot",
+    );
+    assert.deepEqual(
+      await details(sharedTemplatePath, peer),
+      currentSharedTemplate,
+    );
     const [mention] = (await details(mentionInbox, author)).items;
     assert.deepEqual([mention.id, mention.is_read], [unreadMention.id, true]);
     assert.deepEqual(await details(templatePath, author), currentTemplates);

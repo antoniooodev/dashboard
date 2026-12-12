@@ -58,6 +58,7 @@ const protectedWorkspaceTables = [
   "workspace_calendar_publishers",
   "workspace_configuration_templates",
   "workspace_credential_reset_delegations",
+  "workspace_draft_templates",
   "workspace_holding_events",
   "workspace_holding_links",
   "workspace_invitation_mail_delegations",

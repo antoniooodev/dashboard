@@ -528,6 +528,95 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
       assert.deepEqual(await result(api(base, author)), []);
     },
   );
+  await t.test(
+    "TASK-08 / PROJ-06 · workspace templates enforce module delegation and durable revocation",
+    async () => {
+      const base = root + "/templates/task/shared";
+      const id = randomUUID();
+      const path = base + "/" + id;
+      const projects = root + "/templates/project/shared";
+      const taskTemplate = {
+        name: "Synthetic workspace checklist",
+        fields: {
+          ...defaults,
+          title: "Synthetic shared task",
+          assignee_id: peer.id,
+          share_with_project: true,
+          checklist: [
+            { id: randomUUID(), text: "Review finish", checked: true },
+          ],
+        },
+      };
+      await provisioning.query(
+        `INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at)
+         VALUES($1,$2,'tasks',now()+interval '1 hour'),($1,$3,'projects',now()+interval '1 hour')
+         ON CONFLICT(workspace_id,user_id,module) DO UPDATE SET expires_at=excluded.expires_at`,
+        [author.workspace, author.id, peer.id],
+      );
+      assert.deepEqual(await result(api(base, peer)), {
+        items: [],
+        can_publish: false,
+      });
+      assert.deepEqual(await result(api(projects, peer)), {
+        items: [],
+        can_publish: true,
+      });
+      assert.equal((await api(path, peer, "PUT", taskTemplate)).status, 403);
+      assert.equal((await api(path, outsider)).status, 403);
+      await provisioning.query(
+        "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+        [author.id],
+      );
+      assert.equal((await api(path, author, "PUT", taskTemplate)).status, 428);
+      const confirmed = await api("auth/local/confirm", author, "POST");
+      assert.equal(confirmed.status, 204);
+      author.cookie = confirmed.headers.get("set-cookie").split(";")[0];
+      assert.deepEqual(await result(api(path, author, "PUT", taskTemplate)), {
+        id,
+      });
+      assert.deepEqual(await result(api(path, author, "PUT", taskTemplate)), {
+        id,
+      });
+      assert.deepEqual(await result(api(base, peer)), {
+        items: [{ id, name: taskTemplate.name }],
+        can_publish: false,
+      });
+      const read = await result(api(path, peer));
+      assert.deepEqual(read.fields.checklist, ["Review finish"]);
+      assert.equal(read.fields.project_id, undefined);
+      assert.equal(read.fields.assignee_id, undefined);
+      assert.equal(read.fields.share_with_project, undefined);
+      const separateCatalog = base.replace(
+        author.workspace,
+        outsider.workspace,
+      );
+      assert.deepEqual(
+        (await result(api(separateCatalog, outsider))).items,
+        [],
+      );
+      assert.equal(
+        (await api(separateCatalog + "/" + id, outsider)).status,
+        404,
+      );
+      assert.equal((await api(path, peer, "DELETE")).status, 403);
+      assert.equal((await api(path, author, "DELETE")).status, 204);
+      assert.equal((await api(path, author, "DELETE")).status, 204);
+      assert.equal((await api(path, peer)).status, 404);
+      assert.equal((await api(path, author, "PUT", taskTemplate)).status, 409);
+      const {
+        rows: [removed],
+      } = await provisioning.query(
+        "SELECT revoked_by,fields FROM workspace_draft_templates WHERE workspace_id=$1 AND id=$2",
+        [author.workspace, id],
+      );
+      assert.deepEqual(removed, { revoked_by: author.id, fields: null });
+      await provisioning.query(
+        "UPDATE workspace_module_delegations SET expires_at=now()-interval '1 second' WHERE workspace_id=$1 AND user_id=$2 AND module='tasks'",
+        [author.workspace, author.id],
+      );
+      assert.equal((await api(path, author, "PUT", taskTemplate)).status, 403);
+    },
+  );
 
   await t.test(
     "TASK-07 · work logs separate private time and delegated reviews",

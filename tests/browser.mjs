@@ -1827,6 +1827,70 @@ try {
     await page.getByRole("checkbox", { name: "Completa voce 1" }).isChecked(),
     false,
   );
+  await page.keyboard.press("Escape");
+  const templateProfile = await (
+    await context.request.get(origin + "/api/v1/me")
+  ).json();
+  const templateWorkspace =
+    new URL(page.url()).searchParams.get("w") ??
+    templateProfile.workspaces.find(({ name }) => name === "Studio Atlas").id;
+  const templateConfig = JSON.parse(
+    await readFile(".local/database.json", "utf8"),
+  );
+  const templateOwner = new pg.Client({
+    host: "127.0.0.1",
+    port: Number(process.env.PGPORT || 55431),
+    user: "local_owner",
+    password: templateConfig.admin,
+    database: "postgres",
+  });
+  await templateOwner.connect();
+  try {
+    await templateOwner.query(
+      `INSERT INTO workspace_module_delegations(workspace_id,user_id,module)
+       VALUES($1,$2,'tasks') ON CONFLICT(workspace_id,user_id,module)
+       DO UPDATE SET expires_at=NULL`,
+      [templateWorkspace, templateProfile.account_id],
+    );
+  } finally {
+    await templateOwner.end();
+  }
+  assert.equal(
+    (
+      await context.request.post(origin + "/api/v1/auth/local/confirm", {
+        headers: { Origin: origin },
+      })
+    ).status(),
+    204,
+  );
+  await page.getByRole("button", { name: "Modelli del workspace" }).click();
+  const sharedTemplates = page.getByRole("dialog", {
+    name: "Modelli del workspace",
+  });
+  await sharedTemplates
+    .getByRole("button", { name: "Pubblica modello nel workspace" })
+    .click();
+  await sharedTemplates
+    .getByText("Modello pubblicato.", { exact: true })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Titolo attività").fill("Titolo temporaneo");
+  await page.getByRole("button", { name: "Modelli del workspace" }).click();
+  await sharedTemplates.getByRole("button", { name: "Usa modello" }).click();
+  await sharedTemplates
+    .getByText("Modello applicato ai campi.", { exact: true })
+    .waitFor();
+  assert.equal(
+    await page.getByLabel("Titolo attività").inputValue(),
+    "Verifica interfaccia",
+  );
+  await sharedTemplates
+    .getByRole("button", { name: "Rimuovi modello" })
+    .click();
+  await sharedTemplates
+    .getByText("Modello rimosso.", { exact: true })
+    .waitFor();
+  await page.keyboard.press("Escape");
   await page.getByRole("checkbox", { name: "Completa voce 1" }).check();
   await page
     .getByRole("button", { name: "Crea attività", exact: true })
