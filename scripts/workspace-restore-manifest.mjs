@@ -17,6 +17,7 @@ const protectedWorkspaceTables = [
   "finance_cost_centers",
   "finance_expense_claims",
   "finance_expense_events",
+  "finance_reimbursement_reconciliations",
   "finance_report_readers",
   "finance_workflow_policies",
   "meetings",

@@ -1329,7 +1329,7 @@ try {
   await ownerConnection(source, 54511, async (db) => {
     await db.query(
       `INSERT INTO finance_workflow_policies(workspace_id,receipt_policy,cost_center_required,allow_cancel,allow_reimbursement,allow_reopen)
-       VALUES($1,$2,false,false,false,true)`,
+       VALUES($1,$2,false,false,true,true)`,
       [first, s3 ? "required" : "none"],
     );
     await db.query(
@@ -1338,7 +1338,7 @@ try {
     );
     await db.query(
       `INSERT INTO finance_approver_delegations(workspace_id,user_id,expires_at,can_reimburse)
-       VALUES($1,$2,now()+interval '20 minutes',false)`,
+       VALUES($1,$2,now()+interval '20 minutes',true)`,
       [first, accounts[0]],
     );
   });
@@ -1401,6 +1401,38 @@ try {
   } = await decideRecoveryClaim(
     "approve",
     "Approved fixture preserved by cutover",
+  );
+  const reimbursed = await api(
+    claimPath,
+    author,
+    "PUT",
+    {
+      revision: approvedClaim.revision,
+      action: "reimburse",
+      reason: "Synthetic payment captured before cutover",
+    },
+    { "Idempotency-Key": randomUUID() },
+  );
+  assert.equal(reimbursed.status, 200);
+  const settledClaim = await reimbursed.json();
+  const reconciliation = {
+    paid_on: "2026-11-28",
+    reference: "SYNTHETIC-RESTORE-PAYMENT",
+  };
+  assert.equal(
+    (
+      await api(
+        claimPath + "/reconciliation",
+        author,
+        "PUT",
+        {
+          revision: settledClaim.revision,
+          ...reconciliation,
+        },
+        { "Idempotency-Key": randomUUID() },
+      )
+    ).status,
+    200,
   );
   const rejected = await decideRecoveryClaim(
     "reject",
@@ -1773,7 +1805,12 @@ try {
   const projectRelationships = "public.project_dependencies";
   const collaborationRows = "public.note_collaboration_events";
   const sharedTemplateRows = "public.workspace_draft_templates";
-  for (const table of [collaborationRows, sharedTemplateRows]) {
+  const reconciliationRows = "public.finance_reimbursement_reconciliations";
+  for (const table of [
+    collaborationRows,
+    sharedTemplateRows,
+    reconciliationRows,
+  ]) {
     assert.equal(servingManifest.tables[table].count, 1);
     assert.deepEqual(
       copiedManifest.tables[table],
@@ -1983,6 +2020,7 @@ try {
     companySharing,
     chatMessages,
     reopeningRows,
+    reconciliationRows,
     collaborationRows,
     noteMentions,
     delegationRows,
@@ -2201,9 +2239,10 @@ try {
     );
     assert.equal((await api(invitationAuditPath, peer)).status, 403);
     const claim = await details(claimPath, peer);
-    assert.equal(claim.status, "approved");
+    assert.equal(claim.status, "reimbursed");
     assert.equal(claim.amount, "12.4");
-    assert.deepEqual(claim.history, approvedClaim.history);
+    assert.deepEqual(claim.history, settledClaim.history);
+    assert.deepEqual(claim.reconciliation, reconciliation);
     assert.deepEqual(claim.actions, []);
     const previous = await details(rejected.claimPath, peer);
     assert.equal(previous.status, "rejected");

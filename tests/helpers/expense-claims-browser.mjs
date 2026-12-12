@@ -239,6 +239,17 @@ export async function verifyExpenseClaimsBrowser(
     await decision
       .getByText("Rimborso sintetico registrato", { exact: true })
       .waitFor();
+    await decision.getByLabel("Data del pagamento").fill("2026-11-19");
+    await decision
+      .getByLabel("Riferimento del pagamento")
+      .fill("SYNTHETIC-BROWSER-TRANSFER");
+    await checkAccessibility(review, "Dark reimbursement reconciliation");
+    await decision
+      .getByRole("button", { name: "Registra riconciliazione" })
+      .click();
+    await decision
+      .getByText("SYNTHETIC-BROWSER-TRANSFER", { exact: true })
+      .waitFor();
     await checkAccessibility(review, "Dark expense claim history");
     await decision.getByRole("button", { name: "Chiudi" }).click();
     const report = review.getByRole("region", { name: "Report rimborsi" });

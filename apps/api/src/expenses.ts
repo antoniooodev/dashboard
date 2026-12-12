@@ -587,7 +587,10 @@ export class ExpensesController {
     return claimQuery(
       req,
       workspace,
-      "SELECT change_finance_claim($1,$3,$2,$4,$5,$6,$7) AS value",
+      action === "reimburse"
+        ? `WITH decision AS MATERIALIZED (SELECT change_finance_claim($1,$3,$2,$4,$5,$6,$7))
+           SELECT read_finance_claim($1,$3,$2) AS value FROM decision`
+        : "SELECT change_finance_claim($1,$3,$2,$4,$5,$6,$7) AS value",
       [
         id,
         revision,
@@ -595,6 +598,28 @@ export class ExpensesController {
         typeof rawReason === "string" ? rawReason.trim() || null : null,
         key,
       ],
+    );
+  }
+
+  @Put(":id/claim/reconciliation") reconcileClaim(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() input: unknown,
+  ) {
+    const { body, revision, key } = claimWriteFields(input, req);
+    const paidOn = expenseDate(Reflect.get(body, "paid_on"));
+    const reference = Reflect.get(body, "reference");
+    if (
+      typeof reference !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/.test(reference)
+    )
+      throw new BadRequestException("Invalid payment reference");
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT record_finance_reconciliation($1,$3,$2,$4,$5,$6,$7) AS value",
+      [id, revision, paidOn, reference, key],
     );
   }
 

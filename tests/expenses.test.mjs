@@ -1372,4 +1372,143 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
       assert.equal((await reopen(id, { key })).status, 403);
     },
   );
+  await t.test(
+    "FIN-07 · records one manual reconciliation through the live reimbursement delegation",
+    async () => {
+      const applicant = await signIn();
+      const observer = await signIn();
+      const tenant = applicant.workspaces.find(
+        ({ name }) => name === "Studio Atlas",
+      ).id;
+      await owner.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2),($1,$3)",
+        [tenant, bob.id, observer.id],
+      );
+      await owner.query(
+        `INSERT INTO finance_workflow_policies(workspace_id,receipt_policy,cost_center_required,allow_cancel,allow_reimbursement)
+       VALUES($1,'none',false,false,true)`,
+        [tenant],
+      );
+      await owner.query(
+        "INSERT INTO finance_allowed_currencies(workspace_id,currency) VALUES($1,'EUR')",
+        [tenant],
+      );
+      await owner.query(
+        `INSERT INTO finance_approver_delegations(workspace_id,user_id,expires_at,can_reimburse)
+       VALUES($1,$2,now()+interval '1 hour',true)`,
+        [tenant, bob.id],
+      );
+      const confirmed = await api("auth/local/confirm", {
+        ...bob,
+        method: "POST",
+      });
+      assert.equal(confirmed.status, 204);
+      const delegate = {
+        ...bob,
+        cookie: confirmed.headers.get("set-cookie").split(";")[0],
+      };
+      const payable = await json(
+        api(path(tenant), {
+          ...applicant,
+          method: "POST",
+          key: randomUUID(),
+          body: {
+            spent_on: "2020-06-15",
+            amount: "12.5",
+            currency: "EUR",
+            category: "Synthetic reconciliation",
+            description: "Synthetic payment reference fixture",
+          },
+        }),
+        201,
+      );
+      const claimPath = path(tenant) + "/" + payable.id + "/claim";
+      await json(
+        api(claimPath, {
+          ...applicant,
+          method: "POST",
+          key: randomUUID(),
+          body: { revision: 1, approver_id: bob.id },
+        }),
+        201,
+      );
+      const change = (action, revision) =>
+        api(claimPath, {
+          ...delegate,
+          method: "PUT",
+          key: randomUUID(),
+          body: { revision, action, reason: "Synthetic reconciliation review" },
+        });
+      const key = randomUUID();
+      const reconciliation = {
+        paid_on: "2020-06-16",
+        reference: "SYNTHETIC-PAYMENT-1",
+      };
+      const reconcile = (
+        actor = delegate,
+        fields = reconciliation,
+        revision = 3,
+      ) =>
+        api(claimPath + "/reconciliation", {
+          ...actor,
+          method: "PUT",
+          key,
+          body: { revision, ...fields },
+        });
+      assert.equal((await reconcile(delegate, reconciliation, 1)).status, 422);
+      await json(change("approve", 1));
+      const settled = await json(change("reimburse", 2));
+      assert.equal(settled.can_reconcile, true);
+      assert.equal((await reconcile(applicant)).status, 403);
+      assert.equal((await reconcile(observer)).status, 404);
+      assert.equal((await reconcile(alice)).status, 403);
+      assert.equal(
+        (
+          await reconcile(delegate, {
+            ...reconciliation,
+            paid_on: "9999-12-31",
+          })
+        ).status,
+        400,
+      );
+      const sessionDigest = createHash("sha256")
+        .update(delegate.cookie.split("=")[1])
+        .digest("hex");
+      await owner.query(
+        "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE digest=$1",
+        [sessionDigest],
+      );
+      assert.equal((await reconcile()).status, 428);
+      await owner.query(
+        "UPDATE sessions SET authenticated_at=now() WHERE digest=$1",
+        [sessionDigest],
+      );
+      const [reconciled, replay] = await Promise.all([
+        json(reconcile()),
+        json(reconcile()),
+      ]);
+      assert.deepEqual(replay, reconciled);
+      assert.deepEqual(reconciled.reconciliation, reconciliation);
+      assert.equal(reconciled.can_reconcile, false);
+      assert.deepEqual(
+        (await json(api(claimPath, applicant))).reconciliation,
+        reconciliation,
+      );
+      assert.equal(
+        (
+          await reconcile(delegate, {
+            ...reconciliation,
+            reference: "DIFFERENT",
+          })
+        ).status,
+        409,
+      );
+      await owner.query(
+        "UPDATE finance_approver_delegations SET expires_at=now()-interval '1 minute' WHERE workspace_id=$1 AND user_id=$2",
+        [tenant, bob.id],
+      );
+      assert.equal((await reconcile()).status, 403);
+      assert.equal((await api(claimPath, delegate)).status, 404);
+    },
+  );
 });
