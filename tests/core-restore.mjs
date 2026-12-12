@@ -381,6 +381,12 @@ try {
   });
   assert.equal(saved.status, 200);
   const firstProjects = firstOverview.projects.map((p) => p.id);
+  const projectPrerequisites = projectDetails.replace(
+    /\/details$/,
+    "/dependencies",
+  );
+  const prerequisiteProject = firstProjects.find((id) => id !== seedProject.id);
+  assert.ok(prerequisiteProject);
   const peerProjects = (
     await (await api("workspaces/" + peerWorkspace + "/overview", peer)).json()
   ).projects.map((p) => p.id);
@@ -456,6 +462,8 @@ try {
   assert.ok(members.members.some((entry) => entry.id === accounts[1]));
   const usagePath = "workspaces/" + first + "/storage/usage";
   const calendarPath = "workspaces/" + first + "/calendar/events";
+  const companyAvailability =
+    "workspaces/" + first + "/calendar/workspace/availability-sharing";
   const sharedAvailability = await api(
     "workspaces/" +
       first +
@@ -542,10 +550,13 @@ try {
     commentsPath,
     peer,
     "POST",
-    { body: commentBody },
+    { body: commentBody, mentions: [ownerProfile.account_id] },
     { "Idempotency-Key": randomUUID() },
   );
   assert.equal(noteComment.status, 201);
+  const mentionInbox = "me/notifications?workspace=" + first + "&source=notes";
+  const [unreadMention] = (await details(mentionInbox, author)).items;
+  assert.equal(unreadMention.is_read, false);
   const otherNotes = "workspaces/" + peerWorkspace + "/notes";
   const otherNote = await api(otherNotes, peer, "POST", {
     title: "Independent workspace",
@@ -887,6 +898,64 @@ try {
   cluster = undefined;
   cluster = await startLocalDatabase(source, 54511);
   await launchApi(originalBucket);
+  assert.equal(
+    (
+      await api(
+        "me/notifications/notes/" +
+          unreadMention.id +
+          "/read?workspace=" +
+          first,
+        author,
+        "PUT",
+      )
+    ).status,
+    204,
+  );
+  assert.equal(
+    (await api(projectPrerequisites + "/" + prerequisiteProject, author, "PUT"))
+      .status,
+    204,
+  );
+  await ownerConnection(source, 54511, async (db) => {
+    await db.query(
+      "INSERT INTO platform_workspace_provisioners(operator_id,expires_at) VALUES($1,now()+interval '1 hour')",
+      [ownerProfile.account_id],
+    );
+    await db.query(
+      "INSERT INTO platform_workspace_operators(workspace_id,operator_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",
+      [first, ownerProfile.account_id],
+    );
+  });
+  const cloneScope = "platform/workspaces/" + first;
+  const templatePath = cloneScope + "/templates";
+  const { snapshot: cloneSnapshot } = await details(
+    cloneScope + "/clone",
+    author,
+  );
+  const savedTemplate = await api(
+    templatePath,
+    author,
+    "POST",
+    {
+      name: "Configuration saved after snapshot",
+      snapshot: cloneSnapshot,
+      sections: ["timezone", "structure"],
+    },
+    { "Idempotency-Key": randomUUID() },
+  );
+  assert.equal(savedTemplate.status, 201);
+  const currentTemplates = await details(templatePath, author);
+  assert.equal(currentTemplates[0].id, (await savedTemplate.json()).id);
+  assert.equal(
+    (await api(companyAvailability, author, "PUT", { enabled: true })).status,
+    200,
+  );
+  await ownerConnection(source, 54511, (db) =>
+    db.query(
+      "INSERT INTO workspace_member_limit_events(workspace_id,revision,member_limit,actor_id) VALUES($1,1,99,$2)",
+      [first, accounts[0]],
+    ),
+  );
   const membershipAfterSnapshot = await api(
     memberDirectory + "/" + revokedMember + "/status",
     author,
@@ -1631,6 +1700,15 @@ try {
   const calendarSeries = "public.calendar_events (series membership)";
   const planning = "public.tasks (planning metadata)";
   const taskRelationships = "public.task_relationships";
+  const projectRelationships = "public.project_dependencies";
+  assert.equal(servingManifest.tables[projectRelationships].count, 1);
+  assert.deepEqual(
+    copiedManifest.tables[projectRelationships],
+    servingManifest.tables[projectRelationships],
+  );
+  copiedManifest.tables[projectRelationships].digest = sha256(
+    "Synthetic project graph fingerprint mismatch",
+  );
   for (const table of [planning, taskRelationships]) {
     assert.equal(servingManifest.tables[table].count, 2);
     assert.deepEqual(
@@ -1643,6 +1721,26 @@ try {
   }
   const calendarBookings = "public.calendar_resource_bookings";
   const calendarSharing = "public.calendar_project_availability_sharing";
+  const companySharing = "public.calendar_workspace_availability_sharing";
+  const memberLimit = "public.workspace_member_limit_events";
+  const noteMentions = "public.note_comment_mentions";
+  assert.equal(servingManifest.tables[noteMentions].count, 1);
+  assert.deepEqual(
+    copiedManifest.tables[noteMentions],
+    servingManifest.tables[noteMentions],
+  );
+  copiedManifest.tables[noteMentions].digest = sha256(
+    "Synthetic Note mention fingerprint mismatch",
+  );
+  const configurationTemplates = "public.workspace_configuration_templates";
+  assert.equal(servingManifest.tables[configurationTemplates].count, 1);
+  assert.deepEqual(
+    copiedManifest.tables[configurationTemplates],
+    servingManifest.tables[configurationTemplates],
+  );
+  copiedManifest.tables[configurationTemplates].digest = sha256(
+    "Synthetic workspace configuration template fingerprint mismatch",
+  );
   assert.equal(servingManifest.tables[calendarSharing].count, 1);
   assert.deepEqual(
     copiedManifest.tables[calendarSharing],
@@ -1651,6 +1749,16 @@ try {
   copiedManifest.tables[calendarSharing].digest = sha256(
     "Synthetic availability sharing fingerprint mismatch",
   );
+  for (const table of [companySharing, memberLimit]) {
+    assert.equal(servingManifest.tables[table].count, 1);
+    assert.deepEqual(
+      copiedManifest.tables[table],
+      servingManifest.tables[table],
+    );
+    copiedManifest.tables[table].digest = sha256(
+      "Synthetic workspace policy mismatch " + table,
+    );
+  }
   assert.equal(servingManifest.tables[calendarBookings].count, 1);
   assert.deepEqual(
     copiedManifest.tables[calendarBookings],
@@ -1775,12 +1883,17 @@ try {
   assert.deepEqual(changedClaim.protectedChanges, [
     calendarSharing,
     calendarBookings,
+    companySharing,
     chatMessages,
     reopeningRows,
+    noteMentions,
     delegationRows,
+    projectRelationships,
     taskRelationships,
     vaultDepartures,
+    configurationTemplates,
     invitationAuditRows,
+    memberLimit,
     handoverCalendarHistory,
     handoverDelegationHistory,
     handoverHistory,
@@ -1838,7 +1951,7 @@ try {
         ? "INSERT INTO platform_workspace_operators(workspace_id,operator_id,expires_at) VALUES($1,$2,now()+interval '1 hour')"
         : "DELETE FROM platform_workspace_operators WHERE workspace_id=$1 AND operator_id=$2";
       assert.equal(
-        (await db.query(platformGrant, [first, accounts[0]])).rowCount,
+        (await db.query(platformGrant, [first, handoverOperatorId])).rowCount,
         1,
       );
       const auditGrant = altered
@@ -1943,6 +2056,16 @@ try {
   );
 
   const verifyServingCopy = async (noteState, fileBytes) => {
+    const [mention] = (await details(mentionInbox, author)).items;
+    assert.deepEqual([mention.id, mention.is_read], [unreadMention.id, true]);
+    assert.deepEqual(await details(templatePath, author), currentTemplates);
+    assert.deepEqual(
+      (await details(projectPrerequisites, author)).items.map(({ id }) => id),
+      [prerequisiteProject],
+    );
+    assert.deepEqual(await details(companyAvailability, author), {
+      enabled: true,
+    });
     assert.equal((await details(handoverProjectPath, peer)).can_edit, true);
     assert.deepEqual(
       await details(handoverDelegationPath, author),

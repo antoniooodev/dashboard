@@ -863,17 +863,17 @@ test("WS-01, OWN-01 and AUTH-08 · scoped workspace lifecycle preserves independ
       });
     },
   );
+  const admin = await signIn();
+  await owner.query("SELECT bootstrap_platform_owner($1)", [admin.id]);
   await t.test(
     "WS-06 / OWN-06 / AC-11 · clone only reviewed workspace configuration",
     async () => {
-      const admin = await signIn();
       const source = target.id;
       const path = `${platform}/${source}/clone`;
       const otherPath = `${platform}/${alternate.id}/clone`;
       const root = randomUUID(),
         childDept = randomUUID(),
         team = randomUUID();
-      await owner.query("SELECT bootstrap_platform_owner($1)", [admin.id]);
       await owner.query(
         "INSERT INTO platform_workspace_provisioners(operator_id,expires_at) VALUES($1,now()+interval '30 minutes')",
         [admin.id],
@@ -993,11 +993,263 @@ test("WS-01, OWN-01 and AUTH-08 · scoped workspace lifecycle preserves independ
         clone_snapshot: draft.snapshot,
       });
       await result(api(`workspaces/${copy.id}/overview`, member), 403);
+
+      const templates = `${platform}/${source}/templates`;
+      const templateKey = randomUUID();
+      const templateInput = {
+        name: "Project office configuration",
+        snapshot: draft.snapshot,
+        sections: ["structure", "timezone"],
+      };
+      await result(api(templates, member), 403);
+      await result(api(`${platform}/${alternate.id}/templates`, admin), 403);
+      await result(
+        api(templates, admin, "POST", templateInput, templateKey),
+        201,
+      );
+      assert.deepEqual(
+        await result(
+          api(
+            templates,
+            admin,
+            "POST",
+            {
+              ...templateInput,
+              sections: [...templateInput.sections].reverse(),
+            },
+            templateKey,
+          ),
+          201,
+        ),
+        { id: templateKey },
+      );
+      await result(
+        api(
+          templates,
+          admin,
+          "POST",
+          {
+            ...templateInput,
+            sections: ["timezone", "timezone"],
+          },
+          randomUUID(),
+        ),
+        400,
+      );
+      await result(
+        api(
+          templates,
+          admin,
+          "POST",
+          {
+            ...templateInput,
+            name: "Conflicting retry",
+          },
+          templateKey,
+        ),
+        409,
+      );
+      const [template] = await result(api(templates, admin));
+      assert.equal(template.id, templateKey);
+      assert.deepEqual(template.sections, ["timezone", "structure"]);
+      assert.equal(template.preview.timezone, "Europe/Paris");
+      assert.deepEqual(template.preview.modules, []);
+      assert.equal(template.preview.quota_bytes, null);
+      assert.equal(template.preview.team_count, 1);
+      assert.doesNotMatch(JSON.stringify(template), /Synthetic team/);
+      await assert.rejects(
+        runtime.query("SELECT * FROM workspace_configuration_templates"),
+        { code: "42501" },
+      );
+
+      const selective = await result(
+        api(
+          path,
+          admin,
+          "POST",
+          {
+            ...draft,
+            name: "Direct structure copy",
+            sections: ["structure"],
+          },
+          randomUUID(),
+        ),
+        201,
+      );
+      const selectedPreview = await result(
+        api(`${platform}/${selective.id}/clone`, admin),
+      );
+      assert.equal(selectedPreview.timezone, "UTC");
+      assert.equal(selectedPreview.team_count, 1);
+      assert.deepEqual(selectedPreview.modules, []);
+      assert.equal(selectedPreview.quota_bytes, null);
+      await owner.query(
+        "UPDATE workspace_timezone_settings SET timezone='Europe/Rome' WHERE workspace_id=$1",
+        [source],
+      );
+      await result(
+        api(templates, admin, "POST", templateInput, randomUUID()),
+        409,
+      );
+      const application = {
+        name: "Draft from saved template",
+        snapshot: template.preview.snapshot,
+        sections: template.sections,
+        template_id: template.id,
+      };
+      const applyKey = randomUUID();
+      const applied = await result(
+        api(path, admin, "POST", application, applyKey),
+        201,
+      );
+      assert.deepEqual(
+        await result(api(path, admin, "POST", application, applyKey), 201),
+        applied,
+      );
+      await result(
+        api(
+          path,
+          admin,
+          "POST",
+          { ...application, sections: ["timezone"] },
+          applyKey,
+        ),
+        409,
+      );
+      const appliedPreview = await result(
+        api(`${platform}/${applied.id}/clone`, admin),
+      );
+      assert.equal(appliedPreview.timezone, "Europe/Paris");
+      assert.equal(appliedPreview.team_count, 1);
+      assert.equal(appliedPreview.department_count, 2);
+      assert.deepEqual(appliedPreview.modules, []);
+      assert.equal(appliedPreview.quota_bytes, null);
+      const retired = await api(`${templates}/${template.id}`, admin, "DELETE");
+      assert.equal(retired.status, 204);
+      assert.deepEqual(await result(api(templates, admin)), []);
+      await result(api(path, admin, "POST", application, randomUUID()), 404);
+
       await owner.query(
         "DELETE FROM platform_workspace_operators WHERE workspace_id=$1 AND operator_id=$2",
         [source, admin.id],
       );
       await result(api(path, admin, "POST", draft, key), 403);
+      await result(api(templates, admin), 403);
+      await result(api(path, admin, "POST", application, applyKey), 403);
+    },
+  );
+  await t.test(
+    "WS-08 · member capacity serializes invitations, preserves existing seats and follows live authority",
+    async () => {
+      const policy = platform + "/" + target.id + "/member-limit";
+      const set = (member_limit, revision) =>
+        api(policy, admin, "PUT", { member_limit, revision });
+      await result(api(policy, admin), 403);
+      await result(api(policy, operator), 403);
+      await owner.query(
+        "INSERT INTO platform_workspace_operators(workspace_id,operator_id,expires_at) VALUES($1,$2,now()+interval '30 minutes')",
+        [target.id, admin.id],
+      );
+      assert.equal((await result(list(admin))).can_manage_member_limits, true);
+      await result(
+        api(platform + "/" + alternate.id + "/member-limit", admin),
+        403,
+      );
+      const initial = await result(api(policy, admin));
+      assert.equal(initial.member_limit, null);
+      assert.equal(initial.revision, 0);
+      assert.ok(initial.used >= 2);
+      await result(set(initial.used - 1, 0), 422);
+      await result(set(0, 0), 400);
+      await owner.query(
+        "UPDATE sessions SET membership_mfa=false WHERE digest=$1",
+        [admin.digest],
+      );
+      await result(set(initial.used + 1, 0), 428);
+      await owner.query(
+        "UPDATE sessions SET membership_mfa=true,authenticated_at=now() WHERE digest=$1",
+        [admin.digest],
+      );
+      const configured = await result(set(initial.used + 1, 0));
+      assert.deepEqual(configured, {
+        ...initial,
+        member_limit: initial.used + 1,
+        revision: 1,
+      });
+      assert.deepEqual(await result(set(initial.used + 1, 0)), configured);
+      await result(set(initial.used + 2, 0), 409);
+
+      const invites = await Promise.all(
+        [0, 1].map(async (index) => {
+          const email = `seat-${index}@example.invalid`;
+          const created = await result(
+            api(entry + "/admin/invitations", member, "POST", { email }),
+            201,
+          );
+          return {
+            email,
+            digest: createHash("sha256")
+              .update(new URL(created.url).hash.slice(1))
+              .digest("hex"),
+          };
+        }),
+      );
+      const concurrentRuntime = new pg.Client({
+        connectionString: cluster.url,
+      });
+      await concurrentRuntime.connect();
+      const accept = (db, invite) =>
+        db.query(
+          "SELECT accept_workspace_invitation($1,'https://identity.example.invalid',$2,$2,'Synthetic new member') AS id",
+          [invite.digest, invite.email],
+        );
+      try {
+        const accepted = await Promise.allSettled([
+          accept(runtime, invites[0]),
+          accept(concurrentRuntime, invites[1]),
+        ]);
+        const winner = accepted.find(
+          (attempt) => attempt.status === "fulfilled",
+        );
+        const rejected = accepted.findIndex(
+          (attempt) => attempt.status === "rejected",
+        );
+        assert.ok(winner?.value.rows[0].id);
+        assert.notEqual(rejected, -1);
+        assert.equal(accepted[rejected].reason.code, "PT429");
+        assert.equal(
+          (await result(api(policy, admin))).used,
+          configured.member_limit,
+        );
+        await owner.query(
+          "UPDATE memberships SET active=false WHERE workspace_id=$1 AND user_id=$2",
+          [target.id, winner.value.rows[0].id],
+        );
+        await assert.rejects(accept(runtime, invites[rejected]), {
+          code: "PT429",
+        });
+        await owner.query(
+          "UPDATE memberships SET revoked_at=now() WHERE workspace_id=$1 AND user_id=$2",
+          [target.id, winner.value.rows[0].id],
+        );
+        assert.ok((await accept(runtime, invites[rejected])).rows[0].id);
+      } finally {
+        await concurrentRuntime.end();
+      }
+      assert.deepEqual(await result(set(null, 1)), {
+        member_limit: null,
+        used: configured.member_limit,
+        revision: 2,
+      });
+      await assert.rejects(
+        runtime.query("SELECT * FROM workspace_member_limit_events"),
+        { code: "42501" },
+      );
+      await owner.query(
+        "UPDATE platform_workspace_operators SET expires_at=now()-interval '1 second' WHERE workspace_id=$1 AND operator_id=$2",
+        [target.id, admin.id],
+      );
+      await result(api(policy, admin), 403);
     },
   );
 });

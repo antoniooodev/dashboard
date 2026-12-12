@@ -920,7 +920,7 @@ try {
     const documentFixture = {
       name: "Guida PDF di verifica.pdf",
       mimeType: "application/pdf",
-      buffer: syntheticPdf("Initial guide"),
+      buffer: syntheticPdf("Initial guide", "Second page"),
     };
     const uploadDocument = library.getByLabel(/Carica un allegato/);
     assert.match(
@@ -943,6 +943,46 @@ try {
       /^attachment/,
     );
     assert.deepEqual(await initialDocument.body(), documentFixture.buffer);
+    const previewLabel = "Anteprima di " + documentFixture.name;
+    const previewButton = library.getByRole("button", { name: previewLabel });
+    const preview = page.getByRole("dialog", { name: previewLabel });
+    await previewButton.press("Enter");
+    const firstPage = preview.getByRole("img", { name: "Pagina 1 di 2" });
+    await firstPage.waitFor();
+    const firstPixels = await firstPage.evaluate((canvas) =>
+      canvas.toDataURL(),
+    );
+    await preview.getByRole("button", { name: "Pagina successiva" }).click();
+    const secondPage = preview.getByRole("img", { name: "Pagina 2 di 2" });
+    await secondPage.waitFor();
+    assert.notEqual(
+      await secondPage.evaluate((canvas) => canvas.toDataURL()),
+      firstPixels,
+    );
+    assert.equal(
+      await preview
+        .getByRole("link", { name: "Scarica PDF" })
+        .getAttribute("href"),
+      await documentLink.getAttribute("href"),
+    );
+    await page.keyboard.press("Escape");
+    await preview.waitFor({ state: "hidden" });
+    assert.equal(
+      await previewButton.evaluate(
+        (element) => element === document.activeElement,
+      ),
+      true,
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await (await accountItem(page, "Tema scuro")).click();
+    await previewButton.click();
+    await firstPage.waitFor();
+    await checkAccessibility(page, "Mobile dark PDF preview");
+    const bounds = await preview.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await (await accountItem(page, "Tema chiaro")).click();
     const replacementPdf = syntheticPdf("Updated guide");
     const replacePdf = library.getByLabel(
       "Sostituisci " + documentFixture.name,
@@ -1252,12 +1292,51 @@ try {
       await peerComments
         .getByLabel("Nuovo commento")
         .fill("Commento sulla pagina condivisa");
+      const { name: ownerName } = await (
+        await context.request.get(origin + "/api/v1/me")
+      ).json();
+      await peerComments.getByText("Menziona persone", { exact: true }).click();
+      await peerComments
+        .getByLabel("Cerca tra i lettori della pagina")
+        .fill(ownerName);
+      const mentionOwner = peerComments.getByRole("button", {
+        name: "Menziona " + ownerName,
+      });
+      await mentionOwner.click();
+      await peerComments.locator('input[type="search"]:focus').waitFor();
+      await peerComments
+        .getByRole("button", { name: "Rimuovi menzione di " + ownerName })
+        .waitFor();
+      await checkAccessibility(peerPage, "Note comment mention recipients");
       await peerComments
         .getByRole("button", { name: "Pubblica commento" })
         .click();
       await peerComments
         .getByText("Commento sulla pagina condivisa", { exact: true })
         .waitFor();
+      const mentionPage = await context.newPage();
+      try {
+        await mentionPage.goto(origin + "/?w=" + sharedWorkspace);
+        await mentionPage
+          .getByRole("button", { name: "Notifiche", exact: true })
+          .click();
+        const noteInbox = mentionPage.getByRole("dialog", {
+          name: "Notifiche",
+        });
+        await noteInbox.getByRole("combobox").selectOption("notes");
+        await noteInbox
+          .getByRole("button", { name: "Segna come letta", exact: true })
+          .click();
+        const notification = noteInbox.getByRole("button", {
+          name: /Note di prova Menzione in una nota · Letta/,
+        });
+        await notification.click();
+        await mentionPage
+          .getByRole("dialog", { name: "Pagina personale" })
+          .waitFor();
+      } finally {
+        await mentionPage.close();
+      }
     } else if (peerPage) {
       await peerPage.evaluate(() => window.dispatchEvent(new Event("focus")));
       await sharedEditor.waitFor({ state: "hidden" });
@@ -2627,6 +2706,46 @@ try {
   await projectDetails.getByText(namedProjectTeam, { exact: true }).waitFor();
   await checkAccessibility(page, "Project details");
   await page.setViewportSize({ width: 390, height: 844 });
+  const projectWorkspace = new URL(page.url()).searchParams.get("w");
+  assert.ok(projectWorkspace);
+  const prerequisite = await context.request.post(
+    origin + "/api/v1/workspaces/" + projectWorkspace + "/projects",
+    {
+      headers: { Origin: origin, "Idempotency-Key": randomUUID() },
+      data: {
+        name: "Prerequisito di verifica",
+        category: "Operativo",
+        color: "teal",
+      },
+    },
+  );
+  assert.equal(prerequisite.status(), 201, await prerequisite.text());
+  await projectDetails.getByText("Dipendenze", { exact: true }).click();
+  const prerequisites = projectDetails.getByRole("region", {
+    name: "Dipendenze del progetto",
+  });
+  await prerequisites
+    .getByLabel("Cerca un progetto prerequisito")
+    .fill("Prerequisito di verifica");
+  await prerequisites
+    .getByLabel("Progetto prerequisito", { exact: true })
+    .selectOption({ label: "Prerequisito di verifica" });
+  await prerequisites
+    .getByRole("button", { name: "Aggiungi dipendenza" })
+    .click();
+  await prerequisites
+    .getByText("Dipendenza aggiunta.", { exact: true })
+    .waitFor();
+  const removePrerequisite = prerequisites.getByRole("button", {
+    name: "Rimuovi dipendenza da Prerequisito di verifica",
+  });
+  await removePrerequisite.waitFor();
+  await checkAccessibility(page, "Mobile project dependencies");
+  await removePrerequisite.click();
+  await prerequisites
+    .getByText("Nessun progetto prerequisito.", { exact: true })
+    .waitFor();
+  await projectDetails.getByText("Dipendenze", { exact: true }).click();
   await projectDetails
     .getByRole("button", { name: "Modifica progetto" })
     .click();
@@ -3626,7 +3745,38 @@ try {
     name: companyMemberName,
     exact: true,
   });
+  await companyDetails
+    .getByRole("button", { name: "Verifica conflitti" })
+    .click();
+  await companyDetails
+    .getByText(companyMemberName + " · Non condivisa", { exact: true })
+    .waitFor();
   await invitedColleague.uncheck();
+  const updatedAvailability = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/calendar/workspace/availability") &&
+      response.request().method() === "POST",
+  );
+  await companyDetails
+    .getByRole("button", { name: "Verifica conflitti" })
+    .click();
+  const availability = await updatedAvailability;
+  assert.equal(availability.status(), 200);
+  const remaining = await availability.json();
+  await companyDetails
+    .getByText(
+      remaining.length
+        ? "Disponibilità degli invitati"
+        : "Nessun altro invitato da verificare.",
+      { exact: true },
+    )
+    .waitFor();
+  assert.equal(
+    await companyDetails
+      .getByText(companyMemberName + " · Non condivisa", { exact: true })
+      .count(),
+    0,
+  );
   await checkAccessibility(page, "Company event invitation editing");
   await companyDetails.getByRole("button", { name: "Salva modifiche" }).click();
   await companyDetails.waitFor({ state: "hidden" });
@@ -3637,6 +3787,28 @@ try {
   await invitedColleague.waitFor();
   assert.equal(await invitedColleague.isChecked(), false);
   await companyDetails.getByRole("button", { name: "Chiudi" }).click();
+  await page
+    .getByRole("button", { name: "Disponibilità", exact: true })
+    .click();
+  const consent = page.getByRole("region", {
+    name: "Condivisione della disponibilità",
+  });
+  const companyConsent = consent.getByRole("checkbox", {
+    name: "Eventi aziendali",
+    exact: true,
+  });
+  await companyConsent.waitFor();
+  assert.equal(await companyConsent.isChecked(), false);
+  await companyConsent.click();
+  await consent
+    .getByText("Disponibilità condivisa.", { exact: true })
+    .waitFor();
+  assert.equal(await companyConsent.isChecked(), true);
+  await checkAccessibility(page, "Company availability preference");
+  await companyConsent.click();
+  await consent.getByText("Condivisione revocata.", { exact: true }).waitFor();
+  assert.equal(await companyConsent.isChecked(), false);
+  await consent.getByRole("button", { name: "Chiudi preferenze" }).click();
   await page
     .getByLabel("Cambia workspace")
     .selectOption({ label: "Studio Atlas" });
