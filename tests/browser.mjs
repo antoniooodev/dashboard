@@ -1194,6 +1194,19 @@ try {
     await matched.waitFor();
     assert.equal(await matched.getAttribute("href"), href.pathname);
     await page.keyboard.press("Escape");
+    await library.getByLabel(/Carica un allegato/).setInputFiles({
+      name: "guida.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("# Verbena sintetica"),
+    });
+    await library
+      .getByRole("link", { name: "guida.md", exact: true })
+      .waitFor();
+    await page.getByRole("button", { name: /Cerca nel workspace/ }).click();
+    await searchFiles.getByLabel("Tipo di risultato").selectOption("files");
+    await searchFiles.getByLabel("Cerca nel workspace").fill("verbena");
+    await searchFiles.getByRole("link", { name: /guida\.md/ }).waitFor();
+    await page.keyboard.press("Escape");
   }
   await nav.getByRole("button", { name: "Panoramica", exact: true }).click();
   await page.getByRole("button", { name: "Nuova nota", exact: true }).click();
@@ -2362,6 +2375,54 @@ try {
     .getByRole("button", { name: "Note di Verifica interfaccia" })
     .waitFor();
   await openTasks();
+  await taskPage.getByRole("button", { name: "Elenco", exact: true }).click();
+  const workflow = page
+    .locator("details")
+    .filter({ hasText: "Flusso di lavoro delle attività" });
+  await workflow
+    .getByText("Flusso di lavoro delle attività", { exact: true })
+    .press("Enter");
+  await workflow
+    .getByRole("checkbox", { name: "Completata", exact: true })
+    .uncheck();
+  const saveWorkflow = workflow.getByRole("button", {
+    name: "Salva flusso di lavoro",
+  });
+  const workflowResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/tasks/workflow") &&
+      response.request().method() === "PUT",
+  );
+  await saveWorkflow.click();
+  if ((await workflowResponse).status() === 428) {
+    await workflow
+      .getByRole("button", { name: "Conferma accesso", exact: true })
+      .click();
+  }
+  await workflow
+    .getByRole("status")
+    .filter({ hasText: "Flusso di lavoro salvato." })
+    .waitFor();
+  const completeTask = page.getByRole("button", {
+    name: "Completa Verifica interfaccia",
+    exact: true,
+  });
+  await completeTask.and(page.locator("button:disabled")).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkAccessibility(page, "Mobile task workflow rules");
+  await workflow
+    .getByRole("checkbox", { name: "Completata", exact: true })
+    .check();
+  await saveWorkflow.click();
+  await workflow
+    .getByRole("status")
+    .filter({ hasText: "Flusso di lavoro salvato." })
+    .waitFor();
+  await completeTask.and(page.locator("button:enabled")).waitFor();
+  await workflow
+    .getByText("Flusso di lavoro delle attività", { exact: true })
+    .press("Enter");
+  await page.setViewportSize({ width: 1366, height: 900 });
   await page
     .getByRole("button", { name: "Completa Verifica interfaccia", exact: true })
     .click();
