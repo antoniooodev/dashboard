@@ -471,6 +471,57 @@ export class ExpensesController {
     );
   }
 
+  @Get("budgets") readBudgets(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Query("month") value: unknown,
+  ) {
+    const month = expenseDate(typeof value === "string" ? value + "-01" : null);
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT read_finance_budgets($1,$2,$3) AS value",
+      [month],
+    );
+  }
+
+  @Put("budgets") changeBudget(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body()
+    input: {
+      month?: unknown;
+      cost_center_code?: unknown;
+      currency?: unknown;
+      amount?: unknown;
+      revision?: unknown;
+    } | null,
+  ) {
+    const month = expenseDate(
+      typeof input?.month === "string" ? input.month + "-01" : null,
+    );
+    const center = input?.cost_center_code;
+    const revision = input?.revision;
+    const currency = expenseCurrency(input?.currency);
+    if (
+      typeof center !== "string" ||
+      !/^[A-Z0-9][A-Z0-9_-]{0,31}$/.test(center) ||
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision >= 2147483647
+    )
+      throw new BadRequestException("Invalid finance budget");
+    const amount = input?.amount === null ? null : exactMoney(input).amount;
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT jsonb_build_object('revision',change_finance_budget($1,$2,$3,$4,$5,$6,$7)) AS value",
+      [month, center, currency, revision, amount],
+      true,
+    );
+  }
+
   @Put("categories") changeCategories(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,

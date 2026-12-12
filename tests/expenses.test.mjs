@@ -1674,6 +1674,141 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
     },
   );
   await t.test(
+    "FIN-05 · monthly cost center budgets preserve decimal totals and delegated writes",
+    async () => {
+      const manager = await signIn();
+      const reader = await signIn();
+      const applicant = await signIn();
+      const tenant = manager.workspaces.find(
+        ({ name }) => name === "Studio Atlas",
+      ).id;
+      await owner.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2),($1,$3)",
+        [tenant, reader.id, applicant.id],
+      );
+      await owner.query(
+        `INSERT INTO finance_workflow_policies(workspace_id,receipt_policy,cost_center_required,allow_cancel,allow_reimbursement)
+       VALUES($1,'none',true,false,false)`,
+        [tenant],
+      );
+      await owner.query(
+        "INSERT INTO finance_allowed_currencies(workspace_id,currency) VALUES($1,'EUR'),($1,'USD')",
+        [tenant],
+      );
+      await owner.query(
+        "INSERT INTO finance_cost_centers(workspace_id,code,name,active) VALUES($1,'OPS','Operations',true)",
+        [tenant],
+      );
+      await owner.query(
+        "INSERT INTO finance_approver_delegations(workspace_id,user_id,expires_at,can_reimburse) VALUES($1,$2,now()+interval '1 hour',false)",
+        [tenant, manager.id],
+      );
+      const budget = path(tenant) + "/budgets";
+      const get = (actor = manager, month = "2028-04") =>
+        api(budget + "?month=" + month, actor);
+      const write = (value, revision = 0, actor = manager) =>
+        api(budget, {
+          ...actor,
+          method: "PUT",
+          body: {
+            month: "2028-04",
+            cost_center_code: "OPS",
+            currency: "EUR",
+            amount: value,
+            revision,
+          },
+        });
+      assert.equal((await get()).status, 403);
+      await owner.query(
+        `INSERT INTO finance_report_readers(workspace_id,user_id,expires_at)
+       VALUES($1,$2,now()+interval '1 hour'),($1,$3,now()+interval '1 hour')`,
+        [tenant, manager.id, reader.id],
+      );
+      await owner.query(
+        `INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at)
+       VALUES($1,$2,'finance',now()+interval '1 hour')
+       ON CONFLICT(workspace_id,user_id,module) DO UPDATE SET expires_at=excluded.expires_at`,
+        [tenant, manager.id],
+      );
+      for (const actor of [manager, reader]) {
+        const stepUp = await api("auth/local/confirm", {
+          ...actor,
+          method: "POST",
+        });
+        assert.equal(stepUp.status, 204);
+        actor.cookie = stepUp.headers.get("set-cookie").split(";")[0];
+      }
+      assert.equal((await get(applicant)).status, 403);
+      assert.equal((await get(manager, "2028-13")).status, 400);
+      assert.equal((await write("0.3", 0, reader)).status, 403);
+      const [set, retry] = await Promise.all([
+        json(write("0.30")),
+        json(write("0.30")),
+      ]);
+      assert.deepEqual(set, { revision: 1 });
+      assert.deepEqual(retry, set);
+      assert.equal((await write("0.31")).status, 409);
+
+      for (const [spent, amount, currency] of [
+        ["2028-04-04", "0.10", "EUR"],
+        ["2028-04-30", "0.03", "EUR"],
+        ["2028-05-01", "0.12", "EUR"],
+        ["2028-04-10", "0.20", "USD"],
+      ]) {
+        const draft = await json(
+          create(
+            {
+              spent_on: spent,
+              amount,
+              currency,
+              category: "Synthetic budget",
+              description: "Budget receipt fixture",
+            },
+            { actor: applicant, tenant },
+          ),
+          201,
+        );
+        await json(
+          api(path(tenant) + "/" + draft.id + "/claim", {
+            ...applicant,
+            method: "POST",
+            key: randomUUID(),
+            body: {
+              revision: 1,
+              approver_id: manager.id,
+              cost_center_code: "OPS",
+            },
+          }),
+          201,
+        );
+      }
+      const totals = await json(get(reader));
+      assert.equal(totals.can_manage, false);
+      assert.deepEqual(totals.items, [
+        {
+          cost_center_code: "OPS",
+          currency: "EUR",
+          revision: 1,
+          cap: "0.3",
+          committed: "0.13",
+          remaining: "0.17",
+        },
+      ]);
+      assert.equal(
+        (await api(path(secondTenant) + "/budgets?month=2028-04", manager))
+          .status,
+        403,
+      );
+      assert.deepEqual(await json(write(null, 1)), { revision: 2 });
+      assert.equal((await json(get())).items[0].cap, null);
+      await owner.query(
+        "DELETE FROM finance_report_readers WHERE workspace_id=$1 AND user_id=$2",
+        [tenant, manager.id],
+      );
+      assert.equal((await get()).status, 403);
+    },
+  );
+  await t.test(
     "FIN-05 · delegated categories apply to new claims and preserve earlier submissions",
     async () => {
       const applicant = await signIn();
