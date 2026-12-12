@@ -36,6 +36,7 @@ const protectedWorkspaceTables = [
   "platform_workspace_audit_readers",
   "platform_workspace_operators",
   "project_delegates",
+  "project_dependencies",
   "project_members",
   "storage_file_purge_events",
   "storage_quota_levels",

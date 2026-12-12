@@ -38,6 +38,7 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
     GRANT local_owner TO task_graph_fixture_executor WITH INHERIT TRUE, SET FALSE;
     ALTER FUNCTION set_task_parent(uuid,uuid,uuid,uuid) OWNER TO task_graph_fixture_executor;
     ALTER FUNCTION save_task_dependency(uuid,uuid,uuid,uuid,boolean) OWNER TO task_graph_fixture_executor;
+    ALTER FUNCTION change_project_dependency(uuid,uuid,uuid,boolean) OWNER TO task_graph_fixture_executor;
     ALTER FUNCTION decide_task_work_log(uuid,uuid,uuid,text,text) OWNER TO task_graph_fixture_executor;
   `);
   child = spawn(process.execPath, ["apps/api/dist/main.js"], {
@@ -115,6 +116,80 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
     api(tasks, actor, "POST", { ...defaults, title, ...extra }, key);
   const create = (title, extra, actor, key) =>
     result(post(title, extra, actor, key), 201);
+  await t.test(
+    "PROJ-05 · project prerequisites use the live project scope and reject cycles",
+    async () => {
+      const make = (name, actor = author) =>
+        result(
+          api("workspaces/" + actor.workspace + "/projects", actor, "POST", {
+            name,
+            category: "Synthetic",
+            color: "teal",
+          }),
+          201,
+        );
+      const [first, second, unrelated] = await Promise.all([
+        make("Synthetic prerequisite"),
+        make("Synthetic subsequent project"),
+        make("Other tenant prerequisite", outsider),
+      ]);
+      const base = (id) => root + "/projects/" + id;
+      const list = (id, actor = author, query = "") =>
+        result(api(base(id) + "/dependencies" + query, actor));
+      const change = (id, target, verb = "PUT", actor = author) =>
+        api(base(id) + "/dependencies/" + target, actor, verb);
+      const options = base(project.id) + "/dependency-options?q=prerequisite";
+      assert.deepEqual(
+        (await result(api(options, author))).items.map(({ id }) => id),
+        [first.id],
+      );
+      assert.equal((await api(options, peer)).status, 404);
+      assert.equal((await api(options, outsider)).status, 403);
+      assert.equal((await change(project.id, unrelated.id)).status, 404);
+      assert.equal((await change(project.id, project.id)).status, 409);
+      assert.equal(
+        (await change(project.id, first.id, "PUT", peer)).status,
+        404,
+      );
+      assert.deepEqual(await list(project.id, peer), {
+        can_manage: false,
+        items: [],
+        next: null,
+      });
+      for (let attempt = 0; attempt < 2; attempt++)
+        assert.equal((await change(project.id, first.id)).status, 204);
+      assert.deepEqual((await list(project.id, peer)).items, [
+        { id: first.id, name: "Synthetic prerequisite", status: "active" },
+      ]);
+      assert.deepEqual(
+        (await list(project.id, author, "?after=" + first.id)).items,
+        [],
+      );
+      assert.deepEqual((await result(api(options, author))).items, []);
+      assert.equal((await change(first.id, second.id)).status, 204);
+      assert.equal((await change(second.id, project.id)).status, 409);
+      assert.equal((await change(first.id, second.id, "DELETE")).status, 204);
+      const racing = await Promise.all([
+        change(project.id, second.id),
+        change(second.id, project.id),
+      ]);
+      assert.deepEqual(racing.map(({ status }) => status).sort(), [204, 409]);
+      assert.equal(
+        (await change(project.id, first.id, "DELETE", peer)).status,
+        404,
+      );
+      for (let attempt = 0; attempt < 2; attempt++)
+        assert.equal(
+          (await change(project.id, first.id, "DELETE")).status,
+          204,
+        );
+      assert.ok(
+        !(await list(project.id, author)).items.some(
+          ({ id }) => id === first.id,
+        ),
+      );
+    },
+  );
   const relationships = (id) => tasks + "/" + id + "/relationships";
   const get = (id, actor = author) => result(api(relationships(id), actor));
   const parent = (id, target, expected = null) =>
