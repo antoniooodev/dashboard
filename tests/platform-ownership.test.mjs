@@ -185,6 +185,99 @@ test("OWN-02 and AC-04 · platform Owner succession preserves one Owner and inde
     can_offer: true,
     can_accept: false,
   });
+  await t.test(
+    "OWN-07 · holding resource reports aggregate only currently scoped allocations",
+    async () => {
+      const tenant = first.workspaces[0].id;
+      const otherTenant = outsider.workspaces[0].id;
+      const holding = randomUUID();
+      const otherHolding = randomUUID();
+      await db.query(
+        "INSERT INTO holdings(id,name,lifecycle) VALUES($1,'Synthetic reporting holding','active'),($2,'Other reporting holding','active')",
+        [holding, otherHolding],
+      );
+      await db.query(
+        "INSERT INTO workspace_holding_links(workspace_id,holding_id,revision) VALUES($1,$2,1),($3,$4,1)",
+        [tenant, holding, otherTenant, otherHolding],
+      );
+      await db.query(
+        "INSERT INTO platform_holding_operators(holding_id,operator_id,expires_at) VALUES($1,$2,now()+interval '1 hour'),($1,$3,now()+interval '1 hour')",
+        [holding, first.id, successor.id],
+      );
+      for (const [workspace, actor, minutes] of [
+        [tenant, first.id, 65],
+        [otherTenant, outsider.id, 550],
+      ]) {
+        const {
+          rows: [project],
+        } = await db.query(
+          "SELECT id FROM projects WHERE workspace_id=$1 ORDER BY id LIMIT 1",
+          [workspace],
+        );
+        await db.query(
+          "INSERT INTO project_members(workspace_id,project_id,user_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+          [workspace, project.id, actor],
+        );
+        await db.query(
+          "INSERT INTO project_plans(workspace_id,project_id,revision) VALUES($1,$2,1)",
+          [workspace, project.id],
+        );
+        await db.query(
+          "INSERT INTO project_resource_allocations(workspace_id,project_id,user_id,minutes,starts_on,ends_on) VALUES($1,$2,$3,$4,'2030-01-03','2030-01-07')",
+          [workspace, project.id, actor, minutes],
+        );
+      }
+      const report = (
+        target,
+        actor,
+        period = "from=2030-01-07&through=2030-01-07",
+      ) =>
+        api(
+          "platform/holdings/" + target + "/resource-report?" + period,
+          actor,
+        );
+      await expect(report(holding, null), 401);
+      await expect(report(holding, successor), 403);
+      await expect(report(otherHolding, first), 403);
+      await expect(
+        report(holding, first, "from=2030-01-08&through=2030-01-07"),
+        400,
+      );
+      await expect(
+        report(holding, first, "from=2030-01-01&through=2031-02-01"),
+        400,
+      );
+      const { as_of, ...body } = await expect(report(holding, first));
+      assert.ok(Number.isFinite(Date.parse(as_of)));
+      assert.deepEqual(body, {
+        holding_id: holding,
+        from: "2030-01-07",
+        through: "2030-01-07",
+        workspace_count: "1",
+        allocation_count: "1",
+        planned_minutes: "65",
+      });
+      const outside = await expect(
+        report(holding, first, "from=2030-01-08&through=2030-01-08"),
+      );
+      assert.equal(outside.planned_minutes, "0");
+      await setAuthentication(first, true, false);
+      await expect(report(holding, first), 428);
+      await setAuthentication(first, true, true);
+      await db.query("UPDATE holdings SET lifecycle='suspended' WHERE id=$1", [
+        holding,
+      ]);
+      await expect(report(holding, first), 404);
+      await db.query("UPDATE holdings SET lifecycle='active' WHERE id=$1", [
+        holding,
+      ]);
+      await db.query(
+        "DELETE FROM platform_holding_operators WHERE holding_id=$1 AND operator_id=$2",
+        [holding, first.id],
+      );
+      await expect(report(holding, first), 403);
+    },
+  );
 
   const offerKey = randomUUID();
   const repeatedOffers = await Promise.all([

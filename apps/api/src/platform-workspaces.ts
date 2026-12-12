@@ -19,6 +19,7 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 import type { PoolClient } from "pg";
+import { civilDay } from "./task-fields.js";
 import { field, uuid } from "./creation.js";
 import { currentUser, digest, transaction } from "./database.js";
 import { membershipAdminEnabled, session } from "./identity.js";
@@ -217,6 +218,23 @@ export class PlatformWorkspacesController {
     return this.readAudit("holding", holding, req, after);
   }
 
+  @Get("holdings/:holding/resource-report") readHoldingResourceReport(
+    @Req() req: Request,
+    @Param("holding", ParseUUIDPipe) holding: string,
+    @Query("from") from: unknown,
+    @Query("through") through: unknown,
+  ) {
+    const first = civilDay(from);
+    const last = civilDay(through);
+    return inWorkspaceGovernance(req, async (db, token) => {
+      const { rows } = await db.query(
+        "SELECT read_holding_resource_report($1,$2,$3,$4) AS report",
+        [holding, token, first, last],
+      );
+      return rows[0].report;
+    });
+  }
+
   private readAudit(
     resource: Resource,
     id: string,
@@ -280,18 +298,19 @@ export class PlatformWorkspacesController {
         page: { can_create: boolean; items: LifecycleRecord[] };
       }>(commands[resource].list, [token, after ?? null]);
       const items = page.items.slice(0, pageSize);
-      const owner =
-        resource === "workspace" &&
-        (
-          await db.query(
-            "SELECT platform_ownership_access($1)='owner' AS allowed",
-            [token],
-          )
-        ).rows[0].allowed;
+      const { rows } = await db.query(
+        "SELECT platform_ownership_access($1)='owner' AS allowed",
+        [token],
+      );
+      const owner = rows[0].allowed;
       return {
         can_create: page.can_create,
-        ...(owner && { can_manage_member_limits: true }),
-        ...(owner && page.can_create && { can_clone: true }),
+        ...(owner && resource === "holding" && { can_report: true }),
+        ...(owner &&
+          resource === "workspace" && { can_manage_member_limits: true }),
+        ...(owner &&
+          resource === "workspace" &&
+          page.can_create && { can_clone: true }),
         items,
         next: page.items.length > pageSize ? items.at(-1)!.id : null,
       };

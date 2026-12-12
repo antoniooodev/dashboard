@@ -114,6 +114,41 @@ export async function verifyMemberOffboardingBrowser(
     await owner.query("SELECT bootstrap_platform_owner($1)", [
       ownerProfile.account_id,
     ]);
+    const holding = randomUUID();
+    await owner.query(
+      "INSERT INTO holdings(id,name,lifecycle) VALUES($1,'Holding report sintetico','active')",
+      [holding],
+    );
+    await owner.query(
+      "INSERT INTO platform_holding_operators(holding_id,operator_id,expires_at) VALUES($1,$2,now()+interval '10 minutes')",
+      [holding, ownerProfile.account_id],
+    );
+    await ownerPage.goto(origin + "/gestione-holding");
+    const reportName = "Allocazioni di Holding report sintetico";
+    await ownerPage.getByRole("button", { name: reportName }).click();
+    const allocationReport = ownerPage.getByRole("region", {
+      name: reportName,
+    });
+    await allocationReport
+      .getByRole("button", { name: "Carica report" })
+      .click();
+    await allocationReport
+      .getByText("Minuti pianificati sulle allocazioni nel periodo")
+      .waitFor();
+    await checkAccessibility(ownerPage, "Mobile holding resource report");
+    assert.equal(
+      await ownerPage.evaluate(() => document.documentElement.scrollWidth),
+      390,
+    );
+    const allocationDownload = ownerPage.waitForEvent("download");
+    await allocationReport
+      .getByRole("button", { name: "Scarica JSON" })
+      .click();
+    const exported = JSON.parse(
+      await readFile(await (await allocationDownload).path(), "utf8"),
+    );
+    assert.equal(exported.holding_id, holding);
+    assert.equal(exported.planned_minutes, "0");
     await owner.query(
       "INSERT INTO platform_workspace_operators(workspace_id,operator_id,expires_at) VALUES($1,$2,now()+interval '10 minutes')",
       [workspace, ownerProfile.account_id],
