@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma dashboard metrics
-  version: 1.6.0
+  version: 1.7.0
   description: Workspace indicators, personal widget layouts and task activity reports for DASH-01 and DASH-03–05.
 servers:
   - url: /api/v1
@@ -26,6 +26,14 @@ paths:
                 required: [metrics, upcomingEvents, layout]
                 properties:
                   layout: { $ref: "#/components/schemas/Layout" }
+                  taskWorkflow:
+                    description: Current TASK-08 workflow when the Tasks module is enabled.
+                    allOf:
+                      - $ref: "./task-details.v1.yaml#/components/schemas/Workflow"
+                      - type: object
+                        required: [can_manage]
+                        properties:
+                          can_manage: { type: boolean }
                   metrics: { $ref: "#/components/schemas/Metrics" }
                   projects:
                     type: array

@@ -52,6 +52,7 @@ const protectedWorkspaceTables = [
   "storage_retention_events",
   "task_relationships",
   "task_work_logs",
+  "task_workflow_revisions",
   "vault_terminal_departures",
   "workspace_admin_role_events",
   "workspace_admin_roles",

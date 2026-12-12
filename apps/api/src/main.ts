@@ -39,6 +39,7 @@ import { TaskLinksController } from "./task-links.js";
 import { TaskRelationshipsController } from "./task-relationships.js";
 import { TaskWorkLogsController } from "./task-work-logs.js";
 import { DraftTemplatesController } from "./draft-templates.js";
+import { TaskWorkflowController } from "./task-workflows.js";
 import { NotificationsController } from "./notifications.js";
 import { SearchController } from "./search.js";
 import { OperationalHealthController } from "./operational-health.js";
@@ -88,6 +89,7 @@ import { pool } from "./database.js";
     TaskRelationshipsController,
     TaskWorkLogsController,
     DraftTemplatesController,
+    TaskWorkflowController,
     TaskCommentsController,
     NoteCommentsController,
     TaskFilesController,

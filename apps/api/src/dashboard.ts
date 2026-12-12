@@ -13,6 +13,7 @@ import {
   Post,
   Req,
   Query,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import type { Request } from "express";
 import { Temporal } from "@js-temporal/polyfill";
@@ -303,8 +304,23 @@ export class DashboardController {
           "SELECT widgets,revision FROM dashboard_layouts WHERE workspace_id=$1 AND user_id=$2",
           [workspace, user],
         );
+        const workflow = modules.tasks
+          ? (
+              await db.query(
+                `SELECT coalesce(w.revision,0) AS revision,
+                   coalesce(w.blocked_transitions,ARRAY[]::text[]) AS blocked_transitions,
+                   can_publish_workspace_templates($1,'tasks') AS can_manage
+                 FROM (SELECT 1) defaults LEFT JOIN LATERAL (
+                   SELECT revision,blocked_transitions FROM task_workflow_revisions
+                   WHERE workspace_id=$1 ORDER BY revision DESC LIMIT 1
+                 ) w ON true`,
+                [workspace],
+              )
+            ).rows[0]
+          : null;
         return {
           layout: layout ?? { widgets: defaultWidgets, revision: 0 },
+          ...(workflow && { taskWorkflow: workflow }),
           ...(meetingsAvailable && { meetingsAvailable }),
           ...(canScheduleMeeting && { canScheduleMeeting }),
           projects: projects.rows,
@@ -746,14 +762,26 @@ export class DashboardController {
       throw new BadRequestException();
     }
     return inWorkspace(session(req), workspace, "tasks", async (db) => {
-      const result = await db.query(
-        `UPDATE tasks SET completed_at=CASE WHEN $3::text='done' THEN coalesce(completed_at,now()) END,
+      const result = await db
+        .query(
+          `UPDATE tasks SET completed_at=CASE WHEN $3::text='done' THEN coalesce(completed_at,now()) END,
         uncompleted_status=CASE WHEN $3='done' THEN 'todo'
           WHEN $5::boolean AND completed_at IS NULL AND uncompleted_status <> 'cancelled' THEN uncompleted_status
           ELSE $3 END,
         version=version+1 WHERE workspace_id=$1 AND id=$2 AND (NOT shared OR assignee_id=app_user_id()) AND version=$4 RETURNING version`,
-        [workspace, id, status, body.version, body.done === false],
-      );
+          [workspace, id, status, body.version, body.done === false],
+        )
+        .catch((reason: unknown) => {
+          if (
+            reason instanceof Error &&
+            "code" in reason &&
+            reason.code === "PT422"
+          )
+            throw new UnprocessableEntityException(
+              "Task transition blocked by workspace workflow",
+            );
+          throw reason;
+        });
       if (result.rowCount) return result.rows[0];
       if (
         (

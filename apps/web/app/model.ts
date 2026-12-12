@@ -52,6 +52,19 @@ export const statusLabels = {
   cancelled: "Annullata",
 } as const;
 export type TaskStatus = keyof typeof statusLabels;
+export interface TaskWorkflow {
+  revision: number;
+  blocked_transitions: string[];
+  can_manage: boolean;
+}
+
+export function taskTransitionAllowed(
+  workflow: TaskWorkflow | undefined,
+  from: TaskStatus,
+  to: TaskStatus,
+) {
+  return !workflow?.blocked_transitions.includes(from + ":" + to);
+}
 export type TaskFilter = "Aperte" | "Completate" | "In scadenza" | "Tutte";
 export const priorities = ["Urgente", "Alta", "Media", "Bassa"] as const;
 export interface Task {
@@ -207,6 +220,7 @@ export type DashboardLayout = { widgets: DashboardWidget[]; revision: number };
 
 export interface Overview {
   layout: DashboardLayout;
+  taskWorkflow?: TaskWorkflow;
   meetingsAvailable?: true;
   canScheduleMeeting?: true;
   metrics: {
