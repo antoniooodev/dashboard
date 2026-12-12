@@ -700,6 +700,14 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
         peerData.resources.tasks.some(({ id }) => id === added[0].id),
         false,
       );
+      const peerPortfolio = (
+        await result(api(root + "/overview", peer))
+      ).projects.find(({ id }) => id === project.id);
+      assert.equal(peerPortfolio.status, data.project.status);
+      assert.deepEqual(peerPortfolio.visible_progress, {
+        total: peerData.progress.total,
+        completed: peerData.progress.completed,
+      });
       assert.equal((await api(report, outsider)).status, 403);
       const wrongWorkspace = report.replace(
         author.workspace,
@@ -712,6 +720,10 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
       );
       const disabled = await result(api(report, author));
       assert.deepEqual(disabled.resources.tasks, []);
+      const disabledPortfolio = (
+        await result(api(root + "/overview", author))
+      ).projects.find(({ id }) => id === project.id);
+      assert.equal(disabledPortfolio.visible_progress, null);
       assert.equal(
         (await api(report.replace("report.json", "task-plan.csv"), author))
           .status,

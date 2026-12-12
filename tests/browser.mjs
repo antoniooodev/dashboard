@@ -1930,6 +1930,22 @@ try {
   await taskLinks.getByRole("button", { name: "Chiudi" }).click();
   await page.setViewportSize({ width: 1366, height: 900 });
   await nav.getByRole("button", { name: "Progetti", exact: true }).click();
+  const portfolio = page.getByRole("region", { name: "Portafoglio progetti" });
+  const projectSearch = portfolio.getByRole("searchbox", {
+    name: "Cerca per nome o codice progetto",
+  });
+  await projectSearch.fill("design SYSTEM");
+  const projectEntry = portfolio.getByRole("button", {
+    name: "Scheda di Design system",
+  });
+  await projectEntry.waitFor();
+  const projectStatus = portfolio.getByRole("combobox", {
+    name: "Stato progetto",
+  });
+  await projectStatus.selectOption("archived");
+  await projectEntry.waitFor({ state: "hidden" });
+  await projectStatus.selectOption("");
+  await projectSearch.clear();
   await page.getByRole("button", { name: "Scheda di Design system" }).click();
   const rollup = page.getByRole("dialog", { name: "Scheda progetto" });
   await rollup

@@ -73,6 +73,7 @@ import {
 } from "./task-details-fields";
 import { TaskConversation } from "./task-conversation";
 import { ProjectDetails, ProjectForm } from "./project-details";
+import { ProjectPortfolio } from "./project-portfolio";
 import { StorageLibrary } from "./storage-library";
 import { Expenses } from "./expenses";
 import { createNotePage, NotePages } from "./note-pages";
@@ -96,6 +97,7 @@ import {
   scheduleLabel,
   isOpenTask,
   priorities,
+  projectStatusLabels,
   statusLabels,
   request,
   type Profile,
@@ -1069,8 +1071,15 @@ export default function Dashboard() {
       </button>
     );
   }
-  function projectRow(p: Project) {
-    const progress = p.total ? Math.round((p.completed / p.total) * 100) : 0;
+  function projectRow(p: Project, portfolio = false) {
+    const counts = (portfolio && p.visible_progress) || p;
+    const progress = counts.total
+      ? Math.round((counts.completed / counts.total) * 100)
+      : 0;
+    const dateRange = [
+      p.starts_on && "Inizio " + displayDay(p.starts_on),
+      p.ends_on && "Fine " + displayDay(p.ends_on),
+    ].filter(Boolean);
     return (
       <button
         className="project-row"
@@ -1082,13 +1091,26 @@ export default function Dashboard() {
         <div className="row-body">
           <strong>{p.name}</strong>
           <small>{p.category}</small>
+          {portfolio && (
+            <small>
+              {[
+                projectStatusLabels[p.status],
+                p.workspace_team?.name,
+                ...dateRange,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          )}
         </div>
-        <div className="progress">
-          <span>{progress}%</span>
-          <i>
-            <b className={p.color} style={{ width: progress + "%" }} />
-          </i>
-        </div>
+        {(!portfolio || p.visible_progress) && (
+          <div className="progress">
+            <span>{progress}%</span>
+            <i>
+              <b className={p.color} style={{ width: progress + "%" }} />
+            </i>
+          </div>
+        )}
         <ChevronRight size={15} />
       </button>
     );
@@ -1928,7 +1950,7 @@ export default function Dashboard() {
                         {more("Tutti", "Progetti")}
                       </header>
                       <div className="list">
-                        {projects.slice(0, 4).map(projectRow)}
+                        {projects.slice(0, 4).map((p) => projectRow(p))}
                         {!projects.length && (
                           <p className="empty">
                             {data.canCreateProject
@@ -2002,20 +2024,19 @@ export default function Dashboard() {
             />
           )}
           {data && page === "Progetti" && (
-            <section className="card list">
-              {projects.map((p) => (
+            <ProjectPortfolio
+              key={workspace}
+              projects={projects}
+              renderProject={(p) => (
                 <div className="project-team-row" key={p.id}>
-                  {projectRow(p)}
+                  {projectRow(p, true)}
                   <div className="project-team-actions">
                     {projectDetailsButton(p)}
                     {teamButton(p)}
                   </div>
                 </div>
-              ))}
-              {!projects.length && (
-                <p className="empty">Nessun progetto presente.</p>
               )}
-            </section>
+            />
           )}
           {data?.meetingsAvailable && page === "Riunioni" && (
             <Meetings

@@ -160,11 +160,21 @@ export class DashboardController {
       async (db, user, modules) => {
         const projects = await db.query(
           `SELECT p.id,p.name,p.category,p.color,p.lead_id IS NOT NULL AS has_lead,project_manager(p.workspace_id,p.id) AS can_manage,
-        EXISTS(SELECT 1 FROM project_members pm WHERE pm.workspace_id=p.workspace_id AND pm.project_id=p.id AND pm.user_id=$2) AS joined, count(t.id)::int AS total,
-        count(t.completed_at)::int AS completed FROM projects p LEFT JOIN tasks t ON
-        t.workspace_id=p.workspace_id AND t.project_id=p.id AND (NOT t.shared OR t.assignee_id=$2) WHERE p.workspace_id=$1
-        GROUP BY p.workspace_id,p.id ORDER BY p.name`,
-          [workspace, user],
+        EXISTS(SELECT 1 FROM project_members pm WHERE pm.workspace_id=p.workspace_id AND pm.project_id=p.id AND pm.user_id=$2) AS joined,
+        count(t.id) FILTER (WHERE NOT t.shared OR t.assignee_id=$2)::int AS total,
+        count(t.completed_at) FILTER (WHERE NOT t.shared OR t.assignee_id=$2)::int AS completed,
+        p.code,p.status,p.starts_on,p.ends_on,
+        CASE WHEN team.id IS NOT NULL THEN json_build_object('id',team.id,'name',team.name) END AS workspace_team,
+        CASE WHEN $3::boolean THEN json_build_object(
+          'total',count(t.id) FILTER (WHERE t.completed_at IS NOT NULL OR t.uncompleted_status<>'cancelled'),
+          'completed',count(t.completed_at)
+        ) END AS visible_progress
+        FROM projects p
+        LEFT JOIN tasks t ON $3::boolean AND t.workspace_id=p.workspace_id AND t.project_id=p.id
+        LEFT JOIN workspace_teams team ON team.workspace_id=p.workspace_id AND team.id=p.workspace_team_id
+        WHERE p.workspace_id=$1
+        GROUP BY p.workspace_id,p.id,team.id,team.name ORDER BY p.name,p.id`,
+          [workspace, user, modules.tasks],
         );
         const tasks = await db.query<{
           done: boolean;
