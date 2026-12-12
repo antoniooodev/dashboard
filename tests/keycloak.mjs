@@ -746,11 +746,19 @@ try {
       eventsEnabled: true,
       enabledEventTypes: ["UPDATE_EMAIL"],
       actionTokenGeneratedByUserLifespan: recoveryLifespan,
+      webAuthnPolicyPasswordlessRpEntityName: "Forma synthetic realm",
+      webAuthnPolicyPasswordlessRequireResidentKey: "Yes",
+      webAuthnPolicyPasswordlessUserVerificationRequirement: "required",
       requiredActions: [
         { alias: "UPDATE_PROFILE", name: "Update Profile", priority: 40 },
         { alias: "VERIFY_EMAIL", name: "Verify Email", priority: 50 },
         { alias: "CONFIGURE_TOTP", name: "Configure OTP", priority: 54 },
         { alias: "UPDATE_PASSWORD", name: "Update Password", priority: 57 },
+        {
+          alias: "webauthn-register-passwordless",
+          name: "Register Passkey",
+          priority: 65,
+        },
         {
           alias: "UPDATE_EMAIL",
           name: "Update Email",
@@ -950,6 +958,7 @@ try {
     OIDC_CLIENT_ID: "dashboard",
     OIDC_CLIENT_SECRET: clientSecret,
     OIDC_ACCOUNT_ACTIONS: "keycloak",
+    OIDC_PASSKEY_ENROLLMENT: "keycloak",
     OIDC_ACCOUNT_RECOVERY: "keycloak",
     OIDC_ASSISTED_PASSWORD_RESET: "keycloak",
     OIDC_ASSISTED_RESET_CLIENT_ID: resetClient,
@@ -1045,6 +1054,10 @@ try {
     (await visit(securityActions + "password", "confirm=1")).status,
     401,
   );
+  assert.equal(
+    (await visit(securityActions + "passkey", "confirm=1")).status,
+    401,
+  );
   const {
     rows: [{ id: platformOwnerId }],
   } = await db.query(
@@ -1110,6 +1123,7 @@ try {
   assert.equal(detail.status, 200);
   assert.equal(JSON.parse(detail.html).selected.kind, "signed_in");
   assert.equal(JSON.parse(detail.html).canManageCredentials, true);
+  assert.equal(JSON.parse(detail.html).canEnrollPasskey, true);
   assert.equal(JSON.parse(detail.html).canChangeRecoveryEmail, true);
   assert.equal((await visit(login.url)).status, 401);
 
@@ -1963,6 +1977,82 @@ try {
   );
   assert.doesNotMatch(expiredReset.html, /id="kc-passwd-update-form"/);
   assert.equal((await visit(origin + "/api/v1/me")).status, 401);
+  if (browser) {
+    assert.equal((await authenticate(true, true)).result.status, 302);
+    const token = cookieJar.get(origin).get("__Host-forma_session");
+    const { context: passkeyContext, page: passkeyPage } =
+      await openRecoveryEmail(browser, origin, token);
+    try {
+      const authenticator = await passkeyContext.newCDPSession(passkeyPage);
+      await authenticator.send("WebAuthn.enable");
+      const { authenticatorId } = await authenticator.send(
+        "WebAuthn.addVirtualAuthenticator",
+        {
+          options: {
+            protocol: "ctap2",
+            transport: "internal",
+            hasResidentKey: true,
+            hasUserVerification: true,
+            isUserVerified: true,
+            automaticPresenceSimulation: true,
+          },
+        },
+      );
+      await passkeyPage
+        .getByRole("button", { name: "Registra passkey" })
+        .press("Enter");
+      await passkeyPage.waitForURL(
+        (url) => url.origin === new URL(issuer).origin,
+      );
+      const authorization = new URL(passkeyPage.url());
+      assert.equal(
+        authorization.searchParams.get("kc_action"),
+        "webauthn-register-passwordless",
+      );
+      checkAuthorization(authorization, true);
+      const loginForm = passkeyPage.locator("#kc-form-login");
+      await loginForm.locator('[name="username"]').fill(username);
+      await loginForm.locator('[name="password"]').fill(password);
+      await loginForm.locator('[type="submit"]').click();
+      const factor = passkeyPage.locator("#kc-otp-login-form");
+      await factor.locator('[name="otp"]').fill(await freshOtp());
+      await factor.locator('[type="submit"]').click();
+      passkeyPage.once(
+        "dialog",
+        (dialog) => void dialog.accept("Synthetic Dashboard passkey"),
+      );
+      const completed = passkeyPage.waitForResponse((response) =>
+        response.url().startsWith(callback + "?"),
+      );
+      await passkeyPage.locator("#registerWebAuthn").click();
+      const result = await completed;
+      assert.equal(result.status(), 302);
+      assert.equal(
+        new URL(result.url()).searchParams.get("kc_action_status"),
+        "success",
+      );
+      const { credentials } = await authenticator.send(
+        "WebAuthn.getCredentials",
+        { authenticatorId },
+      );
+      assert.equal(credentials.length, 1);
+      assert.equal(credentials[0].isResidentCredential, true);
+      const cookies = await passkeyContext.cookies(origin);
+      assert.notEqual(
+        cookies.find(({ name }) => name === "__Host-forma_session")?.value,
+        token,
+      );
+      assert.equal(
+        (await passkeyContext.request.get(origin + "/api/v1/me")).status(),
+        200,
+      );
+      console.log(
+        "PASS Chromium Dashboard passkey enrollment with fresh Keycloak MFA and a discoverable WebAuthn credential.",
+      );
+    } finally {
+      await passkeyContext.close();
+    }
+  }
   console.log(
     "PASS real Keycloak sign-in, recovery, verified recovery email change, upstream logout and back-channel revocation, enrolment, SMTP invitation and credential actions.",
   );
