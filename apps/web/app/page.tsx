@@ -232,14 +232,37 @@ function Overlay({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const leaving = useRef<number | undefined>(undefined);
   useEffect(() => {
     const d = ref.current;
     d?.showModal();
     // showModal() focuses the first control; React's autoFocus ran earlier
     // while the dialog was closed, so restore it for marked fields.
     d?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-    return () => d?.close();
+    return () => {
+      window.clearTimeout(leaving.current);
+      d?.close();
+    };
   }, []);
+  // Escape, the close button and a backdrop click play the exit before the
+  // owner unmounts the dialog. Closes requested by the owner stay immediate.
+  const dismiss = () => {
+    const d = ref.current;
+    if (!d || leaving.current !== undefined) return;
+    d.dataset.state = "closing";
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    leaving.current = window.setTimeout(
+      () => {
+        // An owner that keeps the dialog mounted gets it back in its open state.
+        leaving.current = undefined;
+        delete d.dataset.state;
+        close();
+      },
+      reduced ? 0 : 160,
+    );
+  };
   return (
     <dialog
       aria-label={title}
@@ -254,7 +277,10 @@ function Overlay({
           .join(" ") || undefined
       }
       ref={ref}
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault();
+        dismiss();
+      }}
       onInput={onInput}
       onKeyDown={(event) => {
         // Composer: ⌘↵ or Ctrl+Enter submits from any field.
@@ -266,7 +292,7 @@ function Overlay({
         form.requestSubmit();
       }}
       onClick={(e) => {
-        if (e.target === ref.current) close();
+        if (e.target === ref.current) dismiss();
       }}
     >
       <div className="dialog-inner">
@@ -280,7 +306,7 @@ function Overlay({
           {header}
           <button
             className="icon-btn"
-            onClick={close}
+            onClick={dismiss}
             lang={titleLanguage}
             aria-label={titleLanguage === "en" ? "Close" : "Chiudi"}
           >

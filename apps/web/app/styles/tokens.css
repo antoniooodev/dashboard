@@ -91,6 +91,16 @@
     --dur-slow: 220ms;
     --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
     --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+    /* Floating layers open on a light spring from their trigger and leave
+     * on a short accelerating exit. Inner items follow in a cascade. */
+    --dur-pop: 460ms;
+    --dur-exit: 160ms;
+    --dur-sheet: 520ms;
+    --stagger: 24ms;
+    --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
+    --ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
+    --ease-exit: cubic-bezier(0.5, 0, 0.75, 0);
+    --blur-float: 24px;
 
     /* Stacking */
     --z-sticky: 10;
@@ -173,15 +183,19 @@
     --shadow-md:
       0 4px 12px -2px rgb(16 16 20 / 0.08), 0 2px 4px -2px rgb(16 16 20 / 0.05);
     --shadow-lg:
-      0 24px 48px -12px rgb(16 16 20 / 0.24),
-      0 8px 16px -8px rgb(16 16 20 / 0.1);
-    /* Layer 2: menus, popovers, the activity island and selection bars. */
-    --color-float: #ffffff;
-    --color-float-border: #d3d6db;
-    --color-float-hover: #eef0f2;
+      0 28px 56px -16px rgb(30 30 80 / 0.28),
+      0 8px 16px -8px rgb(30 30 80 / 0.1);
+    /* Layer 2: menus, popovers, the activity island and selection bars.
+     * A translucent surface with background blur; browsers without
+     * backdrop-filter get the opaque fallback. */
+    --color-float: rgb(255 255 255 / 0.82);
+    --color-float-solid: #ffffff;
+    --color-float-border: rgb(20 20 40 / 0.1);
+    --color-float-hover: rgb(20 20 60 / 0.06);
     --shadow-float:
-      0 18px 40px -12px rgb(16 16 20 / 0.22),
-      0 2px 6px -2px rgb(16 16 20 / 0.08);
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      0 24px 48px -16px rgb(30 30 80 / 0.26),
+      0 4px 12px -4px rgb(30 30 80 / 0.08);
   }
 
   :root[data-theme="dark"] {
@@ -249,11 +263,12 @@
       0 6px 16px -4px rgb(0 0 0 / 0.55), 0 2px 4px -2px rgb(0 0 0 / 0.4);
     --shadow-lg:
       0 24px 56px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.04);
-    --color-float: #181b1f;
-    --color-float-border: #2a2e34;
-    --color-float-hover: #262a30;
+    --color-float: rgb(30 30 42 / 0.8);
+    --color-float-solid: #1e1e2a;
+    --color-float-border: rgb(255 255 255 / 0.09);
+    --color-float-hover: rgb(255 255 255 / 0.06);
     --shadow-float:
-      inset 0 1px 0 rgb(255 255 255 / 0.04), 0 18px 40px -12px rgb(0 0 0 / 0.8);
+      inset 0 1px 0 rgb(255 255 255 / 0.06), 0 24px 56px -16px rgb(0 0 0 / 0.8);
   }
 
   @media (pointer: coarse) {
