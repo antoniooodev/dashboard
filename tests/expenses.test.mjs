@@ -1799,6 +1799,71 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
           .status,
         403,
       );
+      const readPolicy = (actor = manager) =>
+        api(budget + "/enforcement", actor);
+      const changePolicy = (enabled, revision, actor = manager) =>
+        api(budget + "/enforcement", {
+          ...actor,
+          method: "PUT",
+          body: { enabled, revision },
+        });
+      assert.deepEqual(await json(readPolicy()), {
+        enabled: false,
+        revision: 0,
+        can_manage: true,
+      });
+      assert.equal((await readPolicy(applicant)).status, 403);
+      assert.equal((await changePolicy(true, 0, reader)).status, 403);
+      assert.deepEqual(await json(changePolicy(true, 0)), {
+        enabled: true,
+        revision: 1,
+        can_manage: true,
+      });
+      assert.equal((await json(changePolicy(true, 0))).revision, 1);
+      assert.equal((await json(readPolicy(reader))).can_manage, false);
+      assert.equal((await changePolicy(false, 0)).status, 409);
+
+      async function prepareSubmission(actor, currency = "EUR") {
+        const draft = await json(
+          create(
+            {
+              spent_on: "2028-04-04",
+              amount: "0.10",
+              currency,
+              category: "Synthetic budget enforcement",
+              description: "Concurrent budget receipt fixture",
+            },
+            { actor, tenant },
+          ),
+          201,
+        );
+        const key = randomUUID();
+        return () =>
+          api(path(tenant) + "/" + draft.id + "/claim", {
+            ...actor,
+            method: "POST",
+            key,
+            body: {
+              revision: 1,
+              approver_id: manager.id,
+              cost_center_code: "OPS",
+            },
+          });
+      }
+
+      const submit = await Promise.all(
+        [applicant, reader].map((actor) => prepareSubmission(actor)),
+      );
+      const outcomes = await Promise.all(submit.map((attempt) => attempt()));
+      assert.deepEqual(outcomes.map(({ status }) => status).sort(), [201, 422]);
+      assert.equal((await json(get())).items[0].committed, "0.23");
+      const accepted = outcomes.findIndex(({ status }) => status === 201);
+      assert.equal((await json(submit[accepted](), 201)).status, "submitted");
+      const uncapped = await prepareSubmission(applicant, "USD");
+      assert.equal((await uncapped()).status, 201);
+      assert.equal((await json(changePolicy(false, 1))).enabled, false);
+      assert.equal((await submit[1 - accepted]()).status, 201);
+      assert.equal((await json(get())).items[0].committed, "0.33");
       assert.deepEqual(await json(write(null, 1)), { revision: 2 });
       assert.equal((await json(get())).items[0].cap, null);
       await owner.query(

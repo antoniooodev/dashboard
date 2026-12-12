@@ -150,6 +150,16 @@ export async function verifyExpenseClaimsBrowser(
       .getByRole("cell", { name: "99,90", exact: true })
       .first()
       .waitFor();
+    const enforce = budget.getByRole("checkbox", {
+      name: "Blocca le nuove richieste che superano il budget",
+    });
+    assert.equal(await enforce.isChecked(), false);
+    await enforce.click();
+    await budget.getByText("Limiti applicati alle nuove richieste.").waitFor();
+    assert.equal(await enforce.isChecked(), true);
+    await enforce.click();
+    await budget.getByText("Limiti usati per il monitoraggio.").waitFor();
+    assert.equal(await enforce.isChecked(), false);
     await checkAccessibility(form, "Mobile cost center budget");
     await form
       .getByRole("button", { name: "Chiudi report", exact: true })
