@@ -135,6 +135,8 @@ function configuration() {
 const callback = origin + "/api/v1/auth/callback";
 const accountActionsEnabled =
   !local && process.env.OIDC_ACCOUNT_ACTIONS === "keycloak";
+const passkeyEnrollmentEnabled =
+  accountActionsEnabled && process.env.OIDC_PASSKEY_ENROLLMENT === "keycloak";
 const accountRecoveryEnabled =
   !local && process.env.OIDC_ACCOUNT_RECOVERY === "keycloak";
 const recoveryEmailChangeEnabled =
@@ -185,7 +187,11 @@ async function startLogin(
     invitation,
     recovery = false,
   }: {
-    accountAction?: "UPDATE_PASSWORD" | "CONFIGURE_TOTP" | "UPDATE_EMAIL";
+    accountAction?:
+      | "UPDATE_PASSWORD"
+      | "CONFIGURE_TOTP"
+      | "UPDATE_EMAIL"
+      | "webauthn-register-passwordless";
     initiator?: string;
     acr?: string;
     invitation?: string;
@@ -733,6 +739,7 @@ export class IdentityController {
       if (notice && !selected) throw new NotFoundException();
       return {
         canManageCredentials: accountActionsEnabled,
+        ...(passkeyEnrollmentEnabled && { canEnrollPasskey: true }),
         ...(recoveryEmailChangeEnabled && { canChangeRecoveryEmail: true }),
         sessions: sessions.rows,
         events: events.rows,
@@ -748,19 +755,21 @@ export class IdentityController {
   ) {
     if (
       !accountActionsEnabled ||
-      (action === "recovery-email" && !recoveryEmailChangeEnabled)
+      (action === "recovery-email" && !recoveryEmailChangeEnabled) ||
+      (action === "passkey" && !passkeyEnrollmentEnabled)
     )
       throw new NotFoundException();
     const token = session(req);
     await transaction((db) => currentUser(db, token));
-    const providerAction =
-      action === "password"
-        ? "UPDATE_PASSWORD"
-        : action === "authenticator"
-          ? "CONFIGURE_TOTP"
-          : action === "recovery-email"
-            ? "UPDATE_EMAIL"
-            : null;
+    const actions = {
+      password: "UPDATE_PASSWORD",
+      authenticator: "CONFIGURE_TOTP",
+      "recovery-email": "UPDATE_EMAIL",
+      passkey: "webauthn-register-passwordless",
+    } as const;
+    const providerAction = Object.hasOwn(actions, action)
+      ? actions[action as keyof typeof actions]
+      : null;
     if (!providerAction) throw new BadRequestException();
     const { state, url } = await startLogin(true, {
       accountAction: providerAction,

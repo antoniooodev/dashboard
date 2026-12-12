@@ -24,6 +24,7 @@ type AccountEvent = {
 };
 interface SecurityData {
   canManageCredentials: boolean;
+  canEnrollPasskey?: true;
   canChangeRecoveryEmail?: true;
   sessions: AccountSession[];
   events: AccountEvent[];
@@ -119,7 +120,7 @@ export function SecurityCenter({
     }
   }
   async function manageCredentials(
-    action: "password" | "authenticator" | "recovery-email",
+    action: "password" | "authenticator" | "recovery-email" | "passkey",
   ) {
     setError("");
     setBusy(true);
@@ -226,6 +227,22 @@ export function SecurityCenter({
                     </button>
                   </div>
                 </>
+              )}
+              {data.canEnrollPasskey && (
+                <div className="settings-row">
+                  <span className="settings-label">
+                    <KeyRound size={16} aria-hidden="true" />
+                    Passkey
+                  </span>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => void manageCredentials("passkey")}
+                  >
+                    Registra passkey
+                  </button>
+                </div>
               )}
               {data.canChangeRecoveryEmail && (
                 <div
