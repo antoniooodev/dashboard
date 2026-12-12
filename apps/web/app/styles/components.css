@@ -1176,7 +1176,7 @@
   }
   @media (min-width: 841px) {
     .island {
-      left: calc(50% + var(--rail-w) / 2);
+      left: calc(50% + var(--sidebar-w) / 2);
     }
   }
   .island-pill,

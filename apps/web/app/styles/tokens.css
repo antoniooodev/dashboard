@@ -69,10 +69,9 @@
     --control-h: 36px;
     --control-h-lg: 40px;
     --icon-btn: 32px;
-    --nav-item-h: 30px;
-    --sidebar-w: 232px;
-    /* Strati shell: icon rail, inset sheet and floating layers. */
-    --rail-w: 76px;
+    --nav-item-h: 34px;
+    --sidebar-w: 256px;
+    /* Desktop shell: inset sheet and floating layers. */
     --sheet-inset: var(--space-2);
     --radius-sheet: 18px;
     --radius-float: 16px;

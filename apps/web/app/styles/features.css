@@ -2613,7 +2613,7 @@
   }
   @media (min-width: 841px) {
     .selection-bar {
-      left: calc(50% + var(--rail-w) / 2);
+      left: calc(50% + var(--sidebar-w) / 2);
     }
   }
   .selection-bar strong {
@@ -2633,46 +2633,132 @@
     }
   }
 
-  /* Overview: today at a glance. */
-  .today-hero {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--space-4) var(--space-6);
+  /* Overview: a greeting, what needs attention now and quick creation. */
+  .today {
+    display: grid;
+    gap: var(--space-5);
   }
-  .today-hero h2 {
+  .today-intro h2 {
     font-size: var(--text-xl);
     line-height: var(--leading-xl);
     font-weight: var(--weight-medium);
-    letter-spacing: var(--tracking-tight, -0.01em);
+    letter-spacing: var(--tracking-tighter);
   }
-  .today-hero p {
+  .today-intro p {
     margin-top: var(--space-1);
+    font-size: var(--text-md);
+    line-height: var(--leading-md);
     color: var(--color-text-secondary);
   }
-  .today-next {
+  .today-cards {
     display: grid;
-    gap: var(--space-1);
-    min-width: min(100%, 320px);
-    padding: var(--space-4) var(--space-5);
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: var(--space-4);
+  }
+  .today-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-height: 176px;
+    padding: var(--space-5);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface-subtle);
+    transition:
+      transform var(--dur-pop) var(--ease-spring),
+      box-shadow var(--dur-slow) var(--ease-out);
   }
-  .today-next-when {
-    font-size: var(--text-xs);
-    line-height: var(--leading-xs);
+  .today-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+  .today-card-kind {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2-5);
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+    font-weight: var(--weight-medium);
+    color: var(--color-text-secondary);
+  }
+  .today-card-kind.accent {
     color: var(--color-accent-text);
   }
-  .today-next strong {
-    font-size: var(--text-md);
+  .today-card-icon,
+  .quick-action-icon {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: var(--radius-md);
+    background: var(--color-accent-soft);
+    color: var(--color-accent-text);
+  }
+  .today-card-body {
+    display: grid;
+    gap: var(--space-0-5);
+  }
+  .today-card-body strong {
+    font-size: var(--text-lg);
+    line-height: var(--leading-lg);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-tight);
+  }
+  .today-card-body small {
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+    color: var(--color-text-muted);
+  }
+  .today-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: auto;
+  }
+  .quick-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(196px, 40%), 1fr));
+    gap: var(--space-2);
+  }
+  .quick-action {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 60px;
+    padding: var(--space-2-5) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    text-align: start;
+    color: var(--color-text);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
+  }
+  .quick-action:hover:not(:disabled) {
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-subtle);
+  }
+  .quick-action:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+  .quick-action-text {
+    display: grid;
+    min-width: 0;
+    font-size: var(--text-base);
+    line-height: var(--leading-base);
     font-weight: var(--weight-medium);
   }
-  .today-next-actions {
-    display: flex;
-    gap: var(--space-2);
-    margin-top: var(--space-2);
+  .quick-action-text small {
+    overflow: hidden;
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+    font-weight: var(--weight-regular);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--color-text-muted);
   }
 
   /* Note editor block menu ("/"). */

@@ -1,6 +1,6 @@
 /**
  * Above 840px the account, administration and platform entries live in the
- * account panel beside the rail. Entries outside the panel, such as
+ * account panel above the sidebar footer. Entries outside the panel, such as
  * the theme switch, are returned as they are. For panel entries the panel's
  * open state decides, not visibility: a closing panel stays on screen during
  * its exit transition but no longer takes clicks. Right after a reload the
