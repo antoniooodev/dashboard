@@ -15,6 +15,7 @@ type BudgetReport = {
     remaining: string | null;
   }[];
 };
+type Enforcement = { revision: number; enabled: boolean; can_manage: boolean };
 
 export function FinanceBudgets({
   path,
@@ -30,6 +31,7 @@ export function FinanceBudgets({
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(today.slice(0, 7));
   const [data, setData] = useState<BudgetReport | null>(null);
+  const [enforcement, setEnforcement] = useState<Enforcement | null>(null);
   const [center, setCenter] = useState("");
   const [currency, setCurrency] = useState("");
   const [amount, setAmount] = useState("");
@@ -52,14 +54,23 @@ export function FinanceBudgets({
     const controller = new AbortController();
     setData(null);
     setError("");
-    request<BudgetReport>(path + "?month=" + encodeURIComponent(month), {
-      signal: controller.signal,
-    }).then(
-      (report) => {
-        if (!controller.signal.aborted) setData(report);
+    Promise.all([
+      request<BudgetReport>(path + "?month=" + encodeURIComponent(month), {
+        signal: controller.signal,
+      }),
+      request<Enforcement>(path + "/enforcement", {
+        signal: controller.signal,
+      }),
+    ]).then(
+      ([report, policy]) => {
+        if (!controller.signal.aborted) {
+          setData(report);
+          setEnforcement(policy);
+        }
       },
       (reason) => {
         if (controller.signal.aborted) return;
+        setEnforcement(null);
         if (reason instanceof ApiError && reason.status === 401) expire();
         else if (reason instanceof ApiError && reason.status === 428)
           setFresh(true);
@@ -68,6 +79,33 @@ export function FinanceBudgets({
     );
     return () => controller.abort();
   }, [open, month, path, refresh, expire]);
+
+  async function setBudgetEnforcement(enabled: boolean) {
+    if (!enforcement || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const current = await request<Enforcement>(path + "/enforcement", {
+        method: "PUT",
+        body: JSON.stringify({ enabled, revision: enforcement.revision }),
+      });
+      setEnforcement(current);
+      setNotice(
+        enabled
+          ? "Limiti applicati alle nuove richieste."
+          : "Limiti usati per il monitoraggio.",
+      );
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) expire();
+      else if (reason instanceof ApiError && reason.status === 428)
+        setFresh(true);
+      else if (reason instanceof ApiError && reason.status === 409) retry();
+      else setError("Impossibile aggiornare la policy dei budget.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function save(nextAmount: string | null) {
     setBusy(true);
@@ -109,6 +147,19 @@ export function FinanceBudgets({
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>Budget mensili</summary>
+      {enforcement?.can_manage && (
+        <label>
+          <input
+            type="checkbox"
+            checked={enforcement.enabled}
+            disabled={busy}
+            onChange={(event) =>
+              void setBudgetEnforcement(event.target.checked)
+            }
+          />
+          Blocca le nuove richieste che superano il budget
+        </label>
+      )}
       <label>
         Mese del budget{" "}
         <input

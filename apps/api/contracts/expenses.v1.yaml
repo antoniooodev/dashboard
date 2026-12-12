@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma expenses and reimbursement claims
-  version: 1.11.0
+  version: 1.12.0
   description: Private capture, delegated reimbursement claims, category policy, reconciliation and authorized aggregate reports under FIN-01–07 and ADM-08.
 servers:
   - url: /api/v1
@@ -311,6 +311,45 @@ paths:
           {
             description: The period already has 100 configured currency and cost center pairs.,
           }
+        "428": { description: Recent multifactor authentication required. }
+  /workspaces/{workspace}/finance/expenses/budgets/enforcement:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: readFinanceBudgetEnforcement
+      description: Returns the effective FIN-05 monthly budget policy. It defaults to monitoring only. A current Finance report delegation and recent MFA are required.
+      responses:
+        "200":
+          description: Effective revision, enforcement state and management capability.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BudgetEnforcement" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "428": { description: Recent multifactor authentication required. }
+    put:
+      operationId: changeFinanceBudgetEnforcement
+      description: Enables or disables enforcement with a revision precondition. A Finance module delegation is also required. When enabled, new claims exceeding the configured month, cost center and currency cap receive 422. Earlier accepted claims and uncapped expense groups remain eligible under the existing Finance policy.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, enabled]
+              properties:
+                revision: { type: integer, minimum: 0 }
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: The current enforcement policy.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BudgetEnforcement" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: The policy revision changed. }
         "428": { description: Recent multifactor authentication required. }
   /workspaces/{workspace}/finance/expenses/categories:
     parameters:
@@ -769,6 +808,13 @@ components:
       properties:
         revision: { type: integer, minimum: 0 }
         categories: { $ref: "#/components/schemas/CategoryList" }
+        can_manage: { type: boolean }
+    BudgetEnforcement:
+      type: object
+      required: [revision, enabled, can_manage]
+      properties:
+        revision: { type: integer, minimum: 0 }
+        enabled: { type: boolean }
         can_manage: { type: boolean }
     Reconciliation:
       type: object

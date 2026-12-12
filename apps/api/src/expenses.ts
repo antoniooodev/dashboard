@@ -485,6 +485,41 @@ export class ExpensesController {
     );
   }
 
+  @Get("budgets/enforcement") readBudgetEnforcement(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT finance_budget_enforcement($1,$2) AS value",
+    );
+  }
+
+  @Put("budgets/enforcement") changeBudgetEnforcement(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body() input: { revision?: unknown; enabled?: unknown } | null,
+  ) {
+    const revision = input?.revision;
+    const enabled = input?.enabled;
+    if (
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision >= 2147483647 ||
+      typeof enabled !== "boolean"
+    )
+      throw new BadRequestException("Invalid budget enforcement");
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT change_finance_budget_enforcement($1,$2,$3,$4) AS value",
+      [revision, enabled],
+      true,
+    );
+  }
+
   @Put("budgets") changeBudget(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
