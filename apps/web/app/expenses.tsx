@@ -9,7 +9,7 @@ import {
   Plus,
   Tag,
   X,
-} from "lucide-react";
+} from "./icons";
 import { PropertyChip, SearchField } from "./composer-ui";
 import { ApiError, request } from "./model";
 import {

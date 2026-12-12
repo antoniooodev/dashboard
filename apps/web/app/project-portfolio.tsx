@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CircleDot, UsersRound } from "lucide-react";
+import { CircleDot, UsersRound } from "./icons";
 import { PropertyChip, SearchField } from "./composer-ui";
 import { projectStatusLabels, type Project } from "./model";
 

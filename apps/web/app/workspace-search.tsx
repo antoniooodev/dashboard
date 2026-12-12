@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Layers3, ListFilter, Search } from "lucide-react";
+import { Layers3, ListFilter, Search } from "./icons";
 import { PropertyChip } from "./composer-ui";
 import {
   ApiError,

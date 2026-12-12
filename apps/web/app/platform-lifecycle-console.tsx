@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "./icons";
 import { ApiError, request } from "./model";
 import { FreshLogin } from "./project-team";
 import { WorkspaceHoldingAssignment } from "./workspace-holding-assignment";

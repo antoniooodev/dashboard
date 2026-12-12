@@ -6,7 +6,7 @@ import {
   Monitor,
   ShieldCheck,
   Smartphone,
-} from "lucide-react";
+} from "./icons";
 import { accountEventLabels, ApiError, request } from "./model";
 import { FreshLogin } from "./project-team";
 

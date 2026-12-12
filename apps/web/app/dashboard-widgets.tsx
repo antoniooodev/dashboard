@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, SlidersHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, SlidersHorizontal } from "./icons";
 import {
   ApiError,
   dashboardWidgetLabels,

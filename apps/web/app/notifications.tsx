@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { accountEventLabels, ApiError, request } from "./model";
-import { ListFilter } from "lucide-react";
+import { ListFilter } from "./icons";
 import { PropertyChip } from "./composer-ui";
 
 type WorkspaceNotice = {

@@ -34,7 +34,7 @@ import {
   Users,
   Video,
   X,
-} from "lucide-react";
+} from "./icons";
 import { MenuButton, MenuItem } from "./menu";
 import { ProjectSwitcher } from "./project-switcher";
 import { PropertyChip } from "./composer-ui";

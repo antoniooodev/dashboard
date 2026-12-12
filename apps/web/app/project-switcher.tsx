@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { Check, FolderKanban, LayoutGrid, Plus } from "lucide-react";
+import { Check, FolderKanban, LayoutGrid, Plus } from "./icons";
 import { SearchField } from "./composer-ui";
 import { PopoverButton } from "./menu";
 import type { Project } from "./model";

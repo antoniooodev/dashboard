@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Archive, ArrowDownUp, FolderTree } from "lucide-react";
+import { Archive, ArrowDownUp, FolderTree } from "./icons";
 import { PropertyChip, SearchField } from "./composer-ui";
 import { PopoverButton } from "./menu";
 import { NoteAttachments } from "./note-attachments";

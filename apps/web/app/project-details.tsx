@@ -16,7 +16,7 @@ import {
   Palette,
   Shapes,
   Users,
-} from "lucide-react";
+} from "./icons";
 import { PropertyChip } from "./composer-ui";
 
 export type { ProjectResource } from "./project-overview";

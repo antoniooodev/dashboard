@@ -13,7 +13,7 @@ import {
   Plus,
   SlidersHorizontal,
   Upload,
-} from "lucide-react";
+} from "./icons";
 import { PropertyChip, SearchField } from "./composer-ui";
 import { MenuButton, MenuItem, MenuNote } from "./menu";
 import { useIsland } from "./island";

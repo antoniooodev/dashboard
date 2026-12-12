@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ListFilter } from "lucide-react";
+import { ListFilter } from "./icons";
 import { PropertyChip } from "./composer-ui";
 import { ApiError, request, workspaceModuleLabels } from "./model";
 import type { WorkspaceModule } from "./model";

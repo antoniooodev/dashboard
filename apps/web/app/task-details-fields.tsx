@@ -8,7 +8,7 @@ import {
   Tag,
   Timer,
   Trash2,
-} from "lucide-react";
+} from "./icons";
 import { PropertyChip, Switch } from "./composer-ui";
 import type { Project, TaskDetails } from "./model";
 

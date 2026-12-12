@@ -1,6 +1,6 @@
 "use client";
 import { useId, useRef, useState } from "react";
-import { Upload } from "lucide-react";
+import { Upload } from "./icons";
 
 /**
  * Drop zone for uploads. The native file input stays in the markup with its

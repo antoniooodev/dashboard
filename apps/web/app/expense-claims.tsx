@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight, X } from "./icons";
 import { ApiError, request } from "./model";
 import { FreshLogin } from "./project-team";
 import { ExpenseReceipts } from "./expense-receipts";

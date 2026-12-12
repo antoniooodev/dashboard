@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Activity } from "lucide-react";
+import { Activity } from "./icons";
 import { displayDay, type Day } from "./model";
 
 export function ActivityPanel({ days }: { days: Day[] }) {

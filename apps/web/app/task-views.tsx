@@ -8,7 +8,7 @@ import {
   List,
   NotebookPen,
   Table2,
-} from "lucide-react";
+} from "./icons";
 import { TaskTimeline } from "./task-timeline";
 import {
   displayDay,

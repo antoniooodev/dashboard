@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "./icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, request } from "./model";
 import { FreshLogin } from "./project-team";
