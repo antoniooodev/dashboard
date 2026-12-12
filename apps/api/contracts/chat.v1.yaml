@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace chat
-  version: 1.1.0
+  version: 1.2.0
   description: Internal workspace messaging (SRS §16 phase 7, P1). Each route requires a live workspace session and enabled Chat.
 servers:
   - url: /api/chat/v1
@@ -122,12 +122,46 @@ paths:
           {
             description: The thread is outside the current participant's scope.,
           }
+  /workspaces/{workspace}/threads/{thread}/mention-options:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    get:
+      operationId: searchChatMentionOptions
+      description: Returns current recipients in the selected conversation that match the search. The caller must be a current participant.
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        "200":
+          description: Up to 15 current mention recipients.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+        "400": { description: Invalid search. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Chat unavailable. }
+        "404": { description: Conversation unavailable. }
   /workspaces/{workspace}/threads/{thread}/messages:
     parameters:
       - $ref: "#/components/parameters/workspace"
       - $ref: "#/components/parameters/thread"
     post:
       operationId: sendChatMessage
+      description: Sends text and optionally mentions current conversation members. Each recipient sees their own mention in the workspace inbox.
       requestBody:
         required: true
         content:
@@ -143,6 +177,11 @@ paths:
                     description: Client-generated retry key scoped to the author and conversation.,
                   }
                 body: { type: string, minLength: 1, maxLength: 4000 }
+                mentions:
+                  type: array
+                  maxItems: 10
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
       responses:
         "201":
           description: Stored message sequence. Retrying the same send returns the original sequence.

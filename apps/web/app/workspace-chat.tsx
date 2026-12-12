@@ -17,6 +17,7 @@ import {
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { ApiError, request } from "./model";
 import { PopoverButton } from "./menu";
+import { MentionPicker, type MentionRecipient } from "./mention-picker";
 
 type Conversation = {
   id: string;
@@ -561,17 +562,19 @@ function ConversationView({
   function runCommand(command: ChatCommand) {
     const text = draft.replace(/^\/\S*\s?/, "").trim();
     setDraft("");
+    setMentions([]);
     setCommandIndex(0);
     command.run(text);
   }
   const [error, setError] = useState("");
+  const [mentions, setMentions] = useState<MentionRecipient[]>([]);
   const [busy, setBusy] = useState(false);
   const [paging, setPaging] = useState(false);
   const [reacting, setReacting] = useState<number | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [following, setFollowing] = useState(true);
   const acknowledged = useRef(0);
-  const pending = useRef<{ body: string; id: string } | null>(null);
+  const pending = useRef<{ key: string; id: string } | null>(null);
   const timeline = useRef<HTMLDivElement>(null);
   const path = base + "/threads/" + thread;
   const pagePath =
@@ -691,8 +694,10 @@ function ConversationView({
     event.preventDefault();
     const body = draft.trim();
     if (!body || busy) return;
-    if (pending.current?.body !== body)
-      pending.current = { body, id: crypto.randomUUID() };
+    const recipients = mentions.map(({ id }) => id).sort();
+    const key = JSON.stringify([body, recipients]);
+    if (pending.current?.key !== key)
+      pending.current = { key, id: crypto.randomUUID() };
     setBusy(true);
     setError("");
     try {
@@ -700,12 +705,17 @@ function ConversationView({
         path + "/messages",
         {
           method: "POST",
-          body: JSON.stringify(pending.current),
+          body: JSON.stringify({
+            id: pending.current.id,
+            body,
+            mentions: recipients,
+          }),
         },
         chatPrefix,
       );
       pending.current = null;
       setDraft("");
+      setMentions([]);
       showLatest();
       refresh();
     } catch (reason) {
@@ -1041,6 +1051,14 @@ function ConversationView({
                 setCommandsHidden(true);
               }
             }}
+          />
+          <MentionPicker
+            path={path}
+            apiPrefix={chatPrefix}
+            selected={mentions}
+            changed={setMentions}
+            disabled={busy}
+            expire={expire}
           />
           <button
             className="primary"

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma notifications
-  version: 1.8.0
+  version: 1.9.0
   description: Personal in-app inbox for TASK-02, TASK-04, CAL-03, FIN-03, AUTH-05/06 and SRS §§5.10 and 5.13 P0.
 servers:
   - url: /api/v1
@@ -324,8 +324,15 @@ components:
                 storage_warning,
                 storage_full,
                 chat_message,
+                chat_mention,
                 note_mention,
               ],
           }
         occurred_at: { type: [string, "null"], format: date-time }
+        message_sequence:
+          {
+            type: integer,
+            minimum: 1,
+            description: Chat history position for a mention.,
+          }
         is_read: { type: boolean }

@@ -43,9 +43,12 @@ async function checkDatabase() {
       AND NOT has_table_privilege(current_user,'public.sessions','SELECT')
       AND NOT has_table_privilege(current_user,'public.chat_messages','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_reactions','SELECT,INSERT,UPDATE,DELETE')
+      AND NOT has_table_privilege(current_user,'public.chat_message_mentions','SELECT,INSERT,UPDATE,DELETE')
       AND has_function_privilege(current_user,'public.list_chat_threads(uuid,text,uuid)','EXECUTE')
       AND has_function_privilege(current_user,'public.chat_event_revision(uuid,text)','EXECUTE')
-      AND has_function_privilege(current_user,'public.set_chat_reaction(uuid,text,uuid,integer,text,boolean)','EXECUTE') AS allowed
+      AND has_function_privilege(current_user,'public.set_chat_reaction(uuid,text,uuid,integer,text,boolean)','EXECUTE')
+      AND has_function_privilege(current_user,'public.search_chat_mentions(uuid,text,uuid,text)','EXECUTE')
+      AND has_function_privilege(current_user,'public.send_chat_message_with_mentions(uuid,text,uuid,uuid,text,uuid[])','EXECUTE') AS allowed
     FROM pg_roles WHERE rolname=current_user`);
   if (!role?.allowed)
     throw new Error("A restricted Chat database role is required.");
@@ -194,22 +197,45 @@ app.get(prefix + "/threads/:thread", async (req, res) => {
     next: messages.length > 50 ? messages[49].seq : null,
   });
 });
+app.get(prefix + "/threads/:thread/mention-options", async (req, res) => {
+  const search = req.query.q;
+  if (
+    typeof search !== "string" ||
+    !search.trim() ||
+    search.length > 100 ||
+    search.includes("\0")
+  )
+    return res.sendStatus(400);
+  res.json({
+    items: await chat(
+      req,
+      res,
+      "SELECT search_chat_mentions($1,$2,$3,$4) AS result",
+      [req.params.thread, search.trim()],
+    ),
+  });
+});
 app.post(prefix + "/threads/:thread/messages", async (req, res) => {
-  const { id, body } = req.body ?? {};
+  const { id, body, mentions = [] } = req.body ?? {};
   if (
     typeof id !== "string" ||
     !uuid.test(id) ||
     typeof body !== "string" ||
     !body.trim() ||
     body.length > 4000 ||
-    body.includes("\0")
+    body.includes("\0") ||
+    !Array.isArray(mentions) ||
+    mentions.length > 10 ||
+    mentions.some(
+      (recipient) => typeof recipient !== "string" || !uuid.test(recipient),
+    )
   )
     return res.sendStatus(400);
   const seq = await chat(
     req,
     res,
-    "SELECT send_chat_message($1,$2,$3,$4,$5) AS result",
-    [req.params.thread, id, body.trim()],
+    "SELECT send_chat_message_with_mentions($1,$2,$3,$4,$5,$6) AS result",
+    [req.params.thread, id, body.trim(), mentions],
   );
   res.status(201).json({ seq });
 });
