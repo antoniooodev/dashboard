@@ -137,6 +137,10 @@ paths:
         - in: query
           name: team
           schema: { type: string, format: uuid }
+        - in: query
+          name: group
+          schema: { const: day }
+          description: Adds one activity row per day in the inclusive range.
       responses:
         "200":
           description: Counts of tasks and the total estimated minutes of tasks due in the period.
@@ -150,6 +154,20 @@ paths:
                   completed: { type: integer, minimum: 0 }
                   scheduled: { type: integer, minimum: 0 }
                   estimated_minutes: { type: string, pattern: "^[0-9]+$" }
+                  daily:
+                    type: array
+                    maxItems: 366
+                    description: Ordered from the first to the last day. Days without visible activity contain zero counts and estimated minutes.
+                    items:
+                      type: object
+                      required:
+                        [day, created, completed, scheduled, estimated_minutes]
+                      properties:
+                        day: { type: string, format: date }
+                        created: { type: integer, minimum: 0 }
+                        completed: { type: integer, minimum: 0 }
+                        scheduled: { type: integer, minimum: 0 }
+                        estimated_minutes: { type: string, pattern: "^[0-9]+$" }
         "400": { description: Invalid scope identifier or date range. }
         "401": { description: Invalid session. }
         "403":

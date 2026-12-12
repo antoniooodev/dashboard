@@ -1183,6 +1183,19 @@
     min-height: var(--icon-btn);
     align-content: center;
   }
+  .dashboard-report-trend {
+    max-height: 28rem;
+    overflow: auto;
+  }
+  .dashboard-report-trend table {
+    width: 100%;
+    text-align: left;
+    border-collapse: collapse;
+  }
+  .dashboard-report-trend :is(th, td) {
+    padding: var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+  }
   .work-log-form fieldset {
     display: flex;
     align-items: flex-end;

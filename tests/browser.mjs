@@ -117,6 +117,19 @@ try {
   await page
     .getByText("Minuti stimati sulle scadenze", { exact: true })
     .waitFor();
+  await page.getByText("Andamento giornaliero", { exact: true }).click();
+  const dailyReport = page.getByRole("table", {
+    name: "Andamento giornaliero delle attività",
+  });
+  await dailyReport.getByRole("rowheader").first().waitFor();
+  const dailyDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Esporta andamento CSV" }).click();
+  const dailyFile = await dailyDownload;
+  assert.match(dailyFile.suggestedFilename(), /^forma-attivita-.*\.csv$/);
+  assert.match(
+    await readFile(await dailyFile.path(), "utf8"),
+    /^date,created,completed,scheduled,estimated_minutes\r\n\d{4}-\d{2}-\d{2},/,
+  );
   await checkAccessibility(page, "Filtered activity report");
   for (const theme of ["light", "dark"]) {
     await page.setViewportSize({ width: 1440, height: 900 });

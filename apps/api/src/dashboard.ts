@@ -92,12 +92,15 @@ export class DashboardController {
     @Query("through") throughInput: unknown,
     @Query("project", new ParseUUIDPipe({ optional: true })) project?: string,
     @Query("team", new ParseUUIDPipe({ optional: true })) team?: string,
+    @Query("group") group?: unknown,
   ) {
     const from = Temporal.PlainDate.from(civilDay(fromInput));
     const through = Temporal.PlainDate.from(civilDay(throughInput));
     const interval = from.until(through).days;
     if (interval < 0 || interval >= 366)
       throw new BadRequestException("Invalid report interval");
+    if (group !== undefined && group !== "day")
+      throw new BadRequestException("Invalid report grouping");
     return inWorkspace(
       session(req),
       workspace,
@@ -127,23 +130,45 @@ export class DashboardController {
         const {
           rows: [totals],
         } = await db.query(
-          `SELECT count(*) FILTER(WHERE t.created_at >= $4::date AND t.created_at < $5::date+1)::int AS created,
-                count(*) FILTER(WHERE t.completed_at >= $4::date AND t.completed_at < $5::date+1)::int AS completed,
-                count(*) FILTER(WHERE t.due BETWEEN $4::date AND $5::date)::int AS scheduled,
-                coalesce(sum(t.estimated_minutes) FILTER(WHERE t.due BETWEEN $4::date AND $5::date),0)::text AS estimated_minutes
-           FROM tasks t JOIN projects p ON (p.workspace_id,p.id)=(t.workspace_id,t.project_id)
-          WHERE t.workspace_id=$1 AND ($2::uuid IS NULL OR p.id=$2) AND ($3::uuid IS NULL OR p.workspace_team_id=$3)
-            AND (t.created_at >= $4::date AND t.created_at < $5::date+1
-              OR t.completed_at >= $4::date AND t.completed_at < $5::date+1 OR t.due BETWEEN $4::date AND $5::date)`,
+          `WITH scoped AS MATERIALIZED (
+             SELECT t.created_at::date AS created_on,t.completed_at::date AS completed_on,t.due,t.estimated_minutes
+             FROM tasks t JOIN projects p ON (p.workspace_id,p.id)=(t.workspace_id,t.project_id)
+             WHERE t.workspace_id=$1 AND ($2::uuid IS NULL OR p.id=$2) AND ($3::uuid IS NULL OR p.workspace_team_id=$3)
+               AND (t.created_at >= $4::date AND t.created_at < $5::date+1
+                 OR t.completed_at >= $4::date AND t.completed_at < $5::date+1 OR t.due BETWEEN $4::date AND $5::date)
+           ), daily_activity AS (
+             SELECT created_on AS day,1 AS created,0 AS completed,0 AS scheduled,0 AS estimated_minutes FROM scoped
+             WHERE $6::boolean AND created_on BETWEEN $4::date AND $5::date
+             UNION ALL
+             SELECT completed_on,0,1,0,0 FROM scoped WHERE $6::boolean AND completed_on BETWEEN $4::date AND $5::date
+             UNION ALL
+             SELECT due,0,0,1,coalesce(estimated_minutes,0) FROM scoped WHERE $6::boolean AND due BETWEEN $4::date AND $5::date
+           ), daily_totals AS (
+             SELECT day,sum(created) AS created,sum(completed) AS completed,sum(scheduled) AS scheduled,
+               sum(estimated_minutes) AS estimated_minutes FROM daily_activity GROUP BY day
+           ), days AS (
+             SELECT $4::date+offset_days AS day,coalesce(t.created,0) AS created,coalesce(t.completed,0) AS completed,
+               coalesce(t.scheduled,0) AS scheduled,coalesce(t.estimated_minutes,0)::text AS estimated_minutes
+             FROM generate_series(0,$5::date-$4::date) offset_days
+             LEFT JOIN daily_totals t ON t.day=$4::date+offset_days WHERE $6::boolean
+           )
+           SELECT count(*) FILTER(WHERE created_on BETWEEN $4::date AND $5::date)::int AS created,
+             count(*) FILTER(WHERE completed_on BETWEEN $4::date AND $5::date)::int AS completed,
+             count(*) FILTER(WHERE due BETWEEN $4::date AND $5::date)::int AS scheduled,
+             coalesce(sum(estimated_minutes) FILTER(WHERE due BETWEEN $4::date AND $5::date),0)::text AS estimated_minutes,
+             (SELECT jsonb_agg(to_jsonb(days) ORDER BY day) FROM days) AS daily
+           FROM scoped`,
           [
             workspace,
             project ?? null,
             team ?? null,
             from.toString(),
             through.toString(),
+            group === "day",
           ],
         );
-        return totals;
+        const { daily, ...summary } = totals;
+        return group === "day" ? { ...summary, daily } : summary;
       },
     );
   }

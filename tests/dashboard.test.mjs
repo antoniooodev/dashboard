@@ -5998,6 +5998,38 @@ test("DASH-03 / §5.12 P0 · metrics follow current workload, civil dates and st
     scheduled: 0,
     estimated_minutes: "0",
   });
+  const grouped = await api(report + "&group=day", owner);
+  assert.equal(grouped.status, 200);
+  const { daily, ...groupedTotals } = await grouped.json();
+  assert.deepEqual(groupedTotals, totals);
+  assert.equal(daily[0].day, dueFrom);
+  assert.equal(daily.at(-1).day, dueThrough);
+  assert.equal(
+    daily.length,
+    (Date.parse(dueThrough) - Date.parse(dueFrom)) / 86400000 + 1,
+  );
+  for (const field of ["created", "completed", "scheduled"])
+    assert.equal(
+      daily.reduce((sum, day) => sum + day[field], 0),
+      totals[field],
+    );
+  assert.equal(
+    daily.reduce((sum, day) => sum + BigInt(day.estimated_minutes), 0n),
+    BigInt(totals.estimated_minutes),
+  );
+  const peerDaily = (await (await api(report + "&group=day", peer)).json())
+    .daily;
+  assert.equal(peerDaily.length, daily.length);
+  assert.ok(
+    peerDaily.every(
+      (day) =>
+        !day.created &&
+        !day.completed &&
+        !day.scheduled &&
+        day.estimated_minutes === "0",
+    ),
+  );
+  assert.equal((await api(report + "&group=month", owner)).status, 400);
   assert.equal(
     (await api(`${report}&team=${randomUUID()}`, owner)).status,
     404,
