@@ -78,8 +78,13 @@ export async function verifyExpenseClaimsBrowser(
       [workspace, approverId],
     );
     await owner.query(
-      "INSERT INTO finance_report_readers(workspace_id,user_id,expires_at) VALUES($1,$2,now()+interval '20 minutes')",
-      [workspace, approverId],
+      "INSERT INTO finance_report_readers(workspace_id,user_id,expires_at) SELECT $1,id,now()+interval '20 minutes' FROM identities WHERE id IN ($2,$3)",
+      [
+        workspace,
+        approverId,
+        (await (await applicant.request.get(origin + "/api/v1/me")).json())
+          .account_id,
+      ],
     );
 
     const path =
@@ -124,6 +129,61 @@ export async function verifyExpenseClaimsBrowser(
       .filter({ hasText: "Categorie di rimborso" });
     await categories
       .getByText("Categorie di rimborso", { exact: true })
+      .press("Enter");
+    const recurring = form
+      .locator("details")
+      .filter({ hasText: "Spese ricorrenti e abbonamenti" });
+    await recurring
+      .getByText("Spese ricorrenti e abbonamenti", { exact: true })
+      .press("Enter");
+    const reportTrigger = form.getByRole("button", {
+      name: "Apri report",
+      exact: true,
+    });
+    await reportTrigger.click();
+    const budget = form
+      .locator("details")
+      .filter({ hasText: "Budget mensili" });
+    await budget.getByText("Budget mensili", { exact: true }).press("Enter");
+    await budget.getByLabel("Centro di costo").selectOption("STUDIO");
+    await budget.getByLabel("Valuta").selectOption("EUR");
+    await budget.getByLabel("Importo").fill("99,90");
+    await budget.getByRole("button", { name: "Salva budget" }).click();
+    await budget.getByText("Budget salvato.", { exact: true }).waitFor();
+    await budget
+      .getByRole("table")
+      .getByRole("cell", { name: "99,90", exact: true })
+      .first()
+      .waitFor();
+    await checkAccessibility(form, "Mobile cost center budget");
+    await form
+      .getByRole("button", { name: "Chiudi report", exact: true })
+      .click();
+    await recurring
+      .getByRole("button", { name: "Nuova programmazione" })
+      .click();
+    await recurring.getByLabel("Tipo").selectOption("subscription");
+    await recurring.getByLabel("Descrizione").fill("Abbonamento sintetico");
+    await recurring.getByLabel("Categoria").fill("Materiali");
+    await recurring.getByLabel("Importo").fill("19,50");
+    await checkAccessibility(form, "Mobile recurring expense schedule");
+    await recurring
+      .getByRole("button", { name: "Salva programmazione" })
+      .click();
+    await recurring
+      .getByText("Programmazione salvata.", { exact: true })
+      .waitFor();
+    await recurring
+      .getByRole("button", { name: "Interrompi Abbonamento sintetico" })
+      .click();
+    await recurring
+      .getByRole("button", { name: "Interrompi programmazione" })
+      .click();
+    await recurring
+      .getByText("Programmazione interrotta.", { exact: true })
+      .waitFor();
+    await recurring
+      .getByText("Spese ricorrenti e abbonamenti", { exact: true })
       .press("Enter");
     await categories.getByLabel("Una categoria per riga").fill("Materiali");
     const categoryResponse = form.waitForResponse(

@@ -1454,12 +1454,23 @@ try {
   assert.equal((await api(successorPath, author)).status, 404);
   const taskWorkflowPath = `workspaces/${first}/tasks/workflow`;
   const categoryPolicyPath = expensePath + "/categories";
+  const budgetPath = expensePath + "/budgets";
+  const serviceCredentialsPath = `platform/workspaces/${first}/service-credentials`;
+  const serviceStatusPath = `service/workspaces/${first}/status`;
   await ownerConnection(source, 54511, async (db) => {
     await db.query(
       `INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at)
-       VALUES($1,$2,'finance',clock_timestamp()+interval '1 hour')
+       VALUES($1,$2,'finance',clock_timestamp()+interval '1 hour'),($1,$3,'finance',clock_timestamp()+interval '1 hour')
        ON CONFLICT(workspace_id,user_id,module) DO UPDATE SET expires_at=excluded.expires_at`,
-      [first, accounts[0]],
+      [first, ...accounts],
+    );
+    await db.query(
+      "INSERT INTO finance_report_readers(workspace_id,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",
+      [first, accounts[1]],
+    );
+    await db.query(
+      "INSERT INTO finance_cost_centers(workspace_id,code,name,active) VALUES($1,'RESTORE','Synthetic recovery center',true)",
+      [first],
     );
   });
   const workflowWrite = await api(taskWorkflowPath, author, "PUT", {
@@ -1474,6 +1485,41 @@ try {
   });
   assert.equal(categoryWrite.status, 200);
   const currentCategoryPolicy = await categoryWrite.json();
+  const budgetWrite = await api(budgetPath, peer, "PUT", {
+    month: "2026-11",
+    cost_center_code: "RESTORE",
+    currency: "EUR",
+    revision: 0,
+    amount: "314.15",
+  });
+  assert.equal(budgetWrite.status, 200);
+  const currentBudget = await details(budgetPath + "?month=2026-11", peer);
+  const serviceId = randomUUID();
+  const serviceIssue = await api(
+    serviceCredentialsPath + "/" + serviceId,
+    author,
+    "PUT",
+    {
+      label: "Synthetic restore processor",
+      minutes: 45,
+    },
+  );
+  assert.equal(serviceIssue.status, 200);
+  const service = await serviceIssue.json();
+  const serviceHeaders = { Authorization: "Bearer " + service.token };
+  assert.equal(
+    (await api(serviceStatusPath, null, "GET", null, serviceHeaders)).status,
+    200,
+  );
+  assert.equal(
+    (await api(serviceCredentialsPath + "/" + serviceId, author, "DELETE"))
+      .status,
+    204,
+  );
+  assert.equal(
+    (await api(serviceStatusPath, null, "GET", null, serviceHeaders)).status,
+    401,
+  );
   const retiringAccount = randomUUID();
   const handoverProject = randomUUID();
   const chatThread = randomUUID();
@@ -1829,12 +1875,16 @@ try {
   const sharedTemplateRows = "public.workspace_draft_templates";
   const reconciliationRows = "public.finance_reimbursement_reconciliations";
   const categoryRows = "public.finance_category_revisions";
+  const budgetRows = "public.finance_budget_revisions";
+  const serviceRows = "public.workspace_service_credentials";
   const workflowRows = "public.task_workflow_revisions";
   for (const table of [
     collaborationRows,
     sharedTemplateRows,
     reconciliationRows,
     categoryRows,
+    budgetRows,
+    serviceRows,
     workflowRows,
   ]) {
     assert.equal(servingManifest.tables[table].count, 1);
@@ -2045,6 +2095,7 @@ try {
     calendarBookings,
     companySharing,
     chatMessages,
+    budgetRows,
     categoryRows,
     reopeningRows,
     reconciliationRows,
@@ -2063,6 +2114,7 @@ try {
     handoverCalendarHistory,
     handoverDelegationHistory,
     handoverHistory,
+    serviceRows,
     claimedRows,
     calendarSeries,
     planning,
@@ -2230,6 +2282,14 @@ try {
     assert.deepEqual(
       await details(categoryPolicyPath, author),
       currentCategoryPolicy,
+    );
+    assert.deepEqual(
+      await details(budgetPath + "?month=2026-11", peer),
+      currentBudget,
+    );
+    assert.equal(
+      (await api(serviceStatusPath, null, "GET", null, serviceHeaders)).status,
+      401,
     );
     assert.equal(
       (await details(coeditedPage + "/collaboration", peer)).content,

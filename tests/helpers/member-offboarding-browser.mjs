@@ -164,6 +164,45 @@ export async function verifyMemberOffboardingBrowser(
     await seats.getByRole("button", { name: "Salva limite" }).click();
     await seats.getByText("Limite utenti aggiornato.").waitFor();
     await checkAccessibility(ownerPage, "Mobile workspace member capacity");
+    const credentialsPanel = ownerPage
+      .locator("details")
+      .filter({ hasText: "Credenziali di servizio" });
+    await credentialsPanel
+      .getByText("Credenziali di servizio", { exact: true })
+      .press("Enter");
+    await credentialsPanel
+      .getByLabel("Nome", { exact: true })
+      .fill("Processo sintetico");
+    await credentialsPanel
+      .getByRole("button", { name: "Crea credenziale" })
+      .click();
+    await credentialsPanel
+      .getByText("Credenziale creata.", { exact: true })
+      .waitFor();
+    const serviceToken = await credentialsPanel
+      .getByLabel("Token", { exact: true })
+      .inputValue();
+    const serviceRoute = `${origin}/api/v1/service/workspaces/${workspace}/status`;
+    const serviceHeaders = { Authorization: "Bearer " + serviceToken };
+    assert.equal(
+      (
+        await governance.request.get(serviceRoute, { headers: serviceHeaders })
+      ).status(),
+      200,
+    );
+    await checkAccessibility(ownerPage, "Mobile service credentials");
+    await credentialsPanel
+      .getByRole("button", { name: "Revoca", exact: true })
+      .click();
+    await credentialsPanel
+      .getByText("Credenziale revocata.", { exact: true })
+      .waitFor();
+    assert.equal(
+      (
+        await governance.request.get(serviceRoute, { headers: serviceHeaders })
+      ).status(),
+      401,
+    );
     await ownerPage.reload();
     await configure.click();
     await seats.getByText(/^Posti occupati/).waitFor();
