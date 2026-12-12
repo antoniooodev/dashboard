@@ -283,6 +283,40 @@ try {
       .getByText("Messaggio più recente della verifica", { exact: true })
       .waitFor();
     await page.setViewportSize({ width: 1366, height: 900 });
+    assert.equal(
+      (
+        await context.request.post(origin + "/api/v1/auth/local/confirm", {
+          headers: { Origin: origin },
+        })
+      ).status(),
+      204,
+    );
+    await page.getByRole("button", { name: "Nuova conversazione" }).click();
+    const channelForm = page.locator("form").filter({
+      has: page.getByRole("checkbox", { name: "Canale privato" }),
+    });
+    await channelForm.getByRole("checkbox", { name: "Canale privato" }).check();
+    await channelForm.getByLabel("Nome del canale").fill("Canale sintetico");
+    await channelForm.getByLabel("Cerca partecipanti").fill("Collaboratore");
+    await channelForm
+      .getByRole("checkbox", { name: "Collaboratore demo" })
+      .check();
+    await channelForm.getByRole("button", { name: "Crea canale" }).click();
+    await page.getByRole("heading", { name: "Canale sintetico" }).waitFor();
+    await page
+      .getByRole("button", { name: "Partecipanti", exact: true })
+      .click();
+    const channelRoster = page.getByRole("dialog", {
+      name: "Gestisci partecipanti del canale",
+    });
+    await checkAccessibility(page, "Private channel roster");
+    await channelRoster
+      .getByRole("button", { name: "Revoca accesso a Collaboratore demo" })
+      .click();
+    await channelRoster
+      .getByText("Accesso al canale revocato.", { exact: true })
+      .waitFor();
+    await page.keyboard.press("Escape");
     await nav.getByRole("button", { name: "Panoramica", exact: true }).click();
   }
   if (
@@ -807,6 +841,43 @@ try {
   assert.equal(await totals.getByText("USD", { exact: true }).count(), 0);
   await page.setViewportSize({ width: 1366, height: 900 });
   await nav.getByRole("button", { name: "Agenda" }).click();
+  await page.getByRole("button", { name: "Serie senza fine" }).click();
+  const seriesWindow = page.getByRole("form", {
+    name: "Intervallo della serie ICS",
+  });
+  await seriesWindow.getByLabel("Dal").fill("2038-05-01");
+  await seriesWindow.getByLabel("Al", { exact: true }).fill("2038-05-03");
+  await checkAccessibility(page, "Calendar open series import");
+  const chooser = page.waitForEvent("filechooser");
+  await seriesWindow.getByRole("button", { name: "Scegli file ICS" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "series.ics",
+    mimeType: "text/calendar",
+    buffer: Buffer.from(
+      [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Forma//Browser fixture//EN",
+        "BEGIN:VEVENT",
+        "UID:open-series-browser@synthetic.invalid",
+        "DTSTAMP:20380415T100000Z",
+        "DTSTART:20380430T090000Z",
+        "DTEND:20380430T100000Z",
+        "RRULE:FREQ=DAILY",
+        "SUMMARY:Serie ICS sintetica",
+        "END:VEVENT",
+        "END:VCALENDAR",
+        "",
+      ].join("\r\n"),
+    ),
+  });
+  await page
+    .getByText("Calendario personale. Eventi importati: 3. Già presenti: 0.", {
+      exact: true,
+    })
+    .waitFor();
   await page.getByRole("button", { name: "Nuovo evento", exact: true }).click();
   const zonedEvent = page.getByRole("dialog", { name: "Nuovo evento" });
   const visibility = zonedEvent.getByLabel("Visibilità evento");
@@ -1291,7 +1362,14 @@ try {
         "# Verbena sintetica",
       );
       await page.bringToFront();
-      if (!(await share.isVisible())) await externalLinkButton.click();
+      if (!(await share.isVisible())) {
+        if (!(await externalLinkButton.isVisible())) {
+          await library
+            .getByRole("button", { name: "Manuali condivisi", exact: true })
+            .click();
+        }
+        await externalLinkButton.click();
+      }
       await share
         .getByRole("button", { name: "Revoca link", exact: true })
         .click();
@@ -2868,6 +2946,12 @@ try {
   await (await accountItem(page, "Centro sicurezza")).click();
   await page.setViewportSize({ width: 390, height: 844 });
   const securityCenter = page.getByRole("dialog", { name: "Centro sicurezza" });
+  assert.equal(
+    await securityCenter
+      .getByRole("button", { name: "Registra passkey" })
+      .count(),
+    0,
+  );
   const requestRevocation = () =>
     securityCenter
       .getByRole("button", { name: "Revoca tutte le altre sessioni" })
