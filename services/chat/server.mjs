@@ -7,6 +7,9 @@ const port = Number(process.env.CHAT_PORT ?? 4331);
 const database = process.env.CHAT_DATABASE_URL;
 const origin = new URL(process.env.PUBLIC_ORIGIN);
 const prefix = "/api/chat/v1/workspaces/:workspace";
+// Matches the core API: HTTPS origins use the __Host- session cookie.
+const sessionCookie =
+  (origin.protocol === "https:" ? "__Host-" : "") + "forma_session";
 if (
   !database ||
   !Number.isInteger(port) ||
@@ -58,6 +61,8 @@ app.disable("x-powered-by");
 app.use((_req, res, next) => {
   res.set({
     "Cache-Control": "private, no-store",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Cross-Origin-Resource-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
   });
   next();
@@ -85,8 +90,8 @@ app.use(
     const cookie = (req.headers.cookie ?? "")
       .split(";")
       .map((part) => part.trim())
-      .find((part) => part.startsWith("forma_session="))
-      ?.slice("forma_session=".length);
+      .find((part) => part.startsWith(sessionCookie + "="))
+      ?.slice(sessionCookie.length + 1);
     if (!cookie) return res.sendStatus(401);
     res.locals.digest = createHash("sha256").update(cookie).digest("hex");
     next();

@@ -8,8 +8,8 @@ import { dirname, join } from "node:path";
  * participants' browsers never contact a CDN. The WebAssembly runtime comes
  * from the installed @mediapipe/tasks-vision package (a dependency of
  * @livekit/track-processors). The segmentation model is not published on
- * npm: the server fetches the pinned version once, checks its published MD5
- * and keeps it in memory.
+ * npm: the server fetches the pinned version once, checks its size and
+ * SHA-256 digest and keeps it in memory.
  */
 export const runtime = "nodejs";
 
@@ -22,7 +22,7 @@ const runtimeFiles: Record<string, string> = {
 const model = {
   name: "selfie_segmenter.tflite",
   url: "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite",
-  md5: "Oy4+HPx9MVOMrwD/Tg+6jA==",
+  sha256: "191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b",
   size: 249537,
 };
 let modelBytes: Promise<Buffer> | null = null;
@@ -65,8 +65,8 @@ async function loadModel() {
   const response = await fetch(model.url);
   if (!response.ok) throw new Error("Model download failed");
   const bytes = Buffer.from(await response.arrayBuffer());
-  const digest = createHash("md5").update(bytes).digest("base64");
-  if (bytes.length !== model.size || digest !== model.md5)
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  if (bytes.length !== model.size || digest !== model.sha256)
     throw new Error("Model integrity check failed");
   return bytes;
 }

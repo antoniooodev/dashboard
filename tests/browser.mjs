@@ -32,6 +32,38 @@ if (!(await fetch(origin + "/api/v1/auth/mode").then((r) => r.json())).local) {
   throw new Error("Browser tests require the isolated development service.");
 }
 assert.equal((await fetch(origin + "/internal/health/ready")).status, 404);
+{
+  // Each page carries a fresh script nonce and a deny-by-default policy.
+  const policies = await Promise.all(
+    [0, 1].map(async () => {
+      const response = await fetch(origin + "/");
+      const policy = response.headers.get("content-security-policy") ?? "";
+      assert.match(
+        policy,
+        /script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/,
+      );
+      assert.match(policy, /object-src 'none'/);
+      assert.match(policy, /frame-ancestors 'none'/);
+      assert.equal(
+        response.headers.get("cross-origin-opener-policy"),
+        "same-origin",
+      );
+      assert.match(
+        response.headers.get("permissions-policy") ?? "",
+        /geolocation=\(\)/,
+      );
+      const html = await response.text();
+      const nonce = /'nonce-([^']+)'/.exec(policy)[1];
+      assert.ok(
+        [...html.matchAll(/<script\b[^>]*>/g)].every(([tag]) =>
+          tag.includes('nonce="' + nonce + '"'),
+        ),
+      );
+      return nonce;
+    }),
+  );
+  assert.notEqual(policies[0], policies[1]);
+}
 const browserName = process.env.TEST_BROWSER || "chromium";
 const engines = new Map([
   ["chromium", chromium],

@@ -216,7 +216,22 @@ test("Migration 012 preserves private note revisions and establishes leads only 
   }
 });
 test("AC-03 · overview, mutations and RLS require both membership and correct resource scope", async () => {
-  assert.deepEqual(await (await api("auth/mode")).json(), {
+  const mode = await api("auth/mode");
+  assert.deepEqual(
+    {
+      csp: mode.headers.get("content-security-policy"),
+      corp: mode.headers.get("cross-origin-resource-policy"),
+      nosniff: mode.headers.get("x-content-type-options"),
+      cache: mode.headers.get("cache-control"),
+    },
+    {
+      csp: "default-src 'none'; frame-ancestors 'none'",
+      corp: "same-origin",
+      nosniff: "nosniff",
+      cache: "private, no-store",
+    },
+  );
+  assert.deepEqual(await mode.json(), {
     local: true,
     canRecoverAccount: false,
   });
