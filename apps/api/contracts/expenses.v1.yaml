@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma expenses and reimbursement claims
-  version: 1.10.0
+  version: 1.11.0
   description: Private capture, delegated reimbursement claims, category policy, reconciliation and authorized aggregate reports under FIN-01–07 and ADM-08.
 servers:
   - url: /api/v1
@@ -217,6 +217,101 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /workspaces/{workspace}/finance/expenses/budgets:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: readFinanceBudgets
+      description: FIN-05. Monthly spending commitments per configured cost center and currency. Current Finance report delegation and recent MFA are required. Submitted, approved and reimbursed claims contribute their exact amounts.
+      parameters:
+        - in: query
+          name: month
+          required: true
+          schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" }
+      responses:
+        "200":
+          description: The period's limits, committed amounts and remaining amounts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [can_manage, centers, currencies, items]
+                properties:
+                  can_manage: { type: boolean }
+                  centers:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, name]
+                      properties:
+                        code: { $ref: "#/components/schemas/CostCenterCode" }
+                        name: { type: string }
+                  currencies:
+                    {
+                      type: array,
+                      items: { $ref: "#/components/schemas/Currency" },
+                    }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [
+                          cost_center_code,
+                          currency,
+                          revision,
+                          cap,
+                          committed,
+                          remaining,
+                        ]
+                      properties:
+                        cost_center_code:
+                          { $ref: "#/components/schemas/CostCenterCode" }
+                        currency: { $ref: "#/components/schemas/Currency" }
+                        revision: { $ref: "#/components/schemas/Revision" }
+                        cap: { type: [string, "null"] }
+                        committed: { type: string }
+                        remaining: { type: [string, "null"] }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "428": { description: Recent multifactor authentication required. }
+    put:
+      operationId: setFinanceBudget
+      description: Sets a monitoring limit for a cost center, currency and month. Requires the report-reader and Finance-module delegations and recent MFA. A null amount clears the cap and retains its revision. Identical retries return the saved revision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [month, cost_center_code, currency, revision, amount]
+              properties:
+                month: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" }
+                cost_center_code:
+                  { $ref: "#/components/schemas/CostCenterCode" }
+                currency: { $ref: "#/components/schemas/Currency" }
+                revision: { type: integer, minimum: 0 }
+                amount: { type: [string, "null"] }
+      responses:
+        "200":
+          description: Current limit revision.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision]
+                properties:
+                  revision: { type: integer, minimum: 0 }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: The budget revision changed. }
+        "422":
+          {
+            description: The period already has 100 configured currency and cost center pairs.,
+          }
+        "428": { description: Recent multifactor authentication required. }
   /workspaces/{workspace}/finance/expenses/categories:
     parameters:
       - $ref: "#/components/parameters/Workspace"
