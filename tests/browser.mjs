@@ -11,6 +11,7 @@ import { accountItem } from "./helpers/account-menu.mjs";
 import { verifyPlatformWorkspaceBrowser } from "./helpers/platform-workspaces-browser.mjs";
 import { verifyExpenseClaimsBrowser } from "./helpers/expense-claims-browser.mjs";
 import { verifyMemberOffboardingBrowser } from "./helpers/member-offboarding-browser.mjs";
+import { verifyNoteCollaboration } from "./helpers/note-collaboration-browser.mjs";
 
 async function checkAccessibility(page, view) {
   const result = await new AxeBuilder({ page })
@@ -1250,6 +1251,13 @@ try {
       await db.end();
     }
     peerPage = await peerContext.newPage();
+    await verifyNoteCollaboration(
+      context,
+      peerContext,
+      origin,
+      sharedWorkspace,
+      checkAccessibility,
+    );
   }
   for (const scope of ["workspace", "private"]) {
     await noteEditor.getByLabel("Visibilità pagina").selectOption(scope);

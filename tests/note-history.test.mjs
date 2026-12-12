@@ -316,6 +316,89 @@ test("NOTE-04 · the owner pages private revisions and recovers an older documen
       );
     },
   );
+  await t.test(
+    "NOTE-06 · named co-editing follows the current grant and never replaces an unobserved version",
+    async () => {
+      const confirmed = await api("auth/local/confirm", {
+        ...alice,
+        method: "POST",
+      });
+      assert.equal(confirmed.status, 204);
+      alice.cookie = confirmed.headers.get("set-cookie").split(";")[0];
+      const outsider = await signIn();
+      const source = await json(
+        api(notes, {
+          ...alice,
+          method: "POST",
+          key: randomUUID(),
+          body: { title: "Synthetic collaborative page", blocks },
+        }),
+        201,
+      );
+      const shared = notes + "/" + source.id;
+      const collaboration = shared + "/collaboration";
+      const permission = (revision, editors) =>
+        api(shared + "/sharing", {
+          ...alice,
+          method: "PUT",
+          body: { revision, scope: "named", readers: [bob.id], editors },
+        });
+      assert.equal((await permission(0, [outsider.id])).status, 400);
+      assert.equal((await permission(0, [])).status, 200);
+      assert.equal((await api(shared, bob)).status, 200);
+      assert.equal((await api(collaboration, bob)).status, 404);
+      assert.equal((await api(collaboration, outsider)).status, 403);
+      assert.equal(
+        (await api(collaboration.replace(workspace, otherWorkspace), alice))
+          .status,
+        404,
+      );
+      const grant = await json(permission(1, [bob.id]));
+      assert.deepEqual(grant.editors, [bob.id]);
+      assert.equal((await json(api(shared, bob))).can_collaborate, true);
+      assert.deepEqual((await json(api(collaboration, bob))).blocks, blocks);
+
+      const changed = (text) => ({
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+      });
+      const save = (actor, text, version = source.version) =>
+        api(collaboration, {
+          ...actor,
+          method: "PUT",
+          body: { version, blocks: changed(text) },
+        });
+      const contenders = [
+        { actor: alice, text: "Owner draft" },
+        { actor: bob, text: "Collaborator draft" },
+      ];
+      const results = await Promise.all(
+        contenders.map(({ actor, text }) => save(actor, text)),
+      );
+      assert.deepEqual(results.map(({ status }) => status).sort(), [200, 409]);
+      const { actor, text } = contenders[results.findIndex(({ ok }) => ok)];
+      assert.deepEqual(await json(save(actor, text)), { version: 2 });
+      assert.deepEqual(await json(api(collaboration, bob)), {
+        version: 2,
+        content: text,
+        blocks: changed(text),
+      });
+      assert.equal((await api(shared + "/versions/2", bob)).status, 404);
+      assert.equal(
+        (await json(api(shared + "/versions/2", alice))).content,
+        text,
+      );
+      const audit = await owner.query(
+        "SELECT actor_id FROM note_collaboration_events WHERE workspace_id=$1 AND page_id=$2",
+        [workspace, source.id],
+      );
+      assert.deepEqual(audit.rows, [{ actor_id: actor.id }]);
+      assert.equal((await permission(grant.revision, [])).status, 200);
+      assert.equal((await api(collaboration, bob)).status, 404);
+      assert.equal((await save(bob, "Revoked draft", 2)).status, 404);
+      assert.equal((await api(shared, bob)).status, 200);
+    },
+  );
   await owner.query(
     "UPDATE memberships SET active=false WHERE workspace_id=$1 AND user_id=$2",
     [workspace, alice.id],

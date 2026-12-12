@@ -12,6 +12,9 @@ import { ApiError, request } from "./model";
 const BlockEditor = dynamic(() => import("./note-block-editor"), {
   ssr: false,
 });
+const NoteCollaboration = dynamic(() => import("./note-collaboration"), {
+  ssr: false,
+});
 const RevisionDocuments = dynamic(() => import("./note-revision-documents"), {
   ssr: false,
   loading: () => <p role="status">Caricamento del confronto…</p>,
@@ -31,6 +34,7 @@ interface Summary {
 interface Note extends Summary {
   blocks: object | null;
   content: string;
+  can_collaborate?: boolean;
 }
 type Revision = Pick<Note, "title" | "version" | "updated_at">;
 type RevisionContent = Pick<Note, "title" | "content" | "tags" | "blocks">;
@@ -761,6 +765,10 @@ function NoteEditor({
     window.location.origin,
   ).href;
   const [sharing, setSharing] = useState(false);
+  const [collaborating, setCollaborating] = useState(false);
+  const [canCollaborate, setCanCollaborate] = useState(
+    initial.can_collaborate === true,
+  );
   const readOnly = initial.archived || !initial.owned;
   const mounted = useRef(false);
   const [printDocument, setPrintDocument] = useState<{
@@ -876,13 +884,25 @@ function NoteEditor({
     }
   }
   useEffect(() => {
-    if (!dirty || locked || error || tagError || !title.trim()) return;
+    if (collaborating || !dirty || locked || error || tagError || !title.trim())
+      return;
     const timer = setTimeout(
       () => void save(title, content, stored.archived),
       500,
     );
     return () => clearTimeout(timer);
-  }, [dirty, locked, error, title, content, stored, tagText, favorite, blocks]);
+  }, [
+    collaborating,
+    dirty,
+    locked,
+    error,
+    title,
+    content,
+    stored,
+    tagText,
+    favorite,
+    blocks,
+  ]);
   async function action(work: () => Promise<void>) {
     setError("");
     setSaving(true);
@@ -967,27 +987,9 @@ function NoteEditor({
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  return (
-    <dialog
-      ref={dialog}
-      className="dialog-wide"
-      aria-label={initial.owned ? "Pagina personale" : "Pagina condivisa"}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!dirty && !locked) close();
-      }}
-    >
-      <div className="dialog-inner">
-        <header>
-          <h2>{initial.owned ? "Pagina personale" : "Pagina condivisa"}</h2>
-          <button
-            className="secondary"
-            disabled={dirty || locked}
-            onClick={close}
-          >
-            Chiudi
-          </button>
-        </header>
+  function pageContent() {
+    return (
+      <>
         <label>
           Titolo pagina
           <input
@@ -1097,6 +1099,16 @@ function NoteEditor({
           </button>
         )}
         <div className="note-controls">
+          {canCollaborate && !initial.archived && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={locked || dirty}
+              onClick={() => setCollaborating(true)}
+            >
+              Modifica insieme
+            </button>
+          )}
           {!initial.archived && (
             <PopoverButton
               label="Link alla pagina"
@@ -1314,7 +1326,11 @@ function NoteEditor({
           </div>
         )}
         {sharing && initial.owned && (
-          <NoteSharing path={path} expire={expire} />
+          <NoteSharing
+            path={path}
+            expire={expire}
+            changed={setCanCollaborate}
+          />
         )}
         {historyOpen && initial.owned && (
           <NoteHistory
@@ -1326,6 +1342,49 @@ function NoteEditor({
             expire={expire}
             recover={(version) => void recover(version)}
           />
+        )}
+      </>
+    );
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className="dialog-wide"
+      aria-label={initial.owned ? "Pagina personale" : "Pagina condivisa"}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!collaborating && !dirty && !locked) close();
+      }}
+    >
+      <div className="dialog-inner">
+        <header>
+          <h2>{initial.owned ? "Pagina personale" : "Pagina condivisa"}</h2>
+          <button
+            className="secondary"
+            disabled={collaborating || dirty || locked}
+            onClick={close}
+          >
+            Chiudi
+          </button>
+        </header>
+        {collaborating ? (
+          <NoteCollaboration
+            path={path + "/collaboration"}
+            expire={expire}
+            back={() => {
+              void action(async () => {
+                const latest = await request<Note>(path);
+                if (!mounted.current) return;
+                setStored(latest);
+                setFavorite(latest.favorite);
+                reset(latest);
+                setCanCollaborate(latest.can_collaborate === true);
+                setCollaborating(false);
+              });
+            }}
+          />
+        ) : (
+          pageContent()
         )}
       </div>
     </dialog>
