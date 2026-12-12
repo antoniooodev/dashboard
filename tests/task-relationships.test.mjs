@@ -650,11 +650,73 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
       assert.ok(peerRows.includes("Synthetic private peer task"));
       assert.ok(!peerRows.includes("Synthetic recurring milestone"));
       assert.equal((await api(report, outsider)).status, 403);
+    },
+  );
+
+  await t.test(
+    "PROJ-06 · project report includes every visible resource with live authorization",
+    async () => {
+      const report = root + "/projects/" + project.id + "/report.json";
+      const added = [];
+      for (let index = 0; index < 21; index++) {
+        added.push(
+          await create("Synthetic report activity " + index, {
+            description: "Synthetic export description",
+          }),
+        );
+      }
+      const response = await api(report, author);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("cache-control"), /no-store/);
+      assert.match(
+        response.headers.get("content-disposition"),
+        /^attachment;.*\.json/,
+      );
+      const data = await response.json();
+      assert.equal(data.schema_version, 1);
+      assert.equal(data.project.id, project.id);
+      assert.equal(
+        data.resources.tasks.filter(
+          (task) =>
+            task.description === "Synthetic export description" &&
+            added.some(({ id }) => task.id === id),
+        ).length,
+        21,
+      );
+      assert.equal(
+        data.resources.tasks.some(
+          ({ title }) => title === "Synthetic private peer task",
+        ),
+        false,
+      );
+      const peerData = await result(api(report, peer));
+      assert.equal(
+        peerData.resources.tasks.some(
+          ({ title }) => title === "Synthetic private peer task",
+        ),
+        true,
+      );
+      assert.equal(
+        peerData.resources.tasks.some(({ id }) => id === added[0].id),
+        false,
+      );
+      assert.equal((await api(report, outsider)).status, 403);
+      const wrongWorkspace = report.replace(
+        author.workspace,
+        outsider.workspace,
+      );
+      assert.equal((await api(wrongWorkspace, outsider)).status, 404);
       await provisioning.query(
         "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='tasks'",
         [author.workspace],
       );
-      assert.equal((await api(report, author)).status, 403);
+      const disabled = await result(api(report, author));
+      assert.deepEqual(disabled.resources.tasks, []);
+      assert.equal(
+        (await api(report.replace("report.json", "task-plan.csv"), author))
+          .status,
+        403,
+      );
     },
   );
 });

@@ -482,6 +482,7 @@ export function ProjectDetails({
             <ProjectOverviewPanel
               path={path.replace(/\/details$/, "/overview")}
               exportPath={path.replace(/\/details$/, "/task-plan.csv")}
+              reportPath={path.replace(/\/details$/, "/report.json")}
               expire={expire}
               openResource={openResource}
               openExpenses={openExpenses}

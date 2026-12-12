@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma project overview
-  version: 1.5.0
-  description: Authorized project resources and progress under PROJ-03, PROJ-04 and FIN-04.
+  version: 1.6.0
+  description: Authorized project reports, resources and progress under PROJ-03, PROJ-04, PROJ-06 and FIN-04.
 servers:
   - url: /api/v1
 security:
@@ -31,6 +31,33 @@ paths:
         "403": { description: Workspace, Projects or Tasks unavailable. }
         "404": { description: Project unavailable. }
         "413": { description: The visible task plan exceeds 10, 000 rows. }
+  /workspaces/{workspace}/projects/{id}/report.json:
+    parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema: { type: string, format: uuid }
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: exportProjectReport
+      description: Downloads project details, all currently visible project resources and prerequisites, recent activity and personal Finance totals. Disabled modules contribute empty groups. File entries carry authenticated paths.
+      responses:
+        "200":
+          description: A versioned JSON report attachment.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectReport" }
+        "400": { description: Invalid workspace or project ID. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Projects unavailable. }
+        "404": { description: Project unavailable in the selected workspace. }
+        "413":
+          {
+            description: The report exceeds 10000 visible resources and prerequisites.,
+          }
   /workspaces/{workspace}/projects/{id}/overview:
     parameters:
       - in: path
@@ -58,6 +85,45 @@ components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: forma_session }
   schemas:
+    ProjectReport:
+      allOf:
+        - $ref: "#/components/schemas/Overview"
+        - type: object
+          required: [schema_version, project, prerequisites]
+          properties:
+            schema_version: { const: 1 }
+            project:
+              allOf:
+                - $ref: "./project-details.v1.yaml#/components/schemas/ProjectFields"
+                - type: object
+                  required:
+                    [
+                      id,
+                      code,
+                      description,
+                      status,
+                      starts_on,
+                      ends_on,
+                      version,
+                      lead_name,
+                      can_edit,
+                      workspace_team,
+                    ]
+                  properties:
+                    id: { type: string, format: uuid }
+                    version: { type: integer, minimum: 1 }
+                    lead_name: { type: [string, "null"] }
+                    can_edit: { type: boolean }
+                    workspace_team:
+                      oneOf:
+                        - $ref: "./project-details.v1.yaml#/components/schemas/WorkspaceTeam"
+                        - type: "null"
+            prerequisites:
+              type: array
+              items:
+                {
+                  $ref: "./project-details.v1.yaml#/components/schemas/Prerequisite",
+                }
     Overview:
       type: object
       required: [progress, resources, activity, expenseTotals, claimTotals]
@@ -170,6 +236,12 @@ components:
           required: [editable]
           properties:
             kind: { const: task }
+            description: { type: string, description: Available in the report. }
+            starts_on: { type: [string, "null"], format: date }
+            due: { type: [string, "null"], format: date }
+            priority: { type: string }
+            estimated_minutes: { type: [integer, "null"] }
+            status: { type: string }
             editable: { type: boolean }
             milestone: { type: boolean }
     Note:
@@ -178,6 +250,7 @@ components:
         - type: object
           properties:
             kind: { const: note }
+            updated_at: { type: string, format: date-time }
     Event:
       allOf:
         - $ref: "#/components/schemas/Resource"
@@ -187,6 +260,7 @@ components:
             kind: { const: event }
             meeting_id: { type: string, format: uuid }
             day: { type: string, format: date }
+            cancelled: { type: boolean, description: Available in the report. }
     File:
       allOf:
         - $ref: "#/components/schemas/Resource"

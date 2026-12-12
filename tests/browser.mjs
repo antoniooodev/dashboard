@@ -973,8 +973,8 @@ try {
       ),
       true,
     );
-    await page.setViewportSize({ width: 390, height: 844 });
     await (await accountItem(page, "Tema scuro")).click();
+    await page.setViewportSize({ width: 390, height: 844 });
     await previewButton.click();
     await firstPage.waitFor();
     await checkAccessibility(page, "Mobile dark PDF preview");
@@ -1942,6 +1942,27 @@ try {
   });
   if (process.env.TEST_ATTACHMENTS === "1")
     await projectResources.getByRole("link", { name: "manuale.txt" }).waitFor();
+  const projectDownload = page.waitForEvent("download");
+  await projectResources
+    .getByRole("button", { name: "Esporta report progetto JSON" })
+    .click();
+  const reportFile = await projectDownload;
+  assert.equal(reportFile.suggestedFilename(), "forma-report-progetto.json");
+  const projectReport = JSON.parse(
+    await readFile(await reportFile.path(), "utf8"),
+  );
+  assert.equal(projectReport.project.name, "Design system");
+  assert.ok(
+    projectReport.resources.notes.some(
+      ({ title }) => title === "Note di prova",
+    ),
+  );
+  if (process.env.TEST_ATTACHMENTS === "1") {
+    const linkedFile = projectReport.resources.files.find(
+      ({ title }) => title === "manuale.txt",
+    );
+    assert.match(linkedFile.downloadPath, /^\/api\/v1\/workspaces\//);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await checkAccessibility(page, "Mobile project rollup");
   await projectResources

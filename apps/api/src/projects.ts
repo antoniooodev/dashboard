@@ -24,7 +24,10 @@ import { inWorkspace } from "./database.js";
 import { readProjectExpenseTotals } from "./expenses.js";
 import { session } from "./identity.js";
 import {
+  projectExportLimit,
+  readProjectDetails,
   readProjectOverview,
+  readProjectPrerequisites,
   readProjectTaskPlan,
 } from "./project-overview.js";
 
@@ -232,17 +235,7 @@ export class ProjectsController {
     @Param("id", ParseUUIDPipe) id: string,
   ) {
     return inWorkspace(session(req), workspace, "projects", async (db) => {
-      const {
-        rows: [result],
-      } = await db.query(
-        `SELECT p.id,p.code,p.name,p.category,p.color,p.description,p.status,p.starts_on,p.ends_on,
-          p.details_version AS version,i.name AS lead_name,coalesce(p.lead_id=app_user_id(),false) AS can_edit,
-          CASE WHEN t.id IS NOT NULL THEN json_build_object('id',t.id,'name',t.name) END AS workspace_team
-         FROM projects p LEFT JOIN identities i ON i.id=p.lead_id
-         LEFT JOIN workspace_teams t ON t.workspace_id=p.workspace_id AND t.id=p.workspace_team_id
-         WHERE p.workspace_id=$1 AND p.id=$2`,
-        [workspace, id],
-      );
+      const result = await readProjectDetails(db, workspace, id);
       if (!result) throw new NotFoundException();
       return result;
     });
@@ -256,12 +249,12 @@ export class ProjectsController {
   ) {
     return inWorkspace(session(req), workspace, "projects", async (db) => {
       const can_manage = await dependencyEditor(db, workspace, project);
-      const { rows } = await db.query(
-        `SELECT p.id,p.name,p.status FROM project_dependencies d JOIN projects p
-          ON p.workspace_id=d.workspace_id AND p.id=d.prerequisite_id
-          WHERE d.workspace_id=$1 AND d.project_id=$2 AND ($3::uuid IS NULL OR p.id>$3)
-          ORDER BY p.id LIMIT 21`,
-        [workspace, project, after ?? null],
+      const rows = await readProjectPrerequisites(
+        db,
+        workspace,
+        project,
+        21,
+        after,
       );
       return {
         can_manage,
@@ -395,6 +388,58 @@ export class ProjectsController {
       "Content-Disposition": `attachment; filename="forma-project-${id.toLowerCase()}-task-plan.csv"`,
     });
     res.send(plan);
+  }
+
+  @Get(":id/report.json") async exportProjectReport(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    const report = await inWorkspace(
+      session(req),
+      workspace,
+      "projects",
+      async (db, user, modules) => {
+        const project = await readProjectDetails(db, workspace, id);
+        const overview =
+          project &&
+          (await readProjectOverview(db, workspace, id, modules, true));
+        if (!overview) throw new NotFoundException();
+        const { resourceCount = 0, ...data } = overview;
+        if (resourceCount > projectExportLimit)
+          throw new PayloadTooLargeException(
+            "Project report exceeds 10000 resources",
+          );
+        const remaining = projectExportLimit - resourceCount;
+        const prerequisites = await readProjectPrerequisites(
+          db,
+          workspace,
+          id,
+          remaining + 1,
+        );
+        if (prerequisites.length > remaining)
+          throw new PayloadTooLargeException(
+            "Project report exceeds 10000 resources",
+          );
+        const totals = modules.finance
+          ? await readProjectExpenseTotals(db, workspace, id, user)
+          : { expenseTotals: [], claimTotals: [] };
+        return {
+          schema_version: 1,
+          project,
+          prerequisites,
+          ...data,
+          ...totals,
+        };
+      },
+      { recordActivity: false },
+    );
+    res.set(
+      "Content-Disposition",
+      `attachment; filename="forma-project-${id.toLowerCase()}.json"`,
+    );
+    res.json(report);
   }
 
   @Put(":id/details") edit(
