@@ -2591,7 +2591,10 @@ export default function Dashboard() {
               }
               if (n.source === "chat") {
                 navigate("Chat");
-                setChatThread({ id: n.resource_id });
+                setChatThread({
+                  id: n.resource_id,
+                  sequence: n.message_sequence,
+                });
                 return;
               }
               if (n.source === "notes") {

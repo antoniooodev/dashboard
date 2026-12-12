@@ -426,6 +426,86 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
   });
   assert.equal(group.status, 201);
   const groupPath = "/threads/" + (await group.json()).id;
+  await t.test(
+    "§5.9 · Chat mentions stay receipt-bound and visible only to current recipients",
+    async () => {
+      const {
+        rows: [{ name }],
+      } = await admin.query("SELECT name FROM identities WHERE id=$1", [
+        peer.id,
+      ]);
+      const options =
+        groupPath + "/mention-options?q=" + encodeURIComponent(name);
+      const visible = await chat(options, owner);
+      assert.equal(visible.status, 200);
+      const { items } = await visible.json();
+      assert.ok(items.some(({ id }) => id === peer.id));
+      assert.ok(
+        !items.some(({ id }) => id === owner.id || id === otherTenant.id),
+      );
+      assert.equal((await chat(options, otherTenant)).status, 403);
+      const send = (payload) =>
+        chat(groupPath + "/messages", owner, "POST", payload);
+      const id = randomUUID();
+      assert.equal(
+        (
+          await send({
+            id,
+            body: "Synthetic mention",
+            mentions: [otherTenant.id],
+          })
+        ).status,
+        400,
+      );
+      const recipients = [peer.id, uninvited.id];
+      const command = { id, body: "Synthetic mention", mentions: recipients };
+      const results = await Promise.all([
+        send(command),
+        send({ ...command, mentions: [...recipients].reverse() }),
+      ]);
+      assert.deepEqual(
+        results.map(({ status }) => status),
+        [201, 201],
+      );
+      assert.deepEqual(
+        await Promise.all(results.map((response) => response.json())),
+        [{ seq: 1 }, { seq: 1 }],
+      );
+      assert.equal(
+        (await send({ ...command, mentions: [peer.id] })).status,
+        409,
+      );
+      assert.equal(
+        (await send({ id: randomUUID(), body: "Later message" })).status,
+        201,
+      );
+      const mentions = async (actor) =>
+        (await (await api(inbox, actor)).json()).items.filter(
+          ({ kind }) => kind === "chat_mention",
+        );
+      const [mention] = await mentions(peer);
+      assert.equal(mention.resource_id, groupPath.split("/").at(-1));
+      assert.equal(mention.message_sequence, 1);
+      assert.equal(mention.is_read, false);
+      assert.deepEqual(await mentions(owner), []);
+      assert.equal(
+        (
+          await api(
+            "me/notifications/chat/" + mention.id + "/read?workspace=" + w,
+            peer,
+            "PUT",
+          )
+        ).status,
+        204,
+      );
+      assert.equal((await mentions(peer))[0].is_read, true);
+      assert.equal((await mentions(uninvited)).length, 1);
+      await assert.rejects(
+        chatLogin.query("SELECT * FROM chat_message_mentions"),
+        { code: "42501" },
+      );
+    },
+  );
   assert.equal(
     (await chat(groupPath + "/membership", uninvited, "DELETE")).status,
     204,
@@ -435,6 +515,11 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
     204,
   );
   assert.equal((await chat(groupPath, uninvited)).status, 404);
+  assert.ok(
+    !(await (await api(inbox, uninvited)).json()).items.some(
+      ({ kind }) => kind === "chat_mention",
+    ),
+  );
 
   await admin.query(
     "UPDATE memberships SET active=false,revoked_at=now() WHERE workspace_id=$1 AND user_id=$2",

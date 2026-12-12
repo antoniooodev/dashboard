@@ -3,14 +3,16 @@ import { ApiError, request } from "./model";
 
 export type MentionRecipient = { id: string; name: string };
 
-export function NoteCommentMentions({
+export function MentionPicker({
   path,
+  apiPrefix,
   selected,
   changed,
   disabled,
   expire,
 }: {
   path: string;
+  apiPrefix?: string;
   selected: MentionRecipient[];
   changed: (recipients: MentionRecipient[]) => void;
   disabled: boolean;
@@ -30,6 +32,7 @@ export function NoteCommentMentions({
       request<{ items: MentionRecipient[] }>(
         path + "/mention-options?q=" + encodeURIComponent(search),
         { signal: abort.signal },
+        apiPrefix,
       ).then(
         (result) => {
           if (!abort.signal.aborted) setItems(result.items);
@@ -45,7 +48,7 @@ export function NoteCommentMentions({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [path, search, expire]);
+  }, [path, apiPrefix, search, expire]);
 
   const options = items?.filter(
     (person) => !selected.some(({ id }) => id === person.id),
@@ -80,7 +83,9 @@ export function NoteCommentMentions({
         )}
         {selected.length < 10 && (
           <label>
-            Cerca tra i lettori della pagina
+            {apiPrefix
+              ? "Cerca tra i partecipanti"
+              : "Cerca tra i lettori della pagina"}
             <input
               ref={searchInput}
               type="search"
@@ -102,13 +107,13 @@ export function NoteCommentMentions({
         {selected.length === 10 && (
           <p role="status">10 destinatari selezionati.</p>
         )}
-        {error && <p role="alert">Ricerca dei lettori non disponibile.</p>}
+        {error && <p role="alert">Ricerca delle persone non disponibile.</p>}
         {search && !error && !items && <p role="status">Ricerca in corso…</p>}
         {search && options?.length === 0 && (
-          <p role="status">Nessun lettore trovato.</p>
+          <p role="status">Nessuna persona trovata.</p>
         )}
         {selected.length < 10 && options && options.length > 0 && (
-          <ul aria-label="Lettori trovati">
+          <ul aria-label="Persone trovate">
             {options.map((person) => (
               <li key={person.id}>
                 <button

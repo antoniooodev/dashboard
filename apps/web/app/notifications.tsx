@@ -21,7 +21,12 @@ type WorkspaceNotice = {
       event_day: null;
       kind: "storage_warning" | "storage_full";
     }
-  | { source: "chat"; event_day: null; kind: "chat_message" }
+  | {
+      source: "chat";
+      event_day: null;
+      kind: "chat_message" | "chat_mention";
+      message_sequence?: number;
+    }
   | { source: "notes"; event_day: null; kind: "note_mention" }
   | {
       source: "finance";
@@ -70,6 +75,7 @@ const labels = {
   storage_warning: "Quota quasi esaurita",
   storage_full: "Quota esaurita",
   chat_message: "Messaggio",
+  chat_mention: "Menzione in Chat",
   note_mention: "Menzione in una nota",
 };
 

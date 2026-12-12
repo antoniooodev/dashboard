@@ -2,10 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, request } from "./model";
-import {
-  NoteCommentMentions,
-  type MentionRecipient,
-} from "./note-comment-mentions";
+import { MentionPicker, type MentionRecipient } from "./mention-picker";
 
 type CommentPage = {
   items: { id: string; body: string; author: string; created_at: string }[];
@@ -178,7 +175,7 @@ export function ResourceComments({
               />
             </label>
             {canMention && (
-              <NoteCommentMentions
+              <MentionPicker
                 path={base}
                 selected={recipients}
                 changed={setRecipients}
