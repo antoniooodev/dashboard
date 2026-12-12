@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma calendar events
-  version: 1.13.0
+  version: 1.14.0
   description: Personal, project and company calendar events under CAL-01/02/03 and SRS §5.10.
 servers:
   - url: /api/v1
@@ -121,7 +121,7 @@ paths:
       - $ref: "#/components/parameters/workspace"
     post:
       operationId: importPersonalCalendar
-      description: Imports ICS events into the current member's personal calendar without invitations. Expands finite daily, weekly, monthly and yearly recurrence rules and handles explicit dates, exclusions, single-occurrence exceptions and THISANDFUTURE range exceptions. Range changes apply to later original recurrence positions while individual exceptions keep their own schedules. Cancelled events are skipped. An unchanged UID is idempotent and a changed UID conflict rolls back the file. Floating times use the current profile time zone.
+      description: Imports ICS events into the current member's personal calendar without invitations. Expands daily, weekly, monthly and yearly rules, including exclusions and individual and THISANDFUTURE exceptions. Open-ended rules require an explicit window in the original recurrence's civil dates. Each occurrence becomes an individual personal event; an overlapping import deduplicates by UID and original position. Finite series retain their previous UID behavior. A conflict rolls back the file. Floating times use the current profile time zone.
       requestBody:
         required: true
         content:
@@ -135,6 +135,13 @@ paths:
                     type: string,
                     description: UTF-8 iCalendar 2.0 data up to 64 KiB with at most 100 VEVENT components and 100 resulting occurrences.,
                   }
+                open_series:
+                  type: object
+                  required: [from, through]
+                  description: Inclusive window of up to 366 days for rules without COUNT or UNTIL. The file may produce up to 100 events. Expansion stops after 20,000 iterator steps.
+                  properties:
+                    from: { type: string, format: date }
+                    through: { type: string, format: date }
       responses:
         "201":
           description: Counts of new and previously imported events.
