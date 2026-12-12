@@ -69,6 +69,7 @@ import { Notifications } from "./notifications";
 import { EventReminders } from "./event-reminders";
 import { DeadlineCalendar } from "./deadline-calendar";
 import { TaskViews } from "./task-views";
+import { TaskWorkflowSettings } from "./task-workflow";
 import { ProjectTeam, FreshLogin } from "./project-team";
 import { TaskHistory } from "./task-history";
 import { TaskTabs } from "./task-tabs";
@@ -108,6 +109,7 @@ import {
   priorities,
   projectStatusLabels,
   statusLabels,
+  taskTransitionAllowed,
   request,
   type Profile,
   type Overview,
@@ -816,6 +818,14 @@ export default function Dashboard() {
         setRefresh((r) => r + 1);
       } else if (
         e instanceof ApiError &&
+        e.status === 422 &&
+        method === "PATCH" &&
+        route.startsWith("tasks/")
+      ) {
+        setError("Il flusso di lavoro attuale non consente questo passaggio.");
+        setRefresh((r) => r + 1);
+      } else if (
+        e instanceof ApiError &&
         e.status === 404 &&
         route === "projects"
       ) {
@@ -1011,7 +1021,16 @@ export default function Dashboard() {
     }
   }
   /** Applies one status to every selected task, one request each. */
+  function canSetSelectedStatus(status: TaskStatus) {
+    return tasks.every(
+      (task) =>
+        !picked.has(task.id) ||
+        taskTransitionAllowed(data?.taskWorkflow, task.status, status),
+    );
+  }
+
   async function bulkStatus(status: TaskStatus) {
+    if (!canSetSelectedStatus(status)) return;
     const targets = tasks.filter((task) => picked.has(task.id));
     setPicked(new Set());
     for (const task of targets)
@@ -1077,7 +1096,14 @@ export default function Dashboard() {
         )}
         <button
           className="check"
-          disabled={busy}
+          disabled={
+            busy ||
+            !taskTransitionAllowed(
+              data?.taskWorkflow,
+              t.status,
+              isOpenTask(t) ? "done" : "todo",
+            )
+          }
           aria-label={(isOpenTask(t) ? "Completa " : "Riapri ") + t.title}
           onClick={() =>
             mutate(
@@ -2340,6 +2366,15 @@ export default function Dashboard() {
               </button>
             </form>
           )}
+          {data?.taskWorkflow?.can_manage && page === "Le mie attività" && (
+            <TaskWorkflowSettings
+              key={workspace + "/task-workflow"}
+              workspace={workspace}
+              workflow={data.taskWorkflow}
+              changed={() => setRefresh((r) => r + 1)}
+              expire={expire}
+            />
+          )}
           {data && page === "Le mie attività" && picked.size > 0 && (
             <div
               className="selection-bar"
@@ -2354,7 +2389,7 @@ export default function Dashboard() {
               <button
                 type="button"
                 className="secondary"
-                disabled={busy}
+                disabled={busy || !canSetSelectedStatus("done")}
                 onClick={() => void bulkStatus("done")}
               >
                 Completa
@@ -2366,14 +2401,16 @@ export default function Dashboard() {
                 disabled={busy}
                 content={(
                   Object.entries(statusLabels) as [TaskStatus, string][]
-                ).map(([status, label]) => (
-                  <MenuItem
-                    key={status}
-                    onSelect={() => void bulkStatus(status)}
-                  >
-                    {label}
-                  </MenuItem>
-                ))}
+                )
+                  .filter(([status]) => canSetSelectedStatus(status))
+                  .map(([status, label]) => (
+                    <MenuItem
+                      key={status}
+                      onSelect={() => void bulkStatus(status)}
+                    >
+                      {label}
+                    </MenuItem>
+                  ))}
               >
                 Stato
               </MenuButton>
@@ -2400,6 +2437,7 @@ export default function Dashboard() {
               today={today}
               renderTask={taskRow}
               openTask={openTask}
+              workflow={data.taskWorkflow}
               changeStatus={(task, status) =>
                 mutate(
                   "tasks/" + task.id,

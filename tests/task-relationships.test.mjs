@@ -117,6 +117,98 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
   const create = (title, extra, actor, key) =>
     result(post(title, extra, actor, key), 201);
   await t.test(
+    "TASK-08 · task workflows enforce live workspace transitions and revisions",
+    async () => {
+      const task = await create("Synthetic workflow task");
+      const versioned = (actor, revision, blocked_transitions) =>
+        api(tasks + "/workflow", actor, "PUT", {
+          revision,
+          blocked_transitions,
+        });
+      const transition = (body, actor = author) =>
+        api(tasks + "/" + task.id, actor, "PATCH", body);
+      const workflow = async (actor) =>
+        (await result(api(root + "/overview", actor))).taskWorkflow;
+      assert.deepEqual(await workflow(author), {
+        revision: 0,
+        blocked_transitions: [],
+        can_manage: true,
+      });
+      await provisioning.query(
+        `INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at)
+         VALUES($1,$2,'tasks',now()+interval '1 hour')
+         ON CONFLICT(workspace_id,user_id,module) DO UPDATE SET expires_at=excluded.expires_at`,
+        [author.workspace, author.id],
+      );
+      await provisioning.query(
+        "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+        [author.id],
+      );
+      assert.equal((await versioned(author, 0, ["todo:done"])).status, 428);
+      assert.equal((await versioned(peer, 0, ["todo:done"])).status, 403);
+      assert.equal((await versioned(outsider, 0, ["todo:done"])).status, 403);
+      const confirmation = await api("auth/local/confirm", author, "POST");
+      assert.equal(confirmation.status, 204);
+      author.cookie = confirmation.headers.get("set-cookie").split(";")[0];
+      assert.equal((await versioned(author, 0, ["todo:todo"])).status, 400);
+      assert.equal(
+        (await versioned(author, 0, ["todo:done", "todo:done"])).status,
+        400,
+      );
+      const blocked = ["todo:done", "done:todo"];
+      const [saved, retried] = await Promise.all([
+        result(versioned(author, 0, blocked)),
+        result(versioned(author, 0, [...blocked].reverse())),
+      ]);
+      assert.deepEqual(saved, {
+        revision: 1,
+        blocked_transitions: [...blocked].reverse(),
+      });
+      assert.deepEqual(retried, saved);
+      assert.deepEqual(await workflow(peer), { ...saved, can_manage: false });
+      assert.equal((await versioned(author, 0, [])).status, 409);
+      assert.equal(
+        (await transition({ version: 1, done: true }, peer)).status,
+        404,
+      );
+      assert.equal((await transition({ version: 1, done: true })).status, 422);
+      assert.equal(
+        (await transition({ version: 1, status: "done" })).status,
+        422,
+      );
+      await result(transition({ version: 1, status: "in_review" }));
+      await result(transition({ version: 2, done: true }));
+      assert.equal((await transition({ version: 3, done: false })).status, 422);
+      assert.equal((await transition({ version: 2, done: false })).status, 409);
+      const foreign = await result(
+        api("workspaces/" + outsider.workspace + "/overview", outsider),
+      );
+      assert.deepEqual(foreign.taskWorkflow.blocked_transitions, []);
+      assert.equal(
+        (await transition({ version: 3, done: false }, outsider)).status,
+        403,
+      );
+      assert.deepEqual(await result(versioned(author, 1, [])), {
+        revision: 2,
+        blocked_transitions: [],
+      });
+      await result(transition({ version: 3, done: false }));
+      await provisioning.query(
+        "UPDATE workspace_module_delegations SET expires_at=now()-interval '1 second' WHERE workspace_id=$1 AND user_id=$2 AND module='tasks'",
+        [author.workspace, author.id],
+      );
+      assert.equal((await versioned(author, 2, blocked)).status, 403);
+      const history = await provisioning.query(
+        "SELECT revision,actor_id FROM task_workflow_revisions WHERE workspace_id=$1 ORDER BY revision",
+        [author.workspace],
+      );
+      assert.deepEqual(
+        history.rows,
+        [1, 2].map((revision) => ({ revision, actor_id: author.id })),
+      );
+    },
+  );
+  await t.test(
     "PROJ-05 · project prerequisites use the live project scope and reject cycles",
     async () => {
       const make = (name, actor = author) =>

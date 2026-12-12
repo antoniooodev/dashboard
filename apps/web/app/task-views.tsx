@@ -15,10 +15,12 @@ import {
   isOpenTask,
   priorities,
   statusLabels,
+  taskTransitionAllowed,
   type Project,
   type Task,
   type TaskFilter,
   type TaskStatus,
+  type TaskWorkflow,
 } from "./model";
 import { PropertyChip } from "./composer-ui";
 
@@ -42,6 +44,7 @@ export function TaskViews({
   renderTask,
   openTask,
   changeStatus,
+  workflow,
   today,
 }: {
   tasks: Task[];
@@ -55,6 +58,7 @@ export function TaskViews({
   renderTask: (task: Task) => ReactNode;
   openTask: (task: Task, section: "edit" | "notes") => void;
   changeStatus: (task: Task, status: TaskStatus) => Promise<void>;
+  workflow: TaskWorkflow | undefined;
   today: string;
 }) {
   const [mode, setMode] = useState<(typeof modes)[number][0]>("Elenco");
@@ -98,7 +102,12 @@ export function TaskViews({
   }, [tasks]);
 
   function move(task: Task, status: TaskStatus) {
-    if (busy || task.status === status) return;
+    if (
+      busy ||
+      task.status === status ||
+      !taskTransitionAllowed(workflow, task.status, status)
+    )
+      return;
     setMessage("");
     pending.current = { id: task.id, status };
     void changeStatus(task, status);
@@ -113,11 +122,15 @@ export function TaskViews({
         disabled={busy}
         onChange={(event) => move(task, event.target.value as TaskStatus)}
       >
-        {statuses.map((status) => (
-          <option value={status} key={status}>
-            {statusLabels[status]}
-          </option>
-        ))}
+        {statuses
+          .filter((status) =>
+            taskTransitionAllowed(workflow, task.status, status),
+          )
+          .map((status) => (
+            <option value={status} key={status}>
+              {statusLabels[status]}
+            </option>
+          ))}
       </select>
     );
   }
@@ -250,7 +263,13 @@ export function TaskViews({
                 data-status={status}
                 aria-label={statusLabels[status]}
                 onDragOver={(event) => {
-                  if (!dragged || busy || dragged.status === status) return;
+                  if (
+                    !dragged ||
+                    busy ||
+                    dragged.status === status ||
+                    !taskTransitionAllowed(workflow, dragged.status, status)
+                  )
+                    return;
                   event.preventDefault();
                   event.dataTransfer.dropEffect = "move";
                   setTarget(status);
