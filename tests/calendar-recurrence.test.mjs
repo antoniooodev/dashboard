@@ -916,4 +916,137 @@ test("CAL-05 and AC-08 · recurring events preserve local time, permissions and 
       ownStatus(await lookup(), "not_shared");
     },
   );
+
+  await t.test(
+    "CAL-05 · company availability is separately consented and bound to the current organizer",
+    async () => {
+      await admin.query(
+        "ALTER FUNCTION check_workspace_calendar_availability(uuid,uuid,jsonb,uuid[]) OWNER TO availability_fixture_executor",
+      );
+      const base = root + "/calendar/workspace";
+      const sharing = base + "/availability-sharing";
+      const occupied = {
+        kind: "timed",
+        starts_at: "2034-05-01T10:00:00Z",
+        ends_at: "2034-05-01T11:00:00Z",
+        time_zone: "UTC",
+      };
+      const companyFields = {
+        ...occupied,
+        title: "Synthetic company planning",
+        description: "",
+        visibility: "workspace",
+      };
+      const event = await result(
+        api(calendar, organizer, "POST", companyFields),
+        201,
+      );
+      await result(
+        api(calendar, member, "POST", {
+          ...occupied,
+          title: "Private synthetic appointment",
+          visibility: "personal",
+        }),
+        201,
+      );
+      const check = (actor, extra = {}, endpoint = base + "/availability") =>
+        api(endpoint, actor, "POST", {
+          ...occupied,
+          exclude_event_id: event.id,
+          ...extra,
+        });
+      const setConsent = (actor, enabled) =>
+        api(sharing, actor, "PUT", { enabled });
+      const expectStatus = async (response, expected) => {
+        const [row, ...rest] = await result(response);
+        assert.deepEqual(rest, []);
+        assert.deepEqual(Object.keys(row).sort(), ["id", "name", "status"]);
+        assert.equal(row.id, member.id);
+        assert.equal(row.status, expected);
+      };
+
+      assert.deepEqual(await result(api(sharing, member)), { enabled: false });
+      assert.deepEqual(
+        await result(check(organizer, { participant_ids: [] })),
+        [],
+      );
+      assert.equal(
+        (await check(organizer, { exclude_event_id: undefined })).status,
+        400,
+      );
+      assert.equal(
+        (await check(organizer, { participant_ids: [stranger.id] })).status,
+        400,
+      );
+      assert.equal(
+        (await check(member, { participant_ids: [member.id] })).status,
+        403,
+      );
+      assert.equal((await check(stranger)).status, 403);
+      await expectStatus(
+        check(organizer, { participant_ids: [member.id] }),
+        "not_shared",
+      );
+      await result(
+        api(calendar + "/" + event.id, organizer, "PUT", {
+          ...companyFields,
+          version: 1,
+          participant_ids: [member.id],
+        }),
+      );
+      await expectStatus(check(organizer), "not_shared");
+      assert.deepEqual(await result(setConsent(member, true)), {
+        enabled: true,
+      });
+      assert.deepEqual(await result(setConsent(member, true)), {
+        enabled: true,
+      });
+      await expectStatus(check(organizer), "busy");
+      await expectStatus(
+        check(organizer, {
+          starts_at: "2034-05-01T11:00:00Z",
+          ends_at: "2034-05-01T12:00:00Z",
+        }),
+        "free",
+      );
+      assert.deepEqual(await result(api(sharing, organizer)), {
+        enabled: false,
+      });
+      const projectPrefs = await result(
+        api(root + "/calendar/availability-sharing", member),
+      );
+      assert.equal(
+        projectPrefs.find(({ project_id }) => project_id === project.id)
+          ?.enabled,
+        false,
+      );
+      assert.deepEqual(
+        await result(
+          api(
+            "workspaces/" +
+              member.workspace +
+              "/calendar/workspace/availability-sharing",
+            member,
+          ),
+        ),
+        { enabled: false },
+      );
+      assert.equal(
+        (
+          await check(
+            member,
+            {},
+            "workspaces/" +
+              member.workspace +
+              "/calendar/workspace/availability",
+          )
+        ).status,
+        404,
+      );
+      assert.deepEqual(await result(setConsent(member, false)), {
+        enabled: false,
+      });
+      await expectStatus(check(organizer), "not_shared");
+    },
+  );
 });

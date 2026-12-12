@@ -6,6 +6,7 @@ const protectedWorkspaceTables = [
   "calendar_resource_bookings",
   "calendar_resource_changes",
   "calendar_resources",
+  "calendar_workspace_availability_sharing",
   "chat_messages",
   "chat_participants",
   "chat_reactions",

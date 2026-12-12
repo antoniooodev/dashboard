@@ -303,6 +303,10 @@ export function CalendarEventDetail({
                 eventId={event.id}
                 expire={expire}
                 project={event.project_id}
+                workspaceEvent={
+                  event.visibility === "workspace" &&
+                  event.can_manage_participants
+                }
                 participantIds={participantsDirty ? [...selected] : undefined}
               />
             </div>

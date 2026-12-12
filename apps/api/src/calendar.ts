@@ -143,6 +143,12 @@ function eventParticipants(value: unknown, allowed: boolean) {
   return ids;
 }
 
+type AvailabilityDraft = ScheduleInput & {
+  recurrence?: unknown;
+  exclude_event_id?: unknown;
+  participant_ids?: unknown;
+};
+
 async function requireProjectManager(
   db: PoolClient,
   workspace: string,
@@ -548,23 +554,79 @@ export class CalendarController {
     );
   }
 
+  @Get("workspace/availability-sharing") workspaceAvailabilitySharing(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return inWorkspace(
+      session(req),
+      workspace,
+      "calendar",
+      async (db, user) =>
+        (
+          await db.query(
+            "SELECT EXISTS(SELECT FROM calendar_workspace_availability_sharing WHERE workspace_id=$1 AND user_id=$2) AS enabled",
+            [workspace, user],
+          )
+        ).rows[0],
+      { recordActivity: false },
+    );
+  }
+
+  @Put("workspace/availability-sharing") changeWorkspaceAvailabilitySharing(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body() body: { enabled?: unknown } | null,
+  ) {
+    if (typeof body?.enabled !== "boolean") throw new BadRequestException();
+    const enabled = body.enabled;
+    return inWorkspace(
+      session(req),
+      workspace,
+      "calendar",
+      async (db, user) => {
+        await db.query(
+          enabled
+            ? "INSERT INTO calendar_workspace_availability_sharing(workspace_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING"
+            : "DELETE FROM calendar_workspace_availability_sharing WHERE workspace_id=$1 AND user_id=$2",
+          [workspace, user],
+        );
+        return { enabled };
+      },
+      { changeAccess: true },
+    );
+  }
+
+  @Post("workspace/availability")
+  @HttpCode(200)
+  workspaceAvailability(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body() body: AvailabilityDraft | null,
+  ) {
+    return this.checkAvailability(req, workspace, null, body);
+  }
+
   @Post("projects/:project/availability")
   @HttpCode(200)
   projectAvailability(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
     @Param("project", ParseUUIDPipe) project: string,
-    @Body()
-    body:
-      | (ScheduleInput & {
-          recurrence?: unknown;
-          exclude_event_id?: unknown;
-          participant_ids?: unknown;
-        })
-      | null,
+    @Body() body: AvailabilityDraft | null,
+  ) {
+    return this.checkAvailability(req, workspace, project, body);
+  }
+
+  private checkAvailability(
+    req: Request,
+    workspace: string,
+    project: string | null,
+    body: AvailabilityDraft | null,
   ) {
     if (
       !body ||
+      (!project && body.exclude_event_id === undefined) ||
       (body.exclude_event_id !== undefined &&
         (typeof body.exclude_event_id !== "string" ||
           !uuid.test(body.exclude_event_id)))
@@ -580,24 +642,27 @@ export class CalendarController {
       workspace,
       "calendar",
       async (db) => {
-        await requireProjectManager(db, workspace, project);
+        if (project) await requireProjectManager(db, workspace, project);
         await checkTimeZone(db, schedule.zone);
         const schedules = recurrence
           ? expandCalendarSeries(schedule, recurrence).map(
               (instance) => instance.schedule,
             )
           : [schedule];
+        const draft = [
+          JSON.stringify(schedules),
+          participants && [...participants],
+        ];
+        const eventId = body.exclude_event_id ?? null;
         return (
           await invitationCommand(() =>
             db.query(
-              "SELECT * FROM check_project_calendar_availability($1,$2,$3,$4,$5)",
-              [
-                workspace,
-                project,
-                JSON.stringify(schedules),
-                participants && [...participants],
-                body.exclude_event_id ?? null,
-              ],
+              project
+                ? "SELECT * FROM check_project_calendar_availability($1,$2,$3,$4,$5)"
+                : "SELECT * FROM check_workspace_calendar_availability($1,$2,$3,$4)",
+              project
+                ? [workspace, project, ...draft, eventId]
+                : [workspace, eventId, ...draft],
             ),
           )
         ).rows;

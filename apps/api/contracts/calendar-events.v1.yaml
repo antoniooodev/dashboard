@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma calendar events
-  version: 1.12.0
+  version: 1.13.0
   description: Personal, project and company calendar events under CAL-01/02/03 and SRS §5.10.
 servers:
   - url: /api/v1
@@ -267,6 +267,62 @@ paths:
         "403":
           { description: Access to the workspace or Calendar is unavailable. }
         "404": { description: The caller does not belong to this project. }
+  /workspaces/{workspace}/calendar/workspace/availability-sharing:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      operationId: readMyCompanyAvailabilitySharing
+      description: Returns the caller's opt-in for company events in this workspace. The initial setting is disabled.
+      responses:
+        "200": { $ref: "#/components/responses/AvailabilityPreference" }
+        "401": { description: Invalid session. }
+        "403":
+          { description: Access to the workspace or Calendar is unavailable. }
+    put:
+      operationId: setMyCompanyAvailabilitySharing
+      description: Changes the caller's company-event opt-in for this workspace. Project preferences are independent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AvailabilitySharing" }
+      responses:
+        "200": { $ref: "#/components/responses/AvailabilityPreference" }
+        "400": { description: Invalid preference. }
+        "401": { description: Invalid session. }
+        "403":
+          { description: Access to the workspace or Calendar is unavailable. }
+        "428": { description: Recent authentication is required. }
+  /workspaces/{workspace}/calendar/workspace/availability:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    post:
+      operationId: checkCompanyCalendarAvailability
+      description: The current organizer of an active company event can check up to 100 active workspace invitees. Requires live company publication and directory authority. The request names the company event being edited. Existing invitations apply when participant_ids is omitted. Returns only the current availability status of each requested invitee.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Schedule"
+                - type: object
+                  required: [exclude_event_id]
+                  properties:
+                    recurrence: { $ref: "#/components/schemas/Recurrence" }
+                    exclude_event_id: { type: string, format: uuid }
+                    participant_ids:
+                      type: array
+                      uniqueItems: true
+                      maxItems: 100
+                      items: { type: string, format: uuid }
+      responses:
+        "200": { $ref: "#/components/responses/ParticipantAvailability" }
+        "400": { description: Invalid draft or participant list. }
+        "401": { description: Invalid session. }
+        "403":
+          { description: Current organizer and workspace authority required. }
+        "404": { description: Active company event unavailable. }
   /workspaces/{workspace}/calendar/projects/{project}/availability:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -294,19 +350,7 @@ paths:
                       maxItems: 100
                       items: { type: string, format: uuid }
       responses:
-        "200":
-          description: A busy status indicates at least one overlap. A free status indicates that all proposed intervals are clear. A not_shared status indicates the member's preference is off.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: object
-                  required: [id, name, status]
-                  properties:
-                    id: { type: string, format: uuid }
-                    name: { type: string }
-                    status: { enum: [busy, free, not_shared] }
+        "200": { $ref: "#/components/responses/ParticipantAvailability" }
         "400": { description: Invalid draft or participant list. }
         "401": { description: Invalid session. }
         "403":
@@ -533,6 +577,25 @@ paths:
           }
         "409": { description: Stale event revision }
 components:
+  responses:
+    AvailabilityPreference:
+      description: The caller's availability sharing preference.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AvailabilitySharing" }
+    ParticipantAvailability:
+      description: A busy status indicates at least one overlap. A free status indicates that all proposed intervals are clear. A not_shared status indicates that availability is private.
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              type: object
+              required: [id, name, status]
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: string }
+                status: { enum: [busy, free, not_shared] }
   securitySchemes:
     session: { type: apiKey, in: cookie, name: forma_session }
   parameters:

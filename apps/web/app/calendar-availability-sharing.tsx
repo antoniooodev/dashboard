@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, request } from "./model";
 
-type ProjectSharing = { project_id: string; name: string; enabled: boolean };
+type Sharing = { project_id: string | null; name: string; enabled: boolean };
 
 export function CalendarAvailabilitySharing({
   workspace,
@@ -14,8 +14,8 @@ export function CalendarAvailabilitySharing({
   expire: () => void;
   close: () => void;
 }) {
-  const [projects, setProjects] = useState<ProjectSharing[] | null>(null);
-  const [saving, setSaving] = useState<string | null>(null);
+  const [preferences, setPreferences] = useState<Sharing[] | null>(null);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -30,11 +30,24 @@ export function CalendarAvailabilitySharing({
 
   useEffect(() => {
     const abort = new AbortController();
-    request<ProjectSharing[]>(path + "/availability-sharing", {
-      signal: abort.signal,
-    }).then(
-      (data) => {
-        if (!abort.signal.aborted) setProjects(data);
+    Promise.all([
+      request<Sharing[]>(path + "/availability-sharing", {
+        signal: abort.signal,
+      }),
+      request<{ enabled: boolean }>(path + "/workspace/availability-sharing", {
+        signal: abort.signal,
+      }),
+    ]).then(
+      ([projects, company]) => {
+        if (!abort.signal.aborted)
+          setPreferences([
+            {
+              project_id: null,
+              name: "Eventi aziendali",
+              enabled: company.enabled,
+            },
+            ...projects,
+          ]);
       },
       (reason) => {
         if (abort.signal.aborted) return;
@@ -45,16 +58,18 @@ export function CalendarAvailabilitySharing({
     return () => abort.abort();
   }, [path, expire, reload]);
 
-  async function change(project: ProjectSharing, enabled: boolean) {
+  async function change(scope: Sharing, enabled: boolean) {
     if (operation.current) return;
     const abort = new AbortController();
     operation.current = abort;
-    setSaving(project.project_id);
+    setSaving(true);
     setError("");
     setMessage("");
     try {
       const saved = await request<{ enabled: boolean }>(
-        path + "/projects/" + project.project_id + "/availability-sharing",
+        path +
+          (scope.project_id ? "/projects/" + scope.project_id : "/workspace") +
+          "/availability-sharing",
         {
           method: "PUT",
           body: JSON.stringify({ enabled }),
@@ -62,31 +77,27 @@ export function CalendarAvailabilitySharing({
         },
       );
       if (abort.signal.aborted) return;
-      setProjects(
+      setPreferences(
         (current) =>
           current?.map((row) =>
-            row.project_id === project.project_id
+            row.project_id === scope.project_id
               ? { ...row, enabled: saved.enabled }
               : row,
           ) ?? null,
       );
       setMessage(
-        saved.enabled
-          ? "Disponibilità condivisa con " + project.name + "."
-          : "Condivisione revocata per " + project.name + ".",
+        saved.enabled ? "Disponibilità condivisa." : "Condivisione revocata.",
       );
     } catch (reason) {
       if (abort.signal.aborted) return;
       if (reason instanceof ApiError && reason.status === 401) expire();
       else {
-        setError(
-          "Aggiornamento non riuscito. Verifica l’accesso al progetto e riprova.",
-        );
+        setError("Impossibile aggiornare la condivisione. Riprova.");
         setReload((count) => count + 1);
       }
     } finally {
       if (operation.current === abort) operation.current = null;
-      if (!abort.signal.aborted) setSaving(null);
+      if (!abort.signal.aborted) setSaving(false);
     }
   }
 
@@ -102,16 +113,16 @@ export function CalendarAvailabilitySharing({
         <button
           type="button"
           className="secondary"
-          disabled={saving !== null}
+          disabled={saving}
           onClick={close}
         >
           Chiudi preferenze
         </button>
       </header>
       <p>
-        Per i progetti selezionati, i responsabili possono vedere se sei libero
-        od occupato negli orari proposti. I dettagli dei tuoi eventi restano
-        privati.
+        Gli organizzatori autorizzati possono vedere se sei libero od occupato
+        negli orari proposti per gli eventi e i progetti selezionati. I dettagli
+        dei tuoi eventi restano privati.
       </p>
       {message && <p role="status">{message}</p>}
       {error && (
@@ -119,22 +130,21 @@ export function CalendarAvailabilitySharing({
           {error}
         </p>
       )}
-      {!projects && !error && <p role="status">Caricamento dei progetti…</p>}
-      {projects?.length === 0 && <p>Nessun progetto attivo.</p>}
-      {projects && projects.length > 0 && (
-        <fieldset className="calendar-participants" disabled={saving !== null}>
-          <legend>Condividi per progetto</legend>
+      {!preferences && !error && (
+        <p role="status">Caricamento delle preferenze…</p>
+      )}
+      {preferences && (
+        <fieldset className="calendar-participants" disabled={saving}>
+          <legend>Condividi la disponibilità</legend>
           <div className="calendar-participant-list">
-            {projects.map((project) => (
-              <label key={project.project_id}>
+            {preferences.map((scope) => (
+              <label key={scope.project_id ?? "company"}>
                 <input
                   type="checkbox"
-                  checked={project.enabled}
-                  onChange={(event) =>
-                    void change(project, event.target.checked)
-                  }
+                  checked={scope.enabled}
+                  onChange={(event) => void change(scope, event.target.checked)}
                 />
-                {project.name}
+                {scope.name}
               </label>
             ))}
           </div>
