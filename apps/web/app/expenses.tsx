@@ -19,6 +19,7 @@ import {
 } from "./expense-claims";
 import type { ClaimOptions, ClaimSummary, ClaimTarget } from "./expense-claims";
 import { ExpenseReport } from "./expense-report";
+import { RecurringExpenses } from "./recurring-expenses";
 import {
   FinanceCategorySettings,
   type FinanceCategories,
@@ -790,6 +791,14 @@ export function Expenses({
         expire={expire}
         formatMoney={formatExpenseAmount}
         refresh={refresh}
+      />
+      <RecurringExpenses
+        path={path + "/recurring"}
+        today={today}
+        categories={categoryPolicy?.categories ?? []}
+        expire={expire}
+        changed={reload}
+        formatMoney={formatExpenseAmount}
       />
       {claimTarget && (
         <ExpenseClaimDialog
