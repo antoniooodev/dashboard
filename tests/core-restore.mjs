@@ -1452,6 +1452,28 @@ try {
   const successorPath = expensePath + "/" + successor.id;
   assert.equal(successor.has_claim, false);
   assert.equal((await api(successorPath, author)).status, 404);
+  const taskWorkflowPath = `workspaces/${first}/tasks/workflow`;
+  const categoryPolicyPath = expensePath + "/categories";
+  await ownerConnection(source, 54511, async (db) => {
+    await db.query(
+      `INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at)
+       VALUES($1,$2,'finance',clock_timestamp()+interval '1 hour')
+       ON CONFLICT(workspace_id,user_id,module) DO UPDATE SET expires_at=excluded.expires_at`,
+      [first, accounts[0]],
+    );
+  });
+  const workflowWrite = await api(taskWorkflowPath, author, "PUT", {
+    revision: 0,
+    blocked_transitions: ["cancelled:in_review"],
+  });
+  assert.equal(workflowWrite.status, 200);
+  const currentWorkflow = await workflowWrite.json();
+  const categoryWrite = await api(categoryPolicyPath, author, "PUT", {
+    revision: 0,
+    categories: ["Future recovery claim category"],
+  });
+  assert.equal(categoryWrite.status, 200);
+  const currentCategoryPolicy = await categoryWrite.json();
   const retiringAccount = randomUUID();
   const handoverProject = randomUUID();
   const chatThread = randomUUID();
@@ -1806,10 +1828,14 @@ try {
   const collaborationRows = "public.note_collaboration_events";
   const sharedTemplateRows = "public.workspace_draft_templates";
   const reconciliationRows = "public.finance_reimbursement_reconciliations";
+  const categoryRows = "public.finance_category_revisions";
+  const workflowRows = "public.task_workflow_revisions";
   for (const table of [
     collaborationRows,
     sharedTemplateRows,
     reconciliationRows,
+    categoryRows,
+    workflowRows,
   ]) {
     assert.equal(servingManifest.tables[table].count, 1);
     assert.deepEqual(
@@ -2019,6 +2045,7 @@ try {
     calendarBookings,
     companySharing,
     chatMessages,
+    categoryRows,
     reopeningRows,
     reconciliationRows,
     collaborationRows,
@@ -2027,6 +2054,7 @@ try {
     projectRelationships,
     ...Object.keys(projectPlanTables),
     taskRelationships,
+    workflowRows,
     vaultDepartures,
     configurationTemplates,
     sharedTemplateRows,
@@ -2194,6 +2222,15 @@ try {
   );
 
   const verifyServingCopy = async (noteState, fileBytes) => {
+    const { taskWorkflow } = await details(
+      `workspaces/${first}/overview`,
+      author,
+    );
+    assert.deepEqual(taskWorkflow, { ...currentWorkflow, can_manage: true });
+    assert.deepEqual(
+      await details(categoryPolicyPath, author),
+      currentCategoryPolicy,
+    );
     assert.equal(
       (await details(coeditedPage + "/collaboration", peer)).content,
       "Coedited body after snapshot",
