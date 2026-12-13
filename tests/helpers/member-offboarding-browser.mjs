@@ -164,6 +164,42 @@ export async function verifyMemberOffboardingBrowser(
     await seats.getByRole("button", { name: "Salva limite" }).click();
     await seats.getByText("Limite utenti aggiornato.").waitFor();
     await checkAccessibility(ownerPage, "Mobile workspace member capacity");
+    const appearance = ownerPage
+      .locator("details")
+      .filter({ hasText: "Aspetto del workspace" });
+    await appearance
+      .getByText("Aspetto del workspace", { exact: true })
+      .press("Enter");
+    await appearance.getByLabel("Monogramma").fill("ATX");
+    await appearance.getByLabel("Colore", { exact: true }).selectOption("teal");
+    await appearance.getByRole("button", { name: "Salva aspetto" }).click();
+    await appearance.getByText("Aspetto del workspace aggiornato.").waitFor();
+    await checkAccessibility(ownerPage, "Mobile workspace appearance editor");
+    const branded = await context.newPage();
+    try {
+      await branded.goto(origin + "/?w=" + workspace);
+      const shell = branded.locator('.shell[data-workspace-accent="teal"]');
+      await shell.waitFor();
+      assert.equal(await shell.locator(".workspace-avatar").innerText(), "ATX");
+      await checkAccessibility(branded, "Workspace palette in light theme");
+      const previousTheme = await branded.evaluate(() =>
+        localStorage.getItem("theme"),
+      );
+      await branded.evaluate(() => localStorage.setItem("theme", "dark"));
+      await branded.reload();
+      await shell.waitFor();
+      assert.equal(
+        await branded.locator("html").getAttribute("data-theme"),
+        "dark",
+      );
+      await checkAccessibility(branded, "Workspace palette in dark theme");
+      await branded.evaluate((theme) => {
+        if (theme === null) localStorage.removeItem("theme");
+        else localStorage.setItem("theme", theme);
+      }, previousTheme);
+    } finally {
+      await branded.close();
+    }
     const credentialsPanel = ownerPage
       .locator("details")
       .filter({ hasText: "Credenziali di servizio" });

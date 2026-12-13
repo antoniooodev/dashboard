@@ -1252,4 +1252,66 @@ test("WS-01, OWN-01 and AUTH-08 · scoped workspace lifecycle preserves independ
       await result(api(policy, admin), 403);
     },
   );
+  await t.test(
+    "WS-07 · branding is revisioned and scoped to current workspace members",
+    async () => {
+      const path = platform + "/" + target.id + "/branding";
+      const set = (revision, palette, monogram, actor = admin) =>
+        api(path, actor, "PUT", { revision, palette, monogram });
+      await result(api(path), 401);
+      await result(api(path, member), 403);
+      await result(api(path, operator), 403);
+      await result(api(path, admin), 403);
+      await owner.query(
+        "UPDATE platform_workspace_operators SET expires_at=now()+interval '10 minutes' WHERE workspace_id=$1 AND operator_id=$2",
+        [target.id, admin.id],
+      );
+      await result(
+        api(platform + "/" + alternate.id + "/branding", admin),
+        403,
+      );
+      assert.deepEqual(await result(api(path, admin)), {
+        revision: 0,
+        palette: null,
+        monogram: null,
+      });
+      await result(set(0, "arbitrary", "A"), 400);
+      await result(set(0, "blue", "<>"), 400);
+      await owner.query(
+        "UPDATE sessions SET membership_mfa=false WHERE digest=$1",
+        [admin.digest],
+      );
+      await result(set(0, "teal", "ATX"), 428);
+      await owner.query(
+        "UPDATE sessions SET membership_mfa=true,authenticated_at=now() WHERE digest=$1",
+        [admin.digest],
+      );
+      const expected = { revision: 1, palette: "teal", monogram: "ATX" };
+      const outcomes = await Promise.all([
+        result(set(0, "teal", "ATX")),
+        result(set(0, "teal", "ATX")),
+      ]);
+      assert.deepEqual(outcomes, [expected, expected]);
+      await result(set(0, "blue", "ATX"), 409);
+      assert.deepEqual(
+        (await result(api(entry + "/overview", member))).branding,
+        { palette: "teal", monogram: "ATX" },
+      );
+      assert.equal(
+        (await result(api("workspaces/" + alternate.id + "/overview", member)))
+          .branding,
+        undefined,
+      );
+      await result(api(entry + "/overview", reader), 403);
+      assert.deepEqual(await result(set(1, null, null)), {
+        revision: 2,
+        palette: null,
+        monogram: null,
+      });
+      await assert.rejects(
+        runtime.query("SELECT * FROM workspace_branding_revisions"),
+        { code: "42501" },
+      );
+    },
+  );
 });

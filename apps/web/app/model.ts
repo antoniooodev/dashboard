@@ -217,9 +217,14 @@ export const dashboardWidgetLabels = {
 };
 export type DashboardWidget = keyof typeof dashboardWidgetLabels;
 export type DashboardLayout = { widgets: DashboardWidget[]; revision: number };
+export type WorkspaceBranding = {
+  palette: "iris" | "blue" | "teal" | null;
+  monogram: string | null;
+};
 
 export interface Overview {
   layout: DashboardLayout;
+  branding?: WorkspaceBranding;
   taskWorkflow?: TaskWorkflow;
   meetingsAvailable?: true;
   canScheduleMeeting?: true;

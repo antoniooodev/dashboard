@@ -265,6 +265,7 @@ export class DashboardController {
             can_manage_workspace_modules(workspace_id) AS may_manage_workspace_modules,
             can_manage_workspace_timezone(workspace_id) AS may_manage_workspace_timezone,
             workspace_default_timezone(workspace_id) AS workspace_timezone,
+            workspace_branding(workspace_id) AS branding,
             CASE WHEN $3::boolean THEN workspace_pending_invitation_count(workspace_id,$4) END AS pending_invitations,
             now() AS snapshot_at,current_date AS due_from,current_date+6 AS due_through
            FROM memberships WHERE workspace_id=$1 AND user_id=$2`,
@@ -320,6 +321,7 @@ export class DashboardController {
           : null;
         return {
           layout: layout ?? { widgets: defaultWidgets, revision: 0 },
+          ...(snapshot.branding && { branding: snapshot.branding }),
           ...(workflow && { taskWorkflow: workflow }),
           ...(meetingsAvailable && { meetingsAvailable }),
           ...(canScheduleMeeting && { canScheduleMeeting }),

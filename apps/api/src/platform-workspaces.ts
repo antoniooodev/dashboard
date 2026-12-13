@@ -331,6 +331,51 @@ export class PlatformWorkspacesController {
     return this.memberLimit(req, workspace, null, null);
   }
 
+  @Get("workspaces/:workspace/branding") readBranding(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return this.branding(req, workspace, null, null, null);
+  }
+
+  @Put("workspaces/:workspace/branding") changeBranding(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body()
+    input: { revision?: unknown; palette?: unknown; monogram?: unknown } | null,
+  ) {
+    const { revision, palette, monogram } = input ?? {};
+    if (
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision > 2147483647 ||
+      (palette !== null &&
+        (typeof palette !== "string" ||
+          !["iris", "blue", "teal"].includes(palette))) ||
+      (monogram !== null &&
+        (typeof monogram !== "string" || !/^[A-Z0-9]{1,3}$/.test(monogram)))
+    )
+      throw new BadRequestException("Invalid workspace branding");
+    return this.branding(req, workspace, revision, palette, monogram);
+  }
+
+  private branding(
+    req: Request,
+    workspace: string,
+    revision: number | null,
+    palette: string | null,
+    monogram: string | null,
+  ) {
+    return inWorkspaceGovernance(req, async (db, token) => {
+      const { rows } = await db.query(
+        "SELECT manage_workspace_branding($1,$2,$3,$4,$5) AS branding",
+        [workspace, token, revision, palette, monogram],
+      );
+      return rows[0].branding;
+    });
+  }
+
   @Put("workspaces/:workspace/member-limit") changeMemberLimit(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
