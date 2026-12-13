@@ -737,12 +737,14 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
         assert.deepEqual((await history(peer)).files, [
           { id: shared.id, name: shared.filename },
         ]);
-        const download = (fileId, actor, threadId = channelId) =>
+        const download = (fileId, actor, threadId = channelId, sequence = 1) =>
           api(
             tenant +
               "/chat/threads/" +
               threadId +
-              "/messages/1/files/" +
+              "/messages/" +
+              sequence +
+              "/files/" +
               fileId,
             actor,
           );
@@ -791,6 +793,38 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
         assert.equal((await history(owner)).files, undefined);
         assert.equal((await history(peer)).files, undefined);
         assert.equal((await download(shared.id, peer)).status, 404);
+        const afterModeration = await send({
+          ...message,
+          id: randomUUID(),
+          files: [shared.id],
+        });
+        assert.deepEqual(await afterModeration.json(), { seq: 2 });
+        assert.equal(
+          (await download(shared.id, peer, channelId, 2)).status,
+          200,
+        );
+        assert.equal(
+          (
+            await api(shared.uri + "/content", owner, "PATCH", {
+              filename: shared.filename,
+              data: Buffer.from("Synthetic replacement bytes").toString(
+                "base64",
+              ),
+              revision: 1,
+              upload_id: randomUUID(),
+            })
+          ).status,
+          200,
+        );
+        assert.equal((await history(peer)).files, undefined);
+        assert.equal(
+          (await download(shared.id, peer, channelId, 2)).status,
+          404,
+        );
+        assert.equal(
+          await (await api(shared.uri, peer)).text(),
+          "Synthetic replacement bytes",
+        );
       },
     );
   }
