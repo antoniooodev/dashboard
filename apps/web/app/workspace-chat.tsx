@@ -20,6 +20,7 @@ import { PopoverButton } from "./menu";
 import { MentionPicker, type MentionRecipient } from "./mention-picker";
 import { FreshLogin } from "./project-team";
 import { ChatChannelRoster } from "./chat-channel-roster";
+import { ChatMessageModeration } from "./chat-message-moderation";
 
 type Conversation = {
   id: string;
@@ -44,6 +45,7 @@ type Message = {
   own: boolean;
   body: string;
   sent_at: string;
+  removed?: true;
   reactions?: Reaction[];
 };
 type ConversationPage = {
@@ -53,6 +55,7 @@ type ConversationPage = {
   > & {
     participants: string[];
     can_manage_channel?: boolean;
+    moderation_revision?: number;
   };
   messages: Message[];
   next: number | null;
@@ -623,6 +626,7 @@ function ConversationView({
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [following, setFollowing] = useState(true);
   const acknowledged = useRef(0);
+  const moderation = useRef(0);
   const pending = useRef<{ key: string; id: string } | null>(null);
   const timeline = useRef<HTMLDivElement>(null);
   const path = base + "/threads/" + thread;
@@ -641,6 +645,12 @@ function ConversationView({
     )
       .then((result) => {
         if (controller.signal.aborted) return;
+        const nextModeration = result.thread.moderation_revision ?? 0;
+        if (nextModeration !== moderation.current) {
+          moderation.current = nextModeration;
+          setOlder([]);
+          setBefore(undefined);
+        }
         setData(result);
       })
       .catch((reason) => {
@@ -717,6 +727,7 @@ function ConversationView({
   async function moreMessages() {
     const cursor = before === undefined ? data?.next : before;
     if (!cursor || paging) return;
+    const currentModeration = moderation.current;
     setPaging(true);
     try {
       const result = await request<ConversationPage>(
@@ -724,6 +735,13 @@ function ConversationView({
         undefined,
         chatPrefix,
       );
+      if (
+        currentModeration !== moderation.current ||
+        (result.thread.moderation_revision ?? 0) !== currentModeration
+      ) {
+        refresh();
+        return;
+      }
       setOlder((messages) => [
         ...messages,
         ...result.messages.filter(
@@ -826,6 +844,22 @@ function ConversationView({
     } finally {
       setReacting(null);
     }
+  }
+
+  function removeMessage(sequence: number) {
+    const remove = (entries: Message[]) =>
+      entries.map((entry) =>
+        entry.seq === sequence
+          ? { ...entry, body: "", removed: true as const, reactions: undefined }
+          : entry,
+      );
+    setOlder(remove);
+    setData(
+      (current) =>
+        current && { ...current, messages: remove(current.messages) },
+    );
+    timeline.current?.focus();
+    refresh();
   }
 
   const messageMap = new Map(
@@ -935,6 +969,7 @@ function ConversationView({
         className="chat-timeline"
         role="log"
         aria-label="Cronologia della conversazione"
+        tabIndex={-1}
         ref={timeline}
         onScroll={(event) => {
           const node = event.currentTarget;
@@ -981,71 +1016,82 @@ function ConversationView({
                     {format.format(new Date(message.sent_at))}
                   </time>
                 </div>
-                <p>{message.body}</p>
-                <div className="chat-reactions">
-                  {message.reactions
-                    ?.filter((reaction) => reaction.count > 0)
-                    .map((reaction) => {
-                      const type = reactionTypes[reaction.code];
-                      if (!type) return null;
-                      const Icon = type.icon;
-                      return (
-                        <button
-                          key={reaction.code}
-                          type="button"
-                          className="chat-reaction-chip"
-                          disabled={reacting !== null}
-                          aria-pressed={reaction.mine}
-                          aria-label={type.label + ": " + reaction.count}
-                          onClick={() => void react(message, reaction.code)}
+                <p>{message.removed ? "Messaggio rimosso" : message.body}</p>
+                {!message.removed && (
+                  <div className="chat-reactions">
+                    {message.reactions
+                      ?.filter((reaction) => reaction.count > 0)
+                      .map((reaction) => {
+                        const type = reactionTypes[reaction.code];
+                        if (!type) return null;
+                        const Icon = type.icon;
+                        return (
+                          <button
+                            key={reaction.code}
+                            type="button"
+                            className="chat-reaction-chip"
+                            disabled={reacting !== null}
+                            aria-pressed={reaction.mine}
+                            aria-label={type.label + ": " + reaction.count}
+                            onClick={() => void react(message, reaction.code)}
+                          >
+                            <Icon size={14} aria-hidden="true" />
+                            {reaction.count}
+                          </button>
+                        );
+                      })}
+                    <PopoverButton
+                      label={"Reazioni al messaggio " + message.seq}
+                      className="chat-react-trigger"
+                      placement="top-start"
+                      panelClassName="chat-react-panel"
+                      content={() => (
+                        <div
+                          className="toolbar"
+                          role="group"
+                          aria-label={`Aggiungi o rimuovi una reazione al messaggio ${message.seq}`}
                         >
-                          <Icon size={14} aria-hidden="true" />
-                          {reaction.count}
-                        </button>
-                      );
-                    })}
-                  <PopoverButton
-                    label={"Reazioni al messaggio " + message.seq}
-                    className="chat-react-trigger"
-                    placement="top-start"
-                    panelClassName="chat-react-panel"
-                    content={() => (
-                      <div
-                        className="toolbar"
-                        role="group"
-                        aria-label={`Aggiungi o rimuovi una reazione al messaggio ${message.seq}`}
-                      >
-                        {(Object.keys(reactionTypes) as ReactionCode[]).map(
-                          (code) => {
-                            const { icon: Icon, label } = reactionTypes[code];
-                            const reaction = message.reactions?.find(
-                              (item) => item.code === code,
-                            );
-                            return (
-                              <button
-                                key={code}
-                                type="button"
-                                className="secondary"
-                                disabled={reacting !== null}
-                                aria-pressed={reaction?.mine ?? false}
-                                onClick={() => void react(message, code)}
-                              >
-                                <Icon size={16} aria-hidden="true" />
-                                {label}
-                                {reaction ? ` (${reaction.count})` : ""}
-                              </button>
-                            );
-                          },
-                        )}
-                      </div>
+                          {(Object.keys(reactionTypes) as ReactionCode[]).map(
+                            (code) => {
+                              const { icon: Icon, label } = reactionTypes[code];
+                              const reaction = message.reactions?.find(
+                                (item) => item.code === code,
+                              );
+                              return (
+                                <button
+                                  key={code}
+                                  type="button"
+                                  className="secondary"
+                                  disabled={reacting !== null}
+                                  aria-pressed={reaction?.mine ?? false}
+                                  onClick={() => void react(message, code)}
+                                >
+                                  <Icon size={16} aria-hidden="true" />
+                                  {label}
+                                  {reaction ? ` (${reaction.count})` : ""}
+                                </button>
+                              );
+                            },
+                          )}
+                        </div>
+                      )}
+                    >
+                      <SmilePlus size={16} aria-hidden="true" />
+                      <span className="visually-hidden">
+                        {`Reazioni al messaggio ${message.seq}${count ? ` (${count})` : ""}`}
+                      </span>
+                    </PopoverButton>
+                    {data?.thread.can_manage_channel && (
+                      <ChatMessageModeration
+                        sequence={message.seq}
+                        path={path}
+                        prefix={chatPrefix}
+                        expire={expire}
+                        removed={() => removeMessage(message.seq)}
+                      />
                     )}
-                  >
-                    <SmilePlus size={16} aria-hidden="true" />
-                    <span className="visually-hidden">
-                      {`Reazioni al messaggio ${message.seq}${count ? ` (${count})` : ""}`}
-                    </span>
-                  </PopoverButton>
-                </div>
+                  </div>
+                )}
               </li>
             );
           })}

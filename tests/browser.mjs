@@ -303,6 +303,25 @@ try {
       .check();
     await channelForm.getByRole("button", { name: "Crea canale" }).click();
     await page.getByRole("heading", { name: "Canale sintetico" }).waitFor();
+    const channelMessage = "Testo da moderare nel canale";
+    await composer.fill(channelMessage);
+    await page.getByRole("button", { name: "Invia", exact: true }).click();
+    const message = page
+      .getByRole("listitem")
+      .filter({ hasText: channelMessage });
+    await message.getByRole("button", { name: "Modera messaggio 1" }).click();
+    const moderation = page.getByRole("dialog", {
+      name: "Rimuovi messaggio dal canale",
+    });
+    await checkAccessibility(page, "Private channel message moderation");
+    await moderation
+      .getByRole("button", { name: "Rimuovi dal canale" })
+      .click();
+    await page.getByText("Messaggio rimosso", { exact: true }).waitFor();
+    assert.equal(
+      await page.getByText(channelMessage, { exact: true }).count(),
+      0,
+    );
     await page
       .getByRole("button", { name: "Partecipanti", exact: true })
       .click();

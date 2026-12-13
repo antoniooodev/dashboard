@@ -51,6 +51,7 @@ async function checkDatabase() {
       AND has_function_privilege(current_user,'public.create_chat_channel(uuid,text,uuid,text,uuid[])','EXECUTE')
       AND has_function_privilege(current_user,'public.read_chat_channel_roster(uuid,text,uuid)','EXECUTE')
       AND has_function_privilege(current_user,'public.change_chat_channel_roster(uuid,text,uuid,uuid,boolean,integer)','EXECUTE')
+      AND has_function_privilege(current_user,'public.moderate_chat_channel_message(uuid,text,uuid,integer)','EXECUTE')
       AND has_function_privilege(current_user,'public.chat_event_revision(uuid,text)','EXECUTE')
       AND has_function_privilege(current_user,'public.set_chat_reaction(uuid,text,uuid,integer,text,boolean)','EXECUTE')
       AND has_function_privilege(current_user,'public.search_chat_mentions(uuid,text,uuid,text)','EXECUTE')
@@ -316,6 +317,21 @@ app.put(prefix + "/threads/:thread/reactions", async (req, res) => {
   );
   res.json({ reactions });
 });
+app.put(
+  prefix + "/threads/:thread/messages/:sequence/moderation",
+  async (req, res) => {
+    const { sequence } = req.params;
+    if (!/^[1-9]\d{0,9}$/.test(sequence) || Number(sequence) > 2147483647)
+      return res.sendStatus(400);
+    await chat(
+      req,
+      res,
+      "SELECT moderate_chat_channel_message($1,$2,$3,$4) AS result",
+      [req.params.thread, sequence],
+    );
+    res.status(204).end();
+  },
+);
 app.delete(prefix + "/threads/:thread/membership", async (req, res) => {
   await chat(req, res, "SELECT leave_chat_group($1,$2,$3) AS result", [
     req.params.thread,
