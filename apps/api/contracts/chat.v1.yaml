@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace chat
-  version: 1.3.0
+  version: 1.4.0
   description: Internal workspace messaging (SRS §16 phase 7, P1). Each route requires a live workspace session and enabled Chat.
 servers:
   - url: /api/chat/v1
@@ -117,6 +117,10 @@ paths:
                       is_group: { type: boolean }
                       is_channel: { const: true }
                       can_manage_channel: { type: boolean }
+                      moderation_revision:
+                        type: integer
+                        minimum: 0
+                        description: Current channel revision for cached history.
                       project_id: { type: [string, "null"], format: uuid }
                       participants:
                         type: array
@@ -247,6 +251,27 @@ paths:
                   seq: { type: integer, minimum: 1 }
         "409":
           { description: Retry content changed or no active recipient remains. }
+  /workspaces/{workspace}/threads/{thread}/messages/{sequence}/moderation:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+      - name: sequence
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1, maximum: 2147483647 }
+    put:
+      operationId: removePrivateChannelMessage
+      description: Requires the current private channel creator and recent MFA. Suppresses message text, search results, notices and reactions while retaining its position and audit metadata. Identical retries succeed without changing the audit record.
+      responses:
+        "204": { description: The message is removed from participant views. }
+        "400": { description: Invalid message sequence. }
+        "401": { description: A current session is required. }
+        "403": { description: Workspace or Chat unavailable. }
+        "404":
+          {
+            description: The channel or message is outside the moderation scope.,
+          }
+        "428": { description: Recent multifactor authentication required. }
   /workspaces/{workspace}/threads/{thread}/reactions:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -379,6 +404,11 @@ components:
         own: { type: boolean }
         body: { type: string }
         sent_at: { type: string, format: date-time }
+        removed:
+          {
+            const: true,
+            description: Moderated messages retain their sequence and return an empty body.,
+          }
         reactions:
           { type: array, items: { $ref: "#/components/schemas/Reaction" } }
     Reaction:

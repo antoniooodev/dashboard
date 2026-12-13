@@ -485,6 +485,89 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
         (await (await chat(channel, uninvited)).json()).messages[0].body,
         message.body,
       );
+      const flagged = {
+        id: randomUUID(),
+        body: "Synthetic channel moderation fixture",
+        mentions: [peer.id],
+      };
+      const sendFlagged = () =>
+        chat(channel + "/messages", channelOwner, "POST", flagged);
+      assert.deepEqual(await (await sendFlagged()).json(), { seq: 2 });
+      const reaction = { seq: 2, code: "like", enabled: true };
+      assert.equal(
+        (await chat(channel + "/reactions", peer, "PUT", reaction)).status,
+        200,
+      );
+      const { items: beforeModeration } = await (await api(inbox, peer)).json();
+      const notice = beforeModeration.find(
+        ({ resource_id, message_sequence }) =>
+          resource_id === id && message_sequence === 2,
+      );
+      assert.ok(notice);
+      assert.equal(
+        (await (await search(peer, flagged.body)).json()).items.length,
+        1,
+      );
+      const moderate = (actor = channelOwner, sequence = 2) =>
+        chat(channel + "/messages/" + sequence + "/moderation", actor, "PUT");
+      assert.equal((await moderate(peer)).status, 404);
+      assert.equal((await moderate(otherTenant)).status, 403);
+      assert.equal((await moderate(channelOwner, 31)).status, 404);
+      assert.equal((await moderate(channelOwner, 0)).status, 400);
+      await admin.query(
+        "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+        [channelOwner.id],
+      );
+      assert.equal((await moderate()).status, 428);
+      const refreshed = await api("auth/local/confirm", channelOwner, "POST");
+      assert.equal(refreshed.status, 204);
+      channelOwner.cookie = refreshed.headers.get("set-cookie").split(";")[0];
+      assert.deepEqual(
+        (await Promise.all([moderate(), moderate()])).map(
+          ({ status }) => status,
+        ),
+        [204, 204],
+      );
+      assert.deepEqual(await (await sendFlagged()).json(), { seq: 2 });
+      for (const actor of [channelOwner, peer, uninvited]) {
+        const moderated = await (await chat(channel, actor)).json();
+        assert.equal(moderated.thread.moderation_revision, 1);
+        assert.equal(moderated.messages[0].seq, 2);
+        assert.equal(moderated.messages[0].removed, true);
+        assert.equal(moderated.messages[0].body, "");
+        assert.equal(moderated.messages[0].reactions, undefined);
+        assert.deepEqual(
+          (await (await search(actor, flagged.body)).json()).items,
+          [],
+        );
+      }
+      const { items: afterModeration } = await (await api(inbox, peer)).json();
+      assert.ok(
+        !afterModeration.some(({ id: noticeId }) => noticeId === notice.id),
+      );
+      assert.equal(
+        (
+          await api(
+            "me/notifications/chat/" + notice.id + "/read?workspace=" + w,
+            peer,
+            "PUT",
+          )
+        ).status,
+        404,
+      );
+      assert.equal(
+        (await chat(channel + "/reactions", peer, "PUT", reaction)).status,
+        404,
+      );
+      assert.deepEqual(
+        (
+          await admin.query(
+            "SELECT moderated_by,moderated_at IS NOT NULL AS audited FROM chat_messages WHERE workspace_id=$1 AND thread_id=$2 AND seq=2",
+            [w, id],
+          )
+        ).rows,
+        [{ moderated_by: channelOwner.id, audited: true }],
+      );
       assert.equal((await update(peer.id, false, 0)).status, 409);
       assert.equal((await update(peer.id, false, 1)).status, 200);
       assert.equal((await chat(channel, peer)).status, 404);
