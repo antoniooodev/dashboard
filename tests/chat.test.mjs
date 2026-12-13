@@ -41,6 +41,9 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
   await assert.rejects(chatLogin.query("SELECT * FROM chat_messages"), {
     code: "42501",
   });
+  await assert.rejects(chatLogin.query("SELECT * FROM chat_message_files"), {
+    code: "42501",
+  });
   await assert.rejects(chatLogin.query("SELECT * FROM sessions"), {
     code: "42501",
   });
@@ -651,6 +654,146 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
       );
     },
   );
+  if (process.env.TEST_ATTACHMENTS === "1") {
+    await t.test(
+      "§5.9 · Chat file references require current conversation and Storage access",
+      async () => {
+        const tenant = "workspaces/" + w;
+        const channelId = randomUUID();
+        const channel = "/threads/" + channelId;
+        const created = await chat("/threads", owner, "POST", {
+          id: channelId,
+          title: "Synthetic attachment channel",
+          members: [peer.id],
+          is_channel: true,
+        });
+        assert.equal(created.status, 201);
+        async function file(scope, filename) {
+          const folder = tenant + "/storage/folders/" + randomUUID();
+          const access = {
+            name: "Synthetic files " + scope,
+            scope,
+            access_mode: "read",
+            revision: 0,
+          };
+          assert.equal((await api(folder, owner, "PUT", access)).status, 200);
+          const id = randomUUID();
+          const bytes = Buffer.from("Synthetic attachment for scoped Chat");
+          const uri = folder + "/files/" + id;
+          assert.equal(
+            (
+              await api(uri, owner, "PUT", {
+                filename,
+                data: bytes.toString("base64"),
+              })
+            ).status,
+            200,
+          );
+          return { id, filename, folder, access, uri, bytes };
+        }
+        const shared = await file("workspace", "synthetic-chat-shared.txt");
+        const personal = await file("personal", "synthetic-chat-personal.txt");
+        const options = (actor) =>
+          chat(channel + "/file-options?q=synthetic-chat", actor);
+        assert.deepEqual(
+          (await (await options(owner)).json()).items
+            .map(({ id }) => id)
+            .sort(),
+          [shared.id, personal.id].sort(),
+        );
+        assert.deepEqual(
+          (await (await options(peer)).json()).items.map(({ id }) => id),
+          [shared.id],
+        );
+        assert.equal((await options(uninvited)).status, 404);
+        assert.equal((await options(otherTenant)).status, 403);
+        const send = (payload) =>
+          chat(channel + "/messages", owner, "POST", payload);
+        const message = {
+          id: randomUUID(),
+          body: "Synthetic files in Chat",
+          files: [personal.id, shared.id],
+        };
+        assert.equal(
+          (await send({ ...message, files: [shared.id, shared.id] })).status,
+          400,
+        );
+        assert.equal(
+          (await send({ ...message, files: [randomUUID()] })).status,
+          404,
+        );
+        const sent = await Promise.all([
+          send(message),
+          send({ ...message, files: [...message.files].reverse() }),
+        ]);
+        assert.deepEqual(
+          await Promise.all(sent.map((response) => response.json())),
+          [{ seq: 1 }, { seq: 1 }],
+        );
+        assert.equal((await send({ ...message, files: [] })).status, 409);
+        const history = async (actor) =>
+          (await (await chat(channel, actor)).json()).messages[0];
+        assert.equal((await history(owner)).files.length, 2);
+        assert.deepEqual((await history(peer)).files, [
+          { id: shared.id, name: shared.filename },
+        ]);
+        const download = (fileId, actor, threadId = channelId) =>
+          api(
+            tenant +
+              "/chat/threads/" +
+              threadId +
+              "/messages/1/files/" +
+              fileId,
+            actor,
+          );
+        const received = await download(shared.id, peer);
+        assert.equal(received.status, 200);
+        assert.deepEqual(
+          Buffer.from(await received.arrayBuffer()),
+          shared.bytes,
+        );
+        assert.equal((await download(personal.id, peer)).status, 404);
+        assert.equal((await download(shared.id, uninvited)).status, 404);
+        assert.equal((await api(shared.uri, uninvited)).status, 200);
+        assert.equal((await download(shared.id, otherTenant)).status, 403);
+        assert.equal(
+          (await download(shared.id, peer, randomUUID())).status,
+          404,
+        );
+
+        assert.equal(
+          (
+            await api(shared.folder, owner, "PUT", {
+              ...shared.access,
+              scope: "personal",
+              revision: 1,
+            })
+          ).status,
+          200,
+        );
+        assert.equal((await history(peer)).files, undefined);
+        assert.equal((await download(shared.id, peer)).status, 404);
+        assert.deepEqual(await (await send(message)).json(), { seq: 1 });
+        assert.equal(
+          (
+            await api(shared.folder, owner, "PUT", {
+              ...shared.access,
+              revision: 2,
+            })
+          ).status,
+          200,
+        );
+        assert.equal((await download(shared.id, peer)).status, 200);
+        assert.equal(
+          (await chat(channel + "/messages/1/moderation", owner, "PUT")).status,
+          204,
+        );
+        assert.equal((await history(owner)).files, undefined);
+        assert.equal((await history(peer)).files, undefined);
+        assert.equal((await download(shared.id, peer)).status, 404);
+      },
+    );
+  }
   const group = await chat("/threads", owner, "POST", {
     id: randomUUID(),
     title: "Gruppo di prova",

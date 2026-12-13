@@ -1,11 +1,42 @@
 openapi: 3.1.0
 info:
   title: Forma workspace storage
-  version: 1.9.0
+  version: 1.10.0
   description: Workspace folders, scoped files, quota and retention under FILE-01 through FILE-05, WS-05 and ADM-05/06.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
 paths:
+  /workspaces/{workspace}/chat/threads/{thread}/messages/{sequence}/files/{file}:
+    parameters:
+      - name: workspace
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: thread
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: sequence
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      - name: file
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: downloadChatLibraryAttachment
+      description: Requires current workspace membership, Chat conversation access and Storage read permission on the exact attached file revision. Removal from Chat, trashing or replacing the Library file ends the attachment download.
+      responses:
+        "200":
+          description: The authorized file, delivered with attachment disposition.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { description: Current session required. }
+        "403": { description: Storage or workspace unavailable. }
+        "404":
+          { description: The exact attachment is unavailable to this viewer. }
   /workspaces/{workspace}/storage/folders:
     parameters:
       - {

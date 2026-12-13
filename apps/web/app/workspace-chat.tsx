@@ -21,6 +21,7 @@ import { MentionPicker, type MentionRecipient } from "./mention-picker";
 import { FreshLogin } from "./project-team";
 import { ChatChannelRoster } from "./chat-channel-roster";
 import { ChatMessageModeration } from "./chat-message-moderation";
+import { ChatFilePicker, type ChatFile } from "./chat-file-picker";
 
 type Conversation = {
   id: string;
@@ -47,6 +48,7 @@ type Message = {
   sent_at: string;
   removed?: true;
   reactions?: Reaction[];
+  files?: ChatFile[];
 };
 type ConversationPage = {
   thread: Pick<
@@ -84,6 +86,7 @@ export function WorkspaceChat({
   initialSequence,
   zone,
   expire,
+  storageEnabled,
   commands = [],
 }: {
   workspace: string;
@@ -91,6 +94,7 @@ export function WorkspaceChat({
   initialSequence?: number;
   zone: string;
   expire: () => void;
+  storageEnabled: boolean;
   commands?: ChatCommand[];
 }) {
   const [selected, setSelected] = useState(initialThread);
@@ -292,6 +296,7 @@ export function WorkspaceChat({
             expire={expire}
             back={() => setSelected("")}
             refresh={() => setRevision((value) => value + 1)}
+            storageEnabled={storageEnabled}
             commands={commands}
           />
         ) : (
@@ -584,6 +589,7 @@ function ConversationView({
   expire,
   back,
   refresh,
+  storageEnabled,
   commands,
 }: {
   base: string;
@@ -595,6 +601,7 @@ function ConversationView({
   expire: () => void;
   back: () => void;
   refresh: () => void;
+  storageEnabled: boolean;
   commands: ChatCommand[];
 }) {
   const [data, setData] = useState<ConversationPage | null>(null);
@@ -622,6 +629,7 @@ function ConversationView({
   }
   const [error, setError] = useState("");
   const [mentions, setMentions] = useState<MentionRecipient[]>([]);
+  const [files, setFiles] = useState<ChatFile[]>([]);
   const [busy, setBusy] = useState(false);
   const [paging, setPaging] = useState(false);
   const [reacting, setReacting] = useState<number | null>(null);
@@ -761,10 +769,11 @@ function ConversationView({
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    const body = draft.trim();
+    const sharedFiles = storageEnabled ? files.map(({ id }) => id).sort() : [];
+    const body = draft.trim() || (sharedFiles.length ? "Allegato" : "");
     if (!body || busy) return;
     const recipients = mentions.map(({ id }) => id).sort();
-    const key = JSON.stringify([body, recipients]);
+    const key = JSON.stringify([body, recipients, sharedFiles]);
     if (pending.current?.key !== key)
       pending.current = { key, id: crypto.randomUUID() };
     setBusy(true);
@@ -778,6 +787,7 @@ function ConversationView({
             id: pending.current.id,
             body,
             mentions: recipients,
+            files: sharedFiles,
           }),
         },
         chatPrefix,
@@ -785,6 +795,7 @@ function ConversationView({
       pending.current = null;
       setDraft("");
       setMentions([]);
+      setFiles([]);
       showLatest();
       refresh();
     } catch (reason) {
@@ -852,7 +863,13 @@ function ConversationView({
     const remove = (entries: Message[]) =>
       entries.map((entry) =>
         entry.seq === sequence
-          ? { ...entry, body: "", removed: true as const, reactions: undefined }
+          ? {
+              ...entry,
+              body: "",
+              removed: true as const,
+              reactions: undefined,
+              files: undefined,
+            }
           : entry,
       );
     setOlder(remove);
@@ -1019,6 +1036,31 @@ function ConversationView({
                   </time>
                 </div>
                 <p>{message.removed ? "Messaggio rimosso" : message.body}</p>
+                {storageEnabled && Boolean(message.files?.length) && (
+                  <div
+                    className="chat-message-files"
+                    role="group"
+                    aria-label="Allegati del messaggio"
+                  >
+                    {message.files?.map((file) => (
+                      <a
+                        key={file.id}
+                        href={
+                          "/api/v1/" +
+                          base +
+                          "/chat/threads/" +
+                          thread +
+                          "/messages/" +
+                          message.seq +
+                          "/files/" +
+                          file.id
+                        }
+                      >
+                        {file.name}
+                      </a>
+                    ))}
+                  </div>
+                )}
                 {!message.removed && (
                   <div className="chat-reactions">
                     {message.reactions
@@ -1180,10 +1222,22 @@ function ConversationView({
             disabled={busy}
             expire={expire}
           />
+          {storageEnabled && (
+            <ChatFilePicker
+              path={path}
+              prefix={chatPrefix}
+              selected={files}
+              changed={setFiles}
+              disabled={busy}
+              expire={expire}
+            />
+          )}
           <button
             className="primary"
             type="submit"
-            disabled={busy || !draft.trim()}
+            disabled={
+              busy || (!draft.trim() && (!storageEnabled || files.length === 0))
+            }
           >
             <Send size={17} aria-hidden="true" /> Invia
           </button>

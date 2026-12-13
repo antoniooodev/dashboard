@@ -691,6 +691,59 @@ export class TaskFilesController extends StoredFilesController {
     );
   }
 }
+@Controller(
+  "workspaces/:workspace/chat/threads/:thread/messages/:sequence/files",
+)
+export class ChatFileDownloadController {
+  @Get(":id") async download(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("thread", ParseUUIDPipe) thread: string,
+    @Param("sequence", ParseIntPipe) sequence: number,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    if (sequence < 1 || sequence > 2147483647) throw new BadRequestException();
+    const file = await inWorkspace(
+      session(req),
+      workspace,
+      "storage",
+      async (db) => {
+        const { rows } = await db
+          .query<{
+            folder_id: string;
+            object_id: string;
+            filename: string;
+            digest: string;
+          }>("SELECT * FROM chat_attachment_download($1,$2,$3,$4)", [
+            workspace,
+            thread,
+            sequence,
+            id,
+          ])
+          .catch((error: unknown) => {
+            if (
+              error instanceof Error &&
+              "code" in error &&
+              error.code === "PT404"
+            )
+              throw new NotFoundException();
+            throw error;
+          });
+        const row = rows[0];
+        if (!row) throw new NotFoundException();
+        return readFileObject(
+          [workspace, "folders", row.folder_id, row.object_id]
+            .join("/")
+            .toLowerCase(),
+          row,
+        );
+      },
+    );
+    sendDownload(res, file);
+  }
+}
+
 @Controller("workspaces/:workspace/storage/folders/:page/files")
 export class FolderFilesController extends StoredFilesController {
   readonly module = "storage";

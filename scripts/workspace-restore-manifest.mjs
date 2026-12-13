@@ -9,6 +9,7 @@ const protectedWorkspaceTables = [
   "calendar_workspace_availability_sharing",
   "chat_channel_membership_events",
   "chat_channels",
+  "chat_message_files",
   "chat_messages",
   "chat_message_mentions",
   "chat_participants",

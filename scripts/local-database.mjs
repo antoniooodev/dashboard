@@ -502,7 +502,9 @@ export async function startLocalDatabase(
           create_chat_channel(uuid,text,uuid,text,uuid[]),list_chat_with_channels(uuid,text,uuid),
           read_chat_with_channel(uuid,text,uuid,integer),read_chat_channel_roster(uuid,text,uuid),
           change_chat_channel_roster(uuid,text,uuid,uuid,boolean,integer),
-          moderate_chat_channel_message(uuid,text,uuid,integer)
+          moderate_chat_channel_message(uuid,text,uuid,integer),
+          read_chat_with_files(uuid,text,uuid,integer),chat_file_option(uuid,text,uuid,text),
+          send_chat_message_with_files(uuid,text,uuid,uuid,text,uuid[],uuid[])
           TO local_chat_service
       `);
       const { rowCount: provision } = await db.query(

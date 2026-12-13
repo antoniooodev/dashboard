@@ -2256,6 +2256,7 @@ export default function Dashboard() {
               workspace={workspace}
               initialThread={chatThread?.id ?? ""}
               initialSequence={chatThread?.sequence}
+              storageEnabled={data.modules.storage}
               zone={profile?.timezone ?? "UTC"}
               expire={expire}
               commands={[

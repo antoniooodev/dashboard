@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace chat
-  version: 1.5.0
+  version: 1.6.0
   description: Internal workspace messaging (SRS §16 phase 7, P1). Each route requires a live workspace session and enabled Chat.
 servers:
   - url: /api/chat/v1
@@ -212,13 +212,47 @@ paths:
         "401": { description: Invalid session. }
         "403": { description: Workspace or Chat unavailable. }
         "404": { description: Conversation unavailable. }
+  /workspaces/{workspace}/threads/{thread}/file-options:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    get:
+      operationId: findChatAttachmentFiles
+      description: Finds current published files that the active conversation participant can already read in the workspace Library.
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        "200":
+          description: Up to 15 accessible file choices.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 15
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/MessageFile"
+                        - type: object
+                          required: [folder]
+                          properties:
+                            folder: { type: string }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Chat unavailable. }
+        "404": { description: Conversation unavailable. }
   /workspaces/{workspace}/threads/{thread}/messages:
     parameters:
       - $ref: "#/components/parameters/workspace"
       - $ref: "#/components/parameters/thread"
     post:
       operationId: sendChatMessage
-      description: Sends text and optionally mentions current conversation members. Each recipient sees their own mention in the workspace inbox.
+      description: Sends text with optional mentions and references to existing Library files. References bind to the revision at send time. Each viewer's current Storage permissions govern attachment visibility and downloads.
       requestBody:
         required: true
         content:
@@ -239,6 +273,11 @@ paths:
                   maxItems: 10
                   uniqueItems: true
                   items: { type: string, format: uuid }
+                files:
+                  type: array
+                  maxItems: 5
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
       responses:
         "201":
           description: Stored message sequence. Retrying the same send returns the original sequence.
@@ -251,6 +290,8 @@ paths:
                   seq: { type: integer, minimum: 1 }
         "409":
           { description: Retry content changed or no active recipient remains. }
+        "404":
+          { description: A requested file or the conversation is unavailable. }
         "429":
           description: The author has sent 30 new messages in this workspace within 30 seconds. An identical retry is exempt.
           headers:
@@ -374,6 +415,12 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    MessageFile:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
     ChannelRoster:
       type: object
       required: [revision, items]
@@ -416,6 +463,11 @@ components:
           }
         reactions:
           { type: array, items: { $ref: "#/components/schemas/Reaction" } }
+        files:
+          type: array
+          maxItems: 5
+          description: Current visible file revisions. Use the Chat attachment download in the Core Storage API.
+          items: { $ref: "#/components/schemas/MessageFile" }
     Reaction:
       type: object
       required: [code, count, mine]

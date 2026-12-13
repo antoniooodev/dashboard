@@ -1403,6 +1403,38 @@ try {
       await recipient.close();
     }
     await page.keyboard.press("Escape");
+    if (await chat.count()) {
+      await chat.click();
+      await page
+        .getByRole("complementary", { name: "Conversazioni" })
+        .getByRole("button", { name: /Operations hub/ })
+        .click();
+      await page
+        .getByText("Allega dalla libreria", { exact: true })
+        .press("Enter");
+      await page
+        .getByRole("searchbox", { name: "Cerca file da allegare" })
+        .fill("guida.md");
+      await page
+        .getByRole("button", { name: "Allega guida.md", exact: true })
+        .click();
+      await checkAccessibility(page, "Chat Library file picker");
+      const caption = "Allegato dalla libreria sintetica";
+      await page
+        .getByRole("textbox", { name: "Scrivi un messaggio" })
+        .fill(caption);
+      await page.getByRole("button", { name: "Invia", exact: true }).click();
+      const item = page
+        .getByRole("log", { name: "Cronologia della conversazione" })
+        .getByRole("listitem")
+        .filter({ hasText: caption });
+      const downloaded = page.waitForEvent("download");
+      await item.getByRole("link", { name: "guida.md", exact: true }).click();
+      assert.equal(
+        await readFile(await (await downloaded).path(), "utf8"),
+        "# Verbena sintetica",
+      );
+    }
   }
   await nav.getByRole("button", { name: "Panoramica", exact: true }).click();
   await page.getByRole("button", { name: "Nuova nota", exact: true }).click();

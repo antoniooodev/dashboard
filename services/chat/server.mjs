@@ -46,8 +46,9 @@ async function checkDatabase() {
       AND NOT has_table_privilege(current_user,'public.chat_message_mentions','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_channels','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_channel_membership_events','SELECT,INSERT,UPDATE,DELETE')
+      AND NOT has_table_privilege(current_user,'public.chat_message_files','SELECT,INSERT,UPDATE,DELETE')
       AND has_function_privilege(current_user,'public.list_chat_with_channels(uuid,text,uuid)','EXECUTE')
-      AND has_function_privilege(current_user,'public.read_chat_with_channel(uuid,text,uuid,integer)','EXECUTE')
+      AND has_function_privilege(current_user,'public.read_chat_with_files(uuid,text,uuid,integer)','EXECUTE')
       AND has_function_privilege(current_user,'public.create_chat_channel(uuid,text,uuid,text,uuid[])','EXECUTE')
       AND has_function_privilege(current_user,'public.read_chat_channel_roster(uuid,text,uuid)','EXECUTE')
       AND has_function_privilege(current_user,'public.change_chat_channel_roster(uuid,text,uuid,uuid,boolean,integer)','EXECUTE')
@@ -55,7 +56,8 @@ async function checkDatabase() {
       AND has_function_privilege(current_user,'public.chat_event_revision(uuid,text)','EXECUTE')
       AND has_function_privilege(current_user,'public.set_chat_reaction(uuid,text,uuid,integer,text,boolean)','EXECUTE')
       AND has_function_privilege(current_user,'public.search_chat_mentions(uuid,text,uuid,text)','EXECUTE')
-      AND has_function_privilege(current_user,'public.send_chat_message_with_mentions(uuid,text,uuid,uuid,text,uuid[])','EXECUTE') AS allowed
+      AND has_function_privilege(current_user,'public.chat_file_option(uuid,text,uuid,text)','EXECUTE')
+      AND has_function_privilege(current_user,'public.send_chat_message_with_files(uuid,text,uuid,uuid,text,uuid[],uuid[])','EXECUTE') AS allowed
     FROM pg_roles WHERE rolname=current_user`);
   if (!role?.allowed)
     throw new Error("A restricted Chat database role is required.");
@@ -207,7 +209,7 @@ app.get(prefix + "/threads/:thread", async (req, res) => {
   const { thread, messages } = await chat(
     req,
     res,
-    "SELECT read_chat_with_channel($1,$2,$3,$4) AS result",
+    "SELECT read_chat_with_files($1,$2,$3,$4) AS result",
     [req.params.thread, before ?? null],
   );
   res.json({
@@ -266,8 +268,26 @@ app.get(prefix + "/threads/:thread/mention-options", async (req, res) => {
     ),
   });
 });
+app.get(prefix + "/threads/:thread/file-options", async (req, res) => {
+  const search = req.query.q;
+  if (
+    typeof search !== "string" ||
+    !search.trim() ||
+    search.length > 100 ||
+    search.includes("\0")
+  )
+    return res.sendStatus(400);
+  res.json({
+    items: await chat(
+      req,
+      res,
+      "SELECT chat_file_option($1,$2,$3,$4) AS result",
+      [req.params.thread, search.trim()],
+    ),
+  });
+});
 app.post(prefix + "/threads/:thread/messages", async (req, res) => {
-  const { id, body, mentions = [] } = req.body ?? {};
+  const { id, body, mentions = [], files = [] } = req.body ?? {};
   if (
     typeof id !== "string" ||
     !uuid.test(id) ||
@@ -279,14 +299,17 @@ app.post(prefix + "/threads/:thread/messages", async (req, res) => {
     mentions.length > 10 ||
     mentions.some(
       (recipient) => typeof recipient !== "string" || !uuid.test(recipient),
-    )
+    ) ||
+    !Array.isArray(files) ||
+    files.length > 5 ||
+    files.some((file) => typeof file !== "string" || !uuid.test(file))
   )
     return res.sendStatus(400);
   const seq = await chat(
     req,
     res,
-    "SELECT send_chat_message_with_mentions($1,$2,$3,$4,$5,$6) AS result",
-    [req.params.thread, id, body.trim(), mentions],
+    "SELECT send_chat_message_with_files($1,$2,$3,$4,$5,$6,$7) AS result",
+    [req.params.thread, id, body.trim(), mentions, files],
   );
   res.status(201).json({ seq });
 });
