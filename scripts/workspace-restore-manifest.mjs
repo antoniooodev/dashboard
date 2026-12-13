@@ -15,6 +15,7 @@ const protectedWorkspaceTables = [
   "chat_reactions",
   "chat_threads",
   "finance_allowed_currencies",
+  "finance_approval_tier_revisions",
   "finance_approver_delegations",
   "finance_budget_enforcement_revisions",
   "finance_budget_revisions",
