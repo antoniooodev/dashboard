@@ -270,6 +270,38 @@
       inset 0 1px 0 rgb(255 255 255 / 0.06), 0 24px 56px -16px rgb(0 0 0 / 0.8);
   }
 
+  .shell[data-workspace-accent="blue"] {
+    --color-accent: #1d4ed8;
+    --color-accent-hover: #1e40af;
+    --color-accent-text: #1e40af;
+    --color-accent-soft: #dbeafe;
+    --color-accent-ring: rgb(29 78 216 / 0.26);
+  }
+
+  .shell[data-workspace-accent="teal"] {
+    --color-accent: #0f766e;
+    --color-accent-hover: #115e59;
+    --color-accent-text: #115e59;
+    --color-accent-soft: #ccfbf1;
+    --color-accent-ring: rgb(15 118 110 / 0.26);
+  }
+
+  :root[data-theme="dark"] .shell[data-workspace-accent="blue"] {
+    --color-accent: #93c5fd;
+    --color-accent-hover: #bfdbfe;
+    --color-accent-text: #bfdbfe;
+    --color-accent-soft: #172554;
+    --color-accent-ring: rgb(147 197 253 / 0.3);
+  }
+
+  :root[data-theme="dark"] .shell[data-workspace-accent="teal"] {
+    --color-accent: #5eead4;
+    --color-accent-hover: #99f6e4;
+    --color-accent-text: #99f6e4;
+    --color-accent-soft: #134e4a;
+    --color-accent-ring: rgb(94 234 212 / 0.3);
+  }
+
   @media (pointer: coarse) {
     :root {
       --control-h: 40px;

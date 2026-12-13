@@ -7,6 +7,7 @@ import { FreshLogin } from "./project-team";
 import { WorkspaceHoldingAssignment } from "./workspace-holding-assignment";
 import { WorkspaceConfigurationClone } from "./workspace-configuration-clone";
 import { WorkspaceMemberLimit } from "./workspace-member-limit";
+import { WorkspaceBrandingSettings } from "./workspace-branding";
 import { HoldingResourceReport } from "./holding-resource-report";
 import { WorkspaceServiceCredentials } from "./workspace-service-credentials";
 
@@ -438,6 +439,12 @@ export function PlatformLifecycleConsole({
             )}
             {editing && data.can_manage_member_limits && (
               <WorkspaceMemberLimit key={editing.id} workspace={editing.id} />
+            )}
+            {editing && data.can_manage_member_limits && (
+              <WorkspaceBrandingSettings
+                key={editing.id + "/branding"}
+                workspace={editing.id}
+              />
             )}
             {editing?.state === "active" && data.can_manage_member_limits && (
               <WorkspaceServiceCredentials

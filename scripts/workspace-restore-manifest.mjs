@@ -80,6 +80,7 @@ const protectedWorkspaceTables = [
   "workspace_invitations",
   "workspace_lifecycle_events",
   "workspace_member_directory_readers",
+  "workspace_branding_revisions",
   "workspace_member_limit_events",
   "workspace_membership_audit_readers",
   "workspace_membership_lifecycle_grants",

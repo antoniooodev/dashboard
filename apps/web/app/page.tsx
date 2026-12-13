@@ -1292,7 +1292,10 @@ export default function Dashboard() {
     </>
   );
   return (
-    <div className="shell">
+    <div
+      className="shell"
+      data-workspace-accent={data?.branding?.palette ?? undefined}
+    >
       <a className="skip-link" href="#main-content">
         Vai al contenuto
       </a>
@@ -1325,8 +1328,8 @@ export default function Dashboard() {
           )}
         </Brand>
         <div className="workspace">
-          <span className="workspace-avatar">
-            {active?.name.charAt(0) || "W"}
+          <span className="workspace-avatar" aria-hidden="true">
+            {data?.branding?.monogram ?? (active?.name.charAt(0) || "W")}
           </span>
           <div>
             <small>Workspace</small>

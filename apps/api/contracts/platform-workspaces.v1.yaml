@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma platform workspace and holding lifecycle
-  version: 1.6.0
+  version: 1.7.0
   description: Delegated workspace and holding operations under WS-01, WS-02, WS-06, OWN-01, OWN-05, OWN-06, AUTH-08 and SEC-07.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
@@ -128,6 +128,30 @@ paths:
         "409": { description: The expected limit revision is stale. }
         "422":
           { description: The requested limit is lower than the occupied seats. }
+        default: { $ref: "#/components/responses/Rejected" }
+  /platform/workspaces/{workspace}/branding:
+    parameters:
+      - name: workspace
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: readWorkspaceBranding
+      description: Requires current platform ownership, an active operator grant on the exact workspace and recent MFA.
+      responses:
+        "200": { $ref: "#/components/responses/WorkspaceBranding" }
+        default: { $ref: "#/components/responses/Rejected" }
+    put:
+      operationId: changeWorkspaceBranding
+      description: Saves the next WS-07 appearance revision after the same authority checks. Null restores the default for that field. Identical retries return the saved state.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceBranding" }
+      responses:
+        "200": { $ref: "#/components/responses/WorkspaceBranding" }
+        "409": { description: The branding revision is stale. }
         default: { $ref: "#/components/responses/Rejected" }
   /platform/workspaces/{workspace}/clone:
     parameters:
@@ -459,6 +483,11 @@ components:
                       id: { type: string, format: uuid }
                       name: { $ref: "#/components/schemas/Name" }
                       state: { $ref: "#/components/schemas/State" }
+    WorkspaceBranding:
+      description: The current workspace appearance.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/WorkspaceBranding" }
     WorkspaceMemberLimit:
       description: Configured member limit, occupied seats and current revision.
       content:
@@ -473,6 +502,13 @@ components:
     Rejected:
       description: Invalid input (400), inactive session (401), missing or expired delegation (403), conflict (409), unavailable state transition (422), or recent MFA required (428).
   schemas:
+    WorkspaceBranding:
+      type: object
+      required: [revision, palette, monogram]
+      properties:
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
+        palette: { enum: [null, iris, blue, teal] }
+        monogram: { type: [string, "null"], pattern: "^[A-Z0-9]{1,3}$" }
     ConfigurationSections:
       type: array
       minItems: 1
