@@ -177,10 +177,15 @@ export async function verifyMemberOffboardingBrowser(
     await checkAccessibility(ownerPage, "Mobile workspace appearance editor");
     const branded = await context.newPage();
     try {
+      await branded.emulateMedia({ colorScheme: "light" });
       await branded.goto(origin + "/?w=" + workspace);
       const shell = branded.locator('.shell[data-workspace-accent="teal"]');
       await shell.waitFor();
       assert.equal(await shell.locator(".workspace-avatar").innerText(), "ATX");
+      assert.equal(
+        await branded.locator("html").getAttribute("data-theme"),
+        "light",
+      );
       await checkAccessibility(branded, "Workspace palette in light theme");
       const previousTheme = await branded.evaluate(() =>
         localStorage.getItem("theme"),

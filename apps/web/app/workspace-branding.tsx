@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, request, type WorkspaceBranding } from "./model";
 import { FreshLogin } from "./project-team";
 
@@ -21,6 +21,8 @@ export function WorkspaceBrandingSettings({
   const [notice, setNotice] = useState("");
   const [attempt, setAttempt] = useState(0);
   const scope = useRef<AbortController>(null);
+  const paletteLabel = useId();
+  const monogramHelp = useId();
   const path = "platform/workspaces/" + workspace + "/branding";
 
   function apply(value: Settings) {
@@ -107,7 +109,7 @@ export function WorkspaceBrandingSettings({
           <label>
             Monogramma
             <input
-              aria-describedby="workspace-monogram-help"
+              aria-describedby={monogramHelp}
               maxLength={3}
               pattern="[A-Z0-9]{1,3}"
               value={monogram}
@@ -116,13 +118,14 @@ export function WorkspaceBrandingSettings({
               }
             />
           </label>
-          <small id="workspace-monogram-help">
+          <small id={monogramHelp}>
             Fino a tre lettere o cifre. Lascia vuoto per usare l’iniziale del
             workspace.
           </small>
           <label>
-            Colore
+            <span id={paletteLabel}>Colore</span>
             <select
+              aria-labelledby={paletteLabel}
               value={palette}
               onChange={(event) => setPalette(event.target.value)}
             >
