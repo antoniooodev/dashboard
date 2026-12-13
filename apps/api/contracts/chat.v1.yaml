@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace chat
-  version: 1.4.0
+  version: 1.5.0
   description: Internal workspace messaging (SRS §16 phase 7, P1). Each route requires a live workspace session and enabled Chat.
 servers:
   - url: /api/chat/v1
@@ -251,6 +251,11 @@ paths:
                   seq: { type: integer, minimum: 1 }
         "409":
           { description: Retry content changed or no active recipient remains. }
+        "429":
+          description: The author has sent 30 new messages in this workspace within 30 seconds. An identical retry is exempt.
+          headers:
+            Retry-After:
+              schema: { type: integer, const: 30 }
   /workspaces/{workspace}/threads/{thread}/messages/{sequence}/moderation:
     parameters:
       - $ref: "#/components/parameters/workspace"

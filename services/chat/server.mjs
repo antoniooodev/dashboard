@@ -73,6 +73,7 @@ const errors = {
   PT404: 404,
   PT409: 409,
   PT428: 428,
+  PT429: 429,
 };
 app.disable("x-powered-by");
 app.use((_req, res, next) => {
@@ -382,6 +383,7 @@ app.use((error, _req, res, _next) => {
     errors[error.code] ??
     (error.status === 413 ? 413 : error.status === 400 ? 400 : 503);
   if (status === 503) console.warn("Chat request could not be completed.");
+  if (status === 429 && !res.headersSent) res.set("Retry-After", "30");
   if (!res.headersSent) res.status(status).json({ status });
 });
 const server = app.listen(port, "127.0.0.1");

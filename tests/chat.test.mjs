@@ -592,6 +592,65 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
       );
     },
   );
+  await t.test(
+    "§5.9 · Chat throttles concurrent sends across threads without consuming retry receipts",
+    async () => {
+      const sender = await signIn();
+      await admin.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+        [w, sender.id],
+      );
+      const chats = await Promise.all(
+        [peer, uninvited].map(async (participant) => {
+          const response = await chat("/threads", sender, "POST", {
+            id: randomUUID(),
+            members: [participant.id],
+          });
+          assert.equal(response.status, 201);
+          return "/threads/" + (await response.json()).id + "/messages";
+        }),
+      );
+      const first = { id: randomUUID(), body: "Synthetic rate-limit retry" };
+      assert.deepEqual(
+        await (await chat(chats[0], sender, "POST", first)).json(),
+        { seq: 1 },
+      );
+      const outcomes = await Promise.all(
+        Array.from({ length: 30 }, (_, offset) => {
+          const command = {
+            id: randomUUID(),
+            body: "Synthetic rate-limit message " + offset,
+          };
+          return chat(chats[offset % 2], sender, "POST", command);
+        }),
+      );
+      assert.equal(outcomes.filter(({ status }) => status === 201).length, 29);
+      const throttled = outcomes.filter(({ status }) => status === 429);
+      assert.equal(throttled.length, 1);
+      assert.equal(throttled[0].headers.get("retry-after"), "30");
+      const retry = await chat(chats[0], sender, "POST", first);
+      assert.equal(retry.status, 201);
+      assert.deepEqual(await retry.json(), { seq: 1 });
+      const reply = await chat(chats[0], peer, "POST", {
+        id: randomUUID(),
+        body: "Independent sender",
+      });
+      assert.equal(reply.status, 201);
+      await admin.query(
+        "UPDATE chat_messages SET sent_at=clock_timestamp()-interval '31 seconds' WHERE workspace_id=$1 AND author_id=$2",
+        [w, sender.id],
+      );
+      assert.equal(
+        (
+          await chat(chats[0], sender, "POST", {
+            id: randomUUID(),
+            body: "Allowed after window",
+          })
+        ).status,
+        201,
+      );
+    },
+  );
   const group = await chat("/threads", owner, "POST", {
     id: randomUUID(),
     title: "Gruppo di prova",

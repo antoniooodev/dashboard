@@ -64,6 +64,8 @@ type ThreadList = { items: Conversation[]; next: string | null };
 const chatPrefix = "/api/chat/v1/";
 
 function messageError(error: unknown) {
+  if (error instanceof ApiError && error.status === 429)
+    return "Hai inviato molti messaggi in poco tempo. Riprova tra 30 secondi.";
   return error instanceof ApiError && error.status === 409
     ? "Controlla che la conversazione abbia ancora un destinatario attivo."
     : "Impossibile completare l’operazione. Riprova.";
