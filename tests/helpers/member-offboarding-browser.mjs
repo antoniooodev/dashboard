@@ -198,6 +198,39 @@ export async function verifyMemberOffboardingBrowser(
         "dark",
       );
       await checkAccessibility(branded, "Workspace palette in dark theme");
+      if (process.env.TEST_ATTACHMENTS === "1") {
+        const logoEditor = appearance.getByRole("form", {
+          name: "Logo del workspace",
+        });
+        await logoEditor.getByLabel("File PNG").setInputFiles({
+          name: "logo-sintetico.png",
+          mimeType: "image/png",
+          buffer: Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC",
+            "base64",
+          ),
+        });
+        await logoEditor.getByRole("button", { name: "Carica logo" }).click();
+        await logoEditor
+          .getByText("Logo del workspace aggiornato.", { exact: true })
+          .waitFor();
+        await branded.reload();
+        const image = shell.locator(".workspace-avatar img");
+        await image.waitFor();
+        assert.equal(
+          await image.evaluate((img) =>
+            img.decode().then(() => img.naturalWidth),
+          ),
+          1,
+        );
+        await logoEditor.getByRole("button", { name: "Rimuovi logo" }).click();
+        await logoEditor.getByText("Logo rimosso.", { exact: true }).waitFor();
+        await branded.reload();
+        await shell
+          .locator(".workspace-avatar")
+          .getByText("ATX", { exact: true })
+          .waitFor();
+      }
       await branded.evaluate((theme) => {
         if (theme === null) localStorage.removeItem("theme");
         else localStorage.setItem("theme", theme);

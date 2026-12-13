@@ -220,6 +220,7 @@ export type DashboardLayout = { widgets: DashboardWidget[]; revision: number };
 export type WorkspaceBranding = {
   palette: "iris" | "blue" | "teal" | null;
   monogram: string | null;
+  logo_revision?: number;
 };
 
 export interface Overview {

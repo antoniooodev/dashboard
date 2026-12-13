@@ -12,6 +12,7 @@ import {
   Patch,
   Post,
   Req,
+  StreamableFile,
   Query,
   UnprocessableEntityException,
 } from "@nestjs/common";
@@ -35,6 +36,25 @@ const defaultWidgets = ["activity", "events", "tasks", "deadlines", "projects"];
 
 @Controller("workspaces/:workspace")
 export class DashboardController {
+  @Get("branding/logo") workspaceLogo(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return inWorkspace(session(req), workspace, "overview", async (db) => {
+      const {
+        rows: [{ bytes }],
+      } = await db.query<{ bytes: Buffer | null }>(
+        "SELECT workspace_logo($1) AS bytes",
+        [workspace],
+      );
+      if (!bytes) throw new NotFoundException();
+      return new StreamableFile(bytes, {
+        type: "image/png",
+        length: bytes.length,
+      });
+    });
+  }
+
   @Put("overview/layout") saveLayout(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,

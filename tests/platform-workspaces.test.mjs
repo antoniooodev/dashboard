@@ -1312,6 +1312,71 @@ test("WS-01, OWN-01 and AUTH-08 · scoped workspace lifecycle preserves independ
         runtime.query("SELECT * FROM workspace_branding_revisions"),
         { code: "42501" },
       );
+      const upload = (revision, png, actor = admin) =>
+        api(path + "/logo", actor, "PUT", { revision, png });
+      const asset = entry + "/branding/logo";
+      const png =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC";
+      assert.deepEqual(await result(api(path + "/logo", admin)), {
+        revision: 0,
+        has_logo: false,
+      });
+      await result(api(asset, member), 404);
+      await result(upload(0, png, operator), 403);
+      await result(upload(0, "aW52YWxpZA=="), 400);
+      await result(
+        api(platform + "/" + alternate.id + "/branding/logo", admin),
+        403,
+      );
+      if (process.env.TEST_ATTACHMENTS === "1") {
+        const published = { revision: 1, has_logo: true };
+        assert.deepEqual(
+          await Promise.all([result(upload(0, png)), result(upload(0, png))]),
+          [published, published],
+        );
+        assert.equal(
+          (await result(api(entry + "/overview", member))).branding
+            .logo_revision,
+          1,
+        );
+        const delivered = await api(asset, member);
+        assert.equal(delivered.status, 200);
+        assert.equal(delivered.headers.get("content-type"), "image/png");
+        assert.equal(
+          delivered.headers.get("cache-control"),
+          "private, no-store",
+        );
+        assert.equal(
+          Buffer.from(await delivered.arrayBuffer()).toString("base64"),
+          png,
+        );
+        await result(api(asset, reader), 403);
+        await result(
+          api("workspaces/" + alternate.id + "/branding/logo", member),
+          404,
+        );
+        await result(upload(0, null), 409);
+        assert.deepEqual(await result(upload(1, null)), {
+          revision: 2,
+          has_logo: false,
+        });
+        await result(api(asset, member), 404);
+        assert.deepEqual(
+          (
+            await owner.query(
+              "SELECT has_logo FROM workspace_logo_events WHERE workspace_id=$1 ORDER BY revision",
+              [target.id],
+            )
+          ).rows,
+          [{ has_logo: true }, { has_logo: false }],
+        );
+      } else {
+        await result(upload(0, png), 503);
+      }
+      await assert.rejects(
+        runtime.query("SELECT * FROM workspace_logo_assets"),
+        { code: "42501" },
+      );
     },
   );
 });

@@ -79,6 +79,8 @@ async function pageAccess(
     ).rowCount,
   );
 }
+export { scan as scanAttachment };
+
 async function scan(bytes: Buffer) {
   return new Promise<void>((resolve, reject) => {
     const socket = createConnection({

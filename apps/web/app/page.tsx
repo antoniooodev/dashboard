@@ -1329,7 +1329,21 @@ export default function Dashboard() {
         </Brand>
         <div className="workspace">
           <span className="workspace-avatar" aria-hidden="true">
-            {data?.branding?.monogram ?? (active?.name.charAt(0) || "W")}
+            {data?.branding?.logo_revision ? (
+              <img
+                src={
+                  "/api/v1/workspaces/" +
+                  workspace +
+                  "/branding/logo?v=" +
+                  data.branding.logo_revision
+                }
+                width={32}
+                height={32}
+                alt=""
+              />
+            ) : (
+              (data?.branding?.monogram ?? (active?.name.charAt(0) || "W"))
+            )}
           </span>
           <div>
             <small>Workspace</small>

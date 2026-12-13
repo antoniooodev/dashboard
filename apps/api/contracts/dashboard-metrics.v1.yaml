@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma dashboard metrics
-  version: 1.8.0
+  version: 1.9.0
   description: Workspace indicators, personal widget layouts and task activity reports for DASH-01 and DASH-03–05.
 servers:
   - url: /api/v1
@@ -34,6 +34,7 @@ paths:
                       palette: { enum: [null, iris, blue, teal] }
                       monogram:
                         { type: [string, "null"], pattern: "^[A-Z0-9]{1,3}$" }
+                      logo_revision: { type: integer, minimum: 1 }
                   taskWorkflow:
                     description: Current TASK-08 workflow when the Tasks module is enabled.
                     allOf:
@@ -111,6 +112,21 @@ paths:
         "400": { description: Invalid workspace ID. }
         "401": { description: Invalid session. }
         "403": { description: Workspace unavailable to the caller. }
+  /workspaces/{workspace}/branding/logo:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: readPublishedWorkspaceLogo
+      description: Serves the current logo only to active members of the selected workspace.
+      responses:
+        "200":
+          description: The scanned PNG.
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        "401": { description: Authentication required. }
+        "403": { description: Active workspace membership required. }
+        "404": { description: No current logo. }
   /workspaces/{workspace}/overview/layout:
     parameters:
       - $ref: "#/components/parameters/Workspace"
