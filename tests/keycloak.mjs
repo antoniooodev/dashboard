@@ -779,6 +779,19 @@ try {
       ],
       authenticationFlows: [
         {
+          alias: "Forma passkey sign-in",
+          providerId: "basic-flow",
+          topLevel: true,
+          builtIn: false,
+          authenticationExecutions: [
+            {
+              authenticator: "webauthn-authenticator-passwordless",
+              requirement: "REQUIRED",
+              priority: 10,
+            },
+          ],
+        },
+        {
           alias: "Forma password recovery",
           providerId: "basic-flow",
           topLevel: true,
@@ -2046,8 +2059,40 @@ try {
         (await passkeyContext.request.get(origin + "/api/v1/me")).status(),
         200,
       );
+      const realm = new URL(issuer).origin + "/admin/realms/dashboard-test";
+      const enabled = await visit(
+        realm,
+        JSON.stringify({ browserFlow: "Forma passkey sign-in" }),
+        "application/json",
+        { method: "PUT", headers: await fixtureRealmHeaders() },
+      );
+      assert.equal(enabled.status, 204);
+      await passkeyPage.waitForURL(origin + "/");
+      await passkeyContext.clearCookies();
+      assert.equal(
+        (await passkeyContext.request.get(origin + "/api/v1/me")).status(),
+        401,
+      );
+      await passkeyPage.goto(origin + "/api/v1/auth/login?fresh=1");
+      const signInButton = passkeyPage.locator("#authenticateWebAuthnButton");
+      await signInButton.waitFor();
+      let assertedCredential;
+      authenticator.once("WebAuthn.credentialAsserted", ({ credential }) => {
+        assertedCredential = credential.credentialId;
+      });
+      const [signedIn] = await Promise.all([
+        passkeyPage.waitForResponse((response) =>
+          response.url().startsWith(callback + "?"),
+        ),
+        signInButton.click(),
+      ]);
+      assert.equal(signedIn.status(), 302);
+      assert.equal(assertedCredential, credentials[0].credentialId);
+      const profile = await passkeyContext.request.get(origin + "/api/v1/me");
+      assert.equal(profile.status(), 200);
+      assert.equal((await profile.json()).account_id, platformOwnerId);
       console.log(
-        "PASS Chromium Dashboard passkey enrollment with fresh Keycloak MFA and a discoverable WebAuthn credential.",
+        "PASS Chromium Dashboard passkey enrollment and clean-session sign-in with a discoverable WebAuthn credential.",
       );
     } finally {
       await passkeyContext.close();
