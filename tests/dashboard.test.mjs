@@ -1943,6 +1943,49 @@ test("AUTH-05 · personal inventory and remote revocation", async () => {
   assert.equal(after.sessions.length, 1);
 });
 
+test("§5.13 · personal security activity returns only the account's recent counts", async () => {
+  const [first, second] = await Promise.all([signup(), signup()]);
+  const [a, b] = await Promise.all(
+    [first, second].map(
+      async (token) => (await (await api("me", token)).json()).account_id,
+    ),
+  );
+  await client.query("BEGIN");
+  try {
+    await client.query("SELECT set_config('app.user_id',$1,true)", [a]);
+    await client.query(
+      `INSERT INTO account_events(user_id,kind,occurred_at) VALUES
+        ($1,'session_revoked',now()-interval '29 days'),
+        ($1,'session_revoked',now()-interval '31 days'),
+        ($1,'signed_in',now()+interval '1 hour')`,
+      [a],
+    );
+    await client.query("SELECT set_config('app.user_id',$1,true)", [b]);
+    await client.query(
+      "INSERT INTO account_events(user_id,kind,occurred_at) VALUES($1,'signed_out',now()-interval '1 minute')",
+      [b],
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+  const path = "me/security/activity";
+  assert.equal((await api(path)).status, 401);
+  const response = await api(path + "?account=" + b, first);
+  assert.equal(response.status, 200);
+  const { starts_at, ends_at, ...counts } = await response.json();
+  assert.equal(
+    Date.parse(ends_at) - Date.parse(starts_at),
+    720 * 60 * 60 * 1000,
+  );
+  assert.deepEqual(counts, { signed_in: 1, signed_out: 0, session_revoked: 1 });
+  const other = await (await api(path, second)).json();
+  assert.equal(other.signed_in, 1);
+  assert.equal(other.signed_out, 1);
+  assert.equal(other.session_revoked, 0);
+});
+
 test("AUTH-05 and AUTH-08 · bulk session revocation requires fresh authentication and preserves one current session", async () => {
   const token = await signup();
   const tokenDigest = (cookie) =>

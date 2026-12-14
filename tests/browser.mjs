@@ -2962,6 +2962,11 @@ try {
     .getByText("Accesso effettuato")
     .first()
     .waitFor();
+  const activity = page.getByRole("region", {
+    name: "Attività di sicurezza negli ultimi 30 giorni",
+  });
+  await activity.getByText("Accessi effettuati", { exact: true }).waitFor();
+  assert.ok(Number(await activity.locator("dd").first().innerText()) >= 1);
   await page.keyboard.press("Escape");
   const currentSession = (await context.cookies()).find(
     ({ name }) => name === "forma_session",

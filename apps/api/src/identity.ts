@@ -748,6 +748,23 @@ export class IdentityController {
     });
   }
 
+  @Get("me/security/activity") securityActivity(@Req() req: Request) {
+    const token = session(req);
+    return transaction(async (db) => {
+      const user = await currentUser(db, token);
+      const { rows } = await db.query(
+        `SELECT now()-interval '720 hours' AS starts_at,now() AS ends_at,
+           (count(*) FILTER (WHERE kind='signed_in'))::int AS signed_in,
+           (count(*) FILTER (WHERE kind='signed_out'))::int AS signed_out,
+           (count(*) FILTER (WHERE kind='session_revoked'))::int AS session_revoked
+         FROM account_events
+         WHERE user_id=$1 AND occurred_at>=now()-interval '720 hours' AND occurred_at<now()`,
+        [user.id],
+      );
+      return rows[0];
+    });
+  }
+
   @Post("me/security/actions/:action") async credentialAction(
     @Req() req: Request,
     @Param("action") action: string,
