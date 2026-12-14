@@ -283,6 +283,23 @@ try {
       .getByText("Messaggio più recente della verifica", { exact: true })
       .waitFor();
     await page.setViewportSize({ width: 1366, height: 900 });
+    await page.getByRole("button", { name: "Nuova conversazione" }).click();
+    const directForm = page.locator("form").filter({
+      has: page.getByRole("checkbox", { name: "Canale privato" }),
+    });
+    await directForm.getByLabel("Cerca partecipanti").fill("Collaboratore");
+    await directForm
+      .getByRole("checkbox", { name: "Collaboratore demo" })
+      .check();
+    await directForm
+      .getByRole("button", { name: "Avvia conversazione" })
+      .click();
+    await page.getByRole("button", { name: "Blocca contatto" }).press("Enter");
+    await page.getByText(/Contatto bloccato/).waitFor();
+    await composer.waitFor({ state: "hidden" });
+    await checkAccessibility(page, "Blocked direct conversation");
+    await page.getByRole("button", { name: "Sblocca contatto" }).press("Enter");
+    await composer.waitFor();
     assert.equal(
       (
         await context.request.post(origin + "/api/v1/auth/local/confirm", {

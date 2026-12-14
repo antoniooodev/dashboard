@@ -1537,6 +1537,10 @@ try {
       [first, chatThread, accounts[0], randomUUID()],
     );
     await db.query(
+      "INSERT INTO chat_contact_blocks(workspace_id,owner_id,contact_id,revision,blocked) VALUES($1,$2,$3,1,true)",
+      [first, ...accounts],
+    );
+    await db.query(
       "INSERT INTO identities(id,issuer,subject,name) VALUES($1,'local-development',$2,'Departing synthetic member')",
       [retiringAccount, randomUUID()],
     );
@@ -2035,8 +2039,10 @@ try {
   );
   const chatMessages = "public.chat_messages";
   const chatThreads = "public.chat_threads";
+  const chatContactBlocks = "public.chat_contact_blocks";
   assert.equal(servingManifest.tables[chatMessages].count, 1);
   assert.equal(servingManifest.tables[chatThreads].count, 1);
+  assert.equal(servingManifest.tables[chatContactBlocks].count, 1);
   assert.deepEqual(
     copiedManifest.tables[chatThreads],
     servingManifest.tables[chatThreads],
@@ -2047,6 +2053,13 @@ try {
   );
   copiedManifest.tables[chatMessages].digest = sha256(
     "Synthetic chat message fingerprint mismatch",
+  );
+  assert.deepEqual(
+    copiedManifest.tables[chatContactBlocks],
+    servingManifest.tables[chatContactBlocks],
+  );
+  copiedManifest.tables[chatContactBlocks].digest = sha256(
+    "Synthetic Chat block fingerprint mismatch",
   );
   for (const table of [
     handoverHistory,
@@ -2094,6 +2107,7 @@ try {
     calendarSharing,
     calendarBookings,
     companySharing,
+    chatContactBlocks,
     chatMessages,
     budgetRows,
     categoryRows,

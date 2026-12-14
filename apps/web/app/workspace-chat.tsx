@@ -33,6 +33,11 @@ type Conversation = {
   last_seq: number;
 };
 type Person = { id: string; name: string };
+type ContactBlock = {
+  blocked: boolean;
+  revision: number;
+  can_exchange: boolean;
+};
 const reactionTypes = {
   like: { icon: ThumbsUp, label: "Mi piace" },
   heart: { icon: Heart, label: "Cuore" },
@@ -58,6 +63,7 @@ type ConversationPage = {
     participants: string[];
     can_manage_channel?: boolean;
     moderation_revision?: number;
+    contact?: ContactBlock;
   };
   messages: Message[];
   next: number | null;
@@ -66,6 +72,8 @@ type ThreadList = { items: Conversation[]; next: string | null };
 const chatPrefix = "/api/chat/v1/";
 
 function messageError(error: unknown) {
+  if (error instanceof ApiError && error.status === 423)
+    return "I messaggi diretti e le reazioni sono sospesi in questa conversazione.";
   if (error instanceof ApiError && error.status === 429)
     return "Hai inviato molti messaggi in poco tempo. Riprova tra 30 secondi.";
   return error instanceof ApiError && error.status === 409
@@ -645,6 +653,8 @@ function ConversationView({
       ? path + "?before=" + (anchor + 1)
       : path;
   const latest = data?.messages[0]?.seq;
+  const contact = data?.thread.contact;
+  const canExchange = contact?.can_exchange !== false;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -771,7 +781,7 @@ function ConversationView({
     event.preventDefault();
     const sharedFiles = storageEnabled ? files.map(({ id }) => id).sort() : [];
     const body = draft.trim() || (sharedFiles.length ? "Allegato" : "");
-    if (!body || busy) return;
+    if (!body || busy || !canExchange) return;
     const recipients = mentions.map(({ id }) => id).sort();
     const key = JSON.stringify([body, recipients, sharedFiles]);
     if (pending.current?.key !== key)
@@ -800,9 +810,44 @@ function ConversationView({
       refresh();
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) expire();
-      else setError(messageError(reason));
+      else {
+        setError(messageError(reason));
+        refresh();
+      }
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function changeContactBlock() {
+    if (!contact || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const state = await request<ContactBlock>(
+        path + "/contact-block",
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            blocked: !contact.blocked,
+            revision: contact.revision,
+          }),
+        },
+        chatPrefix,
+      );
+      setData(
+        (current) =>
+          current && {
+            ...current,
+            thread: { ...current.thread, contact: state },
+          },
+      );
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) expire();
+      else setError("Impossibile aggiornare il blocco. Riprova.");
+    } finally {
+      setBusy(false);
+      refresh();
     }
   }
 
@@ -823,7 +868,7 @@ function ConversationView({
   }
 
   async function react(message: Message, code: ReactionCode) {
-    if (reacting !== null) return;
+    if (reacting !== null || !canExchange) return;
     setReacting(message.seq);
     setError("");
     const enabled = !message.reactions?.some(
@@ -912,6 +957,16 @@ function ConversationView({
             <p>{data.thread.participants.join(", ")}</p>
           )}
         </div>
+        {contact && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={() => void changeContactBlock()}
+          >
+            {contact.blocked ? "Sblocca contatto" : "Blocca contatto"}
+          </button>
+        )}
         {data?.thread.can_manage_channel && (
           <PopoverButton
             label="Gestisci partecipanti del canale"
@@ -945,6 +1000,13 @@ function ConversationView({
       {!live && (
         <p className="chat-status" role="status">
           Riconnessione in corso…
+        </p>
+      )}
+      {!canExchange && (
+        <p className="chat-status" role="status">
+          {contact?.blocked
+            ? "Contatto bloccato. Puoi ancora consultare la cronologia della conversazione."
+            : "I messaggi diretti e le reazioni sono sospesi in questa conversazione."}
         </p>
       )}
       {confirmLeave && (
@@ -1074,7 +1136,7 @@ function ConversationView({
                             key={reaction.code}
                             type="button"
                             className="chat-reaction-chip"
-                            disabled={reacting !== null}
+                            disabled={reacting !== null || !canExchange}
                             aria-pressed={reaction.mine}
                             aria-label={type.label + ": " + reaction.count}
                             onClick={() => void react(message, reaction.code)}
@@ -1089,6 +1151,7 @@ function ConversationView({
                       className="chat-react-trigger"
                       placement="top-start"
                       panelClassName="chat-react-panel"
+                      disabled={!canExchange}
                       content={() => (
                         <div
                           className="toolbar"
@@ -1106,7 +1169,7 @@ function ConversationView({
                                   key={code}
                                   type="button"
                                   className="secondary"
-                                  disabled={reacting !== null}
+                                  disabled={reacting !== null || !canExchange}
                                   aria-pressed={reaction?.mine ?? false}
                                   onClick={() => void react(message, code)}
                                 >
@@ -1146,7 +1209,7 @@ function ConversationView({
           {error}
         </p>
       )}
-      {data && (
+      {data && canExchange && (
         <form className="chat-compose" onSubmit={(event) => void send(event)}>
           {matches.length > 0 && (
             <ul

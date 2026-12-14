@@ -915,6 +915,104 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
       );
     },
   );
+  await t.test(
+    "§5.9 · Personal Chat blocks stop direct exchange and targeted contact in the selected workspace",
+    async () => {
+      const state = async (actor) =>
+        (await (await chat(thread, actor)).json()).thread.contact;
+      const change = (actor, blocked, revision, path = thread) =>
+        chat(path + "/contact-block", actor, "PUT", { blocked, revision });
+      const send = (actor, path = thread, payload = {}) =>
+        chat(path + "/messages", actor, "POST", {
+          id: randomUUID(),
+          body: "Synthetic contact test",
+          ...payload,
+        });
+      const expected = { blocked: false, revision: 0, can_exchange: true };
+      assert.deepEqual(await state(owner), expected);
+      assert.equal((await change(null, true, 0)).status, 401);
+      assert.equal((await change(otherTenant, true, 0)).status, 403);
+      assert.equal((await change(uninvited, true, 0)).status, 404);
+      assert.equal((await change(owner, true, 0, groupPath)).status, 404);
+      await assert.rejects(
+        chatLogin.query("SELECT * FROM chat_contact_blocks"),
+        { code: "42501" },
+      );
+
+      await admin.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2),($1,$3)",
+        [otherTenant.workspace, owner.id, peer.id],
+      );
+      const elsewhere = (path, actor, method, body) =>
+        call(
+          chatOrigin,
+          "/api/chat/v1/workspaces/" + otherTenant.workspace + path,
+          actor.cookie,
+          method,
+          body,
+        );
+      const elsewhereCreated = await elsewhere("/threads", owner, "POST", {
+        id: randomUUID(),
+        members: [peer.id],
+      });
+      assert.equal(elsewhereCreated.status, 201);
+      const otherPath = "/threads/" + (await elsewhereCreated.json()).id;
+
+      const block = await change(owner, true, 0);
+      assert.equal(block.status, 200);
+      const blocked = { blocked: true, revision: 1, can_exchange: false };
+      assert.deepEqual(await block.json(), blocked);
+      assert.deepEqual(await (await change(owner, true, 0)).json(), blocked);
+      assert.deepEqual(await state(peer), { ...expected, can_exchange: false });
+      assert.equal((await change(owner, false, 0)).status, 409);
+      assert.equal((await send(owner)).status, 423);
+      assert.equal((await send(peer)).status, 423);
+      assert.equal(
+        (await chat(thread + "/messages", owner, "POST", message)).status,
+        201,
+      );
+      const history = await (await chat(thread, peer)).json();
+      assert.equal(history.messages[0].body, message.body);
+      assert.equal((await react(peer, { code: "heart" })).status, 423);
+      assert.equal(
+        (await send(owner, groupPath, { mentions: [peer.id] })).status,
+        400,
+      );
+      assert.equal((await send(peer, groupPath)).status, 201);
+      assert.equal(
+        (
+          await chat("/threads", peer, "POST", {
+            id: randomUUID(),
+            title: "Synthetic blocked invitation",
+            members: [owner.id],
+          })
+        ).status,
+        404,
+      );
+      assert.deepEqual(
+        (await (await elsewhere(otherPath, peer)).json()).thread.contact,
+        expected,
+      );
+      assert.equal(
+        (
+          await elsewhere(otherPath + "/messages", peer, "POST", {
+            id: randomUUID(),
+            body: "Synthetic message in another workspace",
+          })
+        ).status,
+        201,
+      );
+
+      assert.equal((await change(peer, true, 0)).status, 200);
+      assert.deepEqual(await (await change(owner, false, 1)).json(), {
+        blocked: false,
+        revision: 2,
+        can_exchange: false,
+      });
+      assert.equal((await change(peer, false, 1)).status, 200);
+      assert.deepEqual(await state(owner), { ...expected, revision: 2 });
+    },
+  );
   assert.equal(
     (await chat(groupPath + "/membership", uninvited, "DELETE")).status,
     204,

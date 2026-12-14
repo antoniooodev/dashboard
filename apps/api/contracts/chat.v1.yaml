@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace chat
-  version: 1.6.0
+  version: 1.7.0
   description: Internal workspace messaging (SRS §16 phase 7, P1). Each route requires a live workspace session and enabled Chat.
 servers:
   - url: /api/chat/v1
@@ -117,6 +117,7 @@ paths:
                       is_group: { type: boolean }
                       is_channel: { const: true }
                       can_manage_channel: { type: boolean }
+                      contact: { $ref: "#/components/schemas/DirectContact" }
                       moderation_revision:
                         type: integer
                         minimum: 0
@@ -212,6 +213,34 @@ paths:
         "401": { description: Invalid session. }
         "403": { description: Workspace or Chat unavailable. }
         "404": { description: Conversation unavailable. }
+  /workspaces/{workspace}/threads/{thread}/contact-block:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    put:
+      operationId: setChatContactBlock
+      description: Sets the caller's own block in an existing direct conversation (SRS §5.9, P1). Either participant's block pauses new direct messages, new direct reactions, invitations between the pair and explicit mentions in shared conversations. The participants retain access to their authorized history and shared conversations. The response exposes only the caller's setting and the effective availability of direct exchange.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [blocked, revision]
+              properties:
+                blocked: { type: boolean }
+                revision: { type: integer, minimum: 0, maximum: 2147483647 }
+      responses:
+        "200":
+          description: The caller's latest setting.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DirectContact" }
+        "400": { description: Invalid contact setting. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Chat unavailable. }
+        "404": { description: Direct conversation unavailable. }
+        "409": { description: The caller's setting changed. }
   /workspaces/{workspace}/threads/{thread}/file-options:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -292,6 +321,7 @@ paths:
           { description: Retry content changed or no active recipient remains. }
         "404":
           { description: A requested file or the conversation is unavailable. }
+        "423": { description: Direct exchange is unavailable. }
         "429":
           description: The author has sent 30 new messages in this workspace within 30 seconds. An identical retry is exempt.
           headers:
@@ -353,6 +383,7 @@ paths:
         "400": { description: Invalid reaction. }
         "403": { description: Chat is unavailable in this workspace. }
         "404": { description: The conversation or message is unavailable. }
+        "423": { description: Direct exchange is unavailable. }
   /workspaces/{workspace}/threads/{thread}/read:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -415,6 +446,14 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    DirectContact:
+      type: object
+      additionalProperties: false
+      required: [blocked, revision, can_exchange]
+      properties:
+        blocked: { type: boolean, description: The caller's own block setting. }
+        revision: { type: integer, minimum: 0 }
+        can_exchange: { type: boolean }
     MessageFile:
       type: object
       required: [id, name]

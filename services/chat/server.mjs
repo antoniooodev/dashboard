@@ -47,8 +47,10 @@ async function checkDatabase() {
       AND NOT has_table_privilege(current_user,'public.chat_channels','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_channel_membership_events','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_message_files','SELECT,INSERT,UPDATE,DELETE')
+      AND NOT has_table_privilege(current_user,'public.chat_contact_blocks','SELECT,INSERT,UPDATE,DELETE')
       AND has_function_privilege(current_user,'public.list_chat_with_channels(uuid,text,uuid)','EXECUTE')
-      AND has_function_privilege(current_user,'public.read_chat_with_files(uuid,text,uuid,integer)','EXECUTE')
+      AND has_function_privilege(current_user,'public.read_chat_with_contact(uuid,text,uuid,integer)','EXECUTE')
+      AND has_function_privilege(current_user,'public.change_chat_contact_block(uuid,text,uuid,boolean,integer)','EXECUTE')
       AND has_function_privilege(current_user,'public.create_chat_channel(uuid,text,uuid,text,uuid[])','EXECUTE')
       AND has_function_privilege(current_user,'public.read_chat_channel_roster(uuid,text,uuid)','EXECUTE')
       AND has_function_privilege(current_user,'public.change_chat_channel_roster(uuid,text,uuid,uuid,boolean,integer)','EXECUTE')
@@ -74,6 +76,7 @@ const errors = {
   42501: 403,
   PT404: 404,
   PT409: 409,
+  PT423: 423,
   PT428: 428,
   PT429: 429,
 };
@@ -209,7 +212,7 @@ app.get(prefix + "/threads/:thread", async (req, res) => {
   const { thread, messages } = await chat(
     req,
     res,
-    "SELECT read_chat_with_files($1,$2,$3,$4) AS result",
+    "SELECT read_chat_with_contact($1,$2,$3,$4) AS result",
     [req.params.thread, before ?? null],
   );
   res.json({
@@ -217,6 +220,24 @@ app.get(prefix + "/threads/:thread", async (req, res) => {
     messages: messages.slice(0, 50),
     next: messages.length > 50 ? messages[49].seq : null,
   });
+});
+app.put(prefix + "/threads/:thread/contact-block", async (req, res) => {
+  const { blocked, revision } = req.body ?? {};
+  if (
+    typeof blocked !== "boolean" ||
+    !Number.isInteger(revision) ||
+    revision < 0 ||
+    revision > 2147483647
+  )
+    return res.sendStatus(400);
+  res.json(
+    await chat(
+      req,
+      res,
+      "SELECT change_chat_contact_block($1,$2,$3,$4,$5) AS result",
+      [req.params.thread, blocked, revision],
+    ),
+  );
 });
 app.get(prefix + "/threads/:thread/channel-members", async (req, res) => {
   res.json(
