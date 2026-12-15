@@ -35,6 +35,7 @@ import { NoteCommentsController } from "./note-comments.js";
 import { NotesController } from "./notes.js";
 import { ExpensesController } from "./expenses.js";
 import { CalendarController } from "./calendar.js";
+import { CalendarProviderSyncController } from "./calendar-provider-sync.js";
 import { CalendarResourcesController } from "./calendar-resources.js";
 import { CalendarPublisherAdministrationController } from "./calendar-publisher-administration.js";
 import { TaskLinksController } from "./task-links.js";
@@ -105,6 +106,7 @@ import { pool } from "./database.js";
     SearchController,
     CollaborationController,
     CalendarController,
+    CalendarProviderSyncController,
     CalendarResourcesController,
     MeetingsController,
     CalendarPublisherAdministrationController,

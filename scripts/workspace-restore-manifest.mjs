@@ -128,6 +128,12 @@ const calendarSeriesSnapshot = {
   source: `(SELECT workspace_id,id,series_id,series_ordinal,series_size,series_original_day
     FROM public.calendar_events WHERE series_id IS NOT NULL)`,
 };
+const calendarProviderSnapshot = {
+  table_name: "public.calendar_provider_sources (published snapshots)",
+  scope_column: "workspace_id",
+  source: `(SELECT workspace_id,user_id,provider,access_epoch,synced_at,events
+    FROM public.calendar_provider_sources WHERE synced_at IS NOT NULL)`,
+};
 const taskPlanningSnapshot = {
   table_name: "public.tasks (planning metadata)",
   scope_column: "workspace_id",
@@ -165,6 +171,7 @@ const protectedWorkspaceSnapshots = [
   claimedDraftsSnapshot.table_name,
   claimedReceiptsSnapshot.table_name,
   calendarSeriesSnapshot.table_name,
+  calendarProviderSnapshot.table_name,
   taskPlanningSnapshot.table_name,
   externalLinkFilesSnapshot.table_name,
   folderClassificationsSnapshot.table_name,
@@ -259,6 +266,7 @@ export async function captureWorkspaceManifest(
             claimedDraftsSnapshot,
             claimedReceiptsSnapshot,
             calendarSeriesSnapshot,
+            calendarProviderSnapshot,
             taskPlanningSnapshot,
             externalLinkFilesSnapshot,
             folderClassificationsSnapshot,

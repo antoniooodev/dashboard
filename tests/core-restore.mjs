@@ -1549,6 +1549,10 @@ try {
       [first, ...accounts],
     );
     await db.query(
+      "INSERT INTO calendar_provider_sources(workspace_id,user_id,provider,access_epoch,synced_at) VALUES($1,$2,'google','0:1:0',now())",
+      [first, accounts[0]],
+    );
+    await db.query(
       "INSERT INTO identities(id,issuer,subject,name) VALUES($1,'local-development',$2,'Departing synthetic member')",
       [retiringAccount, randomUUID()],
     );
@@ -1896,6 +1900,16 @@ try {
     "Synthetic claimed-draft fingerprint mismatch",
   );
   const calendarSeries = "public.calendar_events (series membership)";
+  const calendarProviders =
+    "public.calendar_provider_sources (published snapshots)";
+  assert.equal(servingManifest.tables[calendarProviders].count, 1);
+  assert.deepEqual(
+    copiedManifest.tables[calendarProviders],
+    servingManifest.tables[calendarProviders],
+  );
+  copiedManifest.tables[calendarProviders].digest = sha256(
+    "Synthetic external calendar snapshot mismatch",
+  );
   const planning = "public.tasks (planning metadata)";
   const taskRelationships = "public.task_relationships";
   const projectRelationships = "public.project_dependencies";
@@ -2174,6 +2188,7 @@ try {
     serviceRows,
     claimedRows,
     calendarSeries,
+    calendarProviders,
     planning,
     folderClassifications,
     handedOverProject,

@@ -144,6 +144,7 @@ export function localEventDay(instant: string, zone: string) {
   }).format(new Date(instant));
 }
 export interface CalendarEvent extends EventTiming {
+  external_provider?: "google" | "microsoft";
   meeting_id?: string;
   series_id?: string;
   series_ordinal?: number;

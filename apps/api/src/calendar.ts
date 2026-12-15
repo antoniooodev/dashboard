@@ -23,6 +23,7 @@ import { field, reserveCreation, uuid } from "./creation.js";
 import { expandCalendarSeries, recurrenceRule } from "./calendar-recurrence.js";
 import { exportCalendar } from "./calendar-export.js";
 import { importCalendar } from "./calendar-import.js";
+import { visibleProviderEvents } from "./calendar-provider-sync.js";
 import { session } from "./identity.js";
 
 function civilDay(value: unknown) {
@@ -296,15 +297,28 @@ export class CalendarController {
     @Query("to") to: string,
   ) {
     const [start, end] = calendarRange(from, to);
-    return inWorkspace(session(req), workspace, "calendar", async (db) =>
-      (
+    return inWorkspace(session(req), workspace, "calendar", async (db) => {
+      const events = (
         await db.query(
           `SELECT ${eventFields} FROM calendar_entries WHERE workspace_id=$1
              AND event_day <= $3 AND last_day >= $2 ORDER BY event_day,starts_at NULLS FIRST,title,id`,
           [workspace, start, end],
         )
-      ).rows.map(calendarEventPayload),
-    );
+      ).rows.map(calendarEventPayload);
+      const imported = await visibleProviderEvents(db, workspace, start, end);
+      if (!imported.length) return events;
+      return [...events, ...imported].sort(
+        (left, right) =>
+          left.event_day.localeCompare(right.event_day) ||
+          Number(Boolean(left.starts_at)) - Number(Boolean(right.starts_at)) ||
+          (left.starts_at && right.starts_at
+            ? new Date(left.starts_at).getTime() -
+              new Date(right.starts_at).getTime()
+            : 0) ||
+          left.title.localeCompare(right.title) ||
+          left.id.localeCompare(right.id),
+      );
+    });
   }
 
   @Get("export.ics") async export(

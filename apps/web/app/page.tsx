@@ -582,6 +582,8 @@ export default function Dashboard() {
         const pageId = destination.get("note");
         const availableWorkspace = p.workspaces.find((w) => w.id === wanted);
         setWorkspace(availableWorkspace?.id || p.workspaces[0]?.id || "");
+        if (availableWorkspace && destination.has("calendar_sync"))
+          setPage("Agenda");
         if (
           pageId &&
           /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(pageId)
