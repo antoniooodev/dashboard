@@ -1525,6 +1525,14 @@ try {
   const chatThread = randomUUID();
   await ownerConnection(source, 54511, async (db) => {
     await db.query(
+      "INSERT INTO storage_folders(workspace_id,id,owner_id,name,scope,access_mode,revision,classification) VALUES($1,$2,$3,'Restricted synthetic folder','personal','read',1,'restricted')",
+      [first, randomUUID(), accounts[0]],
+    );
+    await db.query(
+      "INSERT INTO project_dashboard_templates(workspace_id,project_id,revision,actor_id,widgets) VALUES($1,$2,1,$3,ARRAY['tasks'])",
+      [first, seedProject.id, accounts[0]],
+    );
+    await db.query(
       "INSERT INTO chat_threads(workspace_id,id,project_id,last_seq) VALUES($1,$2,$3,1)",
       [first, chatThread, seedProject.id],
     );
@@ -2061,6 +2069,24 @@ try {
   copiedManifest.tables[chatContactBlocks].digest = sha256(
     "Synthetic Chat block fingerprint mismatch",
   );
+  const folderClassifications = "public.storage_folders (classification)";
+  assert.equal(servingManifest.tables[folderClassifications].count, 1);
+  assert.deepEqual(
+    copiedManifest.tables[folderClassifications],
+    servingManifest.tables[folderClassifications],
+  );
+  copiedManifest.tables[folderClassifications].digest = sha256(
+    "Synthetic folder classification fingerprint mismatch",
+  );
+  const projectDashboardTemplates = "public.project_dashboard_templates";
+  assert.equal(servingManifest.tables[projectDashboardTemplates].count, 1);
+  assert.deepEqual(
+    copiedManifest.tables[projectDashboardTemplates],
+    servingManifest.tables[projectDashboardTemplates],
+  );
+  copiedManifest.tables[projectDashboardTemplates].digest = sha256(
+    "Synthetic project dashboard template fingerprint mismatch",
+  );
   for (const table of [
     handoverHistory,
     handoverCalendarHistory,
@@ -2116,6 +2142,7 @@ try {
     collaborationRows,
     noteMentions,
     delegationRows,
+    projectDashboardTemplates,
     projectRelationships,
     ...Object.keys(projectPlanTables),
     taskRelationships,
@@ -2132,6 +2159,7 @@ try {
     claimedRows,
     calendarSeries,
     planning,
+    folderClassifications,
     handedOverProject,
   ]);
   assert.deepEqual(changedClaim.outsideChanges, [globalOwner, globalDefaults]);

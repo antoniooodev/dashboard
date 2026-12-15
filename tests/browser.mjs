@@ -129,6 +129,25 @@ try {
     ({ name }) => name === "Studio Atlas",
   );
   assert.ok(selectedWorkspace);
+  const projectModel = page.getByLabel("Progetto del modello");
+  await projectModel.selectOption({ label: "Design system" });
+  await page
+    .getByRole("button", { name: "Pubblica modello del progetto" })
+    .click();
+  await page.getByText("Modello del progetto pubblicato.").waitFor();
+  await page.getByRole("checkbox", { name: "Prossimi eventi" }).check();
+  await page
+    .getByRole("button", { name: "Carica modello", exact: true })
+    .click();
+  assert.equal(
+    await page.getByRole("checkbox", { name: "Prossimi eventi" }).isChecked(),
+    false,
+  );
+  await checkAccessibility(page, "Project dashboard template");
+  await page
+    .getByRole("button", { name: "Ritira modello del progetto" })
+    .click();
+  await page.getByText("Modello del progetto ritirato.").waitFor();
   assert.equal(
     (
       await context.request.put(
@@ -1420,6 +1439,21 @@ try {
       await recipient.close();
     }
     await page.keyboard.press("Escape");
+    await library
+      .getByRole("button", { name: "Impostazioni cartella" })
+      .click();
+    await library
+      .getByLabel("Classificazione della cartella")
+      .selectOption("restricted");
+    await library.getByRole("button", { name: "Salva cartella" }).click();
+    await library
+      .getByText("Classificazione Ristretto", { exact: true })
+      .waitFor();
+    await externalLinkButton.waitFor({ state: "hidden" });
+    await library
+      .getByRole("button", { name: /Indicizza testo/ })
+      .waitFor({ state: "hidden" });
+    await checkAccessibility(page, "Restricted Library folder");
     if (await chat.count()) {
       await chat.click();
       await page

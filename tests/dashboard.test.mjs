@@ -3782,7 +3782,7 @@ test("FILE-01–07 · folders enforce scope, recover versions, index text and sh
   assert.equal((await save("personal", "read", 6)).status, 200);
   assert.deepEqual(await globalSearch(tokenB, first.id, "amber quince"), []);
 });
-test("FILE-06 · external downloads bind the capability to current access and publication", async () => {
+test("FILE-06/07 · external links and content search follow publication and folder classification", async () => {
   if (!process.env.S3_ENDPOINT) return;
   let token = await signup();
   const {
@@ -3794,11 +3794,12 @@ test("FILE-06 · external downloads bind the capability to current access and pu
   const folder = `workspaces/${first.id}/storage/folders/${folderId}`;
   const file = folder + "/files/" + fileId;
   const links = file + "/external-links";
-  const save = (scope, revision) =>
-    api(folder, token, "PUT", {
+  const save = (scope, revision, classification, actor = token) =>
+    api(folder, actor, "PUT", {
       name: "Synthetic share folder",
       scope,
       revision,
+      classification,
       access_mode: scope === "personal" ? "read" : "edit",
     });
   const content = (text) => ({
@@ -3918,8 +3919,96 @@ test("FILE-06 · external downloads bind the capability to current access and pu
       [first.id],
     );
     assert.equal((await redeem(withdrawn.url)).status, 404);
+
+    const search = (workspace, query, actor = token) =>
+      api(
+        "workspaces/" +
+          workspace +
+          "/search?" +
+          new URLSearchParams({ q: query, type: "files" }),
+        actor,
+      );
+    const indexed = await search(first.id, "Replacement shared bytes", tokenB);
+    assert.equal(indexed.status, 200);
+    assert.deepEqual(
+      (await indexed.json()).items.map(({ id }) => id),
+      [fileId],
+    );
+    const classified = await createLink();
+    assert.equal(
+      (await save("workspace", 1, "restricted", tokenB)).status,
+      403,
+    );
+    assert.equal((await save("workspace", 1, "public")).status, 400);
+    assert.equal((await save("workspace", 1, "restricted")).status, 200);
+    assert.equal((await save("workspace", 1, "confidential")).status, 409);
+    assert.equal((await redeem(classified.url)).status, 404);
+    assert.equal((await issue()).status, 404);
+    assert.equal((await api(file + "/search-index", token, "PUT")).status, 403);
+    const replacement = {
+      ...content("Restricted synthetic content"),
+      revision: 2,
+      upload_id: randomUUID(),
+    };
+    assert.equal(
+      (await api(file + "/content", token, "PATCH", replacement)).status,
+      200,
+    );
+    const currentFiles = (await (await api(folder + "/files", tokenB)).json())
+      .files;
+    assert.equal(currentFiles.find(({ id }) => id === fileId).indexed, false);
+    const unpublishedIndex = await owner.query(
+      "SELECT count(*)::int AS count FROM note_attachments WHERE workspace_id=$1 AND folder_id=$2 AND search_document IS NOT NULL",
+      [first.id, folderId],
+    );
+    assert.equal(unpublishedIndex.rows[0].count, 0);
+    assert.deepEqual(
+      (
+        await (
+          await search(first.id, "Restricted synthetic content", tokenB)
+        ).json()
+      ).items,
+      [],
+    );
+    assert.deepEqual(
+      (await (await search(other.id, "guide.txt")).json()).items,
+      [],
+    );
+    assert.deepEqual(
+      (await (await search(first.id, "guide.txt", tokenB)).json()).items.map(
+        ({ id }) => id,
+      ),
+      [fileId],
+    );
+    assert.equal(
+      await (await api(file, tokenB)).text(),
+      "Restricted synthetic content",
+    );
+    assert.equal((await save("workspace", 2)).status, 200);
+    assert.equal((await issue()).status, 404);
+    assert.equal((await save("workspace", 2, "confidential")).status, 200);
+    assert.equal((await issue()).status, 404);
+    assert.equal((await api(file + "/search-index", token, "PUT")).status, 200);
+    assert.deepEqual(
+      (
+        await (
+          await search(first.id, "Restricted synthetic content", tokenB)
+        ).json()
+      ).items.map(({ id }) => id),
+      [fileId],
+    );
+    assert.equal((await save("workspace", 3, "internal")).status, 200);
+    assert.equal((await redeem(classified.url)).status, 404);
+    const audit = await owner.query(
+      "SELECT classification FROM storage_folder_events WHERE workspace_id=$1 AND folder_id=$2 ORDER BY revision",
+      [first.id, folderId],
+    );
+    assert.deepEqual(
+      audit.rows.map(({ classification }) => classification),
+      ["internal", "restricted", "confidential", "internal"],
+    );
     const scope = await createLink();
-    assert.equal((await save("personal", 1)).status, 200);
+    assert.equal((await save("personal", 4)).status, 200);
     assert.equal((await redeem(scope.url)).status, 404);
     assert.equal((await issue()).status, 404);
   } finally {
@@ -6096,6 +6185,91 @@ test("CAL-01/02 · workspace events require a publisher grant and live workspace
       [home.id],
     );
     assert.equal((await api(path, tokenB)).status, 403);
+  } finally {
+    await admin.end();
+  }
+});
+
+test("OWN-06 · project dashboard templates require live membership and publication authority", async () => {
+  let publisher = await signup();
+  const member = await signup();
+  const profile = await (await api("me", publisher)).json();
+  const [home, other] = profile.workspaces;
+  const memberId = (await (await api("me", member)).json()).account_id;
+  const project = (
+    await (await api("workspaces/" + home.id + "/overview", publisher)).json()
+  ).projects[0].id;
+  const path = (workspace) =>
+    `workspaces/${workspace}/projects/${project}/overview-template`;
+  const read = (actor) => api(path(home.id), actor);
+  const publish = (actor, widgets, revision) =>
+    api(path(home.id), actor, "PUT", { widgets, revision });
+  const credentials = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const admin = new pg.Client({
+    host: "127.0.0.1",
+    port: 24318,
+    database: "postgres",
+    user: "local_owner",
+    password: credentials.admin,
+  });
+  await admin.connect();
+  try {
+    assert.equal((await read(member)).status, 403);
+    await admin.query(
+      "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+      [home.id, memberId],
+    );
+    assert.equal((await read(member)).status, 404);
+    await admin.query(
+      "INSERT INTO project_members(workspace_id,project_id,user_id) VALUES($1,$2,$3)",
+      [home.id, project, memberId],
+    );
+    assert.deepEqual(await (await read(member)).json(), {
+      widgets: null,
+      revision: 0,
+      can_publish: false,
+    });
+    const widgets = ["projects", "tasks"];
+    assert.equal((await publish(member, widgets, 0)).status, 403);
+    await assert.rejects(
+      client.query("INSERT INTO project_dashboard_templates DEFAULT VALUES"),
+      { code: "42501" },
+    );
+    await admin.query(
+      "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+      [profile.account_id],
+    );
+    assert.equal((await publish(publisher, widgets, 0)).status, 428);
+    const confirmed = await api("auth/local/confirm", publisher, "POST");
+    assert.equal(confirmed.status, 204);
+    publisher = confirmed.headers.get("set-cookie").split(";")[0];
+    const replies = await Promise.all([
+      publish(publisher, widgets, 0),
+      publish(publisher, ["events"], 0),
+    ]);
+    assert.deepEqual(replies.map(({ status }) => status).sort(), [200, 409]);
+    const saved = await replies.find(({ ok }) => ok).json();
+    assert.deepEqual(await (await read(member)).json(), {
+      ...saved,
+      can_publish: false,
+    });
+    assert.deepEqual(
+      await (await publish(publisher, saved.widgets, 0)).json(),
+      saved,
+    );
+    assert.equal((await api(path(other.id), publisher)).status, 404);
+    await admin.query(
+      "DELETE FROM project_members WHERE workspace_id=$1 AND project_id=$2 AND user_id=$3",
+      [home.id, project, memberId],
+    );
+    assert.equal((await read(member)).status, 404);
+    assert.deepEqual(await (await publish(publisher, null, 1)).json(), {
+      widgets: null,
+      revision: 2,
+      can_publish: true,
+    });
   } finally {
     await admin.end();
   }
