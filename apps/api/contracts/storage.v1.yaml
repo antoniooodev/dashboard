@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma workspace storage
-  version: 1.10.0
-  description: Workspace folders, scoped files, quota and retention under FILE-01 through FILE-05, WS-05 and ADM-05/06.
+  version: 1.11.0
+  description: Workspace folders, scoped files, classification, quota and retention under FILE-01 through FILE-07, WS-05 and ADM-05/06.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
 paths:
@@ -69,6 +69,7 @@ paths:
         }
     put:
       operationId: saveFolder
+      description: Requires the current folder owner and recent authentication for edits. Classification applies to all file revisions in the folder. Changing the folder revision invalidates existing external links.
       requestBody:
         required: true
         content:
@@ -321,7 +322,7 @@ paths:
       - $ref: "#/components/parameters/FileId"
     put:
       operationId: indexExistingFolderText
-      description: FILE-07. Requires edit access to a folder containing a published TXT or Markdown file. Builds a plain-text index of the first 32,768 UTF-16 code units from the digest-verified bytes. Repeating the request preserves an existing index.
+      description: FILE-07. Requires edit access to an internal or confidential folder containing a published TXT or Markdown file. Builds a plain-text index of the first 32,768 UTF-16 code units from the digest-verified bytes. Repeating the request preserves an existing index.
       responses:
         "200":
           description: Index available.
@@ -657,6 +658,9 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
         scope: { enum: [personal, workspace, project] }
+        classification:
+          enum: [internal, confidential, restricted]
+          description: A new folder defaults to internal. Omitting the field on an update preserves its classification. Confidential and restricted folders cannot issue external links. Restricted folders exclude file content from indexing and search.
         access_mode:
           { enum: [read, edit], description: Personal folders require read. }
         project_id:

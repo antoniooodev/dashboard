@@ -63,6 +63,7 @@ export function NoteAttachments({
   owned,
   expire,
   folder = false,
+  indexAllowed = true,
   task = false,
   refresh = 0,
   changed,
@@ -71,6 +72,7 @@ export function NoteAttachments({
   owned: boolean;
   expire: () => void;
   folder?: boolean;
+  indexAllowed?: boolean;
   task?: boolean;
   refresh?: number;
   changed?: () => void;
@@ -377,6 +379,7 @@ export function NoteAttachments({
                   />
                 )}
                 {folder &&
+                  indexAllowed &&
                   owned &&
                   file.ready &&
                   file.indexed === false &&

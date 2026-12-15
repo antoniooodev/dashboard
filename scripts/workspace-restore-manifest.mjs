@@ -140,6 +140,12 @@ const externalLinkFilesSnapshot = {
     FROM public.note_attachments a WHERE EXISTS (SELECT FROM public.storage_external_links l
       WHERE (l.workspace_id,l.folder_id,l.file_id)=(a.workspace_id,a.folder_id,a.id)))`,
 };
+const folderClassificationsSnapshot = {
+  table_name: "public.storage_folders (classification)",
+  scope_column: "workspace_id",
+  source: `(SELECT workspace_id,id,classification FROM public.storage_folders
+    WHERE classification<>'internal')`,
+};
 const offboardedResponsibilities = [
   { kind: "project", table: "projects", authority: "lead_id" },
   { kind: "task", table: "tasks", authority: "assignee_id" },
@@ -160,6 +166,7 @@ const protectedWorkspaceSnapshots = [
   calendarSeriesSnapshot.table_name,
   taskPlanningSnapshot.table_name,
   externalLinkFilesSnapshot.table_name,
+  folderClassificationsSnapshot.table_name,
   ...offboardedResponsibilities.map(({ table_name }) => table_name),
 ];
 
@@ -252,6 +259,7 @@ export async function captureWorkspaceManifest(
             calendarSeriesSnapshot,
             taskPlanningSnapshot,
             externalLinkFilesSnapshot,
+            folderClassificationsSnapshot,
             ...offboardedResponsibilities,
           ]
         : scopedTables,

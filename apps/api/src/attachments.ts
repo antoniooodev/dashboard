@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Delete,
   Get,
   HttpCode,
@@ -895,6 +896,14 @@ export class FolderFilesController extends StoredFilesController {
   ) {
     return inWorkspace(session(req), w, "storage", async (db) => {
       const row = await this.requireActiveFile(db, w, folder, id, true);
+      const {
+        rows: [scope],
+      } = await db.query(
+        "SELECT classification FROM storage_folders WHERE workspace_id=$1 AND id=$2",
+        [w, folder],
+      );
+      if (scope?.classification === "restricted")
+        throw new ForbiddenException();
       if (!isLibraryText(row.filename)) throw new BadRequestException();
       if (!row.indexed) {
         const { bytes } = await this.readObject(w, folder, row.object_id, row);
