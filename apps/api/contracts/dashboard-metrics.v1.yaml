@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma dashboard metrics
-  version: 1.9.0
+  version: 1.10.0
   description: Workspace indicators, personal widget layouts and task activity reports for DASH-01 and DASH-03–05.
 servers:
   - url: /api/v1
@@ -148,6 +148,50 @@ paths:
         "401": { description: Invalid session. }
         "403": { description: Workspace unavailable to the caller. }
         "409": { description: A different layout has already been saved. }
+  /workspaces/{workspace}/projects/{project}/overview-template:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - in: path
+        name: project
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: readProjectDashboardTemplate
+      description: Returns the current widget template for a live project member (OWN-06). The definition contains widget names and order. The caller applies it through their personal layout settings.
+      responses:
+        "200":
+          description: The project template and the caller's publication capability.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectTemplate" }
+        "404":
+          { description: The project is outside the current member's scope. }
+    put:
+      operationId: publishProjectDashboardTemplate
+      description: Publishes or withdraws the template for the exact project after recent MFA. The caller must be a current project lead or delegate. The operation records a revision and actor.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [widgets, revision]
+              properties:
+                widgets: { $ref: "#/components/schemas/TemplateWidgets" }
+                revision: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: The current template revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectTemplate" }
+        "400": { description: Invalid widget selection or revision. }
+        "403": { description: The caller lacks current publication authority. }
+        "404":
+          { description: The project is outside the current member's scope. }
+        "409":
+          { description: A different template revision has already been saved. }
+        "428": { description: Recent multifactor authentication required. }
   /workspaces/{workspace}/overview/reports:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -232,6 +276,19 @@ components:
               enum: [activity, events, tasks, deadlines, projects],
             }
         revision: { type: integer, minimum: 0 }
+    TemplateWidgets:
+      type: [array, "null"]
+      description: Null indicates a withdrawn or unpublished template.
+      uniqueItems: true
+      maxItems: 5
+      items: { enum: [activity, events, tasks, deadlines, projects] }
+    ProjectTemplate:
+      type: object
+      required: [widgets, revision, can_publish]
+      properties:
+        widgets: { $ref: "#/components/schemas/TemplateWidgets" }
+        revision: { type: integer, minimum: 0 }
+        can_publish: { type: boolean }
     UpcomingEvent:
       type: object
       required:

@@ -5,6 +5,7 @@ import {
   Put,
   Controller,
   Get,
+  HttpException,
   ForbiddenException,
   NotFoundException,
   Param,
@@ -33,6 +34,23 @@ import {
 } from "./task-sharing.js";
 
 const defaultWidgets = ["activity", "events", "tasks", "deadlines", "projects"];
+
+function validWidgets(widgets: unknown): widgets is string[] {
+  return (
+    Array.isArray(widgets) &&
+    widgets.length <= defaultWidgets.length &&
+    widgets.every((widget) => defaultWidgets.includes(widget)) &&
+    new Set(widgets).size === widgets.length
+  );
+}
+
+const projectTemplateQuery = `SELECT coalesce(t.revision,0) AS revision,t.widgets,
+  project_manager(p.workspace_id,p.project_id) AS can_publish
+  FROM project_members p LEFT JOIN LATERAL (
+    SELECT t.revision,t.widgets FROM project_dashboard_templates t
+    WHERE (t.workspace_id,t.project_id)=(p.workspace_id,p.project_id)
+    ORDER BY t.revision DESC LIMIT 1
+  ) t ON true WHERE (p.workspace_id,p.project_id,p.user_id)=($1,$2,$3)`;
 
 @Controller("workspaces/:workspace")
 export class DashboardController {
@@ -63,10 +81,7 @@ export class DashboardController {
     const widgets = body?.widgets;
     const revision = body?.revision;
     if (
-      !Array.isArray(widgets) ||
-      widgets.length > defaultWidgets.length ||
-      widgets.some((widget) => !defaultWidgets.includes(widget)) ||
-      new Set(widgets).size !== widgets.length ||
+      !validWidgets(widgets) ||
       typeof revision !== "number" ||
       !Number.isInteger(revision) ||
       revision < 0 ||
@@ -103,6 +118,74 @@ export class DashboardController {
         if (!current) throw new ConflictException("Dashboard layout changed");
         return current;
       },
+    );
+  }
+
+  @Get("projects/:project/overview-template") projectTemplate(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("project", ParseUUIDPipe) project: string,
+  ) {
+    return inWorkspace(
+      session(req),
+      workspace,
+      "projects",
+      async (db, actor) => {
+        const {
+          rows: [current],
+        } = await db.query(projectTemplateQuery, [workspace, project, actor]);
+        if (!current) throw new NotFoundException();
+        return current;
+      },
+    );
+  }
+
+  @Put("projects/:project/overview-template") publishProjectTemplate(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("project", ParseUUIDPipe) project: string,
+    @Body() body: { widgets?: unknown; revision?: unknown } | null,
+  ) {
+    const widgets = body?.widgets;
+    const revision = body?.revision;
+    if (
+      (widgets !== null && !validWidgets(widgets)) ||
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision >= 2147483647
+    )
+      throw new BadRequestException("Invalid project dashboard template");
+    const token = session(req);
+    return inWorkspace(
+      token,
+      workspace,
+      "projects",
+      async (db) => {
+        try {
+          const {
+            rows: [saved],
+          } = await db.query(
+            "SELECT publish_project_dashboard_template($1,$2,$3,$4,$5) AS result",
+            [workspace, project, digest(token), revision, widgets],
+          );
+          return saved.result;
+        } catch (reason) {
+          if (reason instanceof Error && "code" in reason) {
+            if (reason.code === "PT404") throw new NotFoundException();
+            if (reason.code === "42501") throw new ForbiddenException();
+            if (reason.code === "PT409")
+              throw new ConflictException("Project dashboard template changed");
+            if (reason.code === "PT428")
+              throw new HttpException(
+                "Recent multifactor authentication required",
+                428,
+              );
+          }
+          throw reason;
+        }
+      },
+      { changeAccess: true },
     );
   }
 

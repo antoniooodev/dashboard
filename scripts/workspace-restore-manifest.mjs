@@ -51,6 +51,7 @@ const protectedWorkspaceTables = [
   "platform_workspace_audit_readers",
   "platform_workspace_operators",
   "project_delegates",
+  "project_dashboard_templates",
   "project_dependencies",
   "project_members",
   "project_plan_events",

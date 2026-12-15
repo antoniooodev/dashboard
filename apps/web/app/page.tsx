@@ -2033,6 +2033,9 @@ export default function Dashboard() {
                 key={"widgets/" + workspace}
                 workspace={workspace}
                 layout={data.layout}
+                projects={data.projects.filter(
+                  (project) => project.joined || project.can_manage,
+                )}
                 expire={expire}
                 reload={() => setRefresh((value) => value + 1)}
                 saved={(layout) => {
