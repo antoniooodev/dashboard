@@ -313,9 +313,26 @@ try {
     await directForm
       .getByRole("button", { name: "Avvia conversazione" })
       .click();
+    const presence = page.getByRole("button", {
+      name: "Mostra la mia presenza",
+    });
+    if (process.env.CHAT_PRESENCE_ENABLED !== "0") {
+      await page
+        .getByRole("button", { name: "Mostra la mia presenza", pressed: false })
+        .press("Enter");
+      await page
+        .getByRole("button", { name: "Mostra la mia presenza", pressed: true })
+        .waitFor();
+      await checkAccessibility(page, "Optional direct Chat presence");
+      await presence.press("Enter");
+      await page
+        .getByRole("button", { name: "Mostra la mia presenza", pressed: false })
+        .waitFor();
+    }
     await page.getByRole("button", { name: "Blocca contatto" }).press("Enter");
     await page.getByText(/Contatto bloccato/).waitFor();
     await composer.waitFor({ state: "hidden" });
+    await presence.waitFor({ state: "hidden" });
     await checkAccessibility(page, "Blocked direct conversation");
     await page.getByRole("button", { name: "Sblocca contatto" }).press("Enter");
     await composer.waitFor();

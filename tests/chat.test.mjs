@@ -65,6 +65,7 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
   let service = launch("services/chat/server.mjs", {
     CHAT_PORT: "25891",
     CHAT_DATABASE_URL: cluster.chatUrl,
+    CHAT_PRESENCE_ENABLED: "1",
   });
   async function ready(child, base) {
     for (let attempt = 0; attempt < 75; attempt++) {
@@ -1013,6 +1014,133 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
       assert.deepEqual(await state(owner), { ...expected, revision: 2 });
     },
   );
+  await t.test(
+    "§5.9 · direct presence is opt-in, expires and follows current contact permissions",
+    async () => {
+      const presence = thread + "/presence";
+      const lease = presence + "/" + randomUUID();
+      const status = async (viewer) =>
+        (await (await chat(presence, viewer)).json()).peer_visible;
+      assert.equal((await chat(presence, null)).status, 401);
+      assert.equal((await chat(presence, uninvited)).status, 404);
+      assert.equal((await chat(presence, otherTenant)).status, 403);
+      assert.equal((await chat(groupPath + "/presence", peer)).status, 404);
+      assert.equal(await status(owner), false);
+      assert.equal(await status(peer), false);
+      await assert.rejects(
+        chatLogin.query("SELECT * FROM chat_direct_presence"),
+        { code: "42501" },
+      );
+      assert.equal((await chat(lease, peer, "POST")).status, 204);
+      assert.equal(await status(owner), true);
+      assert.equal(await status(peer), false);
+      assert.deepEqual(await (await chat(presence, owner)).json(), {
+        peer_visible: true,
+      });
+      assert.equal((await chat(lease, owner, "DELETE")).status, 204);
+      assert.equal(await status(owner), true);
+      const otherScope = "/api/chat/v1/workspaces/" + otherTenant.workspace;
+      const otherThreads = await call(
+        chatOrigin,
+        otherScope + "/threads",
+        peer.cookie,
+      );
+      assert.equal(otherThreads.status, 200);
+      const { items } = await otherThreads.json();
+      const direct = items.find(
+        (item) => item.project_id === null && !item.is_group,
+      );
+      const otherPresence = await call(
+        chatOrigin,
+        otherScope + "/threads/" + direct.id + "/presence",
+        owner.cookie,
+      );
+      assert.deepEqual(await otherPresence.json(), { peer_visible: false });
+      const otherPath = otherScope + "/threads/" + direct.id + "/presence";
+      const scopedPulse = otherPath + "/" + randomUUID();
+      const scopedSetting =
+        "workspaces/" + otherTenant.workspace + "/admin/modules/chat";
+      assert.equal(
+        (await call(chatOrigin, scopedPulse, peer.cookie, "POST")).status,
+        204,
+      );
+      assert.equal(
+        (
+          await api(scopedSetting, otherTenant, "PUT", {
+            enabled: false,
+            revision: 0,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (await call(chatOrigin, otherPath, owner.cookie)).status,
+        403,
+      );
+      assert.equal(
+        (
+          await api(scopedSetting, otherTenant, "PUT", {
+            enabled: true,
+            revision: 1,
+          })
+        ).status,
+        200,
+      );
+      assert.deepEqual(
+        await (await call(chatOrigin, otherPath, owner.cookie)).json(),
+        { peer_visible: false },
+      );
+      assert.equal(
+        (await call(chatOrigin, scopedPulse, peer.cookie, "PUT")).status,
+        409,
+      );
+      assert.equal((await chat(lease, peer, "DELETE")).status, 204);
+      assert.equal((await chat(lease, peer, "PUT")).status, 409);
+      assert.equal(await status(owner), false);
+
+      assert.equal((await chat(lease, peer, "POST")).status, 204);
+      assert.equal((await chat(lease, peer, "PUT")).status, 204);
+      await admin.query(
+        "UPDATE chat_direct_presence SET expires_at=now()-interval '1 second' WHERE workspace_id=$1",
+        [w],
+      );
+      assert.equal(await status(owner), false);
+      assert.equal((await chat(lease, peer, "PUT")).status, 409);
+      await chatLogin.query("SELECT prune_chat_direct_presence()");
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT 1 FROM chat_direct_presence WHERE workspace_id=$1",
+            [w],
+          )
+        ).rowCount,
+        0,
+      );
+
+      assert.equal((await chat(lease, peer, "POST")).status, 204);
+      const block = (blocked, revision) =>
+        chat(thread + "/contact-block", owner, "PUT", { blocked, revision });
+      assert.equal((await block(true, 2)).status, 200);
+      assert.equal(await status(owner), false);
+      assert.equal((await chat(lease, peer, "POST")).status, 409);
+      assert.equal((await block(false, 3)).status, 200);
+      assert.equal(await status(owner), false);
+      assert.equal((await chat(lease, peer, "PUT")).status, 409);
+
+      assert.equal((await chat(lease, peer, "POST")).status, 204);
+      await admin.query(
+        "UPDATE memberships SET active=false WHERE workspace_id=$1 AND user_id=$2",
+        [w, peer.id],
+      );
+      assert.equal(await status(owner), false);
+      await admin.query(
+        "UPDATE memberships SET active=true WHERE workspace_id=$1 AND user_id=$2",
+        [w, peer.id],
+      );
+      assert.equal(await status(owner), false);
+      assert.equal((await chat(lease, peer, "PUT")).status, 409);
+    },
+  );
   assert.equal(
     (await chat(groupPath + "/membership", uninvited, "DELETE")).status,
     204,
@@ -1073,8 +1201,14 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
   service = launch("services/chat/server.mjs", {
     CHAT_PORT: "25891",
     CHAT_DATABASE_URL: cluster.chatUrl,
+    CHAT_PRESENCE_ENABLED: "0",
   });
   await ready(service, chatOrigin);
+  assert.equal((await chat(thread + "/presence", owner)).status, 404);
+  assert.equal(
+    (await (await chat(thread, owner)).json()).thread.presence_available,
+    undefined,
+  );
   assert.equal(
     (await (await chat(thread, owner)).json()).messages[0].body,
     message.body,

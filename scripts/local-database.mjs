@@ -505,6 +505,7 @@ export async function startLocalDatabase(
           moderate_chat_channel_message(uuid,text,uuid,integer),
           read_chat_with_files(uuid,text,uuid,integer),chat_file_option(uuid,text,uuid,text),
           read_chat_with_contact(uuid,text,uuid,integer),change_chat_contact_block(uuid,text,uuid,boolean,integer),
+          read_chat_direct_presence(uuid,text,uuid),change_chat_direct_presence(uuid,text,uuid,uuid,text),prune_chat_direct_presence(),
           send_chat_message_with_files(uuid,text,uuid,uuid,text,uuid[],uuid[])
           TO local_chat_service
       `);

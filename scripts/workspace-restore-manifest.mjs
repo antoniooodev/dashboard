@@ -219,6 +219,7 @@ export async function captureWorkspaceManifest(
                 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped) AS columns
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND c.relkind IN ('r','p') AND NOT c.relispartition
+        AND c.relname<>'chat_direct_presence'
       ORDER BY c.relname COLLATE "C"`,
     );
     const scopedTables = tables.filter(({ scope_column }) => scope_column);

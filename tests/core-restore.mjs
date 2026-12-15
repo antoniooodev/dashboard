@@ -1862,6 +1862,14 @@ try {
 
   await stopApi();
   preservedCurrent = await startLocalDatabase(source, 54511);
+  await ownerConnection(source, 54511, async (db) => {
+    const {
+      rows: [{ relpersistence }],
+    } = await db.query(
+      "SELECT relpersistence FROM pg_class WHERE oid='public.chat_direct_presence'::regclass",
+    );
+    assert.equal(relpersistence, "u");
+  });
   const [servingManifest, copiedManifest] = await Promise.all([
     ownerConnection(source, 54511, (db) =>
       captureWorkspaceManifest(db, first, { cutover: true }),
@@ -1870,6 +1878,14 @@ try {
       captureWorkspaceManifest(db, first, { cutover: true }),
     ),
   ]);
+  assert.equal(
+    servingManifest.tables["public.chat_direct_presence"],
+    undefined,
+  );
+  assert.equal(
+    copiedManifest.outside["public.chat_direct_presence"],
+    undefined,
+  );
   const claimedRows = "public.expense_drafts (claimed rows)";
   assert.equal(servingManifest.tables[claimedRows].count, 2);
   assert.deepEqual(

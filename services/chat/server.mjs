@@ -5,6 +5,7 @@ import pg from "pg";
 
 const port = Number(process.env.CHAT_PORT ?? 4331);
 const database = process.env.CHAT_DATABASE_URL;
+const presenceEnabled = process.env.CHAT_PRESENCE_ENABLED === "1";
 const origin = new URL(process.env.PUBLIC_ORIGIN);
 const prefix = "/api/chat/v1/workspaces/:workspace";
 // Matches the core API: HTTPS origins use the __Host- session cookie.
@@ -37,7 +38,8 @@ pool.on("error", () =>
 async function checkDatabase() {
   const {
     rows: [role],
-  } = await pool.query(`
+  } = await pool.query(
+    `
     SELECT NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)
       AND NOT pg_has_role(current_user,'dashboard_runtime','MEMBER')
       AND NOT has_table_privilege(current_user,'public.sessions','SELECT')
@@ -48,6 +50,11 @@ async function checkDatabase() {
       AND NOT has_table_privilege(current_user,'public.chat_channel_membership_events','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_message_files','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_contact_blocks','SELECT,INSERT,UPDATE,DELETE')
+      AND NOT has_table_privilege(current_user,'public.chat_direct_presence','SELECT,INSERT,UPDATE,DELETE')
+      AND (NOT $1::boolean OR (
+        has_function_privilege(current_user,'public.read_chat_direct_presence(uuid,text,uuid)','EXECUTE')
+        AND has_function_privilege(current_user,'public.change_chat_direct_presence(uuid,text,uuid,uuid,text)','EXECUTE')
+        AND has_function_privilege(current_user,'public.prune_chat_direct_presence()','EXECUTE')))
       AND has_function_privilege(current_user,'public.list_chat_with_channels(uuid,text,uuid)','EXECUTE')
       AND has_function_privilege(current_user,'public.read_chat_with_contact(uuid,text,uuid,integer)','EXECUTE')
       AND has_function_privilege(current_user,'public.change_chat_contact_block(uuid,text,uuid,boolean,integer)','EXECUTE')
@@ -60,7 +67,9 @@ async function checkDatabase() {
       AND has_function_privilege(current_user,'public.search_chat_mentions(uuid,text,uuid,text)','EXECUTE')
       AND has_function_privilege(current_user,'public.chat_file_option(uuid,text,uuid,text)','EXECUTE')
       AND has_function_privilege(current_user,'public.send_chat_message_with_files(uuid,text,uuid,uuid,text,uuid[],uuid[])','EXECUTE') AS allowed
-    FROM pg_roles WHERE rolname=current_user`);
+    FROM pg_roles WHERE rolname=current_user`,
+    [presenceEnabled],
+  );
   if (!role?.allowed)
     throw new Error("A restricted Chat database role is required.");
 }
@@ -216,11 +225,48 @@ app.get(prefix + "/threads/:thread", async (req, res) => {
     [req.params.thread, before ?? null],
   );
   res.json({
-    thread,
+    thread:
+      presenceEnabled && thread.contact
+        ? { ...thread, presence_available: true }
+        : thread,
     messages: messages.slice(0, 50),
     next: messages.length > 50 ? messages[49].seq : null,
   });
 });
+if (presenceEnabled) {
+  app.get(prefix + "/threads/:thread/presence", async (req, res) => {
+    res.json(
+      await chat(
+        req,
+        res,
+        "SELECT read_chat_direct_presence($1,$2,$3) AS result",
+        [req.params.thread],
+      ),
+    );
+  });
+  app.all(prefix + "/threads/:thread/presence/:lease", async (req, res) => {
+    const action = { POST: "start", PUT: "refresh", DELETE: "stop" }[
+      req.method
+    ];
+    if (!action) return res.sendStatus(405);
+    if (!uuid.test(req.params.lease)) return res.sendStatus(400);
+    const active = await chat(
+      req,
+      res,
+      "SELECT change_chat_direct_presence($1,$2,$3,$4,$5) AS result",
+      [req.params.thread, req.params.lease, action],
+    );
+    res.status(active ? 204 : 409).end();
+  });
+  const prune = setInterval(() => {
+    void pool.query("SELECT prune_chat_direct_presence()").catch(() => {
+      console.warn("Expired Chat presence could not be cleared.");
+    });
+  }, 30_000);
+  stop.signal.addEventListener("abort", () => clearInterval(prune), {
+    once: true,
+  });
+}
 app.put(prefix + "/threads/:thread/contact-block", async (req, res) => {
   const { blocked, revision } = req.body ?? {};
   if (

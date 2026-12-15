@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace chat
-  version: 1.7.0
+  version: 1.8.0
   description: Internal workspace messaging (SRS §16 phase 7, P1). Each route requires a live workspace session and enabled Chat.
 servers:
   - url: /api/chat/v1
@@ -118,6 +118,9 @@ paths:
                       is_channel: { const: true }
                       can_manage_channel: { type: boolean }
                       contact: { $ref: "#/components/schemas/DirectContact" }
+                      presence_available:
+                        const: true
+                        description: This deployment offers optional presence for direct conversations.
                       moderation_revision:
                         type: integer
                         minimum: 0
@@ -213,6 +216,52 @@ paths:
         "401": { description: Invalid session. }
         "403": { description: Workspace or Chat unavailable. }
         "404": { description: Conversation unavailable. }
+  /workspaces/{workspace}/threads/{thread}/presence:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    get:
+      operationId: readChatPresence
+      description: Returns the currently authorized direct peer's presence in this conversation. The response omits activity timestamps and never renews session activity.
+      responses:
+        "200":
+          description: The direct peer is currently sharing their presence.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [peer_visible]
+                properties:
+                  peer_visible: { type: boolean }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Chat unavailable. }
+        "404":
+          { description: Presence or the direct conversation is unavailable. }
+  /workspaces/{workspace}/threads/{thread}/presence/{lease}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+      - in: path
+        name: lease
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: startChatPresence
+      description: Starts optional presence for the caller's current session in the direct conversation. It expires in 45 seconds unless refreshed.
+      responses:
+        "204": { description: Presence is active. }
+        "409": { description: Direct exchange is unavailable. }
+    put:
+      operationId: refreshChatPresence
+      description: Refreshes the caller's active lease. This cannot reactivate a stopped, expired or replaced lease.
+      responses:
+        "204": { description: Expiry extended. }
+        "409": { description: Active presence is unavailable. }
+    delete:
+      operationId: stopChatPresence
+      description: Stops the caller's matching presence lease. Repeated requests return the same result.
+      responses:
+        "204": { description: The caller's lease is inactive. }
   /workspaces/{workspace}/threads/{thread}/contact-block:
     parameters:
       - $ref: "#/components/parameters/workspace"

@@ -22,6 +22,7 @@ import { FreshLogin } from "./project-team";
 import { ChatChannelRoster } from "./chat-channel-roster";
 import { ChatMessageModeration } from "./chat-message-moderation";
 import { ChatFilePicker, type ChatFile } from "./chat-file-picker";
+import { ChatDirectPresence } from "./chat-direct-presence";
 
 type Conversation = {
   id: string;
@@ -64,6 +65,7 @@ type ConversationPage = {
     can_manage_channel?: boolean;
     moderation_revision?: number;
     contact?: ContactBlock;
+    presence_available?: true;
   };
   messages: Message[];
   next: number | null;
@@ -1008,6 +1010,9 @@ function ConversationView({
             ? "Contatto bloccato. Puoi ancora consultare la cronologia della conversazione."
             : "I messaggi diretti e le reazioni sono sospesi in questa conversazione."}
         </p>
+      )}
+      {data?.thread.presence_available && canExchange && (
+        <ChatDirectPresence path={path} prefix={chatPrefix} expire={expire} />
       )}
       {confirmLeave && (
         <div className="chat-confirm">
