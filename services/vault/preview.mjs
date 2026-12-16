@@ -198,12 +198,14 @@ async function prepareEngine() {
         throw new Error("The Vault preview checkout has unrecognized changes.");
       }
       await run("git", ["apply", "--reverse", installedPatch], git);
+      await run("git", ["read-tree", "HEAD"], git);
+      await run("git", ["update-index", "--refresh"], git);
     }
     try {
-      await run("git", ["apply", "--intent-to-add", patch], git);
+      await run("git", ["apply", "--index", patch], git);
     } catch (error) {
       if (current) {
-        await run("git", ["apply", "--intent-to-add", installedPatch], git);
+        await run("git", ["apply", "--index", installedPatch], git);
       }
       throw error;
     }
