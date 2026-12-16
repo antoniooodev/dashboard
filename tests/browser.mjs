@@ -3715,7 +3715,31 @@ try {
   await notifications
     .getByText("Caricamento notifiche…")
     .waitFor({ state: "hidden" });
+  await notifications
+    .getByText("Preferenze di consegna", { exact: true })
+    .click();
+  await notifications.getByLabel("Orario di silenzio").check();
+  await notifications.getByLabel("Inizio", { exact: true }).fill("22:30");
+  await notifications.getByLabel("Fine", { exact: true }).fill("07:15");
+  await notifications.getByRole("button", { name: "Salva preferenze" }).click();
+  await notifications.getByText("Preferenze salvate.").waitFor();
   await checkAccessibility(page, "Notification center");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Notifiche", exact: true }).click();
+  await notifications
+    .getByText("Preferenze di consegna", { exact: true })
+    .click();
+  assert.equal(
+    await notifications.getByLabel("Inizio", { exact: true }).inputValue(),
+    "22:30",
+  );
+  assert.equal(
+    await notifications.getByLabel("Fine", { exact: true }).inputValue(),
+    "07:15",
+  );
+  await notifications.getByLabel("Orario di silenzio").uncheck();
+  await notifications.getByRole("button", { name: "Salva preferenze" }).click();
+  await notifications.getByText("Preferenze salvate.").waitFor();
   await page.keyboard.press("Escape");
   const reminderPreference = page.getByLabel(
     "Promemoria degli eventi confermati",

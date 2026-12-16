@@ -361,6 +361,21 @@ export default function Dashboard() {
     // does not overwrite the theme applied before paint by layout.tsx.
     [dark, setDark] = useState<boolean | null>(null),
     [project, setProject] = useState("");
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("notifications") === "1") {
+      window.sessionStorage.setItem("forma-open-notifications", "1");
+      url.searchParams.delete("notifications");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    if (
+      auth === "ready" &&
+      window.sessionStorage.getItem("forma-open-notifications") === "1"
+    ) {
+      window.sessionStorage.removeItem("forma-open-notifications");
+      setModal("notifications");
+    }
+  }, [auth]);
   const [taskTemplate, setTaskTemplate] = useState<{
     fields: TaskTemplateFields;
     checklist: ChecklistItem[];

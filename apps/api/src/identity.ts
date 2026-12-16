@@ -26,6 +26,7 @@ import * as oidc from "openid-client";
 import { currentUser, digest, pool, transaction } from "./database.js";
 import { createFixtures } from "./fixtures.js";
 import { invitationEmail } from "./invitation-email.js";
+import { notificationEmailConfigured } from "./notification-providers.js";
 import { providerClaim, verifyProviderLogout } from "./oidc-logout.js";
 import { limitAuthFlow } from "./auth-flow-limits.js";
 import { vaultPreviewUrl } from "./vault-preview.js";
@@ -207,7 +208,10 @@ async function startLogin(
     ...(accountAction && { kc_action: accountAction }),
     ...(acr && { acr_values: acr }),
     redirect_uri: callback,
-    scope: invitation ? "openid profile email" : "openid profile",
+    scope:
+      invitation || notificationEmailConfigured
+        ? "openid profile email"
+        : "openid profile",
     response_type: "code",
     state,
     nonce,
@@ -438,6 +442,23 @@ export class IdentityController {
         ).rows[0]?.id;
       }
       if (!userId) throw new ForbiddenException();
+      if (notificationEmailConfigured) {
+        const address =
+          claims.email_verified === true && invitationEmail(claims.email);
+        await db.query("SELECT set_config('app.user_id',$1,true)", [userId]);
+        if (address) {
+          await db.query(
+            `INSERT INTO notification_verified_addresses(user_id,address) VALUES($1,$2)
+             ON CONFLICT(user_id) DO UPDATE SET address=excluded.address`,
+            [userId, address],
+          );
+        } else {
+          await db.query(
+            "DELETE FROM notification_verified_addresses WHERE user_id=$1",
+            [userId],
+          );
+        }
+      }
       if (flow.initiator_digest) {
         const rotated = await db.query(
           `DELETE FROM sessions WHERE digest=$1 AND user_id=$2

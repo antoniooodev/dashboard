@@ -18,6 +18,7 @@ import {
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Request, Response } from "express";
+import { pendingCalendarReminders } from "./calendar-reminders.js";
 import { digest, inWorkspace } from "./database.js";
 import { field, reserveCreation, uuid } from "./creation.js";
 import { expandCalendarSeries, recurrenceRule } from "./calendar-recurrence.js";
@@ -224,15 +225,8 @@ export class CalendarController {
       "calendar",
       async (db) => {
         const { rows } = await db.query(
-          `SELECT id,title,event_day,starts_at,ends_at,time_zone FROM calendar_entries
-         LEFT JOIN profile_preferences p ON p.user_id=app_user_id()
-         WHERE workspace_id=$1 AND NOT cancelled AND (response='accepted' OR visibility='personal')
-           AND coalesce(p.event_reminders,true)
-           AND (p.event_quiet_start IS NULL OR NOT CASE WHEN p.event_quiet_start<p.event_quiet_end
-             THEN localtime>=p.event_quiet_start AND localtime<p.event_quiet_end
-             ELSE localtime>=p.event_quiet_start OR localtime<p.event_quiet_end END)
-           AND starts_at>now() AND starts_at<=now()+make_interval(mins=>coalesce(p.event_reminder_minutes,15))
-         ORDER BY starts_at,id`,
+          `SELECT id,title,event_day,starts_at,ends_at,time_zone
+           FROM (${pendingCalendarReminders}) pending ORDER BY starts_at,id`,
           [workspace],
         );
         return rows;
