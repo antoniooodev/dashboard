@@ -813,6 +813,16 @@ export class IdentityController {
       accountAction: providerAction,
       initiator: digest(token),
     });
+    if (providerAction === "UPDATE_EMAIL" && notificationEmailConfigured) {
+      // The provider confirms the new address outside the application callback.
+      await transaction(async (db) => {
+        const user = await currentUser(db, token, false);
+        await db.query(
+          "DELETE FROM notification_verified_addresses WHERE user_id=$1",
+          [user.id],
+        );
+      });
+    }
     res.cookie(loginCookie, state, { ...cookieOptions, maxAge: 300000 });
     return { authorizationUrl: url.href };
   }

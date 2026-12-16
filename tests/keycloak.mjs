@@ -981,6 +981,8 @@ try {
     OIDC_RP_LOGOUT: "keycloak",
     OIDC_MEMBERSHIP_MFA_ACR: "workspace-membership-mfa",
     INVITATION_MAIL_TOKEN_KEY: mailKey,
+    NOTIFICATION_SMTP_FROM: "forma@example.invalid",
+    NOTIFICATION_SMTP_URL: "smtp://127.0.0.1:" + mailbox.server.address().port,
     NODE_EXTRA_CA_CERTS: crt,
   });
   const web = testBrowser
@@ -1077,8 +1079,24 @@ try {
     "INSERT INTO identities(issuer,subject,name) VALUES($1,$2,'Synthetic user') RETURNING id",
     [issuer, subject],
   );
+  const deliveryAddress = async () => {
+    await db.query("BEGIN");
+    try {
+      await db.query("SELECT set_config('app.user_id',$1,true)", [
+        platformOwnerId,
+      ]);
+      const { rows } = await db.query(
+        "SELECT address FROM notification_verified_addresses WHERE user_id=$1",
+        [platformOwnerId],
+      );
+      return rows[0]?.address;
+    } finally {
+      await db.query("ROLLBACK");
+    }
+  };
   const login = await authenticate(true, true);
   assert.equal(login.result.status, 302);
+  assert.equal(await deliveryAddress(), verifiedEmail);
   const session = login.result.cookies.find((c) =>
     c.startsWith("__Host-forma_session="),
   );
@@ -1337,6 +1355,7 @@ try {
   assert.equal((await emailEvents()).length, 0);
   const startEmail = mailbox.messages.length;
   async function pendingLink() {
+    assert.equal(await deliveryAddress(), undefined);
     const pending = await emailProfile();
     assert.equal(pending.email, verifiedEmail);
     assert.equal(pending.emailVerified, true);
@@ -1419,6 +1438,7 @@ try {
   coreCookies.set("__Host-forma_session", updatedSession);
   assert.equal((await visit(cancelledCallback)).status, 302);
   assert.equal((await visit(cancelledCallback)).status, 401);
+  assert.equal(await deliveryAddress(), replacementEmail);
   assert.equal((await emailProfile()).email, replacementEmail);
   assert.equal((await emailEvents()).length, 1);
   assert.equal(mailbox.messages.length, emailPendingBeforeCancel);
