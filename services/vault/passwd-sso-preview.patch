@@ -13,7 +13,7 @@ index cee5e8d..51fda7d 100644
    "FOLDER_DELETE": "Deleted folder",
    "ENTRY_HISTORY_RESTORE": "Restored from history",
 diff --git a/messages/en/Import.json b/messages/en/Import.json
-index bbf2373..8197c7b 100644
+index bbf2373..1f124c9 100644
 --- a/messages/en/Import.json
 +++ b/messages/en/Import.json
 @@ -1,5 +1,11 @@
@@ -28,6 +28,18 @@ index bbf2373..8197c7b 100644
    "description": "Import passwords from a CSV, JSON, or XML file exported from another password manager.",
    "supportedFormats": "Supported formats: Bitwarden (CSV/JSON), 1Password, Chrome, KeePassXC (CSV/XML)",
    "selectFile": "Select a CSV, JSON, or XML file to import",
+@@ -29,5 +35,10 @@
+   "leaveTitle": "Interrupt import?",
+   "leaveConfirm": "An import is in progress or has unsaved data. Leaving this page will discard it. Continue?",
+   "leaveStay": "Stay on this page",
+-  "leaveNow": "Leave page"
++  "leaveNow": "Leave page",
++  "encryptedFileMode": "Use encrypted backup",
++  "localFileMode": "Import a local CSV, JSON or XML file",
++  "localFileExplanation": "The selected file is read on this device. Entries are encrypted before upload. Remove the plaintext export when you no longer need it.",
++  "fileTooLarge": "Select a file up to 10 MiB.",
++  "unlockForImport": "Unlock your vault before importing."
+ }
 diff --git a/messages/en/PasswordDetail.json b/messages/en/PasswordDetail.json
 index 2daedf1..684f464 100644
 --- a/messages/en/PasswordDetail.json
@@ -65,7 +77,7 @@ index ba5ea79..292f30a 100644
    "FOLDER_DELETE": "フォルダ削除",
    "ENTRY_HISTORY_RESTORE": "履歴版から復元",
 diff --git a/messages/ja/Import.json b/messages/ja/Import.json
-index dc47e51..dac5611 100644
+index dc47e51..4cb2d76 100644
 --- a/messages/ja/Import.json
 +++ b/messages/ja/Import.json
 @@ -1,4 +1,10 @@
@@ -79,6 +91,18 @@ index dc47e51..dac5611 100644
    "title": "パスワードのインポート",
    "description": "他のパスワードマネージャーからエクスポートした CSV、JSON、または XML ファイルを取り込みます。",
    "supportedFormats": "対応形式: Bitwarden (CSV/JSON), 1Password, Chrome, KeePassXC (CSV/XML)",
+@@ -29,5 +35,10 @@
+   "leaveTitle": "インポートを中断しますか？",
+   "leaveConfirm": "インポートの処理中、または未保存のデータがあります。このページを離れるとデータが失われます。移動しますか？",
+   "leaveStay": "このページに残る",
+-  "leaveNow": "移動する"
++  "leaveNow": "移動する",
++  "encryptedFileMode": "暗号化バックアップを使用",
++  "localFileMode": "ローカルの CSV、JSON、XML ファイルをインポート",
++  "localFileExplanation": "ファイルはこの端末で読み取られます。アップロード前にデータが暗号化されます。不要になった平文のエクスポートは削除してください。",
++  "fileTooLarge": "10 MiB 以下のファイルを選択してください。",
++  "unlockForImport": "インポートの前に保管庫のロックを解除してください。"
+ }
 diff --git a/messages/ja/PasswordDetail.json b/messages/ja/PasswordDetail.json
 index 9dd462f..133031f 100644
 --- a/messages/ja/PasswordDetail.json
@@ -589,6 +613,18 @@ index 0000000..25184c5
 +    </SectionLayout>
 +  );
 +}
+diff --git a/src/app/[locale]/dashboard/watchtower/page.tsx b/src/app/[locale]/dashboard/watchtower/page.tsx
+index d22f840..145b796 100644
+--- a/src/app/[locale]/dashboard/watchtower/page.tsx
++++ b/src/app/[locale]/dashboard/watchtower/page.tsx
+@@ -1,5 +1,7 @@
++import { PersonalSecurityReport } from "@/components/vault/personal-security-report";
+ import { WatchtowerPage } from "@/components/watchtower/watchtower-page";
+
+ export default function PersonalWatchtowerPage() {
++  if (process.env.FORMA_VAULT_PREVIEW === "1") return <PersonalSecurityReport />;
+   return <WatchtowerPage scope={{ type: "personal" }} />;
+ }
 diff --git a/src/app/[locale]/layout.tsx b/src/app/[locale]/layout.tsx
 index d652e43..569cb99 100644
 --- a/src/app/[locale]/layout.tsx
@@ -1647,7 +1683,7 @@ index a583951..1684654 100644
        if (isTeamImport) {
          try {
 diff --git a/src/components/passwords/import/password-import-steps.tsx b/src/components/passwords/import/password-import-steps.tsx
-index 62acd3a..9e24c52 100644
+index 62acd3a..fa06349 100644
 --- a/src/components/passwords/import/password-import-steps.tsx
 +++ b/src/components/passwords/import/password-import-steps.tsx
 @@ -107,6 +107,8 @@ export function ImportDecryptStep({
@@ -1655,7 +1691,7 @@ index 62acd3a..9e24c52 100644
  interface ImportFileSelectStepProps {
    t: ImportTranslator;
 +  encryptedOnly?: boolean;
-+  fileError?: "encryptedFileRequired" | null;
++  fileError?: "encryptedFileRequired" | "fileTooLarge" | null;
    dragOver: boolean;
    fileRef: RefObject<HTMLInputElement | null>;
    onDragOver: (e: React.DragEvent) => void;
@@ -1720,10 +1756,10 @@ index 62acd3a..9e24c52 100644
      </div>
    );
 diff --git a/src/components/passwords/import/password-import.tsx b/src/components/passwords/import/password-import.tsx
-index f642ff5..e27ee7f 100644
+index f642ff5..db3d97b 100644
 --- a/src/components/passwords/import/password-import.tsx
 +++ b/src/components/passwords/import/password-import.tsx
-@@ -1,6 +1,7 @@
+@@ -1,12 +1,14 @@
  "use client";
  
 -import { useState, useEffect } from "react";
@@ -1732,7 +1768,14 @@ index f642ff5..e27ee7f 100644
  import { useTranslations } from "next-intl";
  import { useVault } from "@/lib/vault/vault-context";
  import { useTeamVaultOptional } from "@/lib/team/team-vault-context";
-@@ -19,6 +20,7 @@ import {
+ import { PagePane } from "@/components/layout/page-pane";
+ import { PageTitleCard } from "@/components/layout/page-title-card";
+ import { Upload } from "lucide-react";
++import { Button } from "@/components/ui/button";
+ import { API_PATH } from "@/lib/constants";
+ import { apiPath } from "@/lib/constants/auth/api-path";
+ import {
+@@ -19,6 +21,7 @@ import {
  import { useImportFileFlow } from "@/components/passwords/import/use-import-file-flow";
  import { useImportExecution } from "@/components/passwords/import/use-import-execution";
  import { useNavigationGuard } from "@/hooks/form/use-navigation-guard";
@@ -1740,19 +1783,20 @@ index f642ff5..e27ee7f 100644
  import {
    AlertDialog,
    AlertDialogAction,
-@@ -35,9 +37,10 @@ import {
+@@ -35,9 +38,11 @@ import {
  interface ImportPanelContentProps {
    onComplete: () => void;
    teamId?: string;
 +  encryptedOnly?: boolean;
++  privateImport?: boolean;
  }
  
 -function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelContentProps) {
-+function ImportPanelContent({ onComplete, teamId: scopedTeamId, encryptedOnly }: ImportPanelContentProps) {
++function ImportPanelContent({ onComplete, teamId: scopedTeamId, encryptedOnly, privateImport }: ImportPanelContentProps) {
    const t = useTranslations("Import");
    const { encryptionKey, userId, getKeyVersion } = useVault();
    const teamVault = useTeamVaultOptional();
-@@ -61,12 +64,14 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+@@ -61,12 +66,14 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
    const {
      fileRef,
      entries,
@@ -1767,16 +1811,16 @@ index f642ff5..e27ee7f 100644
      sourceFilename,
      encryptedInput,
      setDragOver,
-@@ -75,7 +80,7 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+@@ -75,7 +82,7 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
      handleDrop,
      handleDecrypt,
      reset: resetFileFlow,
 -  } = useImportFileFlow();
-+  } = useImportFileFlow(encryptedOnly);
++  } = useImportFileFlow(encryptedOnly, privateImport);
    const {
      importing,
      progress,
-@@ -91,6 +96,7 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+@@ -91,6 +98,7 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
      foldersPath,
      sourceFilename,
      encryptedInput,
@@ -1784,7 +1828,7 @@ index f642ff5..e27ee7f 100644
      userId: userId ?? undefined,
      encryptionKey: encryptionKey ?? undefined,
      keyVersion: isTeamImport ? undefined : getKeyVersion(),
-@@ -101,7 +107,9 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+@@ -101,7 +109,9 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
  
    // Guard during: encrypted file decryption input, preview with parsed entries, active import.
    // Once done === true, data is already server-side so no guard needed.
@@ -1795,7 +1839,7 @@ index f642ff5..e27ee7f 100644
    const guard = useNavigationGuard(isDirty);
  
    const reset = () => {
-@@ -124,9 +132,11 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+@@ -124,9 +134,11 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
            onDecryptPasswordChange={setDecryptPasswordAndClearError}
            encryptedFile={encryptedFile}
          />
@@ -1808,7 +1852,7 @@ index f642ff5..e27ee7f 100644
            dragOver={dragOver}
            fileRef={fileRef}
            onDragOver={(e) => {
-@@ -137,7 +147,7 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+@@ -137,7 +149,7 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
            onDrop={handleDrop}
            onFileChange={handleFileChange}
          />
@@ -1817,7 +1861,7 @@ index f642ff5..e27ee7f 100644
          <ImportPreviewStep
            t={t}
            entries={entries}
-@@ -145,13 +155,16 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+@@ -145,13 +157,16 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
            importing={importing}
            progress={progress}
          />
@@ -1835,7 +1879,7 @@ index f642ff5..e27ee7f 100644
            onReset={reset}
            onImport={() => runImport(entries)}
          />
-@@ -180,12 +193,7 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
+@@ -180,12 +195,7 @@ function ImportPanelContent({ onComplete, teamId: scopedTeamId }: ImportPanelCon
    );
  }
  
@@ -1845,11 +1889,11 @@ index f642ff5..e27ee7f 100644
 -}
 -
 -export function ImportPagePanel({ onComplete, teamId }: ImportPagePanelProps) {
-+export function ImportPagePanel({ onComplete, teamId, encryptedOnly }: ImportPanelContentProps) {
++export function ImportPagePanel({ onComplete, teamId, encryptedOnly, privateImport }: ImportPanelContentProps) {
    const t = useTranslations("Import");
    return (
      <PagePane
-@@ -193,15 +201,25 @@ export function ImportPagePanel({ onComplete, teamId }: ImportPagePanelProps) {
+@@ -193,15 +203,41 @@ export function ImportPagePanel({ onComplete, teamId }: ImportPagePanelProps) {
          <PageTitleCard
            icon={<Upload className="h-5 w-5" />}
            title={t("title")}
@@ -1859,19 +1903,35 @@ index f642ff5..e27ee7f 100644
        }
      >
 -      <ImportPanelContent onComplete={onComplete} teamId={teamId} />
-+      <ImportPanelContent onComplete={onComplete} teamId={teamId} encryptedOnly={encryptedOnly} />
++      <ImportPanelContent onComplete={onComplete} teamId={teamId} encryptedOnly={encryptedOnly} privateImport={privateImport} />
      </PagePane>
    );
  }
  
 +export function PersonalImportPagePanel({ encryptedOnly }: { encryptedOnly?: boolean }) {
 +  const router = useRouter();
++  const t = useTranslations("Import");
++  const { encryptionKey } = useVault();
++  const [localFiles, setLocalFiles] = useState(false);
 +  const handleComplete = useCallback(() => {
 +    notifyVaultDataChanged();
 +    router.refresh();
 +  }, [router]);
 +
-+  return <ImportPagePanel onComplete={handleComplete} encryptedOnly={encryptedOnly} />;
++  if (!encryptedOnly) return <ImportPagePanel onComplete={handleComplete} />;
++  return (
++    <div className="space-y-4">
++      <div className="px-4 pt-4">
++        <Button type="button" variant="secondary" aria-pressed={localFiles} disabled={!encryptionKey} onClick={() => setLocalFiles((current) => !current)}>
++          {localFiles ? t("encryptedFileMode") : t("localFileMode")}
++        </Button>
++        {localFiles && <p className="mt-2 text-sm text-muted-foreground">{t("localFileExplanation")}</p>}
++      </div>
++      {encryptionKey ? (
++        <ImportPagePanel key={String(localFiles)} onComplete={handleComplete} encryptedOnly={!localFiles} privateImport />
++      ) : <p role="status" className="px-4">{t("unlockForImport")}</p>}
++    </div>
++  );
 +}
 +
  interface TeamImportPagePanelProps {
@@ -1950,9 +2010,17 @@ index 6b1b5da..1c4757e 100644
        setImporting(false);
      }
 diff --git a/src/components/passwords/import/use-import-file-flow.ts b/src/components/passwords/import/use-import-file-flow.ts
-index a1eb2f8..b644f76 100644
+index a1eb2f8..663130f 100644
 --- a/src/components/passwords/import/use-import-file-flow.ts
 +++ b/src/components/passwords/import/use-import-file-flow.ts
+@@ -1,6 +1,6 @@
+ "use client";
+
+-import { useRef, useState } from "react";
++import { useEffect, useRef, useState } from "react";
+ import {
+   isEncryptedExport,
+   decryptExport,
 @@ -13,16 +13,19 @@ import {
    type CsvFormat,
    type ParsedEntry,
@@ -1969,17 +2037,19 @@ index a1eb2f8..b644f76 100644
    decryptPassword: string;
    decrypting: boolean;
    decryptError: string;
-+  fileError: "encryptedFileRequired" | null;
++  fileError: "encryptedFileRequired" | "fileTooLarge" | null;
    sourceFilename: string;
    encryptedInput: boolean;
    setDragOver: (value: boolean) => void;
-@@ -33,26 +36,30 @@ interface UseImportFileFlowResult {
+@@ -33,26 +36,34 @@ interface UseImportFileFlowResult {
    reset: () => void;
  }
  
 -export function useImportFileFlow(): UseImportFileFlowResult {
-+export function useImportFileFlow(encryptedOnly = false): UseImportFileFlowResult {
++export function useImportFileFlow(encryptedOnly = false, privateImport = false): UseImportFileFlowResult {
    const fileRef = useRef<HTMLInputElement>(null);
++  const pendingReader = useRef<FileReader | null>(null);
++  useEffect(() => () => pendingReader.current?.abort?.(), []);
    const [entries, setEntries] = useState<ParsedEntry[]>([]);
 +  const [categoryBackup, setCategoryBackup] = useState<CategoryBackup>();
    const [format, setFormat] = useState<CsvFormat>("unknown");
@@ -1993,6 +2063,8 @@ index a1eb2f8..b644f76 100644
    const [encryptedInput, setEncryptedInput] = useState(false);
  
    const reset = () => {
++    pendingReader.current?.abort?.();
++    pendingReader.current = null;
      setEntries([]);
 +    setCategoryBackup(undefined);
      setFormat("unknown");
@@ -2005,7 +2077,7 @@ index a1eb2f8..b644f76 100644
      setSourceFilename("");
      setEncryptedInput(false);
      if (fileRef.current) fileRef.current.value = "";
-@@ -60,25 +67,25 @@ export function useImportFileFlow(): UseImportFileFlowResult {
+@@ -60,26 +71,32 @@ export function useImportFileFlow(): UseImportFileFlowResult {
  
    const parseContent = (text: string, fileType: "json" | "xml" | "csv") => {
      if (fileType === "json") {
@@ -2034,16 +2106,23 @@ index a1eb2f8..b644f76 100644
    const loadFile = (file: File) => {
 -    setSourceFilename(file.name);
 +    setFileError(null);
-+    setSourceFilename(encryptedOnly ? "" : file.name);
++    setSourceFilename(encryptedOnly || privateImport ? "" : file.name);
++    if (privateImport && file.size > 10 * 1024 * 1024) {
++      setFileError("fileTooLarge");
++      return;
++    }
      const lowerName = file.name.toLowerCase();
 +    if (encryptedOnly && !lowerName.endsWith(".json")) {
 +      setFileError("encryptedFileRequired");
 +      return;
 +    }
++    pendingReader.current?.abort?.();
      const reader = new FileReader();
++    pendingReader.current = reader;
      reader.onload = (ev) => {
        const text = ev.target?.result as string;
-@@ -99,6 +106,10 @@ export function useImportFileFlow(): UseImportFileFlowResult {
+
+@@ -99,6 +116,10 @@ export function useImportFileFlow(): UseImportFileFlowResult {
          } catch {
            // Not valid JSON, fall through to regular parsing.
          }
@@ -2054,7 +2133,7 @@ index a1eb2f8..b644f76 100644
          parseContent(text, "json");
          return;
        }
-@@ -133,7 +144,11 @@ export function useImportFileFlow(): UseImportFileFlowResult {
+@@ -133,7 +154,11 @@ export function useImportFileFlow(): UseImportFileFlowResult {
          encryptedFile,
          decryptPassword
        );
@@ -2067,7 +2146,7 @@ index a1eb2f8..b644f76 100644
        setEncryptedFile(null);
        setDecryptPassword("");
      } catch {
-@@ -146,12 +161,14 @@ export function useImportFileFlow(): UseImportFileFlowResult {
+@@ -146,12 +171,14 @@ export function useImportFileFlow(): UseImportFileFlowResult {
    return {
      fileRef,
      entries,
@@ -2331,6 +2410,95 @@ index c6f49fa..1c35494 100644
          const list = listRes.ok ? await parseJsonBodyOnce(listRes) : null;
          if (!Array.isArray(list)) return;
          const tags = list.filter(isTagData);
+diff --git a/src/components/vault/personal-security-report.tsx b/src/components/vault/personal-security-report.tsx
+new file mode 100644
+index 0000000..f4c63a0
+--- /dev/null
++++ b/src/components/vault/personal-security-report.tsx
+@@ -0,0 +1,83 @@
++"use client";
++
++import { useEffect, useRef, useState } from "react";
++import { ShieldCheck } from "lucide-react";
++import { API_PATH, ENTRY_TYPE } from "@/lib/constants";
++import { fetchApi } from "@/lib/url-helpers";
++import { useVault } from "@/lib/vault/vault-context";
++import { scanPersonalCredentials } from "@/lib/security/personal-security-report";
++import { PagePane } from "@/components/layout/page-pane";
++import { PageTitleCard } from "@/components/layout/page-title-card";
++import { Button } from "@/components/ui/button";
++
++export function PersonalSecurityReport() {
++  const { encryptionKey, userId } = useVault();
++  const [report, setReport] = useState<Awaited<ReturnType<typeof scanPersonalCredentials>> | null>(null);
++  const [status, setStatus] = useState("");
++  const [busy, setBusy] = useState(false);
++  const file = useRef<HTMLInputElement>(null);
++  const current = useRef<AbortController | null>(null);
++
++  useEffect(() => {
++    setReport(null);
++    setStatus("");
++    setBusy(false);
++    return () => current.current?.abort();
++  }, [encryptionKey, userId]);
++
++  async function analyze() {
++    if (!encryptionKey || !userId || busy) return;
++    const controller = new AbortController();
++    current.current?.abort();
++    current.current = controller;
++    setBusy(true);
++    setStatus("");
++    setReport(null);
++    try {
++      const response = await fetchApi(`${API_PATH.PASSWORDS}?include=blob&type=${ENTRY_TYPE.LOGIN}`, {
++        signal: controller.signal, cache: "no-store",
++      });
++      if (!response.ok) throw new Error("Password entries unavailable");
++      const breachFile = file.current?.files?.[0];
++      if (breachFile && breachFile.size > 64 * 1024 * 1024) {
++        setStatus("Select a breach list up to 64 MiB.");
++        return;
++      }
++      const result = await scanPersonalCredentials(
++        await response.json(), encryptionKey, userId, controller.signal, breachFile,
++      );
++      if (!controller.signal.aborted) setReport(result);
++    } catch {
++      if (!controller.signal.aborted) setStatus("Analysis failed. Check the format of the selected breach file and try again.");
++    } finally {
++      if (!controller.signal.aborted) setBusy(false);
++    }
++  }
++
++  return (
++    <PagePane header={<PageTitleCard icon={<ShieldCheck className="h-5 w-5" />} title="Security report" />}>
++      {encryptionKey && userId ? (
++        <div className="space-y-4">
++          <label className="block">
++            Local breach list (optional)
++            <input ref={file} className="block" type="file" accept=".txt,text/plain" disabled={busy} />
++          </label>
++          <p>Use a text file with one SHA-1 hash and occurrence count per line, separated by a colon. The check runs on this device.</p>
++          <Button type="button" onClick={() => void analyze()} disabled={busy}>
++            {busy ? "Analyzing…" : "Analyze passwords"}
++          </Button>
++          {report && (
++            <dl className="grid gap-2 sm:grid-cols-2" aria-label="Security report results">
++              <div><dt>Passwords analyzed</dt><dd>{report.scanned}</dd></div>
++              <div><dt>Weak passwords</dt><dd>{report.weak}</dd></div>
++              <div><dt>Reused passwords</dt><dd>{report.reused}</dd></div>
++              <div><dt>Entries skipped</dt><dd>{report.skipped}</dd></div>
++              {report.matched !== null && <div><dt>Matches in the selected breach list</dt><dd>{report.matched}</dd></div>}
++            </dl>
++          )}
++          <p role="status">{status}</p>
++        </div>
++      ) : <p role="status">Unlock your vault to run the security report.</p>}
++    </PagePane>
++  );
++}
 diff --git a/src/hooks/personal/personal-edit-revision.ts b/src/hooks/personal/personal-edit-revision.ts
 new file mode 100644
 index 0000000..84a2959
@@ -2976,6 +3144,160 @@ index 7b33588..7231060 100644
    "font-src 'self'",
    `connect-src 'self'${sentryConnectSrc()}`,
    "object-src 'none'",
+diff --git a/src/lib/security/password-analyzer.ts b/src/lib/security/password-analyzer.ts
+index 0722802..f881fb8 100644
+--- a/src/lib/security/password-analyzer.ts
++++ b/src/lib/security/password-analyzer.ts
+@@ -160,7 +160,7 @@ export function analyzeStrength(password: string): StrengthResult {
+
+ // ─── HIBP k-Anonymity Check ─────────────────────────────────
+
+-async function sha1Hex(text: string): Promise<string> {
++export async function sha1Hex(text: string): Promise<string> {
+   const encoder = new TextEncoder();
+   const data = encoder.encode(text);
+   const hashBuffer = await crypto.subtle.digest("SHA-1", data);
+diff --git a/src/lib/security/personal-security-report.test.ts b/src/lib/security/personal-security-report.test.ts
+new file mode 100644
+index 0000000..596f122
+--- /dev/null
++++ b/src/lib/security/personal-security-report.test.ts
+@@ -0,0 +1,37 @@
++// @vitest-environment node
++import { describe, expect, it } from "vitest";
++import { encryptData } from "@/lib/crypto/crypto-client";
++import { buildPersonalEntryAAD, VAULT_TYPE } from "@/lib/crypto/crypto-aad";
++import { sha1Hex } from "@/lib/security/password-analyzer";
++import { matchOfflineBreachFile, scanPersonalCredentials } from "./personal-security-report";
++
++function breachList(contents: string) {
++  return new File([contents], "synthetic-hashes.txt");
++}
++
++describe("VAULT-11 local report", () => {
++  it("counts weak and reused passwords, omits reprompt records and checks a local hash file", async () => {
++    const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
++    const user = crypto.randomUUID();
++    const password = "synthetic123";
++    const encryptEntry = async (requireReprompt: boolean, owner = user) => {
++      const id = crypto.randomUUID();
++      const encryptedBlob = await encryptData(
++        JSON.stringify({ password }), key, buildPersonalEntryAAD(owner, id, VAULT_TYPE.BLOB),
++      );
++      return { id, encryptedBlob, aadVersion: 1, entryType: "LOGIN", requireReprompt };
++    };
++    const entries = [await encryptEntry(false), await encryptEntry(false), await encryptEntry(true), await encryptEntry(false, crypto.randomUUID())];
++    const hash = (await sha1Hex(password)).toUpperCase();
++    const scope = new AbortController().signal;
++    expect(await scanPersonalCredentials(entries, key, user, scope, breachList(hash + ":9\r\n" + hash + ":9\n")))
++      .toEqual({ scanned: 2, skipped: 2, weak: 2, reused: 2, matched: 2 });
++  });
++
++  it("rejects malformed or cancelled lists without reporting a clean scan", async () => {
++    const controller = new AbortController();
++    await expect(matchOfflineBreachFile(breachList("not a hash\n"), new Map(), controller.signal)).rejects.toThrow("Invalid password breach file");
++    controller.abort();
++    await expect(matchOfflineBreachFile(breachList(""), new Map(), controller.signal)).rejects.toThrow(/aborted/i);
++  });
++});
+diff --git a/src/lib/security/personal-security-report.ts b/src/lib/security/personal-security-report.ts
+new file mode 100644
+index 0000000..8008129
+--- /dev/null
++++ b/src/lib/security/personal-security-report.ts
+@@ -0,0 +1,92 @@
++import { ENTRY_TYPE } from "@/lib/constants";
++import { decryptData, type EncryptedData } from "@/lib/crypto/crypto-client";
++import { buildPersonalEntryAAD, VAULT_TYPE } from "@/lib/crypto/crypto-aad";
++import { analyzeStrength, sha1Hex } from "@/lib/security/password-analyzer";
++
++type Entry = {
++  id: string;
++  entryType: string;
++  aadVersion: number;
++  requireReprompt: boolean;
++  encryptedBlob?: EncryptedData;
++};
++
++export async function scanPersonalCredentials(
++  entries: Entry[], key: CryptoKey, user: string, signal: AbortSignal,
++  breachFile?: File,
++) {
++  let scanned = 0;
++  let weak = 0;
++  let skipped = 0;
++  const passwords = new Map<string, number>();
++  for (const entry of entries) {
++    signal.throwIfAborted();
++    if (entry.entryType !== ENTRY_TYPE.LOGIN) continue;
++    if (entry.requireReprompt !== false || entry.aadVersion < 1 || !entry.encryptedBlob) {
++      skipped++;
++      continue;
++    }
++    let password: unknown;
++    try {
++      const aad = buildPersonalEntryAAD(user, entry.id, VAULT_TYPE.BLOB);
++      const data = JSON.parse(await decryptData(entry.encryptedBlob, key, aad));
++      password = data.password;
++    } catch {
++      skipped++;
++      continue;
++    }
++    if (typeof password !== "string" || !password) continue;
++    scanned++;
++    if (analyzeStrength(password).score < 50) weak++;
++    passwords.set(password, (passwords.get(password) ?? 0) + 1);
++  }
++  signal.throwIfAborted();
++  const reused = [...passwords.values()].reduce((total, count) => total + (count > 1 ? count : 0), 0);
++  if (!breachFile) return { scanned, skipped, weak, reused, matched: null };
++  const hashes = new Map<string, number>();
++  for (const [password, count] of passwords) {
++    signal.throwIfAborted();
++    const hash = (await sha1Hex(password)).toUpperCase();
++    hashes.set(hash, (hashes.get(hash) ?? 0) + count);
++  }
++  passwords.clear();
++  const matched = await matchOfflineBreachFile(breachFile, hashes, signal);
++  return { scanned, skipped, weak, reused, matched };
++}
++
++export async function matchOfflineBreachFile(
++  file: File,
++  passwordHashes: ReadonlyMap<string, number>,
++  signal: AbortSignal,
++) {
++  const reader = file.stream().pipeThrough(new TextDecoderStream("utf-8", { fatal: true })).getReader();
++  const matches = new Set<string>();
++  let remainder = "";
++  let recognized = 0;
++  function check(line: string) {
++    if (!line) return;
++    const match = /^([0-9a-f]{40}):([1-9][0-9]{0,15})\r?$/i.exec(line);
++    if (!match) throw new Error("Invalid password breach file");
++    recognized++;
++    const hash = match[1].toUpperCase();
++    if (passwordHashes.has(hash)) matches.add(hash);
++  }
++  try {
++    for (;;) {
++      signal.throwIfAborted();
++      const chunk = await reader.read();
++      if (chunk.done) break;
++      const lines = (remainder + chunk.value).split("\n");
++      remainder = lines.pop() ?? "";
++      if (remainder.length > 58) throw new Error("Invalid password breach row");
++      for (const line of lines) check(line);
++    }
++    check(remainder);
++    signal.throwIfAborted();
++    if (!recognized) throw new Error("Empty password breach file");
++    return [...matches].reduce((total, hash) => total + (passwordHashes.get(hash) ?? 0), 0);
++  } finally {
++    await reader.cancel().catch(() => undefined);
++    reader.releaseLock();
++  }
++}
 diff --git a/src/lib/validations/entry.ts b/src/lib/validations/entry.ts
 index 7bb8276..c3ebf8e 100644
 --- a/src/lib/validations/entry.ts

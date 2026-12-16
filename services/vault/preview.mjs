@@ -183,8 +183,10 @@ async function prepareEngine() {
   const nextPatch = await readFile(patch, "utf8");
   const changes = () =>
     run("git", ["diff", "--binary", "HEAD"], { ...git, quiet: true });
-  const current = await changes();
-  if (current !== nextPatch.trim()) {
+  // A blank unified-diff context line can be stored without its trailing space.
+  const comparable = (value) => value.replace(/^ $/gm, "").trim();
+  const current = comparable(await changes());
+  if (current !== comparable(nextPatch)) {
     if (current) {
       const installed = await readFile(installedPatch, "utf8").catch(
         (error) => {
@@ -192,7 +194,7 @@ async function prepareEngine() {
           throw error;
         },
       );
-      if (current !== installed.trim()) {
+      if (current !== comparable(installed)) {
         throw new Error("The Vault preview checkout has unrecognized changes.");
       }
       await run("git", ["apply", "--reverse", installedPatch], git);
@@ -206,7 +208,7 @@ async function prepareEngine() {
       throw error;
     }
   }
-  if ((await changes()) !== nextPatch.trim()) {
+  if (comparable(await changes()) !== comparable(nextPatch)) {
     throw new Error("The Vault preview patch could not be verified.");
   }
   await writeFile(installedPatch, nextPatch, { mode: 0o600 });
