@@ -1,0 +1,369 @@
+openapi: 3.1.0
+info:
+  title: Forma meeting collaboration and recording
+  version: 1.0.0
+  description: MEET-06 through MEET-09. Authorization follows the current workspace, participant roster and meeting state.
+servers:
+  - url: /api/v1
+security: [{ session: [] }]
+paths:
+  /workspaces/{workspace}/meetings/{meeting}/messages:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    get:
+      operationId: readMeetingMessages
+      description: Returns up to 50 visible messages with reactions for the current admitted browser session.
+      responses:
+        "200":
+          {
+            description: Messages in room order and host moderation capability.,
+          }
+        "404":
+          { description: The live chat is outside the current room session. }
+  /workspaces/{workspace}/meetings/{meeting}/messages/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+      - $ref: "#/components/parameters/Id"
+    put:
+      operationId: sendMeetingMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        "204":
+          {
+            description: Published the message or replayed the same author and text.,
+          }
+        "409": { description: Conflicting message identifier. }
+        "429": { description: Author send rate exceeded. }
+    delete:
+      operationId: moderateMeetingMessage
+      responses:
+        "204":
+          { description: The host hid the message from live room projections. }
+        "403": { description: The current participant lacks host authority. }
+  /workspaces/{workspace}/meetings/{meeting}/messages/{id}/reactions/{kind}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+      - $ref: "#/components/parameters/Id"
+      - {
+          name: kind,
+          in: path,
+          required: true,
+          schema: { enum: [like, clap, heart] },
+        }
+    put:
+      operationId: setMeetingMessageReaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              {
+                type: object,
+                required: [active],
+                properties: { active: { type: boolean } },
+              }
+      responses:
+        "204": { description: Set the caller's reaction state. }
+        "404": { description: The message is unavailable. }
+  /workspaces/{workspace}/meetings/{meeting}/minutes:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    get:
+      operationId: readMeetingMinutes
+      responses:
+        "200":
+          {
+            description: Current revision,
+            decisions,
+            visible note reference and action items.,
+          }
+        "404":
+          { description: Meeting collaboration is unavailable to the caller. }
+    put:
+      operationId: updateMeetingMinutes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, summary, decisions]
+              properties:
+                revision: { type: integer, minimum: 0 }
+                summary: { type: string, maxLength: 12000 }
+                decisions: { type: string, maxLength: 8000 }
+                note_id: { type: [string, "null"], format: uuid }
+      responses:
+        "204": { description: The organizer saved the next revision. }
+        "409": { description: The revision changed. }
+  /workspaces/{workspace}/meetings/{meeting}/minutes/actions/{item}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+      - {
+          name: item,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    put:
+      operationId: addMeetingActionItem
+      description: The normal Tasks create command accepts a meeting_action object containing meeting_id and item_id for an action in the same project. Conversion preserves the task module's access rules and serializes concurrent requests for the same action.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              {
+                type: object,
+                required: [title],
+                properties:
+                  { title: { type: string, minLength: 1, maxLength: 160 } },
+              }
+      responses:
+        "204": { description: Added the action or replayed the same title. }
+        "409":
+          {
+            description: The identifier conflicts or the meeting reached its action limit.,
+          }
+  /workspaces/{workspace}/meeting-rooms:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: listPermanentMeetingRooms
+      responses:
+        "200":
+          {
+            description: The caller's accessible permanent rooms and any current meeting they can read.,
+          }
+  /workspaces/{workspace}/meeting-rooms/from/{meeting}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    post:
+      operationId: createPermanentMeetingRoom
+      responses:
+        "201":
+          {
+            description: The organizer's stable room identifier derived from the source meeting.,
+          }
+  /workspaces/{workspace}/meeting-rooms/{room}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Room"
+    get:
+      operationId: readPermanentMeetingRoom
+      responses:
+        "200":
+          {
+            description: The room name,
+            host capability and accessible current meeting.,
+          }
+        "404": { description: The caller lacks current access to the room. }
+  /workspaces/{workspace}/meeting-rooms/{room}/open:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Room"
+    post:
+      operationId: openPermanentMeetingRoom
+      responses:
+        "201":
+          {
+            description: The current live meeting identifier or a newly started occurrence.,
+          }
+        "503":
+          {
+            description: Media provisioning failed and the new occurrence was rolled back.,
+          }
+  /workspaces/{workspace}/meetings/{meeting}/guests:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    get:
+      operationId: listMeetingGuests
+      responses:
+        "200":
+          {
+            description: The host's guest states and the current invitation capability.,
+          }
+    post:
+      operationId: inviteMeetingGuest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label, minutes]
+              properties:
+                label: { type: string, maxLength: 80 }
+                minutes: { type: integer, minimum: 5, maximum: 10080 }
+      responses:
+        "201":
+          {
+            description: Single-use invitation path with the secret in the fragment.,
+          }
+        "428": { description: Recent multifactor authentication required. }
+  /workspaces/{workspace}/meetings/{meeting}/guests/{guest}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+      - {
+          name: guest,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    put:
+      operationId: moderateMeetingGuest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              {
+                type: object,
+                required: [action],
+                properties: { action: { enum: [admit, revoke] } },
+              }
+      responses:
+        "204": { description: Updated the guest's room access. }
+        "409":
+          { description: Admission is unavailable in the current room state. }
+  /meeting-guest/redeem:
+    security: []
+    post:
+      operationId: redeemMeetingGuest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, pattern: "^[a-f0-9]{64}$" }
+      responses:
+        "204": { description: Established a room-scoped guest cookie. }
+        "404":
+          {
+            description: The invitation is expired,
+            revoked or already redeemed.,
+          }
+  /meeting-guest:
+    security: [{ guestSession: [] }]
+    get:
+      operationId: readGuestAdmission
+      responses:
+        "200":
+          {
+            description: Waiting status or a room-scoped media grant after admission.,
+          }
+        "404": { description: The guest scope is unavailable. }
+  /workspaces/{workspace}/meetings/{meeting}/recording:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    get:
+      operationId: readMeetingRecording
+      responses:
+        "200":
+          {
+            description: Current consent notice,
+            recording status and host-only transcription output.,
+          }
+  /workspaces/{workspace}/meetings/{meeting}/recording/consent:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    put:
+      operationId: consentToMeetingRecording
+      responses:
+        "204":
+          {
+            description: Stored the current participant's consent to the workspace policy.,
+          }
+  /workspaces/{workspace}/meetings/{meeting}/recording/actions:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    post:
+      operationId: changeMeetingRecording
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { enum: [start, stop] }
+                transcription: { type: boolean, default: false }
+      responses:
+        "204":
+          { description: Queued the host command for the recording worker. }
+        "409":
+          {
+            description: Recording or transcription is unavailable under the current policy and consent.,
+          }
+  /workspaces/{workspace}/meetings/{meeting}/recording/download:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    get:
+      operationId: downloadMeetingRecording
+      responses:
+        "200":
+          description: The ready recording streamed through the authenticated host endpoint.
+          content:
+            video/mp4:
+              schema: { type: string, format: binary }
+        "404":
+          {
+            description: Recording unavailable or outside its retention window.,
+          }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+    guestSession: { type: apiKey, in: cookie, name: forma_meeting_guest }
+  parameters:
+    Workspace:
+      {
+        name: workspace,
+        in: path,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    Meeting:
+      {
+        name: meeting,
+        in: path,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    Room:
+      {
+        name: room,
+        in: path,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    Id:
+      {
+        name: id,
+        in: path,
+        required: true,
+        schema: { type: string, format: uuid },
+      }

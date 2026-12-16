@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ExternalE2EEKeyProvider,
+  isE2EESupported,
   Room,
   RoomEvent,
   Track,
@@ -20,7 +22,12 @@ import {
 } from "./icons";
 import { PopoverButton } from "./menu";
 
-export type RoomGrant = { status: "admitted"; url: string; token: string };
+export type RoomGrant = {
+  status: "admitted";
+  url: string;
+  token: string;
+  e2ee?: boolean;
+};
 
 type Tile = {
   id: string;
@@ -73,9 +80,13 @@ function Media({
 
 export function MeetingRoom({
   grant,
+  roomKey,
+  captureActive,
   leave,
 }: {
   grant: RoomGrant;
+  roomKey?: string;
+  captureActive?: boolean;
   leave: () => void;
 }) {
   const roomRef = useRef<Room | null>(null);
@@ -110,7 +121,22 @@ export function MeetingRoom({
   }, []);
 
   useEffect(() => {
-    const room = new Room({ adaptiveStream: true, dynacast: true });
+    if (grant.e2ee && (!roomKey || !isE2EESupported())) {
+      setError(
+        "La crittografia end-to-end non è disponibile in questo browser.",
+      );
+      setPhase("disconnected");
+      return;
+    }
+    const keyProvider = grant.e2ee ? new ExternalE2EEKeyProvider() : null;
+    const worker = keyProvider
+      ? new Worker(new URL("livekit-client/e2ee-worker", import.meta.url))
+      : null;
+    const room = new Room({
+      adaptiveStream: true,
+      dynacast: true,
+      ...(keyProvider && worker && { encryption: { keyProvider, worker } }),
+    });
     roomRef.current = room;
     let disposed = false;
     const update = () => {
@@ -121,7 +147,9 @@ export function MeetingRoom({
       const video: Tile[] = [];
       const audio: Track[] = [];
       const track = (publication: TrackPublication | undefined) =>
-        publication?.isMuted ? undefined : publication?.track;
+        publication?.isMuted || (grant.e2ee && !publication?.isEncrypted)
+          ? undefined
+          : publication?.track;
       for (const person of participants) {
         const label =
           person === local
@@ -178,6 +206,7 @@ export function MeetingRoom({
       RoomEvent.LocalTrackPublished,
       RoomEvent.LocalTrackUnpublished,
       RoomEvent.AudioPlaybackStatusChanged,
+      RoomEvent.ParticipantEncryptionStatusChanged,
     ] as const;
     for (const event of events) room.on(event, update);
     room.on(RoomEvent.Reconnecting, () => {
@@ -191,8 +220,19 @@ export function MeetingRoom({
       if (!disposed) setPhase("disconnected");
     });
     navigator.mediaDevices?.addEventListener("devicechange", refreshDevices);
-    void room
-      .connect(grant.url, grant.token)
+    room.on(RoomEvent.EncryptionError, () => {
+      if (!disposed)
+        setError("Verifica che i partecipanti usino la stessa chiave.");
+    });
+    async function connect() {
+      if (keyProvider && roomKey) {
+        await keyProvider.setKey(roomKey);
+        if (disposed) return;
+        await room.setE2EEEnabled(true);
+      }
+      if (!disposed) await room.connect(grant.url, grant.token);
+    }
+    void connect()
       .then(() => {
         if (disposed) return void room.disconnect();
         setPhase("connected");
@@ -212,9 +252,9 @@ export function MeetingRoom({
         "devicechange",
         refreshDevices,
       );
-      void room.disconnect();
+      void room.disconnect().finally(() => worker?.terminate());
     };
-  }, [grant, refreshDevices]);
+  }, [grant, refreshDevices, roomKey]);
 
   const [blur, setBlur] = useState(false);
   const [blurSupported, setBlurSupported] = useState(false);
@@ -301,6 +341,12 @@ export function MeetingRoom({
 
   return (
     <section className="card meeting-room" aria-label="Sala audio e video">
+      {captureActive && (
+        <p role="status" className="badge">
+          Registrazione della riunione
+        </p>
+      )}
+
       {phase !== "connected" && (
         <p role="status">
           {phase === "connecting"

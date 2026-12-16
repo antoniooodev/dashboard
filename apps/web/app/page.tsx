@@ -599,6 +599,16 @@ export default function Dashboard() {
         setWorkspace(availableWorkspace?.id || p.workspaces[0]?.id || "");
         if (availableWorkspace && destination.has("calendar_sync"))
           setPage("Agenda");
+        const room = destination.get("meeting_room");
+        if (
+          availableWorkspace &&
+          room &&
+          /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(room)
+        ) {
+          setPage("Riunioni");
+          setMeetingEntry("room:" + room);
+        }
+
         if (
           pageId &&
           /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(pageId)
@@ -890,11 +900,13 @@ export default function Dashboard() {
         const parameters = new URLSearchParams(location.search);
         const w = parameters.get("w");
         const note = parameters.get("note");
-        if (w && note)
-          sessionStorage.setItem(
-            "note-return",
-            new URLSearchParams({ w, note }).toString(),
-          );
+        const room = parameters.get("meeting_room");
+        if (w && (note || room)) {
+          const destination = new URLSearchParams({ w });
+          if (note) destination.set("note", note);
+          if (room) destination.set("meeting_room", room);
+          sessionStorage.setItem("note-return", destination.toString());
+        }
         location.assign("/api/v1/auth/login");
         return;
       }

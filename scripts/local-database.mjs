@@ -480,7 +480,8 @@ export async function startLocalDatabase(
       await db.query(`
         INSERT INTO meeting_media_worker_logins VALUES ('local_meetings_worker') ON CONFLICT DO NOTHING;
         GRANT EXECUTE ON FUNCTION reconcile_meeting_media_sessions(),claim_meeting_media_job(),
-          finish_meeting_media_job(uuid,uuid,boolean) TO local_meetings_worker
+          finish_meeting_media_job(uuid,uuid,boolean),lock_next_meeting_capture(),
+          finish_meeting_capture(uuid,text,text,text,text),defer_meeting_capture(uuid) TO local_meetings_worker
       `);
     }
     if (enableChat) {

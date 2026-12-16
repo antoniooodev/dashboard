@@ -12,6 +12,7 @@
     "start:api": "node apps/api/dist/main.js",
     "start:chat": "node services/chat/server.mjs",
     "start:invitation-mail-worker": "node services/invitations/worker.mjs",
+    "start:meeting-recordings-worker": "node services/meetings/recording-worker.mjs",
     "start:meetings-worker": "node services/meetings/worker.mjs",
     "start:storage-worker": "node services/storage/worker.mjs",
     "start:notifications-worker": "node services/notifications/worker.mjs",

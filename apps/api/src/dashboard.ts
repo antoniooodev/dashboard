@@ -24,6 +24,7 @@ import { reserveCreation, uuid } from "./creation.js";
 import { digest, inWorkspace } from "./database.js";
 import { membershipAdminEnabled, session } from "./identity.js";
 import { directoryCountColumns } from "./member-directory.js";
+import { meetingError } from "./meetings.js";
 import { meetingsConfigured } from "./meeting-media.js";
 import { civilDay, taskFields } from "./task-fields.js";
 import { setTaskParent } from "./task-relationships.js";
@@ -515,7 +516,18 @@ export class DashboardController {
       share_with_project?: unknown;
       parent_id?: unknown;
       recurrence?: unknown;
+      meeting_action?: { meeting_id?: unknown; item_id?: unknown };
     };
+    const source = input.meeting_action;
+    if (
+      source !== undefined &&
+      (!source ||
+        typeof source.meeting_id !== "string" ||
+        !uuid.test(source.meeting_id) ||
+        typeof source.item_id !== "string" ||
+        !uuid.test(source.item_id))
+    )
+      throw new BadRequestException();
     const share = input.share_with_project;
     const parent = input.parent_id;
     const recurrence = recurrenceRule(input.recurrence);
@@ -526,7 +538,15 @@ export class DashboardController {
       (typeof parent !== "string" || !uuid.test(parent))
     )
       throw new BadRequestException("Invalid task parent");
+    if (source && (recurrence || share || parent))
+      throw new BadRequestException("Invalid meeting action conversion");
     const fingerprint = [title, project, due, priority];
+    if (source)
+      fingerprint.push(
+        "meeting_action",
+        String(source.meeting_id).toLowerCase(),
+        String(source.item_id).toLowerCase(),
+      );
     // Keep receipts from clients that submitted the original task fields replayable.
     if (description || startsOn || tags.length || checklist.length)
       fingerprint.push(
@@ -543,8 +563,30 @@ export class DashboardController {
       workspace,
       "tasks",
       async (db, user) => {
-        if (share)
+        if (share || source)
           await requireTaskProjectMembership(db, workspace, project, user);
+        if (source) {
+          const {
+            rows: [{ id }],
+          } = await db
+            .query<{ id: string | null }>(
+              "SELECT lock_meeting_action_for_task($1,$2,$3,$4,$5) AS id",
+              [workspace, source.meeting_id, source.item_id, project, title],
+            )
+            .catch(meetingError);
+          if (id) {
+            if (
+              !(
+                await db.query(
+                  "SELECT 1 FROM tasks WHERE workspace_id=$1 AND id=$2",
+                  [workspace, id],
+                )
+              ).rowCount
+            )
+              throw new NotFoundException();
+            return { id };
+          }
+        }
         const { id, replay } = await reserveCreation(
           db,
           workspace,
@@ -617,6 +659,15 @@ export class DashboardController {
             );
           if (parent) await setTaskParent(db, workspace, taskId, parent, null);
         }
+        if (source)
+          await db
+            .query("SELECT bind_meeting_action_task($1,$2,$3,$4)", [
+              workspace,
+              source.meeting_id,
+              source.item_id,
+              id,
+            ])
+            .catch(meetingError);
         return recurrence
           ? { id, series_id: id, count: recurrence.count }
           : { id };

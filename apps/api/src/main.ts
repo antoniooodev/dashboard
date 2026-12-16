@@ -70,6 +70,13 @@ import {
   PlatformOffboardingDelegationsController,
   WorkspaceOffboardingController,
 } from "./workspace-offboarding.js";
+import { MeetingCollaborationController } from "./meeting-collaboration.js";
+import {
+  MeetingGuestAdministrationController,
+  MeetingGuestSessionController,
+} from "./meeting-guests.js";
+import { PermanentMeetingRoomsController } from "./permanent-meeting-rooms.js";
+import { MeetingRecordingsController } from "./meeting-recordings.js";
 import { MeetingsController } from "./meetings.js";
 import { attachMeetingSignal, validateMeetingSignal } from "./meeting-media.js";
 import { pool } from "./database.js";
@@ -111,6 +118,11 @@ import { pool } from "./database.js";
     CalendarProviderSyncController,
     CalendarResourcesController,
     MeetingsController,
+    MeetingRecordingsController,
+    PermanentMeetingRoomsController,
+    MeetingCollaborationController,
+    MeetingGuestAdministrationController,
+    MeetingGuestSessionController,
     CalendarPublisherAdministrationController,
     NotesController,
     ExpensesController,
