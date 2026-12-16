@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace search
-  version: 1.3.0
+  version: 1.4.0
   description: Workspace-scoped text search for SRS §5.11 and FILE-07.
 servers:
   - url: /api/v1
@@ -19,7 +19,7 @@ paths:
           schema: { type: string, format: uuid }
         - in: query
           name: q
-          description: Case-insensitive literal substring for project, task, note and file metadata, note text, meeting titles and agendas, and chat message text. A published indexed TXT or Markdown library file also matches if all query terms occur in its indexed content.
+          description: Case-insensitive literal substring for project, task, note and file metadata, note text, meeting titles and agendas, and chat message text. A published indexed TXT, Markdown or PDF library file also matches if all query terms occur in its indexed content.
           schema: { type: string, maxLength: 160, default: "" }
         - in: query
           name: type

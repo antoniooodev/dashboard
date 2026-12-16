@@ -31,7 +31,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { createConnection } from "node:net";
 import type { PoolClient } from "pg";
 import { digest, inWorkspace, transaction } from "./database.js";
-import { attachmentContentType, isLibraryText } from "./attachment-format.js";
+import { attachmentContentType } from "./attachment-format.js";
+import {
+  isLibraryIndexable,
+  librarySearchText,
+} from "./library-search-text.js";
 import { uuid } from "./creation.js";
 import { session } from "./identity.js";
 
@@ -139,14 +143,6 @@ function decodeFile(body: { filename: string; data: string }, library = false) {
   const contentType = attachmentContentType(body.filename, bytes, library);
   const digest = createHash("sha256").update(bytes).digest("hex");
   return { bytes, contentType, digest };
-}
-
-function searchableText(filename: string, bytes: Buffer) {
-  if (!isLibraryText(filename)) return null;
-  return bytes
-    .toString("utf8")
-    .slice(0, 32768)
-    .replace(/[\uD800-\uDBFF]$/u, "");
 }
 
 function sendDownload(res: Response, file: { bytes: Buffer; name: string }) {
@@ -408,7 +404,7 @@ abstract class StoredFilesController {
             w,
             id,
             this.module === "storage"
-              ? searchableText(body.filename, bytes)
+              ? await librarySearchText(db, w, page, body.filename, bytes)
               : null,
           ],
         );
@@ -528,7 +524,7 @@ abstract class StoredFilesController {
         if (!(await this.access(db, w, page))) throw new NotFoundException();
         const row = (
           await db.query(
-            `SELECT a.file_revision,a.trashed_at IS NOT NULL AND NOT p.deletion_hold AND a.trashed_at+make_interval(days=>p.retention_days)<=now() AS eligible FROM note_attachments a JOIN workspace_storage_policies p USING(workspace_id) WHERE a.workspace_id=$1 AND a.${this.parentColumn}=$2 AND a.id=$3 FOR UPDATE OF a`,
+            `SELECT a.file_revision,a.trashed_at<=clock_timestamp()-current_file_retention($1,a.folder_id) AS eligible FROM note_attachments a WHERE a.workspace_id=$1 AND a.${this.parentColumn}=$2 AND a.id=$3 FOR UPDATE OF a`,
             [w, page, id],
           )
         ).rows[0];
@@ -554,7 +550,7 @@ abstract class StoredFilesController {
         if (!(await this.access(db, w, page))) throw new NotFoundException();
         const row = (
           await db.query(
-            `SELECT object_id,trashed_at<=clock_timestamp()-current_storage_retention($1) AS eligible FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND purging FOR UPDATE`,
+            `SELECT object_id,trashed_at<=clock_timestamp()-current_file_retention($1,folder_id) AS eligible FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND purging FOR UPDATE`,
             [w, page, id],
           )
         ).rows[0];
@@ -904,13 +900,21 @@ export class FolderFilesController extends StoredFilesController {
       );
       if (scope?.classification === "restricted")
         throw new ForbiddenException();
-      if (!isLibraryText(row.filename)) throw new BadRequestException();
+      if (!isLibraryIndexable(row.filename)) throw new BadRequestException();
       if (!row.indexed) {
         const { bytes } = await this.readObject(w, folder, row.object_id, row);
         attachmentContentType(row.filename, bytes, true);
+        const text = await librarySearchText(
+          db,
+          w,
+          folder,
+          row.filename,
+          bytes,
+        );
+        if (text === null) return { indexed: false };
         await db.query(
           "UPDATE note_attachments SET search_document=to_tsvector('simple',$3::text) WHERE workspace_id=$1 AND id=$2",
-          [w, id, searchableText(row.filename, bytes)],
+          [w, id, text],
         );
       }
       return { indexed: true };
@@ -1070,7 +1074,7 @@ export class FolderFilesController extends StoredFilesController {
             draft.object_id,
             digest,
             bytes.length,
-            searchableText(row.filename, bytes),
+            await librarySearchText(db, w, folder, row.filename, bytes),
           ],
         );
         await db.query(

@@ -205,7 +205,7 @@ export class StorageUsageController {
       : "a.trashed_at IS NULL";
     const metadata = trash
       ? `,a.file_revision,a.size_bytes,a.trashed_at,
-         coalesce(NOT p.deletion_hold AND a.trashed_at+make_interval(days=>p.retention_days)<=now(),false) AS can_purge`
+         coalesce(a.trashed_at+storage_class_retention(p,f.classification)<=now(),false) AS can_purge`
       : "";
     const policy = trash
       ? "JOIN workspace_storage_policies p ON p.workspace_id=a.workspace_id"

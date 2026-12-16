@@ -3364,7 +3364,7 @@ test("NOTE-02 / FILE-01 · private scanned attachment lifecycle", async () => {
   });
 });
 test(
-  "FILE-01/03 · validated PDF uploads and replacements preserve attachment access",
+  "FILE-01/03/07 · PDF uploads, replacements and indexing preserve attachment access",
   { skip: !process.env.S3_ENDPOINT },
   async () => {
     const owner = await signup();
@@ -3450,6 +3450,18 @@ test(
       );
     }
 
+    const search = async (term, actor = owner, wid = home.id) => {
+      const result = await api(
+        "workspaces/" + wid + "/storage/search?q=" + encodeURIComponent(term),
+        actor,
+      );
+      assert.equal(result.status, 200);
+      return (await result.json()).files.map(({ id }) => id);
+    };
+    const libraryId = libraryFile.split("/").pop();
+    assert.deepEqual(await search("Synthetic"), [libraryId]);
+    assert.deepEqual(await search("Synthetic", tokenB), []);
+    assert.deepEqual(await search("Synthetic", owner, other.id), []);
     assert.equal(
       (
         await api(root + page + "/sharing", owner, "PUT", {
@@ -3479,6 +3491,28 @@ test(
         200,
       );
     await download(libraryFile, owner, revision);
+    assert.deepEqual(await search("Synthetic"), []);
+    assert.deepEqual(await search("Replacement"), [libraryId]);
+    const classify = (classification, revision) =>
+      api(folder, owner, "PUT", {
+        name: "PDF references",
+        scope: "personal",
+        access_mode: "read",
+        classification,
+        revision,
+      });
+    assert.equal((await classify("restricted", 1)).status, 200);
+    assert.deepEqual(await search("Replacement"), []);
+    assert.equal(
+      (await api(libraryFile + "/search-index", owner, "PUT")).status,
+      403,
+    );
+    assert.equal((await classify("confidential", 2)).status, 200);
+    assert.deepEqual(
+      await (await api(libraryFile + "/search-index", owner, "PUT")).json(),
+      { indexed: true },
+    );
+    assert.deepEqual(await search("Replacement"), [libraryId]);
   },
 );
 
@@ -4015,7 +4049,7 @@ test("FILE-06/07 · external links and content search follow publication and fol
     await owner.end();
   }
 });
-test("FILE-05 · delegated retention worker rechecks holds and resumes after interrupted storage deletion", async () => {
+test("FILE-05/07 · delegated retention worker rechecks class policy and holds and resumes after interrupted storage deletion", async () => {
   const token = await signup();
   const [home, other] = (await (await api("me", token)).json()).workspaces;
   await assert.rejects(
@@ -4028,6 +4062,7 @@ test("FILE-05 · delegated retention worker rechecks holds and resumes after int
     (
       await api(folder, token, "PUT", {
         name: "Retention fixture",
+        classification: "confidential",
         scope: "personal",
         access_mode: "read",
         revision: 0,
@@ -4087,7 +4122,7 @@ test("FILE-05 · delegated retention worker rechecks holds and resumes after int
     );
     assert.equal(await run(), 0);
     await admin.query(
-      "UPDATE workspace_storage_policies SET retention_days=0,deletion_hold=true WHERE workspace_id=$1",
+      "UPDATE workspace_storage_policies SET retention_days=0,confidential_retention_days=10,deletion_hold=true WHERE workspace_id=$1",
       [home.id],
     );
     assert.equal(await run(), 0);
@@ -4096,6 +4131,12 @@ test("FILE-05 · delegated retention worker rechecks holds and resumes after int
       [home.id],
     );
     assert.equal(await run(other.id), 0);
+    assert.equal(await run(), 0);
+    assert.equal((await api(file + "/purge", token, "DELETE")).status, 409);
+    await admin.query(
+      "UPDATE note_attachments SET trashed_at=now()-interval '11 days' WHERE workspace_id=$1 AND id=$2",
+      [home.id, file.split("/").pop()],
+    );
     await assert.rejects(run(home.id, "missing-" + randomUUID()));
     assert.equal((await api(file + "/restore", token, "POST")).status, 404);
     await admin.query(
