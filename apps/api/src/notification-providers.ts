@@ -8,7 +8,12 @@ function smtpConfiguration() {
   const endpoint = process.env.NOTIFICATION_SMTP_URL;
   const from = invitationEmail(process.env.NOTIFICATION_SMTP_FROM);
   if (!endpoint && !process.env.NOTIFICATION_SMTP_FROM) return null;
-  const url = new URL(endpoint ?? "");
+  let url: URL;
+  try {
+    url = new URL(endpoint ?? "");
+  } catch {
+    throw new Error("Invalid notification SMTP configuration");
+  }
   if (
     !from ||
     !["smtp:", "smtps:"].includes(url.protocol) ||
