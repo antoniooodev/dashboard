@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1370,6 +1370,626 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
         [workspace],
       );
       assert.equal((await reopen(id, { key })).status, 403);
+    },
+  );
+  await t.test(
+    "FIN-07 · records one manual reconciliation through the live reimbursement delegation",
+    async () => {
+      const applicant = await signIn();
+      const observer = await signIn();
+      const tenant = applicant.workspaces.find(
+        ({ name }) => name === "Studio Atlas",
+      ).id;
+      await owner.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2),($1,$3)",
+        [tenant, bob.id, observer.id],
+      );
+      await owner.query(
+        `INSERT INTO finance_workflow_policies(workspace_id,receipt_policy,cost_center_required,allow_cancel,allow_reimbursement)
+       VALUES($1,'none',false,false,true)`,
+        [tenant],
+      );
+      await owner.query(
+        "INSERT INTO finance_allowed_currencies(workspace_id,currency) VALUES($1,'EUR')",
+        [tenant],
+      );
+      await owner.query(
+        `INSERT INTO finance_approver_delegations(workspace_id,user_id,expires_at,can_reimburse)
+       VALUES($1,$2,now()+interval '1 hour',true)`,
+        [tenant, bob.id],
+      );
+      const confirmed = await api("auth/local/confirm", {
+        ...bob,
+        method: "POST",
+      });
+      assert.equal(confirmed.status, 204);
+      const delegate = {
+        ...bob,
+        cookie: confirmed.headers.get("set-cookie").split(";")[0],
+      };
+      const payable = await json(
+        api(path(tenant), {
+          ...applicant,
+          method: "POST",
+          key: randomUUID(),
+          body: {
+            spent_on: "2020-06-15",
+            amount: "12.5",
+            currency: "EUR",
+            category: "Synthetic reconciliation",
+            description: "Synthetic payment reference fixture",
+          },
+        }),
+        201,
+      );
+      const claimPath = path(tenant) + "/" + payable.id + "/claim";
+      await json(
+        api(claimPath, {
+          ...applicant,
+          method: "POST",
+          key: randomUUID(),
+          body: { revision: 1, approver_id: bob.id },
+        }),
+        201,
+      );
+      const change = (action, revision) =>
+        api(claimPath, {
+          ...delegate,
+          method: "PUT",
+          key: randomUUID(),
+          body: { revision, action, reason: "Synthetic reconciliation review" },
+        });
+      const key = randomUUID();
+      const reconciliation = {
+        paid_on: "2020-06-16",
+        reference: "SYNTHETIC-PAYMENT-1",
+      };
+      const reconcile = (
+        actor = delegate,
+        fields = reconciliation,
+        revision = 3,
+      ) =>
+        api(claimPath + "/reconciliation", {
+          ...actor,
+          method: "PUT",
+          key,
+          body: { revision, ...fields },
+        });
+      assert.equal((await reconcile(delegate, reconciliation, 1)).status, 422);
+      await json(change("approve", 1));
+      const settled = await json(change("reimburse", 2));
+      assert.equal(settled.can_reconcile, true);
+      assert.equal((await reconcile(applicant)).status, 403);
+      assert.equal((await reconcile(observer)).status, 404);
+      assert.equal((await reconcile(alice)).status, 403);
+      assert.equal(
+        (
+          await reconcile(delegate, {
+            ...reconciliation,
+            paid_on: "9999-12-31",
+          })
+        ).status,
+        400,
+      );
+      const sessionDigest = createHash("sha256")
+        .update(delegate.cookie.split("=")[1])
+        .digest("hex");
+      await owner.query(
+        "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE digest=$1",
+        [sessionDigest],
+      );
+      assert.equal((await reconcile()).status, 428);
+      await owner.query(
+        "UPDATE sessions SET authenticated_at=now() WHERE digest=$1",
+        [sessionDigest],
+      );
+      const [reconciled, replay] = await Promise.all([
+        json(reconcile()),
+        json(reconcile()),
+      ]);
+      assert.deepEqual(replay, reconciled);
+      assert.deepEqual(reconciled.reconciliation, reconciliation);
+      assert.equal(reconciled.can_reconcile, false);
+      assert.deepEqual(
+        (await json(api(claimPath, applicant))).reconciliation,
+        reconciliation,
+      );
+      assert.equal(
+        (
+          await reconcile(delegate, {
+            ...reconciliation,
+            reference: "DIFFERENT",
+          })
+        ).status,
+        409,
+      );
+      await owner.query(
+        "UPDATE finance_approver_delegations SET expires_at=now()-interval '1 minute' WHERE workspace_id=$1 AND user_id=$2",
+        [tenant, bob.id],
+      );
+      assert.equal((await reconcile()).status, 403);
+      assert.equal((await api(claimPath, delegate)).status, 404);
+    },
+  );
+  await t.test(
+    "FIN-07 and AUTH-10 · schedules create private drafts once through an expiring service scope",
+    async (scenario) => {
+      const applicant = await signIn();
+      const peer = await signIn();
+      const tenant = applicant.workspaces.find(
+        ({ name }) => name === "Studio Atlas",
+      ).id;
+      await owner.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+        [tenant, peer.id],
+      );
+      const recurring = path(tenant) + "/recurring";
+      const id = randomUUID();
+      const original = {
+        kind: "subscription",
+        frequency: "monthly",
+        first_on: new Date().toISOString().slice(0, 10),
+        amount: "12.35",
+        currency: "EUR",
+        category: "Synthetic category",
+        description: "Synthetic subscription",
+      };
+      const schedule = (target, fields, actor = applicant) =>
+        api(recurring + "/" + target, {
+          ...actor,
+          method: "PUT",
+          body: fields,
+        });
+      const stop = (target, actor = applicant) =>
+        api(recurring + "/" + target + "/stop", { ...actor, method: "PUT" });
+      const [first, repeated] = await Promise.all([
+        json(schedule(id, original)),
+        json(schedule(id, original)),
+      ]);
+      assert.deepEqual(first, repeated);
+      assert.equal(first.next_on, original.first_on);
+      assert.equal(
+        (await schedule(id, { ...original, amount: "14" })).status,
+        409,
+      );
+      assert.equal(
+        (await schedule(randomUUID(), { ...original, amount: "1.222" })).status,
+        400,
+      );
+      assert.equal((await stop(id, peer)).status, 404);
+      assert.deepEqual((await json(api(recurring, peer))).items, []);
+      assert.equal(
+        (await api(path(secondTenant) + "/recurring", applicant)).status,
+        403,
+      );
+      assert.equal((await stop(id)).status, 204);
+      assert.equal((await stop(id)).status, 204);
+      const due = randomUUID();
+      await json(schedule(due, { ...original, ends_on: original.first_on }));
+      await owner.query(
+        "UPDATE finance_recurring_expenses SET first_on='2024-01-31',next_on='2024-01-31',ends_on='2024-03-31' WHERE workspace_id=$1 AND id=$2",
+        [tenant, due],
+      );
+      const password = randomBytes(32).toString("hex");
+      await owner.query(
+        "CREATE ROLE synthetic_finance_processor LOGIN PASSWORD '" +
+          password +
+          "'",
+      );
+      await owner.query(
+        "GRANT dashboard_finance_processor TO synthetic_finance_processor",
+      );
+      const processorUrl = new URL(cluster.url);
+      processorUrl.username = "synthetic_finance_processor";
+      processorUrl.password = password;
+      const processor = new pg.Pool({ connectionString: processorUrl.href });
+      scenario.after(() => processor.end());
+      await assert.rejects(processor.query("SELECT * FROM expense_drafts"), {
+        code: "42501",
+      });
+      await assert.rejects(
+        runtime.query("SELECT process_finance_recurring_expenses($1)", [
+          tenant,
+        ]),
+        { code: "42501" },
+      );
+      await assert.rejects(
+        processor.query("SELECT process_finance_recurring_expenses($1)", [
+          tenant,
+        ]),
+        { code: "42501" },
+      );
+      await owner.query(
+        "INSERT INTO workspace_finance_processors(workspace_id,processor,expires_at) VALUES($1,'synthetic_finance_processor',now()+interval '1 hour')",
+        [tenant],
+      );
+      await assert.rejects(
+        processor.query("SELECT process_finance_recurring_expenses($1)", [
+          secondTenant,
+        ]),
+        { code: "42501" },
+      );
+      await Promise.all([
+        processor.query("SELECT process_finance_recurring_expenses($1)", [
+          tenant,
+        ]),
+        processor.query("SELECT process_finance_recurring_expenses($1)", [
+          tenant,
+        ]),
+      ]);
+      const worker = spawn(process.execPath, ["services/finance/worker.mjs"], {
+        env: {
+          ...process.env,
+          FINANCE_WORKER_DATABASE_URL: processorUrl.href,
+          FINANCE_WORKER_HEALTH_PORT: "25823",
+          FINANCE_WORKER_INTERVAL_MS: "1000",
+        },
+        stdio: ["ignore", "ignore", "inherit"],
+      });
+      scenario.after(async () => {
+        if (worker.exitCode !== null || worker.signalCode !== null) return;
+        const exited = once(worker, "exit");
+        worker.kill();
+        await exited;
+      });
+      for (let attempt = 0; attempt < 75; attempt++) {
+        assert.equal(worker.exitCode, null);
+        if (
+          (await fetch("http://127.0.0.1:25823/internal/health/ready").then(
+            (response) => response.ok,
+            () => false,
+          )) &&
+          (await list("", applicant, tenant)).items.length === 3
+        )
+          break;
+        await wait(60);
+      }
+      assert.deepEqual(
+        (await list("", applicant, tenant)).items
+          .map(({ spent_on, amount, status }) => [spent_on, amount, status])
+          .sort(),
+        [
+          ["2024-01-31", "12.35", "draft"],
+          ["2024-02-29", "12.35", "draft"],
+          ["2024-03-31", "12.35", "draft"],
+        ],
+      );
+      assert.deepEqual((await list("", peer, tenant)).items, []);
+      assert.equal(
+        (await json(api(recurring, applicant))).items.find(
+          (item) => item.id === due,
+        ).next_on,
+        null,
+      );
+      await owner.query(
+        "UPDATE workspace_finance_processors SET expires_at=now()-interval '1 minute' WHERE workspace_id=$1",
+        [tenant],
+      );
+      await assert.rejects(
+        processor.query("SELECT process_finance_recurring_expenses($1)", [
+          tenant,
+        ]),
+        { code: "42501" },
+      );
+    },
+  );
+  await t.test(
+    "FIN-05 · monthly cost center budgets preserve decimal totals and delegated writes",
+    async () => {
+      const manager = await signIn();
+      const reader = await signIn();
+      const applicant = await signIn();
+      const tenant = manager.workspaces.find(
+        ({ name }) => name === "Studio Atlas",
+      ).id;
+      await owner.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2),($1,$3)",
+        [tenant, reader.id, applicant.id],
+      );
+      await owner.query(
+        `INSERT INTO finance_workflow_policies(workspace_id,receipt_policy,cost_center_required,allow_cancel,allow_reimbursement)
+       VALUES($1,'none',true,false,false)`,
+        [tenant],
+      );
+      await owner.query(
+        "INSERT INTO finance_allowed_currencies(workspace_id,currency) VALUES($1,'EUR'),($1,'USD')",
+        [tenant],
+      );
+      await owner.query(
+        "INSERT INTO finance_cost_centers(workspace_id,code,name,active) VALUES($1,'OPS','Operations',true)",
+        [tenant],
+      );
+      await owner.query(
+        "INSERT INTO finance_approver_delegations(workspace_id,user_id,expires_at,can_reimburse) VALUES($1,$2,now()+interval '1 hour',false)",
+        [tenant, manager.id],
+      );
+      const budget = path(tenant) + "/budgets";
+      const get = (actor = manager, month = "2028-04") =>
+        api(budget + "?month=" + month, actor);
+      const write = (value, revision = 0, actor = manager) =>
+        api(budget, {
+          ...actor,
+          method: "PUT",
+          body: {
+            month: "2028-04",
+            cost_center_code: "OPS",
+            currency: "EUR",
+            amount: value,
+            revision,
+          },
+        });
+      assert.equal((await get()).status, 403);
+      await owner.query(
+        `INSERT INTO finance_report_readers(workspace_id,user_id,expires_at)
+       VALUES($1,$2,now()+interval '1 hour'),($1,$3,now()+interval '1 hour')`,
+        [tenant, manager.id, reader.id],
+      );
+      await owner.query(
+        `INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at)
+       VALUES($1,$2,'finance',now()+interval '1 hour')
+       ON CONFLICT(workspace_id,user_id,module) DO UPDATE SET expires_at=excluded.expires_at`,
+        [tenant, manager.id],
+      );
+      for (const actor of [manager, reader]) {
+        const stepUp = await api("auth/local/confirm", {
+          ...actor,
+          method: "POST",
+        });
+        assert.equal(stepUp.status, 204);
+        actor.cookie = stepUp.headers.get("set-cookie").split(";")[0];
+      }
+      assert.equal((await get(applicant)).status, 403);
+      assert.equal((await get(manager, "2028-13")).status, 400);
+      assert.equal((await write("0.3", 0, reader)).status, 403);
+      const [set, retry] = await Promise.all([
+        json(write("0.30")),
+        json(write("0.30")),
+      ]);
+      assert.deepEqual(set, { revision: 1 });
+      assert.deepEqual(retry, set);
+      assert.equal((await write("0.31")).status, 409);
+
+      for (const [spent, amount, currency] of [
+        ["2028-04-04", "0.10", "EUR"],
+        ["2028-04-30", "0.03", "EUR"],
+        ["2028-05-01", "0.12", "EUR"],
+        ["2028-04-10", "0.20", "USD"],
+      ]) {
+        const draft = await json(
+          create(
+            {
+              spent_on: spent,
+              amount,
+              currency,
+              category: "Synthetic budget",
+              description: "Budget receipt fixture",
+            },
+            { actor: applicant, tenant },
+          ),
+          201,
+        );
+        await json(
+          api(path(tenant) + "/" + draft.id + "/claim", {
+            ...applicant,
+            method: "POST",
+            key: randomUUID(),
+            body: {
+              revision: 1,
+              approver_id: manager.id,
+              cost_center_code: "OPS",
+            },
+          }),
+          201,
+        );
+      }
+      const totals = await json(get(reader));
+      assert.equal(totals.can_manage, false);
+      assert.deepEqual(totals.items, [
+        {
+          cost_center_code: "OPS",
+          currency: "EUR",
+          revision: 1,
+          cap: "0.3",
+          committed: "0.13",
+          remaining: "0.17",
+        },
+      ]);
+      assert.equal(
+        (await api(path(secondTenant) + "/budgets?month=2028-04", manager))
+          .status,
+        403,
+      );
+      const readPolicy = (actor = manager) =>
+        api(budget + "/enforcement", actor);
+      const changePolicy = (enabled, revision, actor = manager) =>
+        api(budget + "/enforcement", {
+          ...actor,
+          method: "PUT",
+          body: { enabled, revision },
+        });
+      assert.deepEqual(await json(readPolicy()), {
+        enabled: false,
+        revision: 0,
+        can_manage: true,
+      });
+      assert.equal((await readPolicy(applicant)).status, 403);
+      assert.equal((await changePolicy(true, 0, reader)).status, 403);
+      assert.deepEqual(await json(changePolicy(true, 0)), {
+        enabled: true,
+        revision: 1,
+        can_manage: true,
+      });
+      assert.equal((await json(changePolicy(true, 0))).revision, 1);
+      assert.equal((await json(readPolicy(reader))).can_manage, false);
+      assert.equal((await changePolicy(false, 0)).status, 409);
+
+      async function prepareSubmission(actor, currency = "EUR") {
+        const draft = await json(
+          create(
+            {
+              spent_on: "2028-04-04",
+              amount: "0.10",
+              currency,
+              category: "Synthetic budget enforcement",
+              description: "Concurrent budget receipt fixture",
+            },
+            { actor, tenant },
+          ),
+          201,
+        );
+        const key = randomUUID();
+        return () =>
+          api(path(tenant) + "/" + draft.id + "/claim", {
+            ...actor,
+            method: "POST",
+            key,
+            body: {
+              revision: 1,
+              approver_id: manager.id,
+              cost_center_code: "OPS",
+            },
+          });
+      }
+
+      const submit = await Promise.all(
+        [applicant, reader].map((actor) => prepareSubmission(actor)),
+      );
+      const outcomes = await Promise.all(submit.map((attempt) => attempt()));
+      assert.deepEqual(outcomes.map(({ status }) => status).sort(), [201, 422]);
+      assert.equal((await json(get())).items[0].committed, "0.23");
+      const accepted = outcomes.findIndex(({ status }) => status === 201);
+      assert.equal((await json(submit[accepted](), 201)).status, "submitted");
+      const uncapped = await prepareSubmission(applicant, "USD");
+      assert.equal((await uncapped()).status, 201);
+      assert.equal((await json(changePolicy(false, 1))).enabled, false);
+      assert.equal((await submit[1 - accepted]()).status, 201);
+      assert.equal((await json(get())).items[0].committed, "0.33");
+      assert.deepEqual(await json(write(null, 1)), { revision: 2 });
+      assert.equal((await json(get())).items[0].cap, null);
+      await owner.query(
+        "DELETE FROM finance_report_readers WHERE workspace_id=$1 AND user_id=$2",
+        [tenant, manager.id],
+      );
+      assert.equal((await get()).status, 403);
+    },
+  );
+  await t.test(
+    "FIN-05 · delegated categories apply to new claims and preserve earlier submissions",
+    async () => {
+      const applicant = await signIn();
+      const reviewer = await signIn();
+      const tenant = applicant.workspaces.find(
+        ({ name }) => name === "Studio Atlas",
+      ).id;
+      await owner.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+        [tenant, reviewer.id],
+      );
+      await owner.query(
+        `INSERT INTO finance_workflow_policies(workspace_id,receipt_policy,cost_center_required,allow_cancel,allow_reimbursement)
+       VALUES($1,'none',false,false,false)`,
+        [tenant],
+      );
+      await owner.query(
+        "INSERT INTO finance_allowed_currencies(workspace_id,currency) VALUES($1,'EUR')",
+        [tenant],
+      );
+      await owner.query(
+        `INSERT INTO finance_approver_delegations(workspace_id,user_id,expires_at,can_reimburse)
+       VALUES($1,$2,now()+interval '1 hour',false)`,
+        [tenant, reviewer.id],
+      );
+      const base = path(tenant);
+      const setup = {
+        spent_on: "2020-06-15",
+        amount: "12.5",
+        currency: "EUR",
+        description: "Synthetic category policy",
+      };
+      async function draft(category) {
+        return json(
+          api(base, {
+            ...applicant,
+            method: "POST",
+            key: randomUUID(),
+            body: { ...setup, category },
+          }),
+          201,
+        );
+      }
+      const review = (id, key) =>
+        api(base + "/" + id + "/claim", {
+          ...applicant,
+          method: "POST",
+          key,
+          body: { revision: 1, approver_id: reviewer.id },
+        });
+      const read = (actor) => api(base + "/categories", actor);
+      const save = (actor, revision, categories) =>
+        api(base + "/categories", {
+          ...actor,
+          method: "PUT",
+          body: { revision, categories },
+        });
+      const original = await draft("Legacy category");
+      const originalKey = randomUUID();
+      await json(review(original.id, originalKey), 201);
+      assert.equal((await read(alice)).status, 403);
+      assert.equal((await save(reviewer, 0, ["Training"])).status, 403);
+      await owner.query(
+        `INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at)
+       VALUES($1,$2,'finance',now()+interval '1 hour')
+       ON CONFLICT(workspace_id,user_id,module) DO UPDATE SET expires_at=excluded.expires_at`,
+        [tenant, applicant.id],
+      );
+      await owner.query(
+        "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+        [applicant.id],
+      );
+      assert.equal((await save(applicant, 0, ["Training"])).status, 428);
+      const confirmation = await api("auth/local/confirm", {
+        ...applicant,
+        method: "POST",
+      });
+      assert.equal(confirmation.status, 204);
+      applicant.cookie = confirmation.headers.get("set-cookie").split(";")[0];
+      assert.equal(
+        (await save(applicant, 0, ["Training", " Training "])).status,
+        400,
+      );
+      const [saved, retried] = await Promise.all([
+        json(save(applicant, 0, ["Training"])),
+        json(save(applicant, 0, ["Training"])),
+      ]);
+      assert.deepEqual(saved, {
+        revision: 1,
+        categories: ["Training"],
+        can_manage: true,
+      });
+      assert.deepEqual(retried, saved);
+      assert.deepEqual(await json(read(reviewer)), {
+        ...saved,
+        can_manage: false,
+      });
+      assert.equal((await save(applicant, 0, [])).status, 409);
+      assert.equal(
+        (await json(review(original.id, originalKey), 201)).category,
+        "Legacy category",
+      );
+      const blocked = await draft("Legacy category");
+      assert.equal((await review(blocked.id, randomUUID())).status, 422);
+      const allowed = await draft("Training");
+      assert.equal(
+        (await json(review(allowed.id, randomUUID()), 201)).category,
+        "Training",
+      );
+      await json(save(applicant, 1, []));
+      await json(review(blocked.id, randomUUID()), 201);
+      await owner.query(
+        "DELETE FROM workspace_module_delegations WHERE workspace_id=$1 AND user_id=$2 AND module='finance'",
+        [tenant, applicant.id],
+      );
+      assert.equal((await save(applicant, 2, ["Training"])).status, 403);
     },
   );
 });

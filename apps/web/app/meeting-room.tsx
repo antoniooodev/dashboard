@@ -17,7 +17,7 @@ import {
   MonitorUp,
   SlidersHorizontal,
   Sparkles,
-} from "lucide-react";
+} from "./icons";
 import { PopoverButton } from "./menu";
 
 export type RoomGrant = { status: "admitted"; url: string; token: string };

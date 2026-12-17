@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   Users,
   UsersRound,
-} from "lucide-react";
+} from "./icons";
 import { ApiError, request, type MembershipStatus } from "./model";
 import { PropertyChip } from "./composer-ui";
 import { MemberDirectory } from "./member-directory";

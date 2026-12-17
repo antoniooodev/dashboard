@@ -10,10 +10,10 @@ import {
   NotebookPen,
   Receipt,
   Video,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "./icons";
 
-const moduleIcons: Record<WorkspaceModule, LucideIcon> = {
+const moduleIcons: Record<WorkspaceModule, IconComponent> = {
   calendar: CalendarDays,
   chat: MessageCircle,
   finance: Receipt,

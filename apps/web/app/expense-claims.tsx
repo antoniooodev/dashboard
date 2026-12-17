@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight, X } from "./icons";
 import { ApiError, request } from "./model";
 import { FreshLogin } from "./project-team";
 import { ExpenseReceipts } from "./expense-receipts";
@@ -44,6 +44,8 @@ interface ClaimDetail extends ClaimListItem {
   cost_center_code: string | null;
   approver_name?: string | null;
   actions?: ClaimAction[];
+  can_reconcile?: boolean;
+  reconciliation?: { paid_on: string; reference: string } | null;
   reopening?: {
     can_reopen: boolean;
     draft_id: string | null;
@@ -203,6 +205,7 @@ export function ExpenseApprovalQueue({
 export function ExpenseClaimDialog({
   target,
   options,
+  categories,
   path,
   formatMoney,
   expire,
@@ -212,6 +215,7 @@ export function ExpenseClaimDialog({
 }: {
   target: ClaimTarget;
   options: ClaimOptions | null;
+  categories: string[];
   path: string;
   formatMoney: FormatMoney;
   expire: () => void;
@@ -329,7 +333,11 @@ export function ExpenseClaimDialog({
     }
   }
 
-  async function save(method: "POST" | "PUT", payload: object) {
+  async function save(
+    method: "POST" | "PUT",
+    payload: object,
+    reconciliation = false,
+  ) {
     const signal = active.current?.signal;
     if (!signal || busy) return;
     const body = JSON.stringify(payload);
@@ -339,18 +347,22 @@ export function ExpenseClaimDialog({
     setError("");
     setNotice("");
     try {
-      const result = await request<ClaimDetail>(detail, {
-        method,
-        body,
-        headers: { "Idempotency-Key": receipt.current.key },
-        signal,
-      });
+      const result = await request<ClaimDetail>(
+        detail + (reconciliation ? "/reconciliation" : ""),
+        {
+          method,
+          body,
+          headers: { "Idempotency-Key": receipt.current.key },
+          signal,
+        },
+      );
       if (signal.aborted) return;
       setClaim(result);
       setAction(null);
       setFresh(false);
-      const message =
-        method === "POST"
+      const message = reconciliation
+        ? "Rimborso riconciliato."
+        : method === "POST"
           ? "Richiesta di rimborso inviata."
           : "Richiesta aggiornata.";
       setNotice(message);
@@ -368,6 +380,8 @@ export function ExpenseClaimDialog({
             : "La bozza è cambiata. Chiudi e riapri la richiesta.",
         );
         if (!claim) changed("");
+      } else if (reconciliation && status === 400) {
+        setError("Verifica la data del pagamento e il riferimento.");
       } else if (status === 422) {
         setError(
           "La policy attuale non consente questa operazione. Verifica i dati selezionati.",
@@ -388,15 +402,17 @@ export function ExpenseClaimDialog({
   );
   const submissionBlocked = !options?.enabled
     ? "Le richieste di rimborso non sono attive in questo workspace."
-    : options.receipt_policy !== "none" && !options.receipts_available
-      ? "Il caricamento dei giustificativi è al momento non disponibile."
-      : !options.approvers.length
-        ? "Non ci sono approvatori disponibili."
-        : !currencyRule
-          ? "La valuta di questa bozza non è prevista dalla policy."
-          : options.cost_center_required && !options.cost_centers.length
-            ? "Non ci sono centri di costo disponibili."
-            : "";
+    : draft && categories.length > 0 && !categories.includes(draft.category)
+      ? "Modifica la bozza e scegli una categoria ammessa per il rimborso."
+      : options.receipt_policy !== "none" && !options.receipts_available
+        ? "Il caricamento dei giustificativi è al momento non disponibile."
+        : !options.approvers.length
+          ? "Non ci sono approvatori disponibili."
+          : !currencyRule
+            ? "La valuta di questa bozza non è prevista dalla policy."
+            : options.cost_center_required && !options.cost_centers.length
+              ? "Non ci sono centri di costo disponibili."
+              : "";
   const editing = draft && !claim;
   const requireReceipt = editing && options?.receipt_policy === "required";
   const removeReceipts =
@@ -582,7 +598,9 @@ export function ExpenseClaimDialog({
                 confirmed={() => {
                   setFresh(false);
                   setNotice(
-                    "Accesso confermato. Puoi inviare di nuovo la decisione.",
+                    claim.can_reconcile
+                      ? "Accesso confermato. Puoi registrare la riconciliazione."
+                      : "Accesso confermato. Puoi inviare di nuovo la decisione.",
                   );
                 }}
                 description="Conferma l’accesso con autenticazione a più fattori per registrare la decisione."
@@ -644,6 +662,62 @@ export function ExpenseClaimDialog({
                   </button>
                 </fieldset>
               </form>
+            )}
+            {claim.can_reconcile && (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const fields = new FormData(event.currentTarget);
+                  void save(
+                    "PUT",
+                    {
+                      revision: claim.revision,
+                      paid_on: fields.get("paid_on"),
+                      reference: String(fields.get("reference") ?? "").trim(),
+                    },
+                    true,
+                  );
+                }}
+              >
+                <fieldset disabled={busy || loading || fresh}>
+                  <legend>Riconciliazione del rimborso</legend>
+                  <label>
+                    Data del pagamento
+                    <input
+                      type="date"
+                      name="paid_on"
+                      min={claim.spent_on}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Riferimento del pagamento
+                    <input name="reference" maxLength={120} required />
+                  </label>
+                  <button type="submit" className="primary">
+                    Registra riconciliazione
+                  </button>
+                </fieldset>
+              </form>
+            )}
+            {claim.reconciliation && (
+              <section aria-label="Riconciliazione del rimborso">
+                <h3>Riconciliazione del rimborso</h3>
+                <dl>
+                  <div>
+                    <dt>Data del pagamento</dt>
+                    <dd>
+                      {expenseDate.format(
+                        new Date(claim.reconciliation.paid_on),
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Riferimento del pagamento</dt>
+                    <dd>{claim.reconciliation.reference}</dd>
+                  </div>
+                </dl>
+              </section>
             )}
             {claim.reopening?.draft_id && (
               <div className="expense-claim-actions">

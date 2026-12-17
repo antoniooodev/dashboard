@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace storage
-  version: 1.7.0
+  version: 1.9.0
   description: Workspace folders, scoped files, quota and retention under FILE-01 through FILE-05, WS-05 and ADM-05/06.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
@@ -197,6 +197,92 @@ paths:
         "200":
           { description: Digest-verified bytes with attachment disposition. }
         default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/external-links:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/FolderId"
+      - $ref: "#/components/parameters/FileId"
+    get:
+      operationId: listExternalFileLinks
+      description: FILE-06. Lists active links for a published file in a project or workspace folder the caller currently owns. External sharing must be enabled for the workspace. The list excludes token values.
+      responses:
+        "200":
+          description: Active link identifiers and expiry times.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 30
+                    items: { $ref: "#/components/schemas/ExternalLink" }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/external-links/{link}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/FolderId"
+      - $ref: "#/components/parameters/FileId"
+      - in: path
+        name: link
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: issueExternalFileLink
+      description: Issues a capability for the current published file version after recent MFA. The URL is provided on creation. A matching repeat returns the link metadata. Replacing, trashing or changing the folder revision invalidates outstanding links.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [minutes]
+              properties:
+                minutes: { type: integer, minimum: 5, maximum: 60 }
+      responses:
+        "200":
+          description: Committed link metadata and its initial recipient URL.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ExternalLink"
+                  - type: object
+                    properties:
+                      url: { type: string, format: uri-reference }
+        "409":
+          {
+            description: The request conflicts or the file already has 30 active links.,
+          }
+        "428": { description: Recent multifactor authentication required. }
+        default: { $ref: "#/components/responses/denied" }
+    delete:
+      operationId: revokeExternalFileLink
+      description: Revokes a link for the current authorized folder owner after recent MFA. Repeating the operation preserves revocation.
+      responses:
+        "204": { description: The requested link is unavailable for downloads. }
+        "428": { description: Recent multifactor authentication required. }
+        default: { $ref: "#/components/responses/denied" }
+  /storage/shared-download:
+    post:
+      operationId: downloadExternalFile
+      security: []
+      description: Verifies the short-lived capability and returns its current authorized file bytes. The browser sends the capability in the request body after opening the fragment URL. Filenames, metadata and bytes are unavailable after expiry, revocation or loss of the issuer's scope.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workspace, token]
+              properties:
+                workspace: { type: string, format: uuid }
+                token: { type: string, pattern: "^[0-9a-f]{64}$" }
+      responses:
+        "200":
+          { description: Digest-verified bytes served as a private attachment. }
+        "404": { description: File link unavailable. }
   /workspaces/{workspace}/storage/folders/{folder}/files/{file}/search-index:
     parameters:
       - $ref: "#/components/parameters/WorkspaceId"
@@ -204,7 +290,7 @@ paths:
       - $ref: "#/components/parameters/FileId"
     put:
       operationId: indexExistingFolderText
-      description: FILE-07. Requires edit access to a folder containing a published TXT file. Builds an index of the first 32,768 UTF-16 code units from the digest-verified bytes. Repeating the request preserves an existing index.
+      description: FILE-07. Requires edit access to a folder containing a published TXT or Markdown file. Builds a plain-text index of the first 32,768 UTF-16 code units from the digest-verified bytes. Repeating the request preserves an existing index.
       responses:
         "200":
           description: Index available.
@@ -298,7 +384,7 @@ paths:
           schema: { enum: [personal, project, workspace] }
       responses:
         "200":
-          description: Up to 50 currently visible, published files matching the file or folder name or all query terms in indexed TXT content, sorted by file ID.
+          description: Up to 50 currently visible, published files matching the file or folder name or all query terms in indexed TXT or Markdown content, sorted by file ID.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LibraryFilePage" }
@@ -425,6 +511,12 @@ components:
         or unavailable scanner (503).,
       }
   schemas:
+    ExternalLink:
+      type: object
+      required: [id, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        expires_at: { type: string, format: date-time }
     LibraryFilePage:
       type: object
       required: [files, next]
@@ -553,7 +645,7 @@ components:
           {
             type: string,
             contentEncoding: base64,
-            description: "UTF-8 text (.txt), PNG (.png), or PDF (.pdf) up to 2 MiB before encoding.",
+            description: "UTF-8 text (.txt or .md), PNG (.png), or PDF (.pdf) up to 2 MiB before encoding. Markdown is scanned and indexed as plain text.",
           }
     Replacement:
       allOf:

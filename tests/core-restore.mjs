@@ -381,6 +381,13 @@ try {
   });
   assert.equal(saved.status, 200);
   const firstProjects = firstOverview.projects.map((p) => p.id);
+  const projectPrerequisites = projectDetails.replace(
+    /\/details$/,
+    "/dependencies",
+  );
+  const projectPlanning = projectDetails.replace(/\/details$/, "/planning");
+  const prerequisiteProject = firstProjects.find((id) => id !== seedProject.id);
+  assert.ok(prerequisiteProject);
   const peerProjects = (
     await (await api("workspaces/" + peerWorkspace + "/overview", peer)).json()
   ).projects.map((p) => p.id);
@@ -456,6 +463,8 @@ try {
   assert.ok(members.members.some((entry) => entry.id === accounts[1]));
   const usagePath = "workspaces/" + first + "/storage/usage";
   const calendarPath = "workspaces/" + first + "/calendar/events";
+  const companyAvailability =
+    "workspaces/" + first + "/calendar/workspace/availability-sharing";
   const sharedAvailability = await api(
     "workspaces/" +
       first +
@@ -542,10 +551,13 @@ try {
     commentsPath,
     peer,
     "POST",
-    { body: commentBody },
+    { body: commentBody, mentions: [ownerProfile.account_id] },
     { "Idempotency-Key": randomUUID() },
   );
   assert.equal(noteComment.status, 201);
+  const mentionInbox = "me/notifications?workspace=" + first + "&source=notes";
+  const [unreadMention] = (await details(mentionInbox, author)).items;
+  assert.equal(unreadMention.is_read, false);
   const otherNotes = "workspaces/" + peerWorkspace + "/notes";
   const otherNote = await api(otherNotes, peer, "POST", {
     title: "Independent workspace",
@@ -887,6 +899,133 @@ try {
   cluster = undefined;
   cluster = await startLocalDatabase(source, 54511);
   await launchApi(originalBucket);
+  assert.equal(
+    (
+      await api(
+        "me/notifications/notes/" +
+          unreadMention.id +
+          "/read?workspace=" +
+          first,
+        author,
+        "PUT",
+      )
+    ).status,
+    204,
+  );
+  assert.equal(
+    (await api(projectPrerequisites + "/" + prerequisiteProject, author, "PUT"))
+      .status,
+    204,
+  );
+  const plannedBudget = { amount: "1250.5", currency: "EUR" };
+  assert.equal(
+    (
+      await api(projectPlanning, author, "PUT", {
+        revision: 0,
+        budget: plannedBudget,
+      })
+    ).status,
+    200,
+  );
+  const allocation = await api(projectPlanning, author, "PUT", {
+    revision: 1,
+    allocation: {
+      member_id: accounts[0],
+      starts_on: "2027-01-08",
+      ends_on: "2027-01-15",
+      minutes: 360,
+    },
+  });
+  assert.equal(allocation.status, 200);
+  const currentProjectPlan = await allocation.json();
+  const sharedTemplateId = randomUUID();
+  const sharedTemplatePath = `workspaces/${first}/templates/task/shared/${sharedTemplateId}`;
+  const coedited = await api(`workspaces/${first}/notes`, author, "POST", {
+    title: "Synthetic collaborative recovery page",
+    content: "Previous draft",
+  });
+  assert.equal(coedited.status, 201);
+  const coeditedPage = `workspaces/${first}/notes/${(await coedited.json()).id}`;
+  assert.equal(
+    (
+      await api(coeditedPage + "/sharing", author, "PUT", {
+        scope: "named",
+        revision: 0,
+        readers: [accounts[1]],
+        editors: [accounts[1]],
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await api(coeditedPage + "/collaboration", peer, "PUT", {
+        version: 1,
+        blocks: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: "Coedited body after snapshot" }],
+            },
+          ],
+        },
+      })
+    ).status,
+    200,
+  );
+  await ownerConnection(source, 54511, async (db) => {
+    await db.query(
+      `INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at)
+       VALUES($1,$2,'tasks',now()+interval '1 hour') ON CONFLICT(workspace_id,user_id,module)
+       DO UPDATE SET expires_at=excluded.expires_at`,
+      [first, accounts[0]],
+    );
+    await db.query(
+      "INSERT INTO platform_workspace_provisioners(operator_id,expires_at) VALUES($1,now()+interval '1 hour')",
+      [ownerProfile.account_id],
+    );
+    await db.query(
+      "INSERT INTO platform_workspace_operators(workspace_id,operator_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",
+      [first, ownerProfile.account_id],
+    );
+  });
+  const publication = await api(sharedTemplatePath, author, "PUT", {
+    name: "Synthetic shared recovery template",
+    fields: { title: "Synthetic project checklist", priority: "Media" },
+  });
+  assert.equal(publication.status, 200);
+  const currentSharedTemplate = await details(sharedTemplatePath, peer);
+  const cloneScope = "platform/workspaces/" + first;
+  const templatePath = cloneScope + "/templates";
+  const { snapshot: cloneSnapshot } = await details(
+    cloneScope + "/clone",
+    author,
+  );
+  const savedTemplate = await api(
+    templatePath,
+    author,
+    "POST",
+    {
+      name: "Configuration saved after snapshot",
+      snapshot: cloneSnapshot,
+      sections: ["timezone", "structure"],
+    },
+    { "Idempotency-Key": randomUUID() },
+  );
+  assert.equal(savedTemplate.status, 201);
+  const currentTemplates = await details(templatePath, author);
+  assert.equal(currentTemplates[0].id, (await savedTemplate.json()).id);
+  assert.equal(
+    (await api(companyAvailability, author, "PUT", { enabled: true })).status,
+    200,
+  );
+  await ownerConnection(source, 54511, (db) =>
+    db.query(
+      "INSERT INTO workspace_member_limit_events(workspace_id,revision,member_limit,actor_id) VALUES($1,1,99,$2)",
+      [first, accounts[0]],
+    ),
+  );
   const membershipAfterSnapshot = await api(
     memberDirectory + "/" + revokedMember + "/status",
     author,
@@ -1190,7 +1329,7 @@ try {
   await ownerConnection(source, 54511, async (db) => {
     await db.query(
       `INSERT INTO finance_workflow_policies(workspace_id,receipt_policy,cost_center_required,allow_cancel,allow_reimbursement,allow_reopen)
-       VALUES($1,$2,false,false,false,true)`,
+       VALUES($1,$2,false,false,true,true)`,
       [first, s3 ? "required" : "none"],
     );
     await db.query(
@@ -1199,7 +1338,7 @@ try {
     );
     await db.query(
       `INSERT INTO finance_approver_delegations(workspace_id,user_id,expires_at,can_reimburse)
-       VALUES($1,$2,now()+interval '20 minutes',false)`,
+       VALUES($1,$2,now()+interval '20 minutes',true)`,
       [first, accounts[0]],
     );
   });
@@ -1263,6 +1402,38 @@ try {
     "approve",
     "Approved fixture preserved by cutover",
   );
+  const reimbursed = await api(
+    claimPath,
+    author,
+    "PUT",
+    {
+      revision: approvedClaim.revision,
+      action: "reimburse",
+      reason: "Synthetic payment captured before cutover",
+    },
+    { "Idempotency-Key": randomUUID() },
+  );
+  assert.equal(reimbursed.status, 200);
+  const settledClaim = await reimbursed.json();
+  const reconciliation = {
+    paid_on: "2026-11-28",
+    reference: "SYNTHETIC-RESTORE-PAYMENT",
+  };
+  assert.equal(
+    (
+      await api(
+        claimPath + "/reconciliation",
+        author,
+        "PUT",
+        {
+          revision: settledClaim.revision,
+          ...reconciliation,
+        },
+        { "Idempotency-Key": randomUUID() },
+      )
+    ).status,
+    200,
+  );
   const rejected = await decideRecoveryClaim(
     "reject",
     "Rejected fixture with private successor",
@@ -1281,6 +1452,74 @@ try {
   const successorPath = expensePath + "/" + successor.id;
   assert.equal(successor.has_claim, false);
   assert.equal((await api(successorPath, author)).status, 404);
+  const taskWorkflowPath = `workspaces/${first}/tasks/workflow`;
+  const categoryPolicyPath = expensePath + "/categories";
+  const budgetPath = expensePath + "/budgets";
+  const serviceCredentialsPath = `platform/workspaces/${first}/service-credentials`;
+  const serviceStatusPath = `service/workspaces/${first}/status`;
+  await ownerConnection(source, 54511, async (db) => {
+    await db.query(
+      `INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at)
+       VALUES($1,$2,'finance',clock_timestamp()+interval '1 hour'),($1,$3,'finance',clock_timestamp()+interval '1 hour')
+       ON CONFLICT(workspace_id,user_id,module) DO UPDATE SET expires_at=excluded.expires_at`,
+      [first, ...accounts],
+    );
+    await db.query(
+      "INSERT INTO finance_report_readers(workspace_id,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",
+      [first, accounts[1]],
+    );
+    await db.query(
+      "INSERT INTO finance_cost_centers(workspace_id,code,name,active) VALUES($1,'RESTORE','Synthetic recovery center',true)",
+      [first],
+    );
+  });
+  const workflowWrite = await api(taskWorkflowPath, author, "PUT", {
+    revision: 0,
+    blocked_transitions: ["cancelled:in_review"],
+  });
+  assert.equal(workflowWrite.status, 200);
+  const currentWorkflow = await workflowWrite.json();
+  const categoryWrite = await api(categoryPolicyPath, author, "PUT", {
+    revision: 0,
+    categories: ["Future recovery claim category"],
+  });
+  assert.equal(categoryWrite.status, 200);
+  const currentCategoryPolicy = await categoryWrite.json();
+  const budgetWrite = await api(budgetPath, peer, "PUT", {
+    month: "2026-11",
+    cost_center_code: "RESTORE",
+    currency: "EUR",
+    revision: 0,
+    amount: "314.15",
+  });
+  assert.equal(budgetWrite.status, 200);
+  const currentBudget = await details(budgetPath + "?month=2026-11", peer);
+  const serviceId = randomUUID();
+  const serviceIssue = await api(
+    serviceCredentialsPath + "/" + serviceId,
+    author,
+    "PUT",
+    {
+      label: "Synthetic restore processor",
+      minutes: 45,
+    },
+  );
+  assert.equal(serviceIssue.status, 200);
+  const service = await serviceIssue.json();
+  const serviceHeaders = { Authorization: "Bearer " + service.token };
+  assert.equal(
+    (await api(serviceStatusPath, null, "GET", null, serviceHeaders)).status,
+    200,
+  );
+  assert.equal(
+    (await api(serviceCredentialsPath + "/" + serviceId, author, "DELETE"))
+      .status,
+    204,
+  );
+  assert.equal(
+    (await api(serviceStatusPath, null, "GET", null, serviceHeaders)).status,
+    401,
+  );
   const retiringAccount = randomUUID();
   const handoverProject = randomUUID();
   const chatThread = randomUUID();
@@ -1631,6 +1870,55 @@ try {
   const calendarSeries = "public.calendar_events (series membership)";
   const planning = "public.tasks (planning metadata)";
   const taskRelationships = "public.task_relationships";
+  const projectRelationships = "public.project_dependencies";
+  const collaborationRows = "public.note_collaboration_events";
+  const sharedTemplateRows = "public.workspace_draft_templates";
+  const reconciliationRows = "public.finance_reimbursement_reconciliations";
+  const categoryRows = "public.finance_category_revisions";
+  const budgetRows = "public.finance_budget_revisions";
+  const serviceRows = "public.workspace_service_credentials";
+  const workflowRows = "public.task_workflow_revisions";
+  for (const table of [
+    collaborationRows,
+    sharedTemplateRows,
+    reconciliationRows,
+    categoryRows,
+    budgetRows,
+    serviceRows,
+    workflowRows,
+  ]) {
+    assert.equal(servingManifest.tables[table].count, 1);
+    assert.deepEqual(
+      copiedManifest.tables[table],
+      servingManifest.tables[table],
+    );
+    copiedManifest.tables[table].digest = sha256(
+      "Synthetic collaboration fingerprint mismatch " + table,
+    );
+  }
+  const projectPlanTables = {
+    "public.project_plan_events": 2,
+    "public.project_plans": 1,
+    "public.project_resource_allocations": 1,
+  };
+  for (const [table, count] of Object.entries(projectPlanTables)) {
+    assert.equal(servingManifest.tables[table].count, count);
+    assert.deepEqual(
+      copiedManifest.tables[table],
+      servingManifest.tables[table],
+    );
+    copiedManifest.tables[table].digest = sha256(
+      "Synthetic project plan fingerprint mismatch " + table,
+    );
+  }
+  assert.equal(servingManifest.tables[projectRelationships].count, 1);
+  assert.deepEqual(
+    copiedManifest.tables[projectRelationships],
+    servingManifest.tables[projectRelationships],
+  );
+  copiedManifest.tables[projectRelationships].digest = sha256(
+    "Synthetic project graph fingerprint mismatch",
+  );
   for (const table of [planning, taskRelationships]) {
     assert.equal(servingManifest.tables[table].count, 2);
     assert.deepEqual(
@@ -1643,6 +1931,26 @@ try {
   }
   const calendarBookings = "public.calendar_resource_bookings";
   const calendarSharing = "public.calendar_project_availability_sharing";
+  const companySharing = "public.calendar_workspace_availability_sharing";
+  const memberLimit = "public.workspace_member_limit_events";
+  const noteMentions = "public.note_comment_mentions";
+  assert.equal(servingManifest.tables[noteMentions].count, 1);
+  assert.deepEqual(
+    copiedManifest.tables[noteMentions],
+    servingManifest.tables[noteMentions],
+  );
+  copiedManifest.tables[noteMentions].digest = sha256(
+    "Synthetic Note mention fingerprint mismatch",
+  );
+  const configurationTemplates = "public.workspace_configuration_templates";
+  assert.equal(servingManifest.tables[configurationTemplates].count, 1);
+  assert.deepEqual(
+    copiedManifest.tables[configurationTemplates],
+    servingManifest.tables[configurationTemplates],
+  );
+  copiedManifest.tables[configurationTemplates].digest = sha256(
+    "Synthetic workspace configuration template fingerprint mismatch",
+  );
   assert.equal(servingManifest.tables[calendarSharing].count, 1);
   assert.deepEqual(
     copiedManifest.tables[calendarSharing],
@@ -1651,6 +1959,16 @@ try {
   copiedManifest.tables[calendarSharing].digest = sha256(
     "Synthetic availability sharing fingerprint mismatch",
   );
+  for (const table of [companySharing, memberLimit]) {
+    assert.equal(servingManifest.tables[table].count, 1);
+    assert.deepEqual(
+      copiedManifest.tables[table],
+      servingManifest.tables[table],
+    );
+    copiedManifest.tables[table].digest = sha256(
+      "Synthetic workspace policy mismatch " + table,
+    );
+  }
   assert.equal(servingManifest.tables[calendarBookings].count, 1);
   assert.deepEqual(
     copiedManifest.tables[calendarBookings],
@@ -1775,15 +2093,28 @@ try {
   assert.deepEqual(changedClaim.protectedChanges, [
     calendarSharing,
     calendarBookings,
+    companySharing,
     chatMessages,
+    budgetRows,
+    categoryRows,
     reopeningRows,
+    reconciliationRows,
+    collaborationRows,
+    noteMentions,
     delegationRows,
+    projectRelationships,
+    ...Object.keys(projectPlanTables),
     taskRelationships,
+    workflowRows,
     vaultDepartures,
+    configurationTemplates,
+    sharedTemplateRows,
     invitationAuditRows,
+    memberLimit,
     handoverCalendarHistory,
     handoverDelegationHistory,
     handoverHistory,
+    serviceRows,
     claimedRows,
     calendarSeries,
     planning,
@@ -1838,7 +2169,7 @@ try {
         ? "INSERT INTO platform_workspace_operators(workspace_id,operator_id,expires_at) VALUES($1,$2,now()+interval '1 hour')"
         : "DELETE FROM platform_workspace_operators WHERE workspace_id=$1 AND operator_id=$2";
       assert.equal(
-        (await db.query(platformGrant, [first, accounts[0]])).rowCount,
+        (await db.query(platformGrant, [first, handoverOperatorId])).rowCount,
         1,
       );
       const auditGrant = altered
@@ -1943,6 +2274,45 @@ try {
   );
 
   const verifyServingCopy = async (noteState, fileBytes) => {
+    const { taskWorkflow } = await details(
+      `workspaces/${first}/overview`,
+      author,
+    );
+    assert.deepEqual(taskWorkflow, { ...currentWorkflow, can_manage: true });
+    assert.deepEqual(
+      await details(categoryPolicyPath, author),
+      currentCategoryPolicy,
+    );
+    assert.deepEqual(
+      await details(budgetPath + "?month=2026-11", peer),
+      currentBudget,
+    );
+    assert.equal(
+      (await api(serviceStatusPath, null, "GET", null, serviceHeaders)).status,
+      401,
+    );
+    assert.equal(
+      (await details(coeditedPage + "/collaboration", peer)).content,
+      "Coedited body after snapshot",
+    );
+    assert.deepEqual(
+      await details(sharedTemplatePath, peer),
+      currentSharedTemplate,
+    );
+    const [mention] = (await details(mentionInbox, author)).items;
+    assert.deepEqual([mention.id, mention.is_read], [unreadMention.id, true]);
+    assert.deepEqual(await details(templatePath, author), currentTemplates);
+    assert.deepEqual(
+      (await details(projectPrerequisites, author)).items.map(({ id }) => id),
+      [prerequisiteProject],
+    );
+    assert.deepEqual(
+      await details(projectPlanning, author),
+      currentProjectPlan,
+    );
+    assert.deepEqual(await details(companyAvailability, author), {
+      enabled: true,
+    });
     assert.equal((await details(handoverProjectPath, peer)).can_edit, true);
     assert.deepEqual(
       await details(handoverDelegationPath, author),
@@ -1966,9 +2336,10 @@ try {
     );
     assert.equal((await api(invitationAuditPath, peer)).status, 403);
     const claim = await details(claimPath, peer);
-    assert.equal(claim.status, "approved");
+    assert.equal(claim.status, "reimbursed");
     assert.equal(claim.amount, "12.4");
-    assert.deepEqual(claim.history, approvedClaim.history);
+    assert.deepEqual(claim.history, settledClaim.history);
+    assert.deepEqual(claim.reconciliation, reconciliation);
     assert.deepEqual(claim.actions, []);
     const previous = await details(rejected.claimPath, peer);
     assert.equal(previous.status, "rejected");

@@ -13,6 +13,7 @@ import {
   Post,
   Req,
   Query,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import type { Request } from "express";
 import { Temporal } from "@js-temporal/polyfill";
@@ -92,12 +93,15 @@ export class DashboardController {
     @Query("through") throughInput: unknown,
     @Query("project", new ParseUUIDPipe({ optional: true })) project?: string,
     @Query("team", new ParseUUIDPipe({ optional: true })) team?: string,
+    @Query("group") group?: unknown,
   ) {
     const from = Temporal.PlainDate.from(civilDay(fromInput));
     const through = Temporal.PlainDate.from(civilDay(throughInput));
     const interval = from.until(through).days;
     if (interval < 0 || interval >= 366)
       throw new BadRequestException("Invalid report interval");
+    if (group !== undefined && group !== "day")
+      throw new BadRequestException("Invalid report grouping");
     return inWorkspace(
       session(req),
       workspace,
@@ -127,23 +131,45 @@ export class DashboardController {
         const {
           rows: [totals],
         } = await db.query(
-          `SELECT count(*) FILTER(WHERE t.created_at >= $4::date AND t.created_at < $5::date+1)::int AS created,
-                count(*) FILTER(WHERE t.completed_at >= $4::date AND t.completed_at < $5::date+1)::int AS completed,
-                count(*) FILTER(WHERE t.due BETWEEN $4::date AND $5::date)::int AS scheduled,
-                coalesce(sum(t.estimated_minutes) FILTER(WHERE t.due BETWEEN $4::date AND $5::date),0)::text AS estimated_minutes
-           FROM tasks t JOIN projects p ON (p.workspace_id,p.id)=(t.workspace_id,t.project_id)
-          WHERE t.workspace_id=$1 AND ($2::uuid IS NULL OR p.id=$2) AND ($3::uuid IS NULL OR p.workspace_team_id=$3)
-            AND (t.created_at >= $4::date AND t.created_at < $5::date+1
-              OR t.completed_at >= $4::date AND t.completed_at < $5::date+1 OR t.due BETWEEN $4::date AND $5::date)`,
+          `WITH scoped AS MATERIALIZED (
+             SELECT t.created_at::date AS created_on,t.completed_at::date AS completed_on,t.due,t.estimated_minutes
+             FROM tasks t JOIN projects p ON (p.workspace_id,p.id)=(t.workspace_id,t.project_id)
+             WHERE t.workspace_id=$1 AND ($2::uuid IS NULL OR p.id=$2) AND ($3::uuid IS NULL OR p.workspace_team_id=$3)
+               AND (t.created_at >= $4::date AND t.created_at < $5::date+1
+                 OR t.completed_at >= $4::date AND t.completed_at < $5::date+1 OR t.due BETWEEN $4::date AND $5::date)
+           ), daily_activity AS (
+             SELECT created_on AS day,1 AS created,0 AS completed,0 AS scheduled,0 AS estimated_minutes FROM scoped
+             WHERE $6::boolean AND created_on BETWEEN $4::date AND $5::date
+             UNION ALL
+             SELECT completed_on,0,1,0,0 FROM scoped WHERE $6::boolean AND completed_on BETWEEN $4::date AND $5::date
+             UNION ALL
+             SELECT due,0,0,1,coalesce(estimated_minutes,0) FROM scoped WHERE $6::boolean AND due BETWEEN $4::date AND $5::date
+           ), daily_totals AS (
+             SELECT day,sum(created) AS created,sum(completed) AS completed,sum(scheduled) AS scheduled,
+               sum(estimated_minutes) AS estimated_minutes FROM daily_activity GROUP BY day
+           ), days AS (
+             SELECT $4::date+offset_days AS day,coalesce(t.created,0) AS created,coalesce(t.completed,0) AS completed,
+               coalesce(t.scheduled,0) AS scheduled,coalesce(t.estimated_minutes,0)::text AS estimated_minutes
+             FROM generate_series(0,$5::date-$4::date) offset_days
+             LEFT JOIN daily_totals t ON t.day=$4::date+offset_days WHERE $6::boolean
+           )
+           SELECT count(*) FILTER(WHERE created_on BETWEEN $4::date AND $5::date)::int AS created,
+             count(*) FILTER(WHERE completed_on BETWEEN $4::date AND $5::date)::int AS completed,
+             count(*) FILTER(WHERE due BETWEEN $4::date AND $5::date)::int AS scheduled,
+             coalesce(sum(estimated_minutes) FILTER(WHERE due BETWEEN $4::date AND $5::date),0)::text AS estimated_minutes,
+             (SELECT jsonb_agg(to_jsonb(days) ORDER BY day) FROM days) AS daily
+           FROM scoped`,
           [
             workspace,
             project ?? null,
             team ?? null,
             from.toString(),
             through.toString(),
+            group === "day",
           ],
         );
-        return totals;
+        const { daily, ...summary } = totals;
+        return group === "day" ? { ...summary, daily } : summary;
       },
     );
   }
@@ -160,11 +186,21 @@ export class DashboardController {
       async (db, user, modules) => {
         const projects = await db.query(
           `SELECT p.id,p.name,p.category,p.color,p.lead_id IS NOT NULL AS has_lead,project_manager(p.workspace_id,p.id) AS can_manage,
-        EXISTS(SELECT 1 FROM project_members pm WHERE pm.workspace_id=p.workspace_id AND pm.project_id=p.id AND pm.user_id=$2) AS joined, count(t.id)::int AS total,
-        count(t.completed_at)::int AS completed FROM projects p LEFT JOIN tasks t ON
-        t.workspace_id=p.workspace_id AND t.project_id=p.id AND (NOT t.shared OR t.assignee_id=$2) WHERE p.workspace_id=$1
-        GROUP BY p.workspace_id,p.id ORDER BY p.name`,
-          [workspace, user],
+        EXISTS(SELECT 1 FROM project_members pm WHERE pm.workspace_id=p.workspace_id AND pm.project_id=p.id AND pm.user_id=$2) AS joined,
+        count(t.id) FILTER (WHERE NOT t.shared OR t.assignee_id=$2)::int AS total,
+        count(t.completed_at) FILTER (WHERE NOT t.shared OR t.assignee_id=$2)::int AS completed,
+        p.code,p.status,p.starts_on,p.ends_on,
+        CASE WHEN team.id IS NOT NULL THEN json_build_object('id',team.id,'name',team.name) END AS workspace_team,
+        CASE WHEN $3::boolean THEN json_build_object(
+          'total',count(t.id) FILTER (WHERE t.completed_at IS NOT NULL OR t.uncompleted_status<>'cancelled'),
+          'completed',count(t.completed_at)
+        ) END AS visible_progress
+        FROM projects p
+        LEFT JOIN tasks t ON $3::boolean AND t.workspace_id=p.workspace_id AND t.project_id=p.id
+        LEFT JOIN workspace_teams team ON team.workspace_id=p.workspace_id AND team.id=p.workspace_team_id
+        WHERE p.workspace_id=$1
+        GROUP BY p.workspace_id,p.id,team.id,team.name ORDER BY p.name,p.id`,
+          [workspace, user, modules.tasks],
         );
         const tasks = await db.query<{
           done: boolean;
@@ -229,6 +265,7 @@ export class DashboardController {
             can_manage_workspace_modules(workspace_id) AS may_manage_workspace_modules,
             can_manage_workspace_timezone(workspace_id) AS may_manage_workspace_timezone,
             workspace_default_timezone(workspace_id) AS workspace_timezone,
+            workspace_branding(workspace_id) AS branding,
             CASE WHEN $3::boolean THEN workspace_pending_invitation_count(workspace_id,$4) END AS pending_invitations,
             now() AS snapshot_at,current_date AS due_from,current_date+6 AS due_through
            FROM memberships WHERE workspace_id=$1 AND user_id=$2`,
@@ -268,8 +305,24 @@ export class DashboardController {
           "SELECT widgets,revision FROM dashboard_layouts WHERE workspace_id=$1 AND user_id=$2",
           [workspace, user],
         );
+        const workflow = modules.tasks
+          ? (
+              await db.query(
+                `SELECT coalesce(w.revision,0) AS revision,
+                   coalesce(w.blocked_transitions,ARRAY[]::text[]) AS blocked_transitions,
+                   can_publish_workspace_templates($1,'tasks') AS can_manage
+                 FROM (SELECT 1) defaults LEFT JOIN LATERAL (
+                   SELECT revision,blocked_transitions FROM task_workflow_revisions
+                   WHERE workspace_id=$1 ORDER BY revision DESC LIMIT 1
+                 ) w ON true`,
+                [workspace],
+              )
+            ).rows[0]
+          : null;
         return {
           layout: layout ?? { widgets: defaultWidgets, revision: 0 },
+          ...(snapshot.branding && { branding: snapshot.branding }),
+          ...(workflow && { taskWorkflow: workflow }),
           ...(meetingsAvailable && { meetingsAvailable }),
           ...(canScheduleMeeting && { canScheduleMeeting }),
           projects: projects.rows,
@@ -711,14 +764,26 @@ export class DashboardController {
       throw new BadRequestException();
     }
     return inWorkspace(session(req), workspace, "tasks", async (db) => {
-      const result = await db.query(
-        `UPDATE tasks SET completed_at=CASE WHEN $3::text='done' THEN coalesce(completed_at,now()) END,
+      const result = await db
+        .query(
+          `UPDATE tasks SET completed_at=CASE WHEN $3::text='done' THEN coalesce(completed_at,now()) END,
         uncompleted_status=CASE WHEN $3='done' THEN 'todo'
           WHEN $5::boolean AND completed_at IS NULL AND uncompleted_status <> 'cancelled' THEN uncompleted_status
           ELSE $3 END,
         version=version+1 WHERE workspace_id=$1 AND id=$2 AND (NOT shared OR assignee_id=app_user_id()) AND version=$4 RETURNING version`,
-        [workspace, id, status, body.version, body.done === false],
-      );
+          [workspace, id, status, body.version, body.done === false],
+        )
+        .catch((reason: unknown) => {
+          if (
+            reason instanceof Error &&
+            "code" in reason &&
+            reason.code === "PT422"
+          )
+            throw new UnprocessableEntityException(
+              "Task transition blocked by workspace workflow",
+            );
+          throw reason;
+        });
       if (result.rowCount) return result.rows[0];
       if (
         (

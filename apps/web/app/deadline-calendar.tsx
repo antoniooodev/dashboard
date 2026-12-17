@@ -7,8 +7,9 @@ import {
   Download,
   Upload,
   Users,
-} from "lucide-react";
+} from "./icons";
 import { PropertyChip } from "./composer-ui";
+import { PopoverButton } from "./menu";
 import { CalendarResources } from "./calendar-resources";
 import { CalendarAvailabilitySharing } from "./calendar-availability-sharing";
 import { WeekTimeline } from "./week-timeline";
@@ -156,9 +157,13 @@ export function DeadlineCalendar({
   });
   const importFile = useRef<HTMLInputElement>(null);
   const importRequest = useRef<AbortController>(null);
+  const importWindow = useRef<{ from: string; through: string } | null>(null);
   useEffect(() => () => importRequest.current?.abort(), []);
 
-  async function uploadCalendar(file: File) {
+  async function uploadCalendar(
+    file: File,
+    window: { from: string; through: string } | null,
+  ) {
     if (importRequest.current) return;
     if (file.size > 65536) {
       setImportResult({ message: "Il file ICS supera 64 KiB.", failed: true });
@@ -174,7 +179,10 @@ export function DeadlineCalendar({
         existing: number;
       }>("workspaces/" + workspace + "/calendar/import.ics", {
         method: "POST",
-        body: JSON.stringify({ ics: await file.text() }),
+        body: JSON.stringify({
+          ics: await file.text(),
+          ...(window && { open_series: window }),
+        }),
         signal: operation.signal,
       });
       if (!operation.signal.aborted) {
@@ -194,7 +202,7 @@ export function DeadlineCalendar({
         error instanceof ApiError && error.status === 409
           ? "Il file contiene una versione diversa di un evento già importato."
           : error instanceof ApiError && error.status === 400
-            ? "File ICS non valido. Usa serie con una fine e fino a 100 occorrenze complessive."
+            ? "Controlla il file ICS e il limite di 100 occorrenze. Per le serie senza fine, scegli un intervallo."
             : "Importazione non riuscita. Riprova.";
       setImportResult({ message, failed: true });
     } finally {
@@ -502,19 +510,70 @@ export function DeadlineCalendar({
                     ref={importFile}
                     onChange={(event) => {
                       const file = event.currentTarget.files?.[0];
+                      const window = importWindow.current;
+                      importWindow.current = null;
                       event.currentTarget.value = "";
-                      if (file) void uploadCalendar(file);
+                      if (file) void uploadCalendar(file, window);
                     }}
                   />
                   <button
                     type="button"
                     disabled={importing}
-                    onClick={() => importFile.current?.click()}
+                    onClick={() => {
+                      importWindow.current = null;
+                      importFile.current?.click();
+                    }}
                     title="Importa nel calendario personale"
                   >
                     <Upload size={15} aria-hidden="true" />
                     {importing ? "Importazione…" : "Importa ICS"}
                   </button>
+                  <PopoverButton
+                    label="Importa serie ICS senza fine"
+                    placement="bottom-end"
+                    disabled={importing}
+                    content={(close) => (
+                      <form
+                        aria-label="Intervallo della serie ICS"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          const values = new FormData(event.currentTarget);
+                          importWindow.current = {
+                            from: String(values.get("from")),
+                            through: String(values.get("through")),
+                          };
+                          importFile.current?.click();
+                          close();
+                        }}
+                      >
+                        <label>
+                          Dal{" "}
+                          <input
+                            name="from"
+                            type="date"
+                            defaultValue={from}
+                            required
+                          />
+                        </label>
+                        <label>
+                          Al{" "}
+                          <input
+                            name="through"
+                            type="date"
+                            defaultValue={to}
+                            required
+                          />
+                        </label>
+                        <p>
+                          Le occorrenze importate diventano eventi personali
+                          modificabili singolarmente.
+                        </p>
+                        <button type="submit">Scegli file ICS</button>
+                      </form>
+                    )}
+                  >
+                    Serie senza fine
+                  </PopoverButton>
                 </>
               )}
               {calendarEnabled && (

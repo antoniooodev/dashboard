@@ -431,7 +431,7 @@ async function verifyAssistedCredentialReset(ownerConfig, operator) {
       visit(path, body, "application/json", {
         headers: {
           "Idempotency-Key": key,
-          ...(cookie ? { Cookie: "forma_session=" + cookie } : {}),
+          ...(cookie ? { Cookie: "__Host-forma_session=" + cookie } : {}),
         },
       });
     const access = await visit(global + "access");
@@ -441,7 +441,7 @@ async function verifyAssistedCredentialReset(ownerConfig, operator) {
       `${origin}/api/v1/workspaces/${resetWorkspace}/admin/members`,
       undefined,
       undefined,
-      { headers: { Cookie: "forma_session=" + localSession } },
+      { headers: { Cookie: "__Host-forma_session=" + localSession } },
     );
     assert.equal(localDirectory.status, 200);
     const { members } = JSON.parse(localDirectory.html);
@@ -539,8 +539,8 @@ async function verifyAssistedCredentialReset(ownerConfig, operator) {
       try {
         await context.addCookies([
           {
-            name: "forma_session",
-            value: cookieJar.get(origin).get("forma_session"),
+            name: "__Host-forma_session",
+            value: cookieJar.get(origin).get("__Host-forma_session"),
             url: origin,
           },
         ]);
@@ -746,11 +746,19 @@ try {
       eventsEnabled: true,
       enabledEventTypes: ["UPDATE_EMAIL"],
       actionTokenGeneratedByUserLifespan: recoveryLifespan,
+      webAuthnPolicyPasswordlessRpEntityName: "Forma synthetic realm",
+      webAuthnPolicyPasswordlessRequireResidentKey: "Yes",
+      webAuthnPolicyPasswordlessUserVerificationRequirement: "required",
       requiredActions: [
         { alias: "UPDATE_PROFILE", name: "Update Profile", priority: 40 },
         { alias: "VERIFY_EMAIL", name: "Verify Email", priority: 50 },
         { alias: "CONFIGURE_TOTP", name: "Configure OTP", priority: 54 },
         { alias: "UPDATE_PASSWORD", name: "Update Password", priority: 57 },
+        {
+          alias: "webauthn-register-passwordless",
+          name: "Register Passkey",
+          priority: 65,
+        },
         {
           alias: "UPDATE_EMAIL",
           name: "Update Email",
@@ -950,6 +958,7 @@ try {
     OIDC_CLIENT_ID: "dashboard",
     OIDC_CLIENT_SECRET: clientSecret,
     OIDC_ACCOUNT_ACTIONS: "keycloak",
+    OIDC_PASSKEY_ENROLLMENT: "keycloak",
     OIDC_ACCOUNT_RECOVERY: "keycloak",
     OIDC_ASSISTED_PASSWORD_RESET: "keycloak",
     OIDC_ASSISTED_RESET_CLIENT_ID: resetClient,
@@ -1045,6 +1054,10 @@ try {
     (await visit(securityActions + "password", "confirm=1")).status,
     401,
   );
+  assert.equal(
+    (await visit(securityActions + "passkey", "confirm=1")).status,
+    401,
+  );
   const {
     rows: [{ id: platformOwnerId }],
   } = await db.query(
@@ -1054,7 +1067,7 @@ try {
   const login = await authenticate(true, true);
   assert.equal(login.result.status, 302);
   const session = login.result.cookies.find((c) =>
-    c.startsWith("forma_session="),
+    c.startsWith("__Host-forma_session="),
   );
   assert.ok(
     session && session.includes("Secure") && session.includes("HttpOnly"),
@@ -1093,7 +1106,7 @@ try {
     const { context } = await openRecoveryEmail(
       browser,
       origin,
-      cookieJar.get(origin).get("forma_session"),
+      cookieJar.get(origin).get("__Host-forma_session"),
     );
     await context.close();
   }
@@ -1110,11 +1123,12 @@ try {
   assert.equal(detail.status, 200);
   assert.equal(JSON.parse(detail.html).selected.kind, "signed_in");
   assert.equal(JSON.parse(detail.html).canManageCredentials, true);
+  assert.equal(JSON.parse(detail.html).canEnrollPasskey, true);
   assert.equal(JSON.parse(detail.html).canChangeRecoveryEmail, true);
   assert.equal((await visit(login.url)).status, 401);
 
   const boundLoginUrl = origin + "/api/v1/auth/login?fresh=1&bind=1";
-  const currentCookie = cookieJar.get(origin).get("forma_session");
+  const currentCookie = cookieJar.get(origin).get("__Host-forma_session");
   assert.equal(
     (
       await visit(boundLoginUrl, undefined, undefined, {
@@ -1202,7 +1216,7 @@ try {
   );
   const sessionProfile = (value) =>
     visit(origin + "/api/v1/me", undefined, undefined, {
-      headers: { cookie: "forma_session=" + value },
+      headers: { cookie: "__Host-forma_session=" + value },
     });
   assert.equal((await sessionProfile(peerCookie)).status, 200);
   assert.equal((await visit(boundCallback)).status, 302);
@@ -1278,17 +1292,17 @@ try {
   );
   password = replacementPassword;
   const coreCookies = cookieJar.get(origin);
-  const previousSession = coreCookies.get("forma_session");
-  coreCookies.delete("forma_session");
+  const previousSession = coreCookies.get("__Host-forma_session");
+  coreCookies.delete("__Host-forma_session");
   assert.equal((await visit(updateCallback)).status, 401);
-  coreCookies.set("forma_session", previousSession);
+  coreCookies.set("__Host-forma_session", previousSession);
   assert.equal((await visit(updateCallback)).status, 302);
   assert.equal((await visit(updateCallback)).status, 401);
-  const updatedSession = coreCookies.get("forma_session");
+  const updatedSession = coreCookies.get("__Host-forma_session");
   assert.ok(previousSession !== updatedSession);
-  coreCookies.set("forma_session", previousSession);
+  coreCookies.set("__Host-forma_session", previousSession);
   assert.equal((await visit(origin + "/api/v1/me")).status, 401);
-  coreCookies.set("forma_session", updatedSession);
+  coreCookies.set("__Host-forma_session", updatedSession);
 
   const realmHeaders = await fixtureRealmHeaders();
   const realmAdmin = new URL(issuer).origin + "/admin/realms/dashboard-test";
@@ -1360,7 +1374,7 @@ try {
   assert.equal((await visit(verificationLink.href)).status, 400);
   assert.equal((await emailEvents()).length, 1);
   assert.equal((await visit(origin + "/api/v1/me")).status, 200);
-  assert.equal(coreCookies.get("forma_session"), updatedSession);
+  assert.equal(coreCookies.get("__Host-forma_session"), updatedSession);
   const recoverMailbox = mailbox.messages.length;
   await requestPasswordReset(verifiedEmail);
   assert.equal(mailbox.messages.length, recoverMailbox);
@@ -1384,12 +1398,12 @@ try {
     new URL(cancelledCallback).searchParams.get("kc_action_status"),
     "cancelled",
   );
-  const loginCookie = coreCookies.get("forma_login");
-  coreCookies.delete("forma_session");
+  const loginCookie = coreCookies.get("__Host-forma_login");
+  coreCookies.delete("__Host-forma_session");
   assert.equal((await visit(cancelledCallback)).status, 401);
-  assert.equal(coreCookies.has("forma_session"), false);
-  assert.equal(coreCookies.get("forma_login"), loginCookie);
-  coreCookies.set("forma_session", updatedSession);
+  assert.equal(coreCookies.has("__Host-forma_session"), false);
+  assert.equal(coreCookies.get("__Host-forma_login"), loginCookie);
+  coreCookies.set("__Host-forma_session", updatedSession);
   assert.equal((await visit(cancelledCallback)).status, 302);
   assert.equal((await visit(cancelledCallback)).status, 401);
   assert.equal((await emailProfile()).email, replacementEmail);
@@ -1588,12 +1602,12 @@ try {
     "/api/v1/workspaces/" +
     workspace +
     "/admin/settings-audit?source=invitation_security";
-  const operatorCookie = cookieJar.get(origin).get("forma_session");
+  const operatorCookie = cookieJar.get(origin).get("__Host-forma_session");
   const denied = await claimInvitation(invited, "unprovisioned");
   assert.equal(denied.result.status, 403);
   assert.ok(
     !denied.result.cookies.some((cookie) =>
-      cookie.startsWith("forma_session="),
+      cookie.startsWith("__Host-forma_session="),
     ),
   );
   assert.equal((await visit(denied.url)).status, 401);
@@ -1605,6 +1619,37 @@ try {
     (await claimInvitation(unverified, "unverified-member")).result.status,
     403,
   );
+  const capacityFixture = new pg.Client(ownerConfig);
+  await capacityFixture.connect();
+  try {
+    await capacityFixture.query(
+      "INSERT INTO workspace_member_limit_events(workspace_id,revision,member_limit,actor_id) VALUES($1,1,1,$2)",
+      [workspace, platformOwnerId],
+    );
+    const full = await claimInvitation(invited, "invited-member");
+    assert.equal(full.result.status, 403);
+    assert.ok(
+      !full.result.cookies.some((cookie) =>
+        cookie.startsWith("__Host-forma_session="),
+      ),
+    );
+    assert.equal((await visit(full.url)).status, 401);
+    assert.equal(
+      (
+        await capacityFixture.query(
+          "SELECT count(*)::int AS used FROM memberships WHERE workspace_id=$1",
+          [workspace],
+        )
+      ).rows[0].used,
+      1,
+    );
+    await capacityFixture.query(
+      "INSERT INTO workspace_member_limit_events(workspace_id,revision,member_limit,actor_id) VALUES($1,2,NULL,$2)",
+      [workspace, platformOwnerId],
+    );
+  } finally {
+    await capacityFixture.end();
+  }
   const accepted = await claimInvitation(invited, "invited-member");
   assert.equal(accepted.result.status, 302);
   assert.equal((await visit(accepted.url)).status, 401);
@@ -1613,14 +1658,14 @@ try {
     403,
   );
   const newMember = JSON.parse((await visit(origin + "/api/v1/me")).html);
-  const unconnectedSession = cookieJar.get(origin).get("forma_session");
+  const unconnectedSession = cookieJar.get(origin).get("__Host-forma_session");
   assert.deepEqual(newMember.workspaces, [
     { id: workspace, name: "Invitation fixture" },
   ]);
   assert.equal((await visit(invitationDirectory)).status, 403);
   assert.equal((await visit(auditUrl)).status, 403);
   const signal = await visit(auditUrl, undefined, undefined, {
-    headers: { Cookie: "forma_session=" + operatorCookie },
+    headers: { Cookie: "__Host-forma_session=" + operatorCookie },
   });
   assert.equal(signal.status, 200, signal.html);
   const { events: inviteEvents, next: auditNext } = JSON.parse(signal.html);
@@ -1652,7 +1697,9 @@ try {
     { id: workspace, name: "Invitation fixture" },
   ]);
   assert.equal((await visit(invitationDirectory)).status, 403);
-  const previousMemberSession = cookieJar.get(origin).get("forma_session");
+  const previousMemberSession = cookieJar
+    .get(origin)
+    .get("__Host-forma_session");
   const offboardingWorkspace = randomUUID();
   const offboardingOperator = newMember.account_id;
   const departingMember = enrolledMember.account_id;
@@ -1693,7 +1740,7 @@ try {
       {
         method: "PUT",
         headers: {
-          Cookie: "forma_session=" + operatorCookie,
+          Cookie: "__Host-forma_session=" + operatorCookie,
           "Idempotency-Key": randomUUID(),
         },
       },
@@ -1703,7 +1750,7 @@ try {
     const path =
       localRoot + "/admin/members/" + departingMember + "/offboarding";
     const scope = {
-      headers: { Cookie: "forma_session=" + unconnectedSession },
+      headers: { Cookie: "__Host-forma_session=" + unconnectedSession },
     };
     assert.equal((await visit(path, undefined, undefined, scope)).status, 428);
     // The test realm uses an explicit membership marker for steps that require the deployment ACR.
@@ -1745,7 +1792,7 @@ try {
   }
   const withSession = (cookie) =>
     visit(origin + "/api/v1/me", undefined, undefined, {
-      headers: { Cookie: "forma_session=" + cookie },
+      headers: { Cookie: "__Host-forma_session=" + cookie },
     });
   const endSession = (body, options = {}) =>
     visit(origin + backchannel, body, undefined, {
@@ -1877,7 +1924,7 @@ try {
   assert.equal(
     (
       await visit(callback + "?state=" + pendingState, undefined, undefined, {
-        headers: { Cookie: "forma_login=" + pendingState },
+        headers: { Cookie: "__Host-forma_login=" + pendingState },
       })
     ).status,
     401,
@@ -1930,6 +1977,82 @@ try {
   );
   assert.doesNotMatch(expiredReset.html, /id="kc-passwd-update-form"/);
   assert.equal((await visit(origin + "/api/v1/me")).status, 401);
+  if (browser) {
+    assert.equal((await authenticate(true, true)).result.status, 302);
+    const token = cookieJar.get(origin).get("__Host-forma_session");
+    const { context: passkeyContext, page: passkeyPage } =
+      await openRecoveryEmail(browser, origin, token);
+    try {
+      const authenticator = await passkeyContext.newCDPSession(passkeyPage);
+      await authenticator.send("WebAuthn.enable");
+      const { authenticatorId } = await authenticator.send(
+        "WebAuthn.addVirtualAuthenticator",
+        {
+          options: {
+            protocol: "ctap2",
+            transport: "internal",
+            hasResidentKey: true,
+            hasUserVerification: true,
+            isUserVerified: true,
+            automaticPresenceSimulation: true,
+          },
+        },
+      );
+      await passkeyPage
+        .getByRole("button", { name: "Registra passkey" })
+        .press("Enter");
+      await passkeyPage.waitForURL(
+        (url) => url.origin === new URL(issuer).origin,
+      );
+      const authorization = new URL(passkeyPage.url());
+      assert.equal(
+        authorization.searchParams.get("kc_action"),
+        "webauthn-register-passwordless",
+      );
+      checkAuthorization(authorization, true);
+      const loginForm = passkeyPage.locator("#kc-form-login");
+      await loginForm.locator('[name="username"]').fill(username);
+      await loginForm.locator('[name="password"]').fill(password);
+      await loginForm.locator('[type="submit"]').click();
+      const factor = passkeyPage.locator("#kc-otp-login-form");
+      await factor.locator('[name="otp"]').fill(await freshOtp());
+      await factor.locator('[type="submit"]').click();
+      passkeyPage.once(
+        "dialog",
+        (dialog) => void dialog.accept("Synthetic Dashboard passkey"),
+      );
+      const completed = passkeyPage.waitForResponse((response) =>
+        response.url().startsWith(callback + "?"),
+      );
+      await passkeyPage.locator("#registerWebAuthn").click();
+      const result = await completed;
+      assert.equal(result.status(), 302);
+      assert.equal(
+        new URL(result.url()).searchParams.get("kc_action_status"),
+        "success",
+      );
+      const { credentials } = await authenticator.send(
+        "WebAuthn.getCredentials",
+        { authenticatorId },
+      );
+      assert.equal(credentials.length, 1);
+      assert.equal(credentials[0].isResidentCredential, true);
+      const cookies = await passkeyContext.cookies(origin);
+      assert.notEqual(
+        cookies.find(({ name }) => name === "__Host-forma_session")?.value,
+        token,
+      );
+      assert.equal(
+        (await passkeyContext.request.get(origin + "/api/v1/me")).status(),
+        200,
+      );
+      console.log(
+        "PASS Chromium Dashboard passkey enrollment with fresh Keycloak MFA and a discoverable WebAuthn credential.",
+      );
+    } finally {
+      await passkeyContext.close();
+    }
+  }
   console.log(
     "PASS real Keycloak sign-in, recovery, verified recovery email change, upstream logout and back-channel revocation, enrolment, SMTP invitation and credential actions.",
   );

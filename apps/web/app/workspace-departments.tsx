@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus } from "./icons";
 import { ApiError, request } from "./model";
 import { FreshLogin } from "./project-team";
 

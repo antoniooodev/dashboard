@@ -7,7 +7,7 @@ import {
   calendarFormRecurrence,
 } from "./calendar-conflicts";
 import { ApiError, request, type CalendarEvent, type Project } from "./model";
-import { Eye, FolderKanban, Repeat } from "lucide-react";
+import { Eye, FolderKanban, Repeat } from "./icons";
 import { PropertyChip, Switch } from "./composer-ui";
 
 interface Participant {

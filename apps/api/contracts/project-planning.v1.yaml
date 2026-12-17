@@ -1,0 +1,126 @@
+openapi: 3.1.0
+info:
+  title: Forma project planning
+  version: 1.0.0
+  description: Planned budget and resource allocations for PROJ-05.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/projects/{project}/planning:
+    parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema: { type: string, format: uuid }
+      - in: path
+        name: project
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: readProjectPlan
+      description: Returns the current plan and active project roster for the project lead or current delegate.
+      responses:
+        "200":
+          $ref: "#/components/responses/Plan"
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Projects unavailable. }
+        "404": { description: Project unavailable for planning. }
+    put:
+      operationId: updateProjectPlan
+      description: Replaces the budget or sets one project member's allocation using the current revision. Null budget or null allocation minutes remove the corresponding value. Replaying a change that already matches the plan returns the current revision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision]
+              properties:
+                revision: { type: integer, minimum: 0, maximum: 2147483646 }
+                budget:
+                  oneOf:
+                    - $ref: "#/components/schemas/Budget"
+                    - type: "null"
+                allocation:
+                  type: object
+                  required: [member_id, minutes]
+                  properties:
+                    member_id: { type: string, format: uuid }
+                    minutes:
+                      {
+                        type: [integer, "null"],
+                        minimum: 1,
+                        maximum: 2147483647,
+                      }
+                    starts_on: { type: string, format: date }
+                    ends_on: { type: string, format: date }
+                  if:
+                    properties: { minutes: { type: integer } }
+                  then:
+                    required: [starts_on, ends_on]
+              oneOf:
+                - required: [budget]
+                - required: [allocation]
+      responses:
+        "200":
+          $ref: "#/components/responses/Plan"
+        "400": { description: Invalid change. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Projects unavailable. }
+        "404":
+          {
+            description: Project or active roster member unavailable for planning.,
+          }
+        "409": { description: A different change was saved at this revision. }
+        "428": { description: Recent authentication required. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  responses:
+    Plan:
+      description: Planned budget and current active project roster with their allocations.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Plan"
+  schemas:
+    Budget:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          {
+            type: string,
+            description: Positive exact decimal in the selected ISO currency.,
+          }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+    Allocation:
+      type: object
+      required: [minutes, starts_on, ends_on]
+      properties:
+        minutes: { type: integer, minimum: 1, maximum: 2147483647 }
+        starts_on: { type: string, format: date }
+        ends_on: { type: string, format: date }
+    Plan:
+      type: object
+      required: [revision, budget, roster]
+      properties:
+        revision: { type: integer, minimum: 0 }
+        budget:
+          oneOf:
+            - $ref: "#/components/schemas/Budget"
+            - type: "null"
+        roster:
+          type: array
+          items:
+            type: object
+            required: [id, name, allocation]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              allocation:
+                oneOf:
+                  - $ref: "#/components/schemas/Allocation"
+                  - type: "null"

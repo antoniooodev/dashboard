@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma task details
-  version: 1.2.0
+  version: 1.3.0
   description: Task creation, explicit project sharing, recurrence and versioned detail editing under TASK-01/02/04/06.
 servers:
   - url: /api/v1
@@ -69,6 +69,77 @@ paths:
         "428":
           {
             description: Recent authentication required to share with the project.,
+          }
+  /workspaces/{workspace}/tasks/workflow:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    put:
+      operationId: setTaskWorkflow
+      description: Sets the blocked transitions for TASK-08. Requires current Tasks module delegation and recent MFA. Revision zero permits all transitions between the six existing states. Existing tasks keep their states. Identical retries by the same actor within the latest revision return the saved configuration.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Workflow" }
+      responses:
+        "200":
+          description: The committed rules and their revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        "400": { description: Invalid transitions or revision. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Tasks delegation unavailable. }
+        "409":
+          { description: The workflow changed since the requested revision. }
+        "428": { description: Recent multifactor authentication required. }
+  /workspaces/{workspace}/tasks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      operationId: changeTaskStatus
+      description: Changes the current editor's task status. Both the explicit status command and the legacy completion command enforce the current workspace workflow.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              oneOf:
+                - required: [status]
+                - required: [done]
+              properties:
+                version: { type: integer, minimum: 1 }
+                status:
+                  {
+                    type: string,
+                    enum:
+                      [backlog, todo, in_progress, in_review, done, cancelled],
+                  }
+                done: { type: boolean }
+      responses:
+        "200":
+          description: The current task revision.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version]
+                properties:
+                  version: { type: integer, minimum: 1 }
+        "400": { description: Invalid command. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Tasks module unavailable. }
+        "404": { description: Task unavailable to the caller. }
+        "409": { description: The task revision changed. }
+        "422":
+          {
+            description: The workspace workflow blocks the requested transition.,
           }
   /workspaces/{workspace}/tasks/{id}/details:
     parameters:
@@ -151,6 +222,19 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    Workflow:
+      type: object
+      required: [revision, blocked_transitions]
+      properties:
+        revision: { type: integer, minimum: 0 }
+        blocked_transitions:
+          type: array
+          maxItems: 30
+          uniqueItems: true
+          description: Pairs of distinct states written as source:destination.
+          items:
+            type: string
+            pattern: "^(backlog|todo|in_progress|in_review|done|cancelled):(backlog|todo|in_progress|in_review|done|cancelled)$"
     Fields:
       type: object
       required: [title, project_id, due, priority]

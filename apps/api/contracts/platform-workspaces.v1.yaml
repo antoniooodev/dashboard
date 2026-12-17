@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma platform workspace and holding lifecycle
-  version: 1.3.0
+  version: 1.7.0
   description: Delegated workspace and holding operations under WS-01, WS-02, WS-06, OWN-01, OWN-05, OWN-06, AUTH-08 and SEC-07.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
@@ -94,6 +94,65 @@ paths:
       responses:
         "201": { $ref: "#/components/responses/Workspace" }
         default: { $ref: "#/components/responses/Rejected" }
+  /platform/workspaces/{workspace}/member-limit:
+    parameters:
+      - name: workspace
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: readWorkspaceMemberLimit
+      description: WS-08. Returns the current limit and occupied seats to the current platform Owner with a live workspace lifecycle grant and recent MFA.
+      responses:
+        "200": { $ref: "#/components/responses/WorkspaceMemberLimit" }
+        default: { $ref: "#/components/responses/Rejected" }
+    put:
+      operationId: changeWorkspaceMemberLimit
+      description: WS-08. Updates the limit and appends an audit revision. Both active and suspended memberships use a seat. Pending invitations use a seat only when accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, member_limit]
+              properties:
+                revision: { type: integer, minimum: 0, maximum: 2147483647 }
+                member_limit:
+                  type: [integer, "null"]
+                  minimum: 1
+                  maximum: 2147483647
+                  description: Null removes the limit.
+      responses:
+        "200": { $ref: "#/components/responses/WorkspaceMemberLimit" }
+        "409": { description: The expected limit revision is stale. }
+        "422":
+          { description: The requested limit is lower than the occupied seats. }
+        default: { $ref: "#/components/responses/Rejected" }
+  /platform/workspaces/{workspace}/branding:
+    parameters:
+      - name: workspace
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: readWorkspaceBranding
+      description: Requires current platform ownership, an active operator grant on the exact workspace and recent MFA.
+      responses:
+        "200": { $ref: "#/components/responses/WorkspaceBranding" }
+        default: { $ref: "#/components/responses/Rejected" }
+    put:
+      operationId: changeWorkspaceBranding
+      description: Saves the next WS-07 appearance revision after the same authority checks. Null restores the default for that field. Identical retries return the saved state.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceBranding" }
+      responses:
+        "200": { $ref: "#/components/responses/WorkspaceBranding" }
+        "409": { description: The branding revision is stale. }
+        default: { $ref: "#/components/responses/Rejected" }
   /platform/workspaces/{workspace}/clone:
     parameters:
       - name: workspace
@@ -108,32 +167,11 @@ paths:
           description: Module names, configured storage policy, timezone, organizational structure counts and a configuration fingerprint.
           content:
             application/json:
-              schema:
-                type: object
-                required:
-                  [
-                    modules,
-                    quota_bytes,
-                    retention_days,
-                    timezone,
-                    department_count,
-                    team_count,
-                    snapshot,
-                  ]
-                properties:
-                  modules:
-                    type: array
-                    items: { type: string }
-                  quota_bytes: { type: [string, "null"] }
-                  retention_days: { type: [integer, "null"] }
-                  timezone: { type: string }
-                  department_count: { type: integer, minimum: 0 }
-                  team_count: { type: integer, minimum: 0 }
-                  snapshot: { type: string, pattern: "^[0-9a-f]{64}$" }
+              schema: { $ref: "#/components/schemas/ConfigurationPreview" }
         default: { $ref: "#/components/responses/Rejected" }
     post:
       operationId: cloneWorkspaceConfiguration
-      description: Creates a new draft using the reviewed source configuration. Only module selection, timezone, storage quota and retention, teams, departments and their structure are copied. Source grants are checked again on retries.
+      description: Creates a draft using selected sections of the reviewed live configuration or a saved template. Omit sections to copy the entire live configuration. Modules are empty and timezone is UTC when the corresponding sections are omitted. Source grants are checked again on retries.
       parameters:
         - name: Idempotency-Key
           in: header
@@ -149,12 +187,89 @@ paths:
               properties:
                 name: { $ref: "#/components/schemas/Name" }
                 snapshot: { type: string, pattern: "^[0-9a-f]{64}$" }
+                sections: { $ref: "#/components/schemas/ConfigurationSections" }
+                template_id:
+                  type: string
+                  format: uuid
+                  description: Optional active template from the source workspace. The request sections and fingerprint must match its preview.
       responses:
         "201": { $ref: "#/components/responses/Workspace" }
         "409":
           {
             description: Source configuration or the existing creation receipt conflicts with this request.,
           }
+        default: { $ref: "#/components/responses/Rejected" }
+  /platform/workspaces/{workspace}/templates:
+    parameters:
+      - name: workspace
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listWorkspaceConfigurationTemplates
+      description: Returns up to 50 active configurations saved by the caller for the exact workspace. Requires current Owner, provisioning and source lifecycle grants, and recent MFA.
+      responses:
+        "200":
+          description: Configuration summaries without organizational identifiers or names.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ConfigurationTemplate" }
+        default: { $ref: "#/components/responses/Rejected" }
+    post:
+      operationId: saveWorkspaceConfigurationTemplate
+      description: Saves selected configuration sections as a fixed template after matching the live fingerprint. The caller must retain current authority on the original workspace to apply it.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, snapshot, sections]
+              properties:
+                name: { $ref: "#/components/schemas/Name" }
+                snapshot: { type: string, pattern: "^[0-9a-f]{64}$" }
+                sections: { $ref: "#/components/schemas/ConfigurationSections" }
+      responses:
+        "201":
+          description: Saved template and replay identifier.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+        "409":
+          {
+            description: The source configuration changed or the request key is in use.,
+          }
+        "422":
+          {
+            description: The active template limit or a module dependency prevents the save.,
+          }
+        default: { $ref: "#/components/responses/Rejected" }
+  /platform/workspaces/{workspace}/templates/{template}:
+    delete:
+      operationId: retireWorkspaceConfigurationTemplate
+      description: Retires the caller's template from future use. Existing drafts and the template's creation references remain intact.
+      parameters:
+        - name: workspace
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: template
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: Template retired. }
         default: { $ref: "#/components/responses/Rejected" }
   /platform/workspaces/{workspace}:
     put:
@@ -214,6 +329,53 @@ paths:
       responses:
         "201": { $ref: "#/components/responses/Holding" }
         default: { $ref: "#/components/responses/Rejected" }
+  /platform/holdings/{holding}/resource-report:
+    get:
+      operationId: readHoldingResourceReport
+      description: OWN-07 and SRS §5.12. The current platform Owner needs recent MFA and a current operator grant for the requested active holding. Aggregates include only active linked workspaces with Projects enabled and allocations for active members. Each allocation whose civil dates overlap the inclusive period contributes its full planned minutes.
+      parameters:
+        - in: path
+          name: holding
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: from
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: through
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: A snapshot of aggregate counts and integer minutes as decimal strings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [
+                    holding_id,
+                    from,
+                    through,
+                    as_of,
+                    workspace_count,
+                    allocation_count,
+                    planned_minutes,
+                  ]
+                properties:
+                  holding_id: { type: string, format: uuid }
+                  from: { type: string, format: date }
+                  through: { type: string, format: date }
+                  as_of: { type: string, format: date-time }
+                  workspace_count: { type: string, pattern: "^[0-9]+$" }
+                  allocation_count: { type: string, pattern: "^[0-9]+$" }
+                  planned_minutes: { type: string, pattern: "^[0-9]+$" }
+        "400": { description: Invalid period or more than 366 inclusive days. }
+        "401": { description: Active session required. }
+        "403": { description: Current Owner and target holding grant required. }
+        "404": { description: Holding is unavailable in its current state. }
+        "428": { description: Recent multifactor authentication required. }
   /platform/holdings/{holding}:
     put:
       operationId: changePlatformHolding
@@ -321,9 +483,71 @@ components:
                       id: { type: string, format: uuid }
                       name: { $ref: "#/components/schemas/Name" }
                       state: { $ref: "#/components/schemas/State" }
+    WorkspaceBranding:
+      description: The current workspace appearance.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/WorkspaceBranding" }
+    WorkspaceMemberLimit:
+      description: Configured member limit, occupied seats and current revision.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [member_limit, used, revision]
+            properties:
+              member_limit: { type: [integer, "null"], minimum: 1 }
+              used: { type: integer, minimum: 0 }
+              revision: { type: integer, minimum: 0 }
     Rejected:
       description: Invalid input (400), inactive session (401), missing or expired delegation (403), conflict (409), unavailable state transition (422), or recent MFA required (428).
   schemas:
+    WorkspaceBranding:
+      type: object
+      required: [revision, palette, monogram]
+      properties:
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
+        palette: { enum: [null, iris, blue, teal] }
+        monogram: { type: [string, "null"], pattern: "^[A-Z0-9]{1,3}$" }
+    ConfigurationSections:
+      type: array
+      minItems: 1
+      maxItems: 4
+      uniqueItems: true
+      items:
+        type: string
+        enum: [modules, timezone, structure, storage]
+      description: Selecting modules that enable Storage requires the Storage policy section.
+    ConfigurationPreview:
+      type: object
+      required:
+        [
+          modules,
+          quota_bytes,
+          retention_days,
+          timezone,
+          department_count,
+          team_count,
+          snapshot,
+        ]
+      properties:
+        modules:
+          type: array
+          items: { type: string }
+        quota_bytes: { type: [string, "null"] }
+        retention_days: { type: [integer, "null"] }
+        timezone: { type: string }
+        department_count: { type: integer, minimum: 0 }
+        team_count: { type: integer, minimum: 0 }
+        snapshot: { type: string, pattern: "^[0-9a-f]{64}$" }
+    ConfigurationTemplate:
+      type: object
+      required: [id, name, sections, preview]
+      properties:
+        id: { type: string, format: uuid }
+        name: { $ref: "#/components/schemas/Name" }
+        sections: { $ref: "#/components/schemas/ConfigurationSections" }
+        preview: { $ref: "#/components/schemas/ConfigurationPreview" }
     AuditEvent:
       type: object
       required: [actor_id, occurred_at, revision]
@@ -369,6 +593,16 @@ components:
           items: { $ref: "#/components/schemas/Workspace" }
         next: { type: [string, "null"], format: uuid }
         can_create: { type: boolean }
+        can_report:
+          {
+            const: true,
+            description: Available to the current Owner in the Holding console.,
+          }
+        can_manage_member_limits:
+          {
+            const: true,
+            description: Available to the current Owner in the Workspace console.,
+          }
         can_clone:
           {
             const: true,

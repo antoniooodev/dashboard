@@ -7,6 +7,8 @@ import { FileDrop } from "./file-drop";
 import { useIsland } from "./island";
 import { PopoverButton } from "./menu";
 import { FileVersions } from "./file-versions";
+import { FileExternalLinks } from "./file-external-links";
+import { PdfPreview } from "./pdf-preview";
 
 const maxBytes = 2097152;
 
@@ -77,6 +79,7 @@ export function NoteAttachments({
     [usage, setUsage] = useState<Usage | null>(null),
     [fresh, setFresh] = useState(false),
     [enabled, setEnabled] = useState(false),
+    [externalLinks, setExternalLinks] = useState(false),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [reload, setReload] = useState(0);
@@ -92,13 +95,19 @@ export function NoteAttachments({
   const trash = files.filter((file) => file.trashed_at && canManage(file));
   useEffect(() => {
     const abort = new AbortController();
-    request<{ enabled: boolean; files: Attachment[]; usage?: Usage }>(base, {
+    request<{
+      enabled: boolean;
+      files: Attachment[];
+      usage?: Usage;
+      external_links?: true;
+    }>(base, {
       signal: abort.signal,
     }).then(
       (result) => {
         if (!abort.signal.aborted) {
           setUsage(result.usage ?? null);
           setEnabled(result.enabled);
+          setExternalLinks(Boolean(result.external_links));
           setFiles(result.files);
         }
       },
@@ -107,6 +116,7 @@ export function NoteAttachments({
           setFiles([]);
           setUsage(null);
           setEnabled(false);
+          setExternalLinks(false);
           setMessage("File non disponibili.");
         }
       },
@@ -287,9 +297,19 @@ export function NoteAttachments({
       )}
       {owned && (
         <FileDrop
-          label="Carica un allegato (.txt, .png o .pdf, massimo 2 MiB)"
-          accept=".txt,.png,.pdf,text/plain,image/png,application/pdf"
-          constraints="TXT, PNG o PDF · fino a 2 MiB ciascuno"
+          label={
+            folder
+              ? "Carica un allegato (.txt, .md, .png o .pdf, massimo 2 MiB)"
+              : "Carica un allegato (.txt, .png o .pdf, massimo 2 MiB)"
+          }
+          accept={
+            ".txt,.png,.pdf,text/plain,image/png,application/pdf" +
+            (folder ? ",.md,text/markdown" : "")
+          }
+          constraints={
+            (folder ? "TXT, MD, PNG o PDF" : "TXT, PNG o PDF") +
+            " · fino a 2 MiB ciascuno"
+          }
           compact={!folder}
           disabled={busy}
           onFiles={(list) => void uploadMany(list)}
@@ -324,10 +344,19 @@ export function NoteAttachments({
                 </small>
               </span>
               <span className="file-actions">
-                {file.ready && /\.(png|txt)$/i.test(file.filename) && (
+                {file.ready && /\.(png|txt|pdf)$/i.test(file.filename) && (
                   <FilePreview
+                    key={file.file_revision}
                     filename={file.filename}
                     href={"/api/v1/" + base + "/" + file.id}
+                  />
+                )}
+                {folder && owned && file.ready && externalLinks && (
+                  <FileExternalLinks
+                    name={file.filename}
+                    path={base + "/" + file.id}
+                    disabled={busy}
+                    expire={expire}
                   />
                 )}
                 {folder && owned && file.ready && (
@@ -351,7 +380,7 @@ export function NoteAttachments({
                   owned &&
                   file.ready &&
                   file.indexed === false &&
-                  /\.txt$/i.test(file.filename) && (
+                  /\.(txt|md)$/i.test(file.filename) && (
                     <button
                       type="button"
                       className="secondary"
@@ -528,21 +557,21 @@ function ReplaceFile({
   );
 }
 
-/** Quick look at an image or the start of a text file (layer 2). */
 function FilePreview({ filename, href }: { filename: string; href: string }) {
+  const type = extension(filename);
   return (
     <PopoverButton
       label={"Anteprima di " + filename}
       className="secondary"
       placement="bottom-end"
       panelClassName="file-preview"
-      content={() =>
-        filename.toLowerCase().endsWith(".png") ? (
-          <img src={href} alt={"Anteprima di " + filename} />
-        ) : (
-          <TextPreview href={href} />
-        )
-      }
+      content={() => {
+        if (type === "PNG")
+          return <img src={href} alt={"Anteprima di " + filename} />;
+        if (type === "PDF")
+          return <PdfPreview filename={filename} href={href} />;
+        return <TextPreview href={href} />;
+      }}
     >
       Anteprima
       <span className="visually-hidden">{" di " + filename}</span>

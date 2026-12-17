@@ -5,6 +5,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   HttpException,
   Patch,
   NotFoundException,
@@ -25,11 +26,11 @@ import {
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
 import type { Request, Response } from "express";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createConnection } from "node:net";
 import type { PoolClient } from "pg";
-import { inWorkspace } from "./database.js";
-import { attachmentContentType } from "./attachment-format.js";
+import { digest, inWorkspace, transaction } from "./database.js";
+import { attachmentContentType, isLibraryText } from "./attachment-format.js";
 import { uuid } from "./creation.js";
 import { session } from "./identity.js";
 
@@ -117,10 +118,10 @@ async function scan(bytes: Buffer) {
     });
   });
 }
-function decodeFile(body: { filename: string; data: string }) {
+function decodeFile(body: { filename: string; data: string }, library = false) {
   if (
     typeof body?.filename !== "string" ||
-    !/^[\p{L}\p{N} _().-]{1,116}\.(txt|png|pdf)$/iu.test(body.filename) ||
+    !/^[\p{L}\p{N} _().-]{1,116}\.(txt|png|pdf|md)$/iu.test(body.filename) ||
     typeof body.data !== "string" ||
     body.data.length > 2796204
   )
@@ -132,13 +133,13 @@ function decodeFile(body: { filename: string; data: string }) {
     bytes.toString("base64") !== body.data
   )
     throw new BadRequestException();
-  const contentType = attachmentContentType(body.filename, bytes);
+  const contentType = attachmentContentType(body.filename, bytes, library);
   const digest = createHash("sha256").update(bytes).digest("hex");
   return { bytes, contentType, digest };
 }
 
 function searchableText(filename: string, bytes: Buffer) {
-  if (!filename.toLowerCase().endsWith(".txt")) return null;
+  if (!isLibraryText(filename)) return null;
   return bytes
     .toString("utf8")
     .slice(0, 32768)
@@ -150,6 +151,37 @@ function sendDownload(res: Response, file: { bytes: Buffer; name: string }) {
     .attachment(file.name)
     .set("X-Content-Type-Options", "nosniff")
     .send(file.bytes);
+}
+
+async function readFileObject(
+  key: string,
+  row: { digest: string; filename: string },
+) {
+  if (!storage) throw new ServiceUnavailableException();
+  const object = await storage.send(
+    new GetObjectCommand({ Bucket: bucket, Key: key }),
+    { abortSignal: AbortSignal.timeout(15000) },
+  );
+  const bytes = Buffer.from(await object.Body!.transformToByteArray());
+  if (createHash("sha256").update(bytes).digest("hex") !== row.digest)
+    throw new ServiceUnavailableException();
+  return { bytes, name: row.filename };
+}
+
+function externalLinkError(error: unknown): never {
+  if (error instanceof Error && "code" in error) {
+    if (error.code === "PT404") throw new NotFoundException();
+    if (error.code === "PT400")
+      throw new BadRequestException("Invalid file link");
+    if (error.code === "PT409")
+      throw new ConflictException("File link request conflicts");
+    if (error.code === "PT428")
+      throw new HttpException(
+        "Recent multifactor authentication required",
+        428,
+      );
+  }
+  throw error;
 }
 
 abstract class StoredFilesController {
@@ -259,6 +291,13 @@ abstract class StoredFilesController {
                   [w],
                 )
               ).rows[0],
+              ...(this.module === "storage" &&
+                (
+                  await db.query(
+                    "SELECT can_issue_storage_external_link($1,$2) AS allowed",
+                    [w, page],
+                  )
+                ).rows[0].allowed && { external_links: true }),
             }
           : {}),
         files: enabled
@@ -282,7 +321,10 @@ abstract class StoredFilesController {
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: { filename: string; data: string },
   ) {
-    const { bytes, contentType, digest } = decodeFile(body);
+    const { bytes, contentType, digest } = decodeFile(
+      body,
+      this.module === "storage",
+    );
     const token = session(req);
     const ready = await inWorkspace(token, w, this.module, async (db, user) => {
       if (!(await this.access(db, w, page, "upload")))
@@ -403,17 +445,7 @@ abstract class StoredFilesController {
     objectId: string,
     row: { digest: string; filename: string },
   ) {
-    const object = await storage!.send(
-      new GetObjectCommand({
-        Bucket: bucket,
-        Key: this.objectKey(w, page, objectId),
-      }),
-      { abortSignal: AbortSignal.timeout(15000) },
-    );
-    const bytes = Buffer.from(await object.Body!.transformToByteArray());
-    if (createHash("sha256").update(bytes).digest("hex") !== row.digest)
-      throw new ServiceUnavailableException();
-    return { bytes, name: row.filename };
+    return readFileObject(this.objectKey(w, page, objectId), row);
   }
   @Post(":id/restore") restore(
     @Req() req: Request,
@@ -662,6 +694,94 @@ export class FolderFilesController extends StoredFilesController {
   readonly module = "storage";
   readonly parentColumn = "folder_id";
 
+  @Get(":id/external-links") externalLinks(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) w: string,
+    @Param("page", ParseUUIDPipe) folder: string,
+    @Param("id", ParseUUIDPipe) file: string,
+  ) {
+    return inWorkspace(session(req), w, "storage", async (db) => {
+      const { rows } = await db
+        .query("SELECT list_storage_external_links($1,$2,$3) AS items", [
+          w,
+          folder,
+          file,
+        ])
+        .catch(externalLinkError);
+      return { items: rows[0].items };
+    });
+  }
+
+  @Put(":id/external-links/:link") issueExternalLink(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) w: string,
+    @Param("page", ParseUUIDPipe) folder: string,
+    @Param("id", ParseUUIDPipe) file: string,
+    @Param("link", ParseUUIDPipe) link: string,
+    @Body() body: { minutes?: unknown } | null,
+  ) {
+    const minutes = body?.minutes;
+    if (
+      typeof minutes !== "number" ||
+      !Number.isInteger(minutes) ||
+      minutes < 5 ||
+      minutes > 60
+    )
+      throw new BadRequestException("Invalid link duration");
+    const token = session(req);
+    const secret = randomBytes(32).toString("hex");
+    return inWorkspace(
+      token,
+      w,
+      "storage",
+      async (db) => {
+        const { rows } = await db
+          .query(
+            "SELECT issue_storage_external_link($1,$2,$3,$4,$5,$6,$7) AS result",
+            [w, folder, file, link, digest(secret), digest(token), minutes],
+          )
+          .catch(externalLinkError);
+        const { issued, ...result } = rows[0].result;
+        return {
+          ...result,
+          ...(issued && {
+            url: "/condivisione-file#" + w.toLowerCase() + "." + secret,
+          }),
+        };
+      },
+      { changeAccess: true },
+    );
+  }
+
+  @Delete(":id/external-links/:link")
+  @HttpCode(204)
+  async revokeExternalLink(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) w: string,
+    @Param("page", ParseUUIDPipe) folder: string,
+    @Param("id", ParseUUIDPipe) file: string,
+    @Param("link", ParseUUIDPipe) link: string,
+  ) {
+    const token = session(req);
+    await inWorkspace(
+      token,
+      w,
+      "storage",
+      async (db) => {
+        await db
+          .query("SELECT revoke_storage_external_link($1,$2,$3,$4,$5)", [
+            w,
+            folder,
+            file,
+            link,
+            digest(token),
+          ])
+          .catch(externalLinkError);
+      },
+      { changeAccess: true },
+    );
+  }
+
   @Get(":id/versions") versions(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) w: string,
@@ -720,11 +840,10 @@ export class FolderFilesController extends StoredFilesController {
   ) {
     return inWorkspace(session(req), w, "storage", async (db) => {
       const row = await this.requireActiveFile(db, w, folder, id, true);
-      if (!row.filename.toLowerCase().endsWith(".txt"))
-        throw new BadRequestException();
+      if (!isLibraryText(row.filename)) throw new BadRequestException();
       if (!row.indexed) {
         const { bytes } = await this.readObject(w, folder, row.object_id, row);
-        attachmentContentType(row.filename, bytes);
+        attachmentContentType(row.filename, bytes, true);
         await db.query(
           "UPDATE note_attachments SET search_document=to_tsvector('simple',$3::text) WHERE workspace_id=$1 AND id=$2",
           [w, id, searchableText(row.filename, bytes)],
@@ -779,7 +898,7 @@ export class FolderFilesController extends StoredFilesController {
       body.upload_id.toLowerCase() === id.toLowerCase()
     )
       throw new BadRequestException();
-    const { bytes, contentType, digest } = decodeFile(body);
+    const { bytes, contentType, digest } = decodeFile(body, true);
     const token = session(req);
     const target = async (db: PoolClient) => {
       if (!(await this.access(db, w, folder))) throw new NotFoundException();
@@ -907,5 +1026,44 @@ export class FolderFilesController extends StoredFilesController {
         );
       });
     return { id };
+  }
+}
+
+@Controller("storage/shared-download")
+export class SharedFileDownloadController {
+  @Post()
+  @HttpCode(200)
+  async downloadShared(
+    @Body() body: { workspace?: unknown; token?: unknown } | null,
+    @Res() res: Response,
+  ) {
+    if (
+      typeof body?.workspace !== "string" ||
+      !uuid.test(body.workspace) ||
+      typeof body.token !== "string" ||
+      !/^[0-9a-f]{64}$/.test(body.token)
+    )
+      throw new NotFoundException();
+    const workspace = body.workspace.toLowerCase();
+    const tokenHash = digest(body.token);
+    const file = await transaction(async (db) => {
+      const {
+        rows: [row],
+      } = await db.query<{
+        folder_id: string;
+        object_id: string;
+        filename: string;
+        digest: string;
+      }>("SELECT * FROM resolve_storage_external_link($1,$2)", [
+        workspace,
+        tokenHash,
+      ]);
+      if (!storage || !row) throw new NotFoundException();
+      return readFileObject(
+        [workspace, "folders", row.folder_id, row.object_id].join("/"),
+        row,
+      );
+    });
+    sendDownload(res, file);
   }
 }

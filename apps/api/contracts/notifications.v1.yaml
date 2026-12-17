@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma notifications
-  version: 1.7.0
+  version: 1.9.0
   description: Personal in-app inbox for TASK-02, TASK-04, CAL-03, FIN-03, AUTH-05/06 and SRS §§5.10 and 5.13 P0.
 servers:
   - url: /api/v1
@@ -13,7 +13,7 @@ paths:
       - $ref: "#/components/parameters/workspace"
     get:
       operationId: listPersonalNotifications
-      description: Returns calendar notices, task assignments and deadlines, expense claim notices, storage quota notices and chat updates. Live access and preferences apply before pagination. A chat update includes the conversation title and a message reference visible to the current participant. Storage quota notices are visible to their currently delegated recipients. The current calendar invitation starts the visible calendar history. Finance notices disclose transition type and claim reference to the requester or live assigned approver. Re-enabling a source restores currently authorized notices with their existing read state. Deadlines use the profile's civil date.
+      description: Returns calendar notices, task assignments and deadlines, expense claim notices, storage quota notices, chat updates and Note comment mentions. Note mentions disclose the page title and reference to an active reader who was mentioned. Live access and preferences apply before pagination. A chat update includes the conversation title and a message reference visible to the current participant. Storage quota notices are visible to their currently delegated recipients. The current calendar invitation starts the visible calendar history. Finance notices disclose transition type and claim reference to the requester or live assigned approver. Re-enabling a source restores currently authorized notices with their existing read state. Deadlines use the profile's civil date.
       parameters:
         - $ref: "#/components/parameters/status"
         - in: query
@@ -23,7 +23,16 @@ paths:
             {
               type: string,
               enum:
-                [all, calendar, assignment, deadline, finance, storage, chat],
+                [
+                  all,
+                  calendar,
+                  assignment,
+                  deadline,
+                  finance,
+                  storage,
+                  chat,
+                  notes,
+                ],
               default: all,
             }
         - in: query
@@ -163,6 +172,21 @@ paths:
         "403":
           { description: Invalid origin, inactive membership or disabled Chat. }
         "404": { description: The notice is outside current visibility. }
+  /me/notifications/notes/{id}/read:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: acknowledgeNoteCommentMention
+      description: Acknowledges a personal mention under current page access. Repeating the request preserves the first acknowledgement.
+      responses:
+        "204": { description: Mention acknowledged. }
+        "401": { description: Invalid session. }
+        "403": { description: Inactive membership or disabled Notes module. }
+        "404": { description: The mention is unavailable. }
   /me/notifications/security/{id}/read:
     parameters:
       - in: path
@@ -268,7 +292,8 @@ components:
         source:
           {
             type: string,
-            enum: [calendar, assignment, deadline, finance, storage, chat],
+            enum:
+              [calendar, assignment, deadline, finance, storage, chat, notes],
           }
         id: { type: string, format: uuid }
         resource_id: { type: string, format: uuid }
@@ -299,7 +324,15 @@ components:
                 storage_warning,
                 storage_full,
                 chat_message,
+                chat_mention,
+                note_mention,
               ],
           }
         occurred_at: { type: [string, "null"], format: date-time }
+        message_sequence:
+          {
+            type: integer,
+            minimum: 1,
+            description: Chat history position for a mention.,
+          }
         is_read: { type: boolean }

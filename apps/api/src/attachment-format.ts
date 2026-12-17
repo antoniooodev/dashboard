@@ -42,7 +42,15 @@ function validPdf(bytes: Buffer) {
   return reference >= 9 && reference < tailStart + trailer.index;
 }
 
-export function attachmentContentType(filename: string, bytes: Buffer) {
+export function isLibraryText(filename: string) {
+  return /\.(txt|md)$/i.test(filename);
+}
+
+export function attachmentContentType(
+  filename: string,
+  bytes: Buffer,
+  library = false,
+) {
   const name = filename.toLowerCase();
   if (name.endsWith(".pdf")) {
     if (validPdf(bytes)) return "application/pdf";
@@ -52,7 +60,10 @@ export function attachmentContentType(filename: string, bytes: Buffer) {
     if (validPng(bytes)) return "image/png";
     throw new BadRequestException("Invalid PNG file");
   }
-  if (name.endsWith(".txt") && !bytes.includes(0)) {
+  if (
+    (name.endsWith(".txt") || (library && isLibraryText(name))) &&
+    !bytes.includes(0)
+  ) {
     try {
       new TextDecoder("utf-8", { fatal: true }).decode(bytes);
       return "text/plain";

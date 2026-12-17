@@ -13,16 +13,21 @@ import {
   SmilePlus,
   ThumbsUp,
   X,
-} from "lucide-react";
+} from "./icons";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { ApiError, request } from "./model";
 import { PopoverButton } from "./menu";
+import { MentionPicker, type MentionRecipient } from "./mention-picker";
+import { FreshLogin } from "./project-team";
+import { ChatChannelRoster } from "./chat-channel-roster";
+import { ChatMessageModeration } from "./chat-message-moderation";
 
 type Conversation = {
   id: string;
   title: string;
   unread: number;
   is_group: boolean;
+  is_channel?: true;
   project_id: string | null;
   last_seq: number;
 };
@@ -40,11 +45,17 @@ type Message = {
   own: boolean;
   body: string;
   sent_at: string;
+  removed?: true;
   reactions?: Reaction[];
 };
 type ConversationPage = {
-  thread: Pick<Conversation, "id" | "title" | "is_group" | "project_id"> & {
+  thread: Pick<
+    Conversation,
+    "id" | "title" | "is_group" | "is_channel" | "project_id"
+  > & {
     participants: string[];
+    can_manage_channel?: boolean;
+    moderation_revision?: number;
   };
   messages: Message[];
   next: number | null;
@@ -226,6 +237,9 @@ export function WorkspaceChat({
                   {thread.project_id && (
                     <small className="chat-project-label">Progetto</small>
                   )}
+                  {thread.is_channel && (
+                    <small className="chat-project-label">Canale</small>
+                  )}
                 </span>
                 {thread.unread > 0 && (
                   <strong aria-label={thread.unread + " messaggi non letti"}>
@@ -303,6 +317,8 @@ function NewConversation({
   const [people, setPeople] = useState<Person[]>([]);
   const [selected, setSelected] = useState<Person[]>([]);
   const [title, setTitle] = useState("");
+  const [channel, setChannel] = useState(false);
+  const [fresh, setFresh] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef<{ key: string; id: string } | null>(null);
@@ -341,15 +357,16 @@ function NewConversation({
     );
   }
 
-  async function create(event: FormEvent) {
-    event.preventDefault();
+  async function create() {
     if (busy || !selected.length) return;
     const members = selected.map(({ id }) => id).sort();
     const name = title.trim() || null;
-    const key = JSON.stringify([name, members]);
+    if (channel && !name) return;
+    const key = JSON.stringify([name, members, channel]);
     if (pending.current?.key !== key)
       pending.current = { key, id: crypto.randomUUID() };
     setBusy(true);
+    setFresh(false);
     setError("");
     try {
       const result = await request<{ id: string }>(
@@ -360,6 +377,7 @@ function NewConversation({
             id: pending.current.id,
             title: name,
             members,
+            ...(channel && { is_channel: true }),
           }),
         },
         chatPrefix,
@@ -367,6 +385,8 @@ function NewConversation({
       open(result.id);
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) expire();
+      else if (reason instanceof ApiError && reason.status === 428)
+        setFresh(true);
       else
         setError(
           "Impossibile avviare la conversazione. Verifica i partecipanti e riprova.",
@@ -395,27 +415,52 @@ function NewConversation({
           <X size={18} aria-hidden="true" />
         </button>
       </div>
-      <form className="composer-form" onSubmit={(event) => void create(event)}>
+      <form
+        className="composer-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void create();
+        }}
+      >
+        <label>
+          <input
+            type="checkbox"
+            checked={channel}
+            disabled={busy}
+            onChange={(event) => setChannel(event.target.checked)}
+          />{" "}
+          Canale privato
+        </label>
         <label className="composer-title">
-          <span className="visually-hidden">Nome del gruppo</span>
+          <span className="visually-hidden">
+            {channel ? "Nome del canale" : "Nome del gruppo"}
+          </span>
           <input
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             maxLength={100}
-            required={group}
-            placeholder={group ? "Dai un nome al gruppo" : "Nome del gruppo"}
+            required={group || channel}
+            placeholder={
+              channel
+                ? "Nome del canale"
+                : group
+                  ? "Dai un nome al gruppo"
+                  : "Nome del gruppo"
+            }
           />
         </label>
         <p className="composer-note">
-          {selected.length === 0
-            ? "Scegli una persona per un messaggio diretto, o più persone per un gruppo."
-            : group
-              ? "Gruppo di " +
-                (selected.length + 1) +
-                " persone, te compreso: il nome è obbligatorio."
-              : "Messaggio diretto con " +
-                selected[0].name +
-                ". Il nome è facoltativo."}
+          {channel
+            ? "Scegli chi può accedere al canale e alla sua cronologia."
+            : selected.length === 0
+              ? "Scegli una persona per un messaggio diretto, o più persone per un gruppo."
+              : group
+                ? "Gruppo di " +
+                  (selected.length + 1) +
+                  " persone, te compreso: il nome è obbligatorio."
+                : "Messaggio diretto con " +
+                  selected[0].name +
+                  ". Il nome è facoltativo."}
         </p>
         <fieldset className="composer-people chat-people">
           <legend>
@@ -501,9 +546,17 @@ function NewConversation({
             type="submit"
             disabled={busy || selected.length === 0 || (group && !title.trim())}
           >
-            Avvia conversazione
+            {channel ? "Crea canale" : "Avvia conversazione"}
           </button>
         </footer>
+        {fresh && (
+          <FreshLogin
+            membership
+            newTab
+            description="Conferma l’accesso e crea di nuovo il canale."
+            confirmed={() => void create()}
+          />
+        )}
       </form>
     </div>
   );
@@ -561,17 +614,20 @@ function ConversationView({
   function runCommand(command: ChatCommand) {
     const text = draft.replace(/^\/\S*\s?/, "").trim();
     setDraft("");
+    setMentions([]);
     setCommandIndex(0);
     command.run(text);
   }
   const [error, setError] = useState("");
+  const [mentions, setMentions] = useState<MentionRecipient[]>([]);
   const [busy, setBusy] = useState(false);
   const [paging, setPaging] = useState(false);
   const [reacting, setReacting] = useState<number | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [following, setFollowing] = useState(true);
   const acknowledged = useRef(0);
-  const pending = useRef<{ body: string; id: string } | null>(null);
+  const moderation = useRef(0);
+  const pending = useRef<{ key: string; id: string } | null>(null);
   const timeline = useRef<HTMLDivElement>(null);
   const path = base + "/threads/" + thread;
   const pagePath =
@@ -589,6 +645,12 @@ function ConversationView({
     )
       .then((result) => {
         if (controller.signal.aborted) return;
+        const nextModeration = result.thread.moderation_revision ?? 0;
+        if (nextModeration !== moderation.current) {
+          moderation.current = nextModeration;
+          setOlder([]);
+          setBefore(undefined);
+        }
         setData(result);
       })
       .catch((reason) => {
@@ -665,6 +727,7 @@ function ConversationView({
   async function moreMessages() {
     const cursor = before === undefined ? data?.next : before;
     if (!cursor || paging) return;
+    const currentModeration = moderation.current;
     setPaging(true);
     try {
       const result = await request<ConversationPage>(
@@ -672,6 +735,13 @@ function ConversationView({
         undefined,
         chatPrefix,
       );
+      if (
+        currentModeration !== moderation.current ||
+        (result.thread.moderation_revision ?? 0) !== currentModeration
+      ) {
+        refresh();
+        return;
+      }
       setOlder((messages) => [
         ...messages,
         ...result.messages.filter(
@@ -691,8 +761,10 @@ function ConversationView({
     event.preventDefault();
     const body = draft.trim();
     if (!body || busy) return;
-    if (pending.current?.body !== body)
-      pending.current = { body, id: crypto.randomUUID() };
+    const recipients = mentions.map(({ id }) => id).sort();
+    const key = JSON.stringify([body, recipients]);
+    if (pending.current?.key !== key)
+      pending.current = { key, id: crypto.randomUUID() };
     setBusy(true);
     setError("");
     try {
@@ -700,12 +772,17 @@ function ConversationView({
         path + "/messages",
         {
           method: "POST",
-          body: JSON.stringify(pending.current),
+          body: JSON.stringify({
+            id: pending.current.id,
+            body,
+            mentions: recipients,
+          }),
         },
         chatPrefix,
       );
       pending.current = null;
       setDraft("");
+      setMentions([]);
       showLatest();
       refresh();
     } catch (reason) {
@@ -769,6 +846,22 @@ function ConversationView({
     }
   }
 
+  function removeMessage(sequence: number) {
+    const remove = (entries: Message[]) =>
+      entries.map((entry) =>
+        entry.seq === sequence
+          ? { ...entry, body: "", removed: true as const, reactions: undefined }
+          : entry,
+      );
+    setOlder(remove);
+    setData(
+      (current) =>
+        current && { ...current, messages: remove(current.messages) },
+    );
+    timeline.current?.focus();
+    refresh();
+  }
+
   const messageMap = new Map(
     [...older, ...(data?.messages ?? [])].map((message) => [
       message.seq,
@@ -800,16 +893,35 @@ function ConversationView({
             <p>{data.thread.participants.join(", ")}</p>
           )}
         </div>
-        {data?.thread.is_group && !confirmLeave && (
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy}
-            onClick={() => setConfirmLeave(true)}
+        {data?.thread.can_manage_channel && (
+          <PopoverButton
+            label="Gestisci partecipanti del canale"
+            placement="bottom-end"
+            content={() => (
+              <ChatChannelRoster
+                base={base}
+                thread={thread}
+                prefix={chatPrefix}
+                expire={expire}
+                changed={refresh}
+              />
+            )}
           >
-            Esci dal gruppo
-          </button>
+            Partecipanti
+          </PopoverButton>
         )}
+        {data?.thread.is_group &&
+          !data.thread.can_manage_channel &&
+          !confirmLeave && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => setConfirmLeave(true)}
+            >
+              {data.thread.is_channel ? "Esci dal canale" : "Esci dal gruppo"}
+            </button>
+          )}
       </div>
       {!live && (
         <p className="chat-status" role="status">
@@ -818,7 +930,11 @@ function ConversationView({
       )}
       {confirmLeave && (
         <div className="chat-confirm">
-          <p>Uscire da questa conversazione di gruppo?</p>
+          <p>
+            {data?.thread.is_channel
+              ? "Uscire da questo canale?"
+              : "Uscire da questa conversazione di gruppo?"}
+          </p>
           <button
             type="button"
             className="secondary"
@@ -853,6 +969,7 @@ function ConversationView({
         className="chat-timeline"
         role="log"
         aria-label="Cronologia della conversazione"
+        tabIndex={-1}
         ref={timeline}
         onScroll={(event) => {
           const node = event.currentTarget;
@@ -899,71 +1016,82 @@ function ConversationView({
                     {format.format(new Date(message.sent_at))}
                   </time>
                 </div>
-                <p>{message.body}</p>
-                <div className="chat-reactions">
-                  {message.reactions
-                    ?.filter((reaction) => reaction.count > 0)
-                    .map((reaction) => {
-                      const type = reactionTypes[reaction.code];
-                      if (!type) return null;
-                      const Icon = type.icon;
-                      return (
-                        <button
-                          key={reaction.code}
-                          type="button"
-                          className="chat-reaction-chip"
-                          disabled={reacting !== null}
-                          aria-pressed={reaction.mine}
-                          aria-label={type.label + ": " + reaction.count}
-                          onClick={() => void react(message, reaction.code)}
+                <p>{message.removed ? "Messaggio rimosso" : message.body}</p>
+                {!message.removed && (
+                  <div className="chat-reactions">
+                    {message.reactions
+                      ?.filter((reaction) => reaction.count > 0)
+                      .map((reaction) => {
+                        const type = reactionTypes[reaction.code];
+                        if (!type) return null;
+                        const Icon = type.icon;
+                        return (
+                          <button
+                            key={reaction.code}
+                            type="button"
+                            className="chat-reaction-chip"
+                            disabled={reacting !== null}
+                            aria-pressed={reaction.mine}
+                            aria-label={type.label + ": " + reaction.count}
+                            onClick={() => void react(message, reaction.code)}
+                          >
+                            <Icon size={14} aria-hidden="true" />
+                            {reaction.count}
+                          </button>
+                        );
+                      })}
+                    <PopoverButton
+                      label={"Reazioni al messaggio " + message.seq}
+                      className="chat-react-trigger"
+                      placement="top-start"
+                      panelClassName="chat-react-panel"
+                      content={() => (
+                        <div
+                          className="toolbar"
+                          role="group"
+                          aria-label={`Aggiungi o rimuovi una reazione al messaggio ${message.seq}`}
                         >
-                          <Icon size={14} aria-hidden="true" />
-                          {reaction.count}
-                        </button>
-                      );
-                    })}
-                  <PopoverButton
-                    label={"Reazioni al messaggio " + message.seq}
-                    className="chat-react-trigger"
-                    placement="top-start"
-                    panelClassName="chat-react-panel"
-                    content={() => (
-                      <div
-                        className="toolbar"
-                        role="group"
-                        aria-label={`Aggiungi o rimuovi una reazione al messaggio ${message.seq}`}
-                      >
-                        {(Object.keys(reactionTypes) as ReactionCode[]).map(
-                          (code) => {
-                            const { icon: Icon, label } = reactionTypes[code];
-                            const reaction = message.reactions?.find(
-                              (item) => item.code === code,
-                            );
-                            return (
-                              <button
-                                key={code}
-                                type="button"
-                                className="secondary"
-                                disabled={reacting !== null}
-                                aria-pressed={reaction?.mine ?? false}
-                                onClick={() => void react(message, code)}
-                              >
-                                <Icon size={16} aria-hidden="true" />
-                                {label}
-                                {reaction ? ` (${reaction.count})` : ""}
-                              </button>
-                            );
-                          },
-                        )}
-                      </div>
+                          {(Object.keys(reactionTypes) as ReactionCode[]).map(
+                            (code) => {
+                              const { icon: Icon, label } = reactionTypes[code];
+                              const reaction = message.reactions?.find(
+                                (item) => item.code === code,
+                              );
+                              return (
+                                <button
+                                  key={code}
+                                  type="button"
+                                  className="secondary"
+                                  disabled={reacting !== null}
+                                  aria-pressed={reaction?.mine ?? false}
+                                  onClick={() => void react(message, code)}
+                                >
+                                  <Icon size={16} aria-hidden="true" />
+                                  {label}
+                                  {reaction ? ` (${reaction.count})` : ""}
+                                </button>
+                              );
+                            },
+                          )}
+                        </div>
+                      )}
+                    >
+                      <SmilePlus size={16} aria-hidden="true" />
+                      <span className="visually-hidden">
+                        {`Reazioni al messaggio ${message.seq}${count ? ` (${count})` : ""}`}
+                      </span>
+                    </PopoverButton>
+                    {data?.thread.can_manage_channel && (
+                      <ChatMessageModeration
+                        sequence={message.seq}
+                        path={path}
+                        prefix={chatPrefix}
+                        expire={expire}
+                        removed={() => removeMessage(message.seq)}
+                      />
                     )}
-                  >
-                    <SmilePlus size={16} aria-hidden="true" />
-                    <span className="visually-hidden">
-                      {`Reazioni al messaggio ${message.seq}${count ? ` (${count})` : ""}`}
-                    </span>
-                  </PopoverButton>
-                </div>
+                  </div>
+                )}
               </li>
             );
           })}
@@ -1041,6 +1169,14 @@ function ConversationView({
                 setCommandsHidden(true);
               }
             }}
+          />
+          <MentionPicker
+            path={path}
+            apiPrefix={chatPrefix}
+            selected={mentions}
+            changed={setMentions}
+            disabled={busy}
+            expire={expire}
           />
           <button
             className="primary"

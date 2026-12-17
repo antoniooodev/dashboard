@@ -114,6 +114,198 @@ export async function verifyMemberOffboardingBrowser(
     await owner.query("SELECT bootstrap_platform_owner($1)", [
       ownerProfile.account_id,
     ]);
+    const holding = randomUUID();
+    await owner.query(
+      "INSERT INTO holdings(id,name,lifecycle) VALUES($1,'Holding report sintetico','active')",
+      [holding],
+    );
+    await owner.query(
+      "INSERT INTO platform_holding_operators(holding_id,operator_id,expires_at) VALUES($1,$2,now()+interval '10 minutes')",
+      [holding, ownerProfile.account_id],
+    );
+    await ownerPage.goto(origin + "/gestione-holding");
+    const reportName = "Allocazioni di Holding report sintetico";
+    await ownerPage.getByRole("button", { name: reportName }).click();
+    const allocationReport = ownerPage.getByRole("region", {
+      name: reportName,
+    });
+    await allocationReport
+      .getByRole("button", { name: "Carica report" })
+      .click();
+    await allocationReport
+      .getByText("Minuti pianificati sulle allocazioni nel periodo")
+      .waitFor();
+    await checkAccessibility(ownerPage, "Mobile holding resource report");
+    assert.equal(
+      await ownerPage.evaluate(() => document.documentElement.scrollWidth),
+      390,
+    );
+    const allocationDownload = ownerPage.waitForEvent("download");
+    await allocationReport
+      .getByRole("button", { name: "Scarica JSON" })
+      .click();
+    const exported = JSON.parse(
+      await readFile(await (await allocationDownload).path(), "utf8"),
+    );
+    assert.equal(exported.holding_id, holding);
+    assert.equal(exported.planned_minutes, "0");
+    await owner.query(
+      "INSERT INTO platform_workspace_operators(workspace_id,operator_id,expires_at) VALUES($1,$2,now()+interval '10 minutes')",
+      [workspace, ownerProfile.account_id],
+    );
+    await ownerPage.goto(origin + "/gestione-workspace");
+    const configure = ownerPage.getByRole("button", {
+      name: "Configura Studio Atlas",
+    });
+    await configure.click();
+    const seats = ownerPage.getByRole("form", { name: "Limite utenti" });
+    const capacity = seats.getByLabel("Numero massimo di utenti");
+    await capacity.fill("99");
+    await seats.getByRole("button", { name: "Salva limite" }).click();
+    await seats.getByText("Limite utenti aggiornato.").waitFor();
+    await checkAccessibility(ownerPage, "Mobile workspace member capacity");
+    const appearance = ownerPage
+      .locator("details")
+      .filter({ hasText: "Aspetto del workspace" });
+    await appearance
+      .getByText("Aspetto del workspace", { exact: true })
+      .press("Enter");
+    await appearance.getByLabel("Monogramma").fill("ATX");
+    await appearance.getByLabel("Colore", { exact: true }).selectOption("teal");
+    await appearance.getByRole("button", { name: "Salva aspetto" }).click();
+    await appearance.getByText("Aspetto del workspace aggiornato.").waitFor();
+    await checkAccessibility(ownerPage, "Mobile workspace appearance editor");
+    const branded = await context.newPage();
+    try {
+      await branded.emulateMedia({ colorScheme: "light" });
+      await branded.goto(origin + "/?w=" + workspace);
+      const shell = branded.locator('.shell[data-workspace-accent="teal"]');
+      await shell.waitFor();
+      assert.equal(await shell.locator(".workspace-avatar").innerText(), "ATX");
+      assert.equal(
+        await branded.locator("html").getAttribute("data-theme"),
+        "light",
+      );
+      await checkAccessibility(branded, "Workspace palette in light theme");
+      const previousTheme = await branded.evaluate(() =>
+        localStorage.getItem("theme"),
+      );
+      await branded.evaluate(() => localStorage.setItem("theme", "dark"));
+      await branded.reload();
+      await shell.waitFor();
+      assert.equal(
+        await branded.locator("html").getAttribute("data-theme"),
+        "dark",
+      );
+      await checkAccessibility(branded, "Workspace palette in dark theme");
+      await branded.evaluate((theme) => {
+        if (theme === null) localStorage.removeItem("theme");
+        else localStorage.setItem("theme", theme);
+      }, previousTheme);
+    } finally {
+      await branded.close();
+    }
+    const credentialsPanel = ownerPage
+      .locator("details")
+      .filter({ hasText: "Credenziali di servizio" });
+    await credentialsPanel
+      .getByText("Credenziali di servizio", { exact: true })
+      .press("Enter");
+    await credentialsPanel
+      .getByLabel("Nome", { exact: true })
+      .fill("Processo sintetico");
+    await credentialsPanel
+      .getByRole("button", { name: "Crea credenziale" })
+      .click();
+    await credentialsPanel
+      .getByText("Credenziale creata.", { exact: true })
+      .waitFor();
+    const serviceToken = await credentialsPanel
+      .getByLabel("Token", { exact: true })
+      .inputValue();
+    const serviceRoute = `${origin}/api/v1/service/workspaces/${workspace}/status`;
+    const serviceHeaders = { Authorization: "Bearer " + serviceToken };
+    assert.equal(
+      (
+        await governance.request.get(serviceRoute, { headers: serviceHeaders })
+      ).status(),
+      200,
+    );
+    await checkAccessibility(ownerPage, "Mobile service credentials");
+    await credentialsPanel
+      .getByRole("button", { name: "Revoca", exact: true })
+      .click();
+    await credentialsPanel
+      .getByText("Credenziale revocata.", { exact: true })
+      .waitFor();
+    assert.equal(
+      (
+        await governance.request.get(serviceRoute, { headers: serviceHeaders })
+      ).status(),
+      401,
+    );
+    await ownerPage.reload();
+    await configure.click();
+    await seats.getByText(/^Posti occupati/).waitFor();
+    assert.equal(await capacity.inputValue(), "99");
+    await capacity.clear();
+    await seats.getByRole("button", { name: "Salva limite" }).click();
+    await seats.getByText("Limite utenti aggiornato.").waitFor();
+    await owner.query(
+      "INSERT INTO platform_workspace_provisioners(operator_id,expires_at) VALUES($1,now()+interval '10 minutes')",
+      [ownerProfile.account_id],
+    );
+    await ownerPage.reload();
+    const clone = ownerPage.getByRole("button", {
+      name: "Duplica configurazione di Studio Atlas",
+    });
+    await clone.click();
+    const configuration = ownerPage.getByRole("group", {
+      name: "Duplica configurazione di Studio Atlas",
+    });
+    await configuration
+      .getByRole("checkbox", { name: "Moduli", exact: true })
+      .uncheck();
+    await configuration
+      .getByRole("checkbox", { name: "Quota e conservazione file" })
+      .uncheck();
+    await configuration
+      .getByText("Salva come modello", { exact: true })
+      .click();
+    await configuration
+      .getByLabel("Nome del modello")
+      .fill("Modello struttura sintetica");
+    await configuration
+      .getByRole("button", { name: "Salva modello", exact: true })
+      .click();
+    await configuration.getByText("Modello salvato.").waitFor();
+    const selected = configuration.getByRole("combobox", {
+      name: "Modello di workspace",
+    });
+    const saved = selected.getByRole("option", {
+      name: "Modello struttura sintetica",
+    });
+    const templateId = await saved.getAttribute("value");
+    assert.equal(await selected.inputValue(), templateId);
+    await checkAccessibility(
+      ownerPage,
+      "Mobile workspace configuration template",
+    );
+    await configuration
+      .getByLabel("Nome del nuovo workspace")
+      .fill("Bozza da modello sintetico");
+    await configuration
+      .getByRole("button", { name: "Crea copia in bozza" })
+      .click();
+    await ownerPage
+      .getByText("Configurazione duplicata in un nuovo workspace in bozza.")
+      .waitFor();
+    await clone.click();
+    await selected.selectOption(templateId);
+    await configuration
+      .getByRole("button", { name: "Archivia modello" })
+      .click();
+    await configuration.getByText("Modello archiviato.").waitFor();
     await ownerPage.goto(origin + "/ruoli-piattaforma");
     const delegation = ownerPage.getByRole("region", {
       name: "Delega di offboarding",

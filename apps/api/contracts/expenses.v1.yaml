@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma expenses and reimbursement claims
-  version: 1.7.0
-  description: Private capture, delegated reimbursement claims and authorized aggregate reports under FIN-01–04, FIN-06 and ADM-08.
+  version: 1.12.0
+  description: Private capture, delegated reimbursement claims, category policy, reconciliation and authorized aggregate reports under FIN-01–07 and ADM-08.
 servers:
   - url: /api/v1
 security:
@@ -153,6 +153,245 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           { description: The draft revision changed or its claim locked it. }
+  /workspaces/{workspace}/finance/expenses/recurring:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: listRecurringExpenses
+      description: FIN-07. Lists the caller's private recurring expenses and subscriptions.
+      parameters:
+        - in: query
+          name: after
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: A page of up to 40 schedules.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    {
+                      type: array,
+                      items: { $ref: "#/components/schemas/RecurringSchedule" },
+                    }
+                  next: { type: [string, "null"], format: uuid }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /workspaces/{workspace}/finance/expenses/recurring/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Expense"
+    put:
+      operationId: createRecurringExpense
+      description: Creates a private schedule from the first civil date in the saved profile timezone. Replaying a schedule with the same configuration returns its current state. Each due occurrence generates one private draft. Short months use the last valid day and later months use the original day again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecurringInput" }
+      responses:
+        "200":
+          description: Current schedule identifier, next date and stop time.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecurringStatus" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          {
+            description: The schedule identifier was used with different fields.,
+          }
+  /workspaces/{workspace}/finance/expenses/recurring/{id}/stop:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Expense"
+    put:
+      operationId: stopRecurringExpense
+      description: Ends future draft creation for this schedule. Drafts already generated retain their independent history.
+      responses:
+        "204": { description: Schedule stopped. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /workspaces/{workspace}/finance/expenses/budgets:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: readFinanceBudgets
+      description: FIN-05. Monthly spending commitments per configured cost center and currency. Current Finance report delegation and recent MFA are required. Submitted, approved and reimbursed claims contribute their exact amounts.
+      parameters:
+        - in: query
+          name: month
+          required: true
+          schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" }
+      responses:
+        "200":
+          description: The period's limits, committed amounts and remaining amounts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [can_manage, centers, currencies, items]
+                properties:
+                  can_manage: { type: boolean }
+                  centers:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, name]
+                      properties:
+                        code: { $ref: "#/components/schemas/CostCenterCode" }
+                        name: { type: string }
+                  currencies:
+                    {
+                      type: array,
+                      items: { $ref: "#/components/schemas/Currency" },
+                    }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [
+                          cost_center_code,
+                          currency,
+                          revision,
+                          cap,
+                          committed,
+                          remaining,
+                        ]
+                      properties:
+                        cost_center_code:
+                          { $ref: "#/components/schemas/CostCenterCode" }
+                        currency: { $ref: "#/components/schemas/Currency" }
+                        revision: { $ref: "#/components/schemas/Revision" }
+                        cap: { type: [string, "null"] }
+                        committed: { type: string }
+                        remaining: { type: [string, "null"] }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "428": { description: Recent multifactor authentication required. }
+    put:
+      operationId: setFinanceBudget
+      description: Sets a monitoring limit for a cost center, currency and month. Requires the report-reader and Finance-module delegations and recent MFA. A null amount clears the cap and retains its revision. Identical retries return the saved revision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [month, cost_center_code, currency, revision, amount]
+              properties:
+                month: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" }
+                cost_center_code:
+                  { $ref: "#/components/schemas/CostCenterCode" }
+                currency: { $ref: "#/components/schemas/Currency" }
+                revision: { type: integer, minimum: 0 }
+                amount: { type: [string, "null"] }
+      responses:
+        "200":
+          description: Current limit revision.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision]
+                properties:
+                  revision: { type: integer, minimum: 0 }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: The budget revision changed. }
+        "422":
+          {
+            description: The period already has 100 configured currency and cost center pairs.,
+          }
+        "428": { description: Recent multifactor authentication required. }
+  /workspaces/{workspace}/finance/expenses/budgets/enforcement:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: readFinanceBudgetEnforcement
+      description: Returns the effective FIN-05 monthly budget policy. It defaults to monitoring only. A current Finance report delegation and recent MFA are required.
+      responses:
+        "200":
+          description: Effective revision, enforcement state and management capability.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BudgetEnforcement" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "428": { description: Recent multifactor authentication required. }
+    put:
+      operationId: changeFinanceBudgetEnforcement
+      description: Enables or disables enforcement with a revision precondition. A Finance module delegation is also required. When enabled, new claims exceeding the configured month, cost center and currency cap receive 422. Earlier accepted claims and uncapped expense groups remain eligible under the existing Finance policy.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, enabled]
+              properties:
+                revision: { type: integer, minimum: 0 }
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: The current enforcement policy.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BudgetEnforcement" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: The policy revision changed. }
+        "428": { description: Recent multifactor authentication required. }
+  /workspaces/{workspace}/finance/expenses/categories:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: readExpenseCategories
+      description: Returns the effective FIN-05 category policy for new claims.
+      responses:
+        "200":
+          description: The current category list and revision with the caller's management capability.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CategoryPolicy" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      operationId: changeExpenseCategories
+      description: Replaces the list after recent MFA and a current Finance module delegation. An empty list permits free-form categories. New submissions must match a listed category exactly. Existing claims retain their stored category.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, categories]
+              properties:
+                revision: { type: integer, minimum: 0 }
+                categories: { $ref: "#/components/schemas/CategoryList" }
+      responses:
+        "200":
+          description: Committed category list and revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CategoryPolicy" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          {
+            description: The category list changed since the requested revision.,
+          }
+        "428": { description: Recent multifactor authentication required. }
   /workspaces/{workspace}/finance/expenses/claim-options:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -403,6 +642,54 @@ paths:
           {
             description: Recent multifactor authentication is required for this decision.,
           }
+  /workspaces/{workspace}/finance/expenses/{id}/claim/reconciliation:
+    put:
+      operationId: reconcileExpenseReimbursement
+      description: The currently assigned reimbursement delegate records the date and reference of a reimbursed claim. Requires recent MFA. The recorded details are immutable and an identical retry returns the saved claim.
+      parameters:
+        - in: path
+          name: workspace
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Reconciliation"
+                - type: object
+                  required: [revision]
+                  properties:
+                    revision: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: The reconciled claim.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClaimDetail" }
+        "400": { description: Invalid date, reference or revision. }
+        "401": { description: Invalid session. }
+        "403": { description: Current reimbursement authority is unavailable. }
+        "404": { description: Claim unavailable. }
+        "409":
+          {
+            description: The revision,
+            reconciliation or request key conflicts.,
+          }
+        "422":
+          {
+            description: The current workflow or claim status does not permit reconciliation.,
+          }
+        "428": { description: Recent multifactor authentication required. }
   /workspaces/{workspace}/finance/expenses/{id}/claim/reopen:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -485,6 +772,57 @@ components:
     ClaimPolicy:
       description: The request does not satisfy workspace Finance policy.
   schemas:
+    RecurringInput:
+      type: object
+      required:
+        [kind, frequency, amount, currency, category, description, first_on]
+      properties:
+        kind: { type: string, enum: [expense, subscription] }
+        frequency: { type: string, enum: [weekly, monthly, yearly] }
+        amount:
+          { type: string, pattern: "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,4})?$" }
+        currency: { $ref: "#/components/schemas/Currency" }
+        category: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: string, minLength: 1, maxLength: 2000 }
+        first_on: { type: string, format: date }
+        ends_on: { type: [string, "null"], format: date }
+    RecurringStatus:
+      type: object
+      required: [id, next_on, stopped_at]
+      properties:
+        id: { type: string, format: uuid }
+        next_on: { type: [string, "null"], format: date }
+        stopped_at: { type: [string, "null"], format: date-time }
+    RecurringSchedule:
+      allOf:
+        - $ref: "#/components/schemas/RecurringInput"
+        - $ref: "#/components/schemas/RecurringStatus"
+    CategoryList:
+      type: array
+      maxItems: 40
+      uniqueItems: true
+      items: { type: string, minLength: 1, maxLength: 120 }
+    CategoryPolicy:
+      type: object
+      required: [revision, categories, can_manage]
+      properties:
+        revision: { type: integer, minimum: 0 }
+        categories: { $ref: "#/components/schemas/CategoryList" }
+        can_manage: { type: boolean }
+    BudgetEnforcement:
+      type: object
+      required: [revision, enabled, can_manage]
+      properties:
+        revision: { type: integer, minimum: 0 }
+        enabled: { type: boolean }
+        can_manage: { type: boolean }
+    Reconciliation:
+      type: object
+      required: [paid_on, reference]
+      properties:
+        paid_on: { type: string, format: date }
+        reference:
+          { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$" }
     Currency:
       type: string
       pattern: "^[A-Z]{3}$"
@@ -607,6 +945,13 @@ components:
               type: array
               items: { $ref: "#/components/schemas/ClaimAction" }
               description: Currently available actions. A write rechecks the authority and recent MFA where required.
+            can_reconcile:
+              type: boolean
+              description: Available on a reimbursed claim and evaluated against the current assigned delegation and workspace policy.
+            reconciliation:
+              oneOf:
+                - $ref: "#/components/schemas/Reconciliation"
+                - type: "null"
             reopening:
               type: object
               description: Present for the owner of a rejected or cancelled claim. The successor remains visible to the owner when reopening is disabled later.

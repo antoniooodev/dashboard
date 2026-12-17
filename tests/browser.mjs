@@ -11,6 +11,7 @@ import { accountItem } from "./helpers/account-menu.mjs";
 import { verifyPlatformWorkspaceBrowser } from "./helpers/platform-workspaces-browser.mjs";
 import { verifyExpenseClaimsBrowser } from "./helpers/expense-claims-browser.mjs";
 import { verifyMemberOffboardingBrowser } from "./helpers/member-offboarding-browser.mjs";
+import { verifyNoteCollaboration } from "./helpers/note-collaboration-browser.mjs";
 
 async function checkAccessibility(page, view) {
   const result = await new AxeBuilder({ page })
@@ -31,6 +32,38 @@ if (!(await fetch(origin + "/api/v1/auth/mode").then((r) => r.json())).local) {
   throw new Error("Browser tests require the isolated development service.");
 }
 assert.equal((await fetch(origin + "/internal/health/ready")).status, 404);
+{
+  // Each page carries a fresh script nonce and a deny-by-default policy.
+  const policies = await Promise.all(
+    [0, 1].map(async () => {
+      const response = await fetch(origin + "/");
+      const policy = response.headers.get("content-security-policy") ?? "";
+      assert.match(
+        policy,
+        /script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/,
+      );
+      assert.match(policy, /object-src 'none'/);
+      assert.match(policy, /frame-ancestors 'none'/);
+      assert.equal(
+        response.headers.get("cross-origin-opener-policy"),
+        "same-origin",
+      );
+      assert.match(
+        response.headers.get("permissions-policy") ?? "",
+        /geolocation=\(\)/,
+      );
+      const html = await response.text();
+      const nonce = /'nonce-([^']+)'/.exec(policy)[1];
+      assert.ok(
+        [...html.matchAll(/<script\b[^>]*>/g)].every(([tag]) =>
+          tag.includes('nonce="' + nonce + '"'),
+        ),
+      );
+      return nonce;
+    }),
+  );
+  assert.notEqual(policies[0], policies[1]);
+}
 const browserName = process.env.TEST_BROWSER || "chromium";
 const engines = new Map([
   ["chromium", chromium],
@@ -117,6 +150,19 @@ try {
   await page
     .getByText("Minuti stimati sulle scadenze", { exact: true })
     .waitFor();
+  await page.getByText("Andamento giornaliero", { exact: true }).click();
+  const dailyReport = page.getByRole("table", {
+    name: "Andamento giornaliero delle attività",
+  });
+  await dailyReport.getByRole("rowheader").first().waitFor();
+  const dailyDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Esporta andamento CSV" }).click();
+  const dailyFile = await dailyDownload;
+  assert.match(dailyFile.suggestedFilename(), /^forma-attivita-.*\.csv$/);
+  assert.match(
+    await readFile(await dailyFile.path(), "utf8"),
+    /^date,created,completed,scheduled,estimated_minutes\r\n\d{4}-\d{2}-\d{2},/,
+  );
   await checkAccessibility(page, "Filtered activity report");
   for (const theme of ["light", "dark"]) {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -141,6 +187,28 @@ try {
   const nav = page.getByRole("navigation", { name: "Navigazione principale" });
   const chat = nav.getByRole("button", { name: "Chat", exact: true });
   if (await chat.count()) {
+    const keys = JSON.parse(await readFile(".local/database.json", "utf8"));
+    const chatFixture = new pg.Client({
+      host: "127.0.0.1",
+      port: Number(process.env.PGPORT || 55431),
+      user: "local_owner",
+      password: keys.admin,
+      database: "postgres",
+    });
+    await chatFixture.connect();
+    try {
+      const { rowCount } = await chatFixture.query(
+        `INSERT INTO project_members(workspace_id,project_id,user_id)
+         SELECT p.workspace_id,p.id,m.user_id FROM projects p
+         JOIN memberships m ON m.workspace_id=p.workspace_id
+         JOIN identities i ON i.id=m.user_id AND i.name='Collaboratore demo'
+         WHERE p.workspace_id=$1 AND p.name='Operations hub' ON CONFLICT DO NOTHING`,
+        [selectedWorkspace.id],
+      );
+      assert.equal(rowCount, 1);
+    } finally {
+      await chatFixture.end();
+    }
     await chat.click();
     const opened = page.waitForResponse((response) =>
       /\/api\/chat\/v1\/workspaces\/[^/]+\/threads\/[0-9a-f-]{36}$/.test(
@@ -154,6 +222,19 @@ try {
     assert.equal((await opened).status(), 200);
     const composer = page.getByRole("textbox", { name: "Scrivi un messaggio" });
     await composer.fill("Reazione sintetica di verifica");
+    const mentionSection = page
+      .locator("form.chat-compose details")
+      .filter({ hasText: "Menziona persone" });
+    await mentionSection
+      .getByText("Menziona persone", { exact: true })
+      .press("Enter");
+    await mentionSection
+      .getByRole("searchbox", { name: "Cerca tra i partecipanti" })
+      .fill("Collaboratore");
+    await mentionSection
+      .getByRole("button", { name: "Menziona Collaboratore demo" })
+      .click();
+    await checkAccessibility(page, "Chat mention composer");
     await page.getByRole("button", { name: "Invia", exact: true }).click();
     const entry = page
       .getByRole("log", { name: "Cronologia della conversazione" })
@@ -202,6 +283,59 @@ try {
       .getByText("Messaggio più recente della verifica", { exact: true })
       .waitFor();
     await page.setViewportSize({ width: 1366, height: 900 });
+    assert.equal(
+      (
+        await context.request.post(origin + "/api/v1/auth/local/confirm", {
+          headers: { Origin: origin },
+        })
+      ).status(),
+      204,
+    );
+    await page.getByRole("button", { name: "Nuova conversazione" }).click();
+    const channelForm = page.locator("form").filter({
+      has: page.getByRole("checkbox", { name: "Canale privato" }),
+    });
+    await channelForm.getByRole("checkbox", { name: "Canale privato" }).check();
+    await channelForm.getByLabel("Nome del canale").fill("Canale sintetico");
+    await channelForm.getByLabel("Cerca partecipanti").fill("Collaboratore");
+    await channelForm
+      .getByRole("checkbox", { name: "Collaboratore demo" })
+      .check();
+    await channelForm.getByRole("button", { name: "Crea canale" }).click();
+    await page.getByRole("heading", { name: "Canale sintetico" }).waitFor();
+    const channelMessage = "Testo da moderare nel canale";
+    await composer.fill(channelMessage);
+    await page.getByRole("button", { name: "Invia", exact: true }).click();
+    const message = page
+      .getByRole("listitem")
+      .filter({ hasText: channelMessage });
+    await message.getByRole("button", { name: "Modera messaggio 1" }).click();
+    const moderation = page.getByRole("dialog", {
+      name: "Rimuovi messaggio dal canale",
+    });
+    await checkAccessibility(page, "Private channel message moderation");
+    await moderation
+      .getByRole("button", { name: "Rimuovi dal canale" })
+      .click();
+    await page.getByText("Messaggio rimosso", { exact: true }).waitFor();
+    assert.equal(
+      await page.getByText(channelMessage, { exact: true }).count(),
+      0,
+    );
+    await page
+      .getByRole("button", { name: "Partecipanti", exact: true })
+      .click();
+    const channelRoster = page.getByRole("dialog", {
+      name: "Gestisci partecipanti del canale",
+    });
+    await checkAccessibility(page, "Private channel roster");
+    await channelRoster
+      .getByRole("button", { name: "Revoca accesso a Collaboratore demo" })
+      .click();
+    await channelRoster
+      .getByText("Accesso al canale revocato.", { exact: true })
+      .waitFor();
+    await page.keyboard.press("Escape");
     await nav.getByRole("button", { name: "Panoramica", exact: true }).click();
   }
   if (
@@ -726,6 +860,43 @@ try {
   assert.equal(await totals.getByText("USD", { exact: true }).count(), 0);
   await page.setViewportSize({ width: 1366, height: 900 });
   await nav.getByRole("button", { name: "Agenda" }).click();
+  await page.getByRole("button", { name: "Serie senza fine" }).click();
+  const seriesWindow = page.getByRole("form", {
+    name: "Intervallo della serie ICS",
+  });
+  await seriesWindow.getByLabel("Dal").fill("2038-05-01");
+  await seriesWindow.getByLabel("Al", { exact: true }).fill("2038-05-03");
+  await checkAccessibility(page, "Calendar open series import");
+  const chooser = page.waitForEvent("filechooser");
+  await seriesWindow.getByRole("button", { name: "Scegli file ICS" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "series.ics",
+    mimeType: "text/calendar",
+    buffer: Buffer.from(
+      [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Forma//Browser fixture//EN",
+        "BEGIN:VEVENT",
+        "UID:open-series-browser@synthetic.invalid",
+        "DTSTAMP:20380415T100000Z",
+        "DTSTART:20380430T090000Z",
+        "DTEND:20380430T100000Z",
+        "RRULE:FREQ=DAILY",
+        "SUMMARY:Serie ICS sintetica",
+        "END:VEVENT",
+        "END:VCALENDAR",
+        "",
+      ].join("\r\n"),
+    ),
+  });
+  await page
+    .getByText("Calendario personale. Eventi importati: 3. Già presenti: 0.", {
+      exact: true,
+    })
+    .waitFor();
   await page.getByRole("button", { name: "Nuovo evento", exact: true }).click();
   const zonedEvent = page.getByRole("dialog", { name: "Nuovo evento" });
   const visibility = zonedEvent.getByLabel("Visibilità evento");
@@ -920,7 +1091,7 @@ try {
     const documentFixture = {
       name: "Guida PDF di verifica.pdf",
       mimeType: "application/pdf",
-      buffer: syntheticPdf("Initial guide"),
+      buffer: syntheticPdf("Initial guide", "Second page"),
     };
     const uploadDocument = library.getByLabel(/Carica un allegato/);
     assert.match(
@@ -943,6 +1114,46 @@ try {
       /^attachment/,
     );
     assert.deepEqual(await initialDocument.body(), documentFixture.buffer);
+    const previewLabel = "Anteprima di " + documentFixture.name;
+    const previewButton = library.getByRole("button", { name: previewLabel });
+    const preview = page.getByRole("dialog", { name: previewLabel });
+    await previewButton.press("Enter");
+    const firstPage = preview.getByRole("img", { name: "Pagina 1 di 2" });
+    await firstPage.waitFor();
+    const firstPixels = await firstPage.evaluate((canvas) =>
+      canvas.toDataURL(),
+    );
+    await preview.getByRole("button", { name: "Pagina successiva" }).click();
+    const secondPage = preview.getByRole("img", { name: "Pagina 2 di 2" });
+    await secondPage.waitFor();
+    assert.notEqual(
+      await secondPage.evaluate((canvas) => canvas.toDataURL()),
+      firstPixels,
+    );
+    assert.equal(
+      await preview
+        .getByRole("link", { name: "Scarica PDF" })
+        .getAttribute("href"),
+      await documentLink.getAttribute("href"),
+    );
+    await page.keyboard.press("Escape");
+    await preview.waitFor({ state: "hidden" });
+    assert.equal(
+      await previewButton.evaluate(
+        (element) => element === document.activeElement,
+      ),
+      true,
+    );
+    await (await accountItem(page, "Tema scuro")).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await previewButton.click();
+    await firstPage.waitFor();
+    await checkAccessibility(page, "Mobile dark PDF preview");
+    const bounds = await preview.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await (await accountItem(page, "Tema chiaro")).click();
     const replacementPdf = syntheticPdf("Updated guide");
     const replacePdf = library.getByLabel(
       "Sostituisci " + documentFixture.name,
@@ -1046,6 +1257,10 @@ try {
     const trashWorkspace = href.pathname.split("/")[4];
     await retentionAdmin.connect();
     try {
+      await retentionAdmin.query(
+        "INSERT INTO workspace_external_storage(workspace_id) VALUES($1)",
+        [trashWorkspace],
+      );
       const configureRetention = (days) =>
         retentionAdmin.query(
           "UPDATE workspace_storage_policies SET retention_days=$2 WHERE workspace_id=$1",
@@ -1107,6 +1322,86 @@ try {
     const matched = searchFiles.getByRole("link", { name: /manuale.txt/ });
     await matched.waitFor();
     assert.equal(await matched.getAttribute("href"), href.pathname);
+    await page.keyboard.press("Escape");
+    await library.getByLabel(/Carica un allegato/).setInputFiles({
+      name: "guida.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("# Verbena sintetica"),
+    });
+    await library
+      .getByRole("link", { name: "guida.md", exact: true })
+      .waitFor();
+    await page.getByRole("button", { name: /Cerca nel workspace/ }).click();
+    await searchFiles.getByLabel("Tipo di risultato").selectOption("files");
+    await searchFiles.getByLabel("Cerca nel workspace").fill("verbena");
+    await searchFiles.getByRole("link", { name: /guida\.md/ }).waitFor();
+    await page.keyboard.press("Escape");
+    await library
+      .getByRole("button", { name: "Impostazioni cartella" })
+      .click();
+    await library.getByLabel("Visibilità cartella").selectOption("workspace");
+    await library.getByRole("button", { name: "Salva cartella" }).click();
+    await libraryScope.selectOption("workspace");
+    await library
+      .getByRole("button", { name: "Manuali condivisi", exact: true })
+      .click();
+    const externalLinkButton = library.getByRole("button", {
+      name: "Link esterni di guida.md",
+      exact: true,
+    });
+    await externalLinkButton.click();
+    const share = page.getByRole("region", { name: "Condivisione esterna" });
+    const linkResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes("/external-links/") &&
+        response.request().method() === "PUT",
+    );
+    await share
+      .getByRole("button", { name: "Crea link valido per un’ora" })
+      .click();
+    if ((await linkResponse).status() === 428)
+      await share
+        .getByRole("button", { name: "Conferma accesso", exact: true })
+        .click();
+    await share.getByRole("textbox", { name: "Link temporaneo" }).waitFor();
+    await checkAccessibility(page, "File external link");
+    const sharedUrl = await share
+      .getByRole("textbox", { name: "Link temporaneo" })
+      .inputValue();
+    const recipient = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+    });
+    try {
+      const publicPage = await recipient.newPage();
+      await publicPage.goto(sharedUrl);
+      const downloaded = publicPage.waitForEvent("download");
+      await publicPage.getByRole("button", { name: "Scarica file" }).click();
+      assert.equal(
+        await readFile(await (await downloaded).path(), "utf8"),
+        "# Verbena sintetica",
+      );
+      await page.bringToFront();
+      if (!(await share.isVisible())) {
+        await page.goto(origin + "/?w=" + selectedWorkspace.id);
+        await nav.getByRole("button", { name: "File", exact: true }).click();
+        await libraryScope.selectOption("workspace");
+        await library
+          .getByRole("button", { name: "Manuali condivisi", exact: true })
+          .click();
+        await externalLinkButton.click();
+      }
+      await share
+        .getByRole("button", { name: "Revoca link", exact: true })
+        .click();
+      await share.getByText("Link revocato.", { exact: true }).waitFor();
+      await publicPage.getByRole("button", { name: "Scarica file" }).click();
+      await publicPage
+        .getByRole("alert")
+        .filter({ hasText: "Questo link è scaduto" })
+        .waitFor();
+    } finally {
+      await recipient.close();
+    }
     await page.keyboard.press("Escape");
   }
   await nav.getByRole("button", { name: "Panoramica", exact: true }).click();
@@ -1197,6 +1492,13 @@ try {
       await db.end();
     }
     peerPage = await peerContext.newPage();
+    await verifyNoteCollaboration(
+      context,
+      peerContext,
+      origin,
+      sharedWorkspace,
+      checkAccessibility,
+    );
   }
   for (const scope of ["workspace", "private"]) {
     await noteEditor.getByLabel("Visibilità pagina").selectOption(scope);
@@ -1252,12 +1554,51 @@ try {
       await peerComments
         .getByLabel("Nuovo commento")
         .fill("Commento sulla pagina condivisa");
+      const { name: ownerName } = await (
+        await context.request.get(origin + "/api/v1/me")
+      ).json();
+      await peerComments.getByText("Menziona persone", { exact: true }).click();
+      await peerComments
+        .getByLabel("Cerca tra i lettori della pagina")
+        .fill(ownerName);
+      const mentionOwner = peerComments.getByRole("button", {
+        name: "Menziona " + ownerName,
+      });
+      await mentionOwner.click();
+      await peerComments.locator('input[type="search"]:focus').waitFor();
+      await peerComments
+        .getByRole("button", { name: "Rimuovi menzione di " + ownerName })
+        .waitFor();
+      await checkAccessibility(peerPage, "Note comment mention recipients");
       await peerComments
         .getByRole("button", { name: "Pubblica commento" })
         .click();
       await peerComments
         .getByText("Commento sulla pagina condivisa", { exact: true })
         .waitFor();
+      const mentionPage = await context.newPage();
+      try {
+        await mentionPage.goto(origin + "/?w=" + sharedWorkspace);
+        await mentionPage
+          .getByRole("button", { name: "Notifiche", exact: true })
+          .click();
+        const noteInbox = mentionPage.getByRole("dialog", {
+          name: "Notifiche",
+        });
+        await noteInbox.getByRole("combobox").selectOption("notes");
+        await noteInbox
+          .getByRole("button", { name: "Segna come letta", exact: true })
+          .click();
+        const notification = noteInbox.getByRole("button", {
+          name: /Note di prova Menzione in una nota · Letta/,
+        });
+        await notification.click();
+        await mentionPage
+          .getByRole("dialog", { name: "Pagina personale" })
+          .waitFor();
+      } finally {
+        await mentionPage.close();
+      }
     } else if (peerPage) {
       await peerPage.evaluate(() => window.dispatchEvent(new Event("focus")));
       await sharedEditor.waitFor({ state: "hidden" });
@@ -1727,6 +2068,70 @@ try {
     await page.getByRole("checkbox", { name: "Completa voce 1" }).isChecked(),
     false,
   );
+  await page.keyboard.press("Escape");
+  const templateProfile = await (
+    await context.request.get(origin + "/api/v1/me")
+  ).json();
+  const templateWorkspace =
+    new URL(page.url()).searchParams.get("w") ??
+    templateProfile.workspaces.find(({ name }) => name === "Studio Atlas").id;
+  const templateConfig = JSON.parse(
+    await readFile(".local/database.json", "utf8"),
+  );
+  const templateOwner = new pg.Client({
+    host: "127.0.0.1",
+    port: Number(process.env.PGPORT || 55431),
+    user: "local_owner",
+    password: templateConfig.admin,
+    database: "postgres",
+  });
+  await templateOwner.connect();
+  try {
+    await templateOwner.query(
+      `INSERT INTO workspace_module_delegations(workspace_id,user_id,module)
+       VALUES($1,$2,'tasks') ON CONFLICT(workspace_id,user_id,module)
+       DO UPDATE SET expires_at=NULL`,
+      [templateWorkspace, templateProfile.account_id],
+    );
+  } finally {
+    await templateOwner.end();
+  }
+  assert.equal(
+    (
+      await context.request.post(origin + "/api/v1/auth/local/confirm", {
+        headers: { Origin: origin },
+      })
+    ).status(),
+    204,
+  );
+  await page.getByRole("button", { name: "Modelli del workspace" }).click();
+  const sharedTemplates = page.getByRole("dialog", {
+    name: "Modelli del workspace",
+  });
+  await sharedTemplates
+    .getByRole("button", { name: "Pubblica modello nel workspace" })
+    .click();
+  await sharedTemplates
+    .getByText("Modello pubblicato.", { exact: true })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Titolo attività").fill("Titolo temporaneo");
+  await page.getByRole("button", { name: "Modelli del workspace" }).click();
+  await sharedTemplates.getByRole("button", { name: "Usa modello" }).click();
+  await sharedTemplates
+    .getByText("Modello applicato ai campi.", { exact: true })
+    .waitFor();
+  assert.equal(
+    await page.getByLabel("Titolo attività").inputValue(),
+    "Verifica interfaccia",
+  );
+  await sharedTemplates
+    .getByRole("button", { name: "Rimuovi modello" })
+    .click();
+  await sharedTemplates
+    .getByText("Modello rimosso.", { exact: true })
+    .waitFor();
+  await page.keyboard.press("Escape");
   await page.getByRole("checkbox", { name: "Completa voce 1" }).check();
   await page
     .getByRole("button", { name: "Crea attività", exact: true })
@@ -1851,6 +2256,22 @@ try {
   await taskLinks.getByRole("button", { name: "Chiudi" }).click();
   await page.setViewportSize({ width: 1366, height: 900 });
   await nav.getByRole("button", { name: "Progetti", exact: true }).click();
+  const portfolio = page.getByRole("region", { name: "Portafoglio progetti" });
+  const projectSearch = portfolio.getByRole("searchbox", {
+    name: "Cerca per nome o codice progetto",
+  });
+  await projectSearch.fill("design SYSTEM");
+  const projectEntry = portfolio.getByRole("button", {
+    name: "Scheda di Design system",
+  });
+  await projectEntry.waitFor();
+  const projectStatus = portfolio.getByRole("combobox", {
+    name: "Stato progetto",
+  });
+  await projectStatus.selectOption("archived");
+  await projectEntry.waitFor({ state: "hidden" });
+  await projectStatus.selectOption("");
+  await projectSearch.clear();
   await page.getByRole("button", { name: "Scheda di Design system" }).click();
   const rollup = page.getByRole("dialog", { name: "Scheda progetto" });
   await rollup
@@ -1863,6 +2284,27 @@ try {
   });
   if (process.env.TEST_ATTACHMENTS === "1")
     await projectResources.getByRole("link", { name: "manuale.txt" }).waitFor();
+  const projectDownload = page.waitForEvent("download");
+  await projectResources
+    .getByRole("button", { name: "Esporta report progetto JSON" })
+    .click();
+  const reportFile = await projectDownload;
+  assert.equal(reportFile.suggestedFilename(), "forma-report-progetto.json");
+  const projectReport = JSON.parse(
+    await readFile(await reportFile.path(), "utf8"),
+  );
+  assert.equal(projectReport.project.name, "Design system");
+  assert.ok(
+    projectReport.resources.notes.some(
+      ({ title }) => title === "Note di prova",
+    ),
+  );
+  if (process.env.TEST_ATTACHMENTS === "1") {
+    const linkedFile = projectReport.resources.files.find(
+      ({ title }) => title === "manuale.txt",
+    );
+    assert.match(linkedFile.downloadPath, /^\/api\/v1\/workspaces\//);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await checkAccessibility(page, "Mobile project rollup");
   await projectResources
@@ -2129,6 +2571,54 @@ try {
     .getByRole("button", { name: "Note di Verifica interfaccia" })
     .waitFor();
   await openTasks();
+  await taskPage.getByRole("button", { name: "Elenco", exact: true }).click();
+  const workflow = page
+    .locator("details")
+    .filter({ hasText: "Flusso di lavoro delle attività" });
+  await workflow
+    .getByText("Flusso di lavoro delle attività", { exact: true })
+    .press("Enter");
+  await workflow
+    .getByRole("checkbox", { name: "Completata", exact: true })
+    .uncheck();
+  const saveWorkflow = workflow.getByRole("button", {
+    name: "Salva flusso di lavoro",
+  });
+  const workflowResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/tasks/workflow") &&
+      response.request().method() === "PUT",
+  );
+  await saveWorkflow.click();
+  if ((await workflowResponse).status() === 428) {
+    await workflow
+      .getByRole("button", { name: "Conferma accesso", exact: true })
+      .click();
+  }
+  await workflow
+    .getByRole("status")
+    .filter({ hasText: "Flusso di lavoro salvato." })
+    .waitFor();
+  const completeTask = page.getByRole("button", {
+    name: "Completa Verifica interfaccia",
+    exact: true,
+  });
+  await completeTask.and(page.locator("button:disabled")).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkAccessibility(page, "Mobile task workflow rules");
+  await workflow
+    .getByRole("checkbox", { name: "Completata", exact: true })
+    .check();
+  await saveWorkflow.click();
+  await workflow
+    .getByRole("status")
+    .filter({ hasText: "Flusso di lavoro salvato." })
+    .waitFor();
+  await completeTask.and(page.locator("button:enabled")).waitFor();
+  await workflow
+    .getByText("Flusso di lavoro delle attività", { exact: true })
+    .press("Enter");
+  await page.setViewportSize({ width: 1366, height: 900 });
   await page
     .getByRole("button", { name: "Completa Verifica interfaccia", exact: true })
     .click();
@@ -2476,6 +2966,12 @@ try {
   await (await accountItem(page, "Centro sicurezza")).click();
   await page.setViewportSize({ width: 390, height: 844 });
   const securityCenter = page.getByRole("dialog", { name: "Centro sicurezza" });
+  assert.equal(
+    await securityCenter
+      .getByRole("button", { name: "Registra passkey" })
+      .count(),
+    0,
+  );
   const requestRevocation = () =>
     securityCenter
       .getByRole("button", { name: "Revoca tutte le altre sessioni" })
@@ -2627,6 +3123,75 @@ try {
   await projectDetails.getByText(namedProjectTeam, { exact: true }).waitFor();
   await checkAccessibility(page, "Project details");
   await page.setViewportSize({ width: 390, height: 844 });
+  const projectWorkspace = new URL(page.url()).searchParams.get("w");
+  assert.ok(projectWorkspace);
+  const prerequisite = await context.request.post(
+    origin + "/api/v1/workspaces/" + projectWorkspace + "/projects",
+    {
+      headers: { Origin: origin, "Idempotency-Key": randomUUID() },
+      data: {
+        name: "Prerequisito di verifica",
+        category: "Operativo",
+        color: "teal",
+      },
+    },
+  );
+  assert.equal(prerequisite.status(), 201, await prerequisite.text());
+  await projectDetails.getByText("Dipendenze", { exact: true }).click();
+  const prerequisites = projectDetails.getByRole("region", {
+    name: "Dipendenze del progetto",
+  });
+  await prerequisites
+    .getByLabel("Cerca un progetto prerequisito")
+    .fill("Prerequisito di verifica");
+  await prerequisites
+    .getByLabel("Progetto prerequisito", { exact: true })
+    .selectOption({ label: "Prerequisito di verifica" });
+  await prerequisites
+    .getByRole("button", { name: "Aggiungi dipendenza" })
+    .click();
+  await prerequisites
+    .getByText("Dipendenza aggiunta.", { exact: true })
+    .waitFor();
+  const removePrerequisite = prerequisites.getByRole("button", {
+    name: "Rimuovi dipendenza da Prerequisito di verifica",
+  });
+  await removePrerequisite.waitFor();
+  await checkAccessibility(page, "Mobile project dependencies");
+  await removePrerequisite.click();
+  await prerequisites
+    .getByText("Nessun progetto prerequisito.", { exact: true })
+    .waitFor();
+  await projectDetails.getByText("Dipendenze", { exact: true }).click();
+  const projectPlanningStepUp = await context.request.post(
+    origin + "/api/v1/auth/local/confirm",
+    { headers: { Origin: origin } },
+  );
+  assert.equal(projectPlanningStepUp.status(), 204);
+  await projectDetails.getByText("Budget e risorse", { exact: true }).click();
+  const projectBudget = projectDetails.getByRole("form", {
+    name: "Budget del progetto",
+  });
+  const budgetAmount = projectBudget.getByLabel("Budget pianificato");
+  await budgetAmount.fill("2750,50");
+  await projectBudget.getByLabel("Valuta ISO").fill("EUR");
+  await projectBudget.getByRole("button", { name: "Salva budget" }).click();
+  await projectDetails
+    .getByText("Pianificazione salvata.", { exact: true })
+    .waitFor();
+  assert.equal(await budgetAmount.inputValue(), "2750.5");
+  const resources = projectDetails.getByRole("region", {
+    name: "Allocazioni del progetto",
+  });
+  const resourceMember = resources.getByLabel("Persona da assegnare");
+  await resourceMember.selectOption({ index: 1 });
+  await resources.getByLabel("Minuti assegnati").fill("240");
+  await resources.getByLabel("Inizio allocazione").fill("2027-04-01");
+  await resources.getByLabel("Fine allocazione").fill("2027-04-04");
+  await resources.getByRole("button", { name: "Salva allocazione" }).click();
+  await resources.getByText(/240 min/).waitFor();
+  await checkAccessibility(page, "Mobile project plan");
+  await projectDetails.getByText("Budget e risorse", { exact: true }).click();
   await projectDetails
     .getByRole("button", { name: "Modifica progetto" })
     .click();
@@ -3626,7 +4191,38 @@ try {
     name: companyMemberName,
     exact: true,
   });
+  await companyDetails
+    .getByRole("button", { name: "Verifica conflitti" })
+    .click();
+  await companyDetails
+    .getByText(companyMemberName + " · Non condivisa", { exact: true })
+    .waitFor();
   await invitedColleague.uncheck();
+  const updatedAvailability = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/calendar/workspace/availability") &&
+      response.request().method() === "POST",
+  );
+  await companyDetails
+    .getByRole("button", { name: "Verifica conflitti" })
+    .click();
+  const availability = await updatedAvailability;
+  assert.equal(availability.status(), 200);
+  const remaining = await availability.json();
+  await companyDetails
+    .getByText(
+      remaining.length
+        ? "Disponibilità degli invitati"
+        : "Nessun altro invitato da verificare.",
+      { exact: true },
+    )
+    .waitFor();
+  assert.equal(
+    await companyDetails
+      .getByText(companyMemberName + " · Non condivisa", { exact: true })
+      .count(),
+    0,
+  );
   await checkAccessibility(page, "Company event invitation editing");
   await companyDetails.getByRole("button", { name: "Salva modifiche" }).click();
   await companyDetails.waitFor({ state: "hidden" });
@@ -3637,6 +4233,28 @@ try {
   await invitedColleague.waitFor();
   assert.equal(await invitedColleague.isChecked(), false);
   await companyDetails.getByRole("button", { name: "Chiudi" }).click();
+  await page
+    .getByRole("button", { name: "Disponibilità", exact: true })
+    .click();
+  const consent = page.getByRole("region", {
+    name: "Condivisione della disponibilità",
+  });
+  const companyConsent = consent.getByRole("checkbox", {
+    name: "Eventi aziendali",
+    exact: true,
+  });
+  await companyConsent.waitFor();
+  assert.equal(await companyConsent.isChecked(), false);
+  await companyConsent.click();
+  await consent
+    .getByText("Disponibilità condivisa.", { exact: true })
+    .waitFor();
+  assert.equal(await companyConsent.isChecked(), true);
+  await checkAccessibility(page, "Company availability preference");
+  await companyConsent.click();
+  await consent.getByText("Condivisione revocata.", { exact: true }).waitFor();
+  assert.equal(await companyConsent.isChecked(), false);
+  await consent.getByRole("button", { name: "Chiudi preferenze" }).click();
   await page
     .getByLabel("Cambia workspace")
     .selectOption({ label: "Studio Atlas" });

@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Check, ChevronDown, ChevronUp, LoaderCircle, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, LoaderCircle, X } from "./icons";
 
 /**
  * The activity island (Strati layer 2): one floating place for long-running

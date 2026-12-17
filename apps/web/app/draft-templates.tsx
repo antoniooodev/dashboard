@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, request, type Task } from "./model";
 import { PopoverButton } from "./menu";
+import { FreshLogin } from "./project-team";
 
 export type TaskTemplateFields = {
   title: string;
@@ -24,20 +25,32 @@ export type NoteTemplateFields = {
   tags: string[];
 };
 
-export function DraftTemplates<Fields>({
-  workspace,
-  kind,
-  expire,
-  draft,
-  apply,
-}: {
+type TemplatePickerProps<Fields> = {
   workspace: string;
   kind: "task" | "project" | "note";
   expire: () => void;
   draft?: (form: FormData) => { name: string; fields: object };
   apply?: (fields: Fields, draft: FormData) => void;
-}) {
-  type Entry = { id: string; name: string; fields: Fields };
+};
+
+export function DraftTemplates<Fields>(props: TemplatePickerProps<Fields>) {
+  return (
+    <>
+      <TemplatePicker {...props} />
+      {props.kind !== "note" && <TemplatePicker {...props} shared />}
+    </>
+  );
+}
+
+function TemplatePicker<Fields>({
+  workspace,
+  kind,
+  expire,
+  draft,
+  apply,
+  shared = false,
+}: TemplatePickerProps<Fields> & { shared?: boolean }) {
+  type Entry = { id: string; name: string; fields?: Fields };
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [revision, setRevision] = useState(0);
@@ -45,18 +58,29 @@ export function DraftTemplates<Fields>({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
+  const [canPublish, setCanPublish] = useState(false);
+  const [fresh, setFresh] = useState(false);
   const receipt = useRef<{ body: string; key: string } | null>(null);
   const active = useRef<AbortController | null>(null);
-  const base = `workspaces/${workspace}/templates/${kind}`;
+  const base =
+    `workspaces/${workspace}/templates/${kind}` + (shared ? "/shared" : "");
+  const label = shared ? "Modelli del workspace" : "Modelli personali";
 
   useEffect(() => {
     if (!open) return;
     const abort = new AbortController();
     active.current = abort;
     setEntries(null);
-    request<Entry[]>(base, { signal: abort.signal }).then(
+    request<Entry[] | { items: Entry[]; can_publish: boolean }>(base, {
+      signal: abort.signal,
+    }).then(
       (data) => {
-        if (!abort.signal.aborted) setEntries(data);
+        if (abort.signal.aborted) return;
+        if (Array.isArray(data)) setEntries(data);
+        else {
+          setEntries(data.items);
+          setCanPublish(data.can_publish);
+        }
       },
       (reason) => {
         if (abort.signal.aborted) return;
@@ -93,11 +117,13 @@ export function DraftTemplates<Fields>({
       if (signal.aborted) return;
       receipt.current = null;
       setId(key);
-      setFeedback("Modello salvato.");
+      setFeedback(shared ? "Modello pubblicato." : "Modello salvato.");
       setRevision((value) => value + 1);
     } catch (reason) {
       if (signal.aborted) return;
       if (reason instanceof ApiError && reason.status === 401) expire();
+      else if (reason instanceof ApiError && reason.status === 428)
+        setFresh(true);
       else if (reason instanceof ApiError && reason.status === 400)
         setError("Compila i campi del modello e riprova.");
       else if (reason instanceof ApiError && reason.status === 409)
@@ -123,7 +149,36 @@ export function DraftTemplates<Fields>({
     } catch (reason) {
       if (signal.aborted) return;
       if (reason instanceof ApiError && reason.status === 401) expire();
+      else if (reason instanceof ApiError && reason.status === 428)
+        setFresh(true);
       else setError("Impossibile rimuovere il modello.");
+    } finally {
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+
+  async function applySelected(form: FormData) {
+    const signal = active.current?.signal;
+    if (!selected || !apply || !signal || busy) return;
+    try {
+      setBusy(true);
+      setError("");
+      const current = shared
+        ? await request<Entry>(`${base}/${selected.id}`, { signal })
+        : selected;
+      if (signal.aborted) return;
+      if (current.fields === undefined)
+        throw new Error("Missing template fields");
+      apply(current.fields, form);
+      setFeedback("Modello applicato ai campi.");
+    } catch (reason) {
+      if (signal.aborted) return;
+      if (reason instanceof ApiError && reason.status === 401) expire();
+      else {
+        setError("Il modello non è disponibile.");
+        if (reason instanceof ApiError && reason.status === 404)
+          setRevision((value) => value + 1);
+      }
     } finally {
       if (!signal.aborted) setBusy(false);
     }
@@ -132,7 +187,7 @@ export function DraftTemplates<Fields>({
   return (
     <div className="draft-templates">
       <PopoverButton
-        label="Modelli personali"
+        label={label}
         className="secondary"
         placement="bottom-start"
         panelClassName="draft-templates-panel"
@@ -142,6 +197,7 @@ export function DraftTemplates<Fields>({
             setBusy(false);
             setError("");
             setFeedback("");
+            setFresh(false);
           }
         }}
         content={() =>
@@ -167,6 +223,9 @@ export function DraftTemplates<Fields>({
                   </select>
                 </label>
               )}
+              {shared && entries?.length === 0 && (
+                <p>Nessun modello pubblicato.</p>
+              )}
               <div
                 className="toolbar"
                 role="group"
@@ -179,36 +238,44 @@ export function DraftTemplates<Fields>({
                     disabled={busy}
                     onClick={(event) => {
                       const form = event.currentTarget.form;
-                      apply(selected.fields, new FormData(form ?? undefined));
-                      setFeedback("Modello applicato ai campi.");
+                      void applySelected(new FormData(form ?? undefined));
                     }}
                   >
                     Usa modello
                   </button>
                 )}
-                {selected && (
+                {selected && (!shared || canPublish) && (
                   <button
                     type="button"
                     className="secondary"
-                    disabled={busy}
+                    disabled={busy || fresh}
                     onClick={() => void remove()}
                   >
                     Rimuovi modello
                   </button>
                 )}
-                {draft && (
+                {draft && (!shared || canPublish) && (
                   <button
                     type="button"
                     className="secondary"
-                    disabled={busy || entries === null}
+                    disabled={busy || fresh || entries === null}
                     onClick={(event) => {
                       void save(event.currentTarget.form);
                     }}
                   >
-                    Salva campi come modello
+                    {shared
+                      ? "Pubblica modello nel workspace"
+                      : "Salva campi come modello"}
                   </button>
                 )}
               </div>
+              {fresh && (
+                <FreshLogin
+                  membership
+                  newTab
+                  confirmed={() => setFresh(false)}
+                />
+              )}
               {feedback && <p role="status">{feedback}</p>}
               {error && <p role="alert">{error}</p>}
               {entries === null && error && (
@@ -227,7 +294,7 @@ export function DraftTemplates<Fields>({
           )
         }
       >
-        Modelli personali
+        {label}
       </PopoverButton>
     </div>
   );

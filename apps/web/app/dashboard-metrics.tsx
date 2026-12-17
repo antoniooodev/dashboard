@@ -9,8 +9,8 @@ import {
   UserCheck,
   UserMinus,
   Users,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "./icons";
 import { useId, type ReactNode } from "react";
 import { displayDay, type Overview, type TaskFilter } from "./model";
 import type { AdministrationEntry } from "./workspace-administration";
@@ -31,7 +31,7 @@ function Metric({
   warning,
   open,
 }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   title: string;
   value: string | number;
   detail: string;

@@ -216,7 +216,22 @@ test("Migration 012 preserves private note revisions and establishes leads only 
   }
 });
 test("AC-03 · overview, mutations and RLS require both membership and correct resource scope", async () => {
-  assert.deepEqual(await (await api("auth/mode")).json(), {
+  const mode = await api("auth/mode");
+  assert.deepEqual(
+    {
+      csp: mode.headers.get("content-security-policy"),
+      corp: mode.headers.get("cross-origin-resource-policy"),
+      nosniff: mode.headers.get("x-content-type-options"),
+      cache: mode.headers.get("cache-control"),
+    },
+    {
+      csp: "default-src 'none'; frame-ancestors 'none'",
+      corp: "same-origin",
+      nosniff: "nosniff",
+      cache: "private, no-store",
+    },
+  );
+  assert.deepEqual(await mode.json(), {
     local: true,
     canRecoverAccount: false,
   });
@@ -2745,6 +2760,12 @@ test("NOTE-03/06 · grants, scoped reads, comments and immediate revocation", as
   const page = await create("Shared manual", parent.id);
   const path = base + "/" + page.id;
   const comments = path + "/comments";
+  const mentions = comments + "/mention-options?q=";
+  const notation = "me/notifications?workspace=" + wid + "&source=notes";
+  const candidateName = (
+    await client.query("SELECT name FROM identities WHERE id=$1", [userB])
+  ).rows[0].name;
+  const candidateQuery = mentions + encodeURIComponent(candidateName);
   const post = (actor, text, key = randomUUID()) =>
     api(comments, actor, "POST", { body: text }, origin, key);
   const share = (scope, revision, extra = {}) =>
@@ -2756,6 +2777,8 @@ test("NOTE-03/06 · grants, scoped reads, comments and immediate revocation", as
   );
   assert.equal((await api(path, tokenB)).status, 404);
   assert.equal((await api(comments, tokenB)).status, 404);
+  assert.equal((await api(candidateQuery, tokenB)).status, 404);
+  assert.deepEqual((await (await api(candidateQuery, owner)).json()).items, []);
   assert.equal((await post(tokenB, "Private comment")).status, 404);
   const settings = await (await api(path + "/sharing", owner)).json();
   assert.equal(settings.access.scope, "private");
@@ -2790,6 +2813,69 @@ test("NOTE-03/06 · grants, scoped reads, comments and immediate revocation", as
       .items,
     [],
   );
+  assert.ok(
+    (await (await api(candidateQuery, owner)).json()).items.some(
+      ({ id }) => id === userB,
+    ),
+  );
+  const withMention = {
+    body: "Synthetic comment with a mention",
+    mentions: [userB],
+  };
+  const mentionKey = randomUUID();
+  assert.equal(
+    (
+      await api(
+        comments,
+        owner,
+        "POST",
+        { ...withMention, mentions: [userB, userA] },
+        origin,
+        mentionKey,
+      )
+    ).status,
+    422,
+  );
+  assert.equal(
+    (await api(comments, owner, "POST", withMention, origin, mentionKey))
+      .status,
+    201,
+  );
+  assert.equal(
+    (await api(comments, owner, "POST", withMention, origin, mentionKey))
+      .status,
+    201,
+  );
+  assert.equal(
+    (
+      await api(
+        comments,
+        owner,
+        "POST",
+        { body: withMention.body },
+        origin,
+        mentionKey,
+      )
+    ).status,
+    409,
+  );
+  const mentionItems = (await (await api(notation, tokenB)).json()).items;
+  assert.equal(mentionItems.length, 1);
+  const [mention] = mentionItems;
+  assert.deepEqual(
+    [mention.resource_id, mention.title, mention.kind, mention.is_read],
+    [page.id, page.title, "note_mention", false],
+  );
+  const acknowledge =
+    "me/notifications/notes/" + mention.id + "/read?workspace=" + wid;
+  assert.deepEqual((await (await api(notation, owner)).json()).items, []);
+  assert.equal((await api(acknowledge, owner, "PUT")).status, 404);
+  assert.equal((await api(acknowledge, tokenB, "PUT")).status, 204);
+  assert.equal((await api(acknowledge, tokenB, "PUT")).status, 204);
+  assert.deepEqual(
+    (await (await api(notation + "&status=unread", tokenB)).json()).items,
+    [],
+  );
   assert.equal((await api(comments, tokenA)).status, 403);
   const ownerWorkspaces = (await (await api("me", owner)).json()).workspaces;
   assert.equal(
@@ -2813,6 +2899,8 @@ test("NOTE-03/06 · grants, scoped reads, comments and immediate revocation", as
   assert.equal((await share("workspace", 1)).status, 200);
   assert.equal((await api(path, tokenA)).status, 403);
   assert.equal((await share("private", 2)).status, 200);
+  assert.equal((await api(acknowledge, tokenB, "PUT")).status, 404);
+  assert.deepEqual((await (await api(notation, tokenB)).json()).items, []);
   assert.equal((await api(comments, tokenB)).status, 404);
   assert.equal((await post(tokenB, message, key)).status, 404);
   assert.equal((await api(path + "/export", tokenB)).status, 404);
@@ -2921,6 +3009,11 @@ test("ADM-04 / AUTH-08 / NOTE-03 · authorized workspace team updates control li
       403,
     );
     const project = options.projects[0].id;
+    const candidateName = (
+      await client.query("SELECT name FROM identities WHERE id=$1", [userB])
+    ).rows[0].name;
+    const mentions =
+      path + "/comments/mention-options?q=" + encodeURIComponent(candidateName);
     let revision = 0;
     for (const [scope, id, table, column] of [
       ["team", team, "workspace_team_members", "team_id"],
@@ -2934,6 +3027,7 @@ test("ADM-04 / AUTH-08 / NOTE-03 · authorized workspace team updates control li
       assert.equal(result.status, 200);
       revision++;
       assert.equal((await api(path, tokenB)).status, 404);
+      assert.deepEqual((await (await api(mentions, owner)).json()).items, []);
       if (scope === "team")
         assert.equal((await roster([uid, userB], 1)).status, 200);
       else
@@ -2946,6 +3040,11 @@ test("ADM-04 / AUTH-08 / NOTE-03 · authorized workspace team updates control li
           [wid, id, userB],
         );
       assert.equal((await api(path + "/export", tokenB)).status, 200);
+      assert.ok(
+        (await (await api(mentions, owner)).json()).items.some(
+          ({ id }) => id === userB,
+        ),
+      );
       await admin.query(
         "UPDATE memberships SET active=false WHERE workspace_id=$1 AND user_id=$2",
         [wid, uid],
@@ -2966,6 +3065,7 @@ test("ADM-04 / AUTH-08 / NOTE-03 · authorized workspace team updates control li
           [wid, id, userB],
         );
       assert.equal((await api(path + "/export", tokenB)).status, 404);
+      assert.deepEqual((await (await api(mentions, owner)).json()).items, []);
     }
     assert.deepEqual(
       (
@@ -3580,6 +3680,208 @@ test("FILE-01–07 · folders enforce scope, recover versions, index text and sh
   );
   assert.equal((await save("personal", "read", 4)).status, 200);
   assert.equal((await save("workspace", "edit", 3)).status, 409);
+
+  const markdownId = randomUUID();
+  const markdown = files + "/" + markdownId;
+  const markdownBody = (text) => ({
+    filename: "guide.md",
+    data: Buffer.from(text).toString("base64"),
+  });
+  assert.equal(
+    (await api(markdown, token, "PUT", markdownBody("bad\0text"))).status,
+    400,
+  );
+  assert.equal(
+    (await api(markdown, token, "PUT", { filename: "guide.md", data: "/w==" }))
+      .status,
+    400,
+  );
+  const plainText = "# Indigo persimmon\n\nSynthetic Markdown content";
+  assert.equal(
+    (await api(markdown, token, "PUT", markdownBody(plainText))).status,
+    200,
+  );
+  const downloaded = await api(markdown, token);
+  assert.match(downloaded.headers.get("content-disposition"), /^attachment/);
+  assert.equal(await downloaded.text(), plainText);
+  assert.deepEqual(await globalSearch(token, first.id, "indigo persimmon"), [
+    markdownId,
+  ]);
+  assert.deepEqual(
+    await globalSearch(tokenB, first.id, "indigo persimmon"),
+    [],
+  );
+  assert.deepEqual(
+    await globalSearch(token, second.id, "indigo persimmon"),
+    [],
+  );
+  assert.equal((await save("workspace", "read", 5)).status, 200);
+  assert.deepEqual(await globalSearch(tokenB, first.id, "indigo persimmon"), [
+    markdownId,
+  ]);
+  assert.equal(
+    (
+      await api(markdown + "/content", token, "PATCH", {
+        ...markdownBody("# Amber quince"),
+        revision: 1,
+        upload_id: randomUUID(),
+      })
+    ).status,
+    200,
+  );
+  assert.deepEqual(
+    await globalSearch(tokenB, first.id, "indigo persimmon"),
+    [],
+  );
+  assert.deepEqual(await globalSearch(tokenB, first.id, "amber quince"), [
+    markdownId,
+  ]);
+  assert.equal((await save("personal", "read", 6)).status, 200);
+  assert.deepEqual(await globalSearch(tokenB, first.id, "amber quince"), []);
+});
+test("FILE-06 · external downloads bind the capability to current access and publication", async () => {
+  if (!process.env.S3_ENDPOINT) return;
+  let token = await signup();
+  const {
+    workspaces: [first, other],
+    account_id: issuer,
+  } = await (await api("me", token)).json();
+  const folderId = randomUUID();
+  const fileId = randomUUID();
+  const folder = `workspaces/${first.id}/storage/folders/${folderId}`;
+  const file = folder + "/files/" + fileId;
+  const links = file + "/external-links";
+  const save = (scope, revision) =>
+    api(folder, token, "PUT", {
+      name: "Synthetic share folder",
+      scope,
+      revision,
+      access_mode: scope === "personal" ? "read" : "edit",
+    });
+  const content = (text) => ({
+    filename: "guide.txt",
+    data: Buffer.from(text).toString("base64"),
+  });
+  const issue = (id = randomUUID(), actor = token) =>
+    api(links + "/" + id, actor, "PUT", { minutes: 45 });
+  const revoke = (id) => api(links + "/" + id, token, "DELETE");
+  const redeem = (url, workspace = first.id, from = origin) =>
+    api(
+      "storage/shared-download",
+      null,
+      "POST",
+      { workspace, token: url.split(".").at(-1) },
+      from,
+    );
+  async function createLink(id) {
+    const response = await issue(id);
+    const body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.match(body.url, /^\/condivisione-file#/);
+    return body;
+  }
+  await client.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [first.id, userB],
+  );
+  assert.equal((await save("workspace", 0)).status, 200);
+  assert.equal(
+    (await api(file, token, "PUT", content("Original shared bytes"))).status,
+    200,
+  );
+  assert.equal((await issue()).status, 404);
+  const credentials = JSON.parse(
+    await readFile(join(directory, "database.json"), "utf8"),
+  );
+  const owner = new pg.Client({
+    host: "127.0.0.1",
+    port: 24318,
+    database: "postgres",
+    user: "local_owner",
+    password: credentials.admin,
+  });
+  await owner.connect();
+  try {
+    await owner.query(
+      "INSERT INTO workspace_external_storage(workspace_id) VALUES($1)",
+      [first.id],
+    );
+    assert.equal((await issue(randomUUID(), tokenB)).status, 404);
+    await owner.query(
+      "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+      [issuer],
+    );
+    assert.equal((await issue()).status, 428);
+    const confirmed = await api("auth/local/confirm", token, "POST");
+    assert.equal(confirmed.status, 204);
+    token = confirmed.headers.get("set-cookie").split(";")[0];
+    const id = randomUUID();
+    const [left, right] = await Promise.all([issue(id), issue(id)]);
+    const results = await Promise.all([left.json(), right.json()]);
+    assert.deepEqual([left.status, right.status], [200, 200]);
+    assert.equal(results.filter(({ url }) => url).length, 1);
+    const { url } = results.find(({ url }) => url);
+    const download = await redeem(url);
+    assert.equal(download.status, 200);
+    assert.equal(await download.text(), "Original shared bytes");
+    assert.equal(download.headers.get("cache-control"), "private, no-store");
+    assert.equal((await redeem(url, other.id)).status, 404);
+    assert.equal(
+      (await redeem(url, first.id, "http://127.0.0.1:29999")).status,
+      403,
+    );
+    assert.deepEqual(
+      (await (await api(links, token)).json()).items.map(({ id }) => id),
+      [id],
+    );
+    await assert.rejects(
+      client.query("SELECT token_digest FROM storage_external_links"),
+      { code: "42501" },
+    );
+    assert.equal((await revoke(id)).status, 204);
+    assert.equal((await revoke(id)).status, 204);
+    assert.equal((await redeem(url)).status, 404);
+
+    const replaced = await createLink();
+    assert.equal(
+      (
+        await api(file + "/content", token, "PATCH", {
+          ...content("Replacement shared bytes"),
+          revision: 1,
+          upload_id: randomUUID(),
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await redeem(replaced.url)).status, 404);
+    const trashed = await createLink();
+    assert.equal((await api(file, token, "DELETE")).status, 200);
+    assert.equal((await redeem(trashed.url)).status, 404);
+    assert.equal((await api(file + "/restore", token, "POST")).status, 201);
+    assert.equal((await redeem(trashed.url)).status, 404);
+    const expired = await createLink();
+    await owner.query(
+      "UPDATE storage_external_links SET issued_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' WHERE workspace_id=$1 AND id=$2",
+      [first.id, expired.id],
+    );
+    assert.equal((await redeem(expired.url)).status, 404);
+    const withdrawn = await createLink();
+    await owner.query(
+      "DELETE FROM workspace_external_storage WHERE workspace_id=$1",
+      [first.id],
+    );
+    await owner.query(
+      "INSERT INTO workspace_external_storage(workspace_id) VALUES($1)",
+      [first.id],
+    );
+    assert.equal((await redeem(withdrawn.url)).status, 404);
+    const scope = await createLink();
+    assert.equal((await save("personal", 1)).status, 200);
+    assert.equal((await redeem(scope.url)).status, 404);
+    assert.equal((await issue()).status, 404);
+  } finally {
+    await owner.end();
+  }
 });
 test("FILE-05 · delegated retention worker rechecks holds and resumes after interrupted storage deletion", async () => {
   const token = await signup();
@@ -5913,6 +6215,38 @@ test("DASH-03 / §5.12 P0 · metrics follow current workload, civil dates and st
     scheduled: 0,
     estimated_minutes: "0",
   });
+  const grouped = await api(report + "&group=day", owner);
+  assert.equal(grouped.status, 200);
+  const { daily, ...groupedTotals } = await grouped.json();
+  assert.deepEqual(groupedTotals, totals);
+  assert.equal(daily[0].day, dueFrom);
+  assert.equal(daily.at(-1).day, dueThrough);
+  assert.equal(
+    daily.length,
+    (Date.parse(dueThrough) - Date.parse(dueFrom)) / 86400000 + 1,
+  );
+  for (const field of ["created", "completed", "scheduled"])
+    assert.equal(
+      daily.reduce((sum, day) => sum + day[field], 0),
+      totals[field],
+    );
+  assert.equal(
+    daily.reduce((sum, day) => sum + BigInt(day.estimated_minutes), 0n),
+    BigInt(totals.estimated_minutes),
+  );
+  const peerDaily = (await (await api(report + "&group=day", peer)).json())
+    .daily;
+  assert.equal(peerDaily.length, daily.length);
+  assert.ok(
+    peerDaily.every(
+      (day) =>
+        !day.created &&
+        !day.completed &&
+        !day.scheduled &&
+        day.estimated_minutes === "0",
+    ),
+  );
+  assert.equal((await api(report + "&group=month", owner)).status, 400);
   assert.equal(
     (await api(`${report}&team=${randomUUID()}`, owner)).status,
     404,

@@ -7,6 +7,7 @@ import type { Request, Response, NextFunction } from "express";
 import { IdentityController, local, origin } from "./identity.js";
 import { DashboardController } from "./dashboard.js";
 import { ProjectsController } from "./projects.js";
+import { ProjectPlanningController } from "./project-planning.js";
 import { CollaborationController } from "./collaboration.js";
 import { NoteSharingController } from "./note-sharing.js";
 import { WorkspaceTeamsController } from "./workspace-teams.js";
@@ -24,6 +25,7 @@ import { StorageQuotaController } from "./storage-quota.js";
 import {
   ExpenseReceiptsController,
   FolderFilesController,
+  SharedFileDownloadController,
   AttachmentController,
   TaskFilesController,
 } from "./attachments.js";
@@ -38,6 +40,7 @@ import { TaskLinksController } from "./task-links.js";
 import { TaskRelationshipsController } from "./task-relationships.js";
 import { TaskWorkLogsController } from "./task-work-logs.js";
 import { DraftTemplatesController } from "./draft-templates.js";
+import { TaskWorkflowController } from "./task-workflows.js";
 import { NotificationsController } from "./notifications.js";
 import { SearchController } from "./search.js";
 import { OperationalHealthController } from "./operational-health.js";
@@ -46,6 +49,10 @@ import {
   vaultIdentityPath,
 } from "./vault-identity-context.js";
 import { PlatformWorkspacesController } from "./platform-workspaces.js";
+import {
+  ServiceWorkspaceStatusController,
+  WorkspaceServiceCredentialsController,
+} from "./workspace-service-credentials.js";
 import { PlatformOwnershipController } from "./platform-ownership.js";
 import { PlatformDelegationsController } from "./platform-delegations.js";
 import { PlatformOverviewController } from "./platform-overview.js";
@@ -70,6 +77,8 @@ import { pool } from "./database.js";
     OperationalHealthController,
     VaultIdentityContextController,
     PlatformWorkspacesController,
+    WorkspaceServiceCredentialsController,
+    ServiceWorkspaceStatusController,
     PlatformOwnershipController,
     PlatformDelegationsController,
     PlatformOverviewController,
@@ -82,10 +91,12 @@ import { pool } from "./database.js";
     PlatformOffboardingDelegationsController,
     DashboardController,
     ProjectsController,
+    ProjectPlanningController,
     TaskLinksController,
     TaskRelationshipsController,
     TaskWorkLogsController,
     DraftTemplatesController,
+    TaskWorkflowController,
     TaskCommentsController,
     NoteCommentsController,
     TaskFilesController,
@@ -101,6 +112,7 @@ import { pool } from "./database.js";
     ExpenseReceiptsController,
     AttachmentController,
     FolderFilesController,
+    SharedFileDownloadController,
     StorageFoldersController,
     StorageUsageController,
     StorageQuotaController,
@@ -144,7 +156,14 @@ app.setGlobalPrefix("api/v1", {
   ],
 });
 app.use((req: Request, res: Response, next: NextFunction) => {
+  // API responses are data or downloads, never documents to render.
   res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  res.setHeader("X-Content-Type-Options", "nosniff");
   const providerLogout =
     req.method === "POST" &&
     req.path === providerLogoutPath &&

@@ -14,6 +14,12 @@ export interface Project {
   color: string;
   total: number;
   completed: number;
+  code: string;
+  status: keyof typeof projectStatusLabels;
+  starts_on: string | null;
+  ends_on: string | null;
+  workspace_team: { id: string; name: string } | null;
+  visible_progress: { total: number; completed: number } | null;
 }
 export const projectStatusLabels = {
   planned: "Pianificato",
@@ -46,6 +52,19 @@ export const statusLabels = {
   cancelled: "Annullata",
 } as const;
 export type TaskStatus = keyof typeof statusLabels;
+export interface TaskWorkflow {
+  revision: number;
+  blocked_transitions: string[];
+  can_manage: boolean;
+}
+
+export function taskTransitionAllowed(
+  workflow: TaskWorkflow | undefined,
+  from: TaskStatus,
+  to: TaskStatus,
+) {
+  return !workflow?.blocked_transitions.includes(from + ":" + to);
+}
 export type TaskFilter = "Aperte" | "Completate" | "In scadenza" | "Tutte";
 export const priorities = ["Urgente", "Alta", "Media", "Bassa"] as const;
 export interface Task {
@@ -198,9 +217,15 @@ export const dashboardWidgetLabels = {
 };
 export type DashboardWidget = keyof typeof dashboardWidgetLabels;
 export type DashboardLayout = { widgets: DashboardWidget[]; revision: number };
+export type WorkspaceBranding = {
+  palette: "iris" | "blue" | "teal" | null;
+  monogram: string | null;
+};
 
 export interface Overview {
   layout: DashboardLayout;
+  branding?: WorkspaceBranding;
+  taskWorkflow?: TaskWorkflow;
   meetingsAvailable?: true;
   canScheduleMeeting?: true;
   metrics: {

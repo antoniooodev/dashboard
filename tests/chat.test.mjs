@@ -419,6 +419,179 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
     },
   );
 
+  await t.test(
+    "§5.9 · private channels audit live roster changes and protect conversation history",
+    async () => {
+      const channelOwner = await signIn();
+      await admin.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+        [w, channelOwner.id],
+      );
+      await admin.query(
+        "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+        [channelOwner.id],
+      );
+      const id = randomUUID();
+      const initial = {
+        id,
+        title: "Synthetic private channel",
+        members: [peer.id],
+        is_channel: true,
+      };
+      const create = () => chat("/threads", channelOwner, "POST", initial);
+      assert.equal((await create()).status, 428);
+      const confirmed = await api("auth/local/confirm", channelOwner, "POST");
+      assert.equal(confirmed.status, 204);
+      channelOwner.cookie = confirmed.headers.get("set-cookie").split(";")[0];
+      const creation = await Promise.all([create(), create()]);
+      assert.deepEqual(
+        creation.map(({ status }) => status),
+        [201, 201],
+      );
+      const channel = "/threads/" + id;
+      const members = channel + "/channel-members";
+      const update = (member, present, revision, actor = channelOwner) =>
+        chat(members + "/" + member, actor, "PUT", { present, revision });
+      const overview = await (await chat(channel, channelOwner)).json();
+      assert.equal(overview.thread.is_channel, true);
+      assert.equal(overview.thread.can_manage_channel, true);
+      assert.equal(
+        (await (await chat(channel, peer)).json()).thread.can_manage_channel,
+        false,
+      );
+      assert.equal((await chat(channel, uninvited)).status, 404);
+      assert.equal((await chat(channel, otherTenant)).status, 403);
+      assert.equal((await chat(members, peer)).status, 404);
+      assert.equal((await update(uninvited.id, true, 0, peer)).status, 404);
+      assert.equal((await update(otherTenant.id, true, 0)).status, 404);
+      const message = {
+        id: randomUUID(),
+        body: "Synthetic private channel history",
+      };
+      assert.equal(
+        (await chat(channel + "/messages", channelOwner, "POST", message))
+          .status,
+        201,
+      );
+      const additions = await Promise.all([
+        update(uninvited.id, true, 0),
+        update(uninvited.id, true, 0),
+      ]);
+      assert.deepEqual(
+        additions.map(({ status }) => status),
+        [200, 200],
+      );
+      assert.equal(
+        (await (await chat(channel, uninvited)).json()).messages[0].body,
+        message.body,
+      );
+      const flagged = {
+        id: randomUUID(),
+        body: "Synthetic channel moderation fixture",
+        mentions: [peer.id],
+      };
+      const sendFlagged = () =>
+        chat(channel + "/messages", channelOwner, "POST", flagged);
+      assert.deepEqual(await (await sendFlagged()).json(), { seq: 2 });
+      const reaction = { seq: 2, code: "like", enabled: true };
+      assert.equal(
+        (await chat(channel + "/reactions", peer, "PUT", reaction)).status,
+        200,
+      );
+      const { items: beforeModeration } = await (await api(inbox, peer)).json();
+      const notice = beforeModeration.find(
+        ({ resource_id, message_sequence }) =>
+          resource_id === id && message_sequence === 2,
+      );
+      assert.ok(notice);
+      assert.equal(
+        (await (await search(peer, flagged.body)).json()).items.length,
+        1,
+      );
+      const moderate = (actor = channelOwner, sequence = 2) =>
+        chat(channel + "/messages/" + sequence + "/moderation", actor, "PUT");
+      assert.equal((await moderate(peer)).status, 404);
+      assert.equal((await moderate(otherTenant)).status, 403);
+      assert.equal((await moderate(channelOwner, 31)).status, 404);
+      assert.equal((await moderate(channelOwner, 0)).status, 400);
+      await admin.query(
+        "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+        [channelOwner.id],
+      );
+      assert.equal((await moderate()).status, 428);
+      const refreshed = await api("auth/local/confirm", channelOwner, "POST");
+      assert.equal(refreshed.status, 204);
+      channelOwner.cookie = refreshed.headers.get("set-cookie").split(";")[0];
+      assert.deepEqual(
+        (await Promise.all([moderate(), moderate()])).map(
+          ({ status }) => status,
+        ),
+        [204, 204],
+      );
+      assert.deepEqual(await (await sendFlagged()).json(), { seq: 2 });
+      for (const actor of [channelOwner, peer, uninvited]) {
+        const moderated = await (await chat(channel, actor)).json();
+        assert.equal(moderated.thread.moderation_revision, 1);
+        assert.equal(moderated.messages[0].seq, 2);
+        assert.equal(moderated.messages[0].removed, true);
+        assert.equal(moderated.messages[0].body, "");
+        assert.equal(moderated.messages[0].reactions, undefined);
+        assert.deepEqual(
+          (await (await search(actor, flagged.body)).json()).items,
+          [],
+        );
+      }
+      const { items: afterModeration } = await (await api(inbox, peer)).json();
+      assert.ok(
+        !afterModeration.some(({ id: noticeId }) => noticeId === notice.id),
+      );
+      assert.equal(
+        (
+          await api(
+            "me/notifications/chat/" + notice.id + "/read?workspace=" + w,
+            peer,
+            "PUT",
+          )
+        ).status,
+        404,
+      );
+      assert.equal(
+        (await chat(channel + "/reactions", peer, "PUT", reaction)).status,
+        404,
+      );
+      assert.deepEqual(
+        (
+          await admin.query(
+            "SELECT moderated_by,moderated_at IS NOT NULL AS audited FROM chat_messages WHERE workspace_id=$1 AND thread_id=$2 AND seq=2",
+            [w, id],
+          )
+        ).rows,
+        [{ moderated_by: channelOwner.id, audited: true }],
+      );
+      assert.equal((await update(peer.id, false, 0)).status, 409);
+      assert.equal((await update(peer.id, false, 1)).status, 200);
+      assert.equal((await chat(channel, peer)).status, 404);
+      assert.deepEqual(
+        (await (await search(peer, message.body)).json()).items,
+        [],
+      );
+      assert.equal(
+        (await chat(channel + "/membership", channelOwner, "DELETE")).status,
+        409,
+      );
+      assert.equal(
+        (await chat(channel + "/membership", uninvited, "DELETE")).status,
+        204,
+      );
+      assert.equal((await chat(channel, uninvited)).status, 404);
+      const roster = await (await chat(members, channelOwner)).json();
+      assert.deepEqual(roster, { revision: 3, items: [] });
+      await assert.rejects(
+        chatLogin.query("SELECT * FROM chat_channel_membership_events"),
+        { code: "42501" },
+      );
+    },
+  );
   const group = await chat("/threads", owner, "POST", {
     id: randomUUID(),
     title: "Gruppo di prova",
@@ -426,6 +599,86 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
   });
   assert.equal(group.status, 201);
   const groupPath = "/threads/" + (await group.json()).id;
+  await t.test(
+    "§5.9 · Chat mentions stay receipt-bound and visible only to current recipients",
+    async () => {
+      const {
+        rows: [{ name }],
+      } = await admin.query("SELECT name FROM identities WHERE id=$1", [
+        peer.id,
+      ]);
+      const options =
+        groupPath + "/mention-options?q=" + encodeURIComponent(name);
+      const visible = await chat(options, owner);
+      assert.equal(visible.status, 200);
+      const { items } = await visible.json();
+      assert.ok(items.some(({ id }) => id === peer.id));
+      assert.ok(
+        !items.some(({ id }) => id === owner.id || id === otherTenant.id),
+      );
+      assert.equal((await chat(options, otherTenant)).status, 403);
+      const send = (payload) =>
+        chat(groupPath + "/messages", owner, "POST", payload);
+      const id = randomUUID();
+      assert.equal(
+        (
+          await send({
+            id,
+            body: "Synthetic mention",
+            mentions: [otherTenant.id],
+          })
+        ).status,
+        400,
+      );
+      const recipients = [peer.id, uninvited.id];
+      const command = { id, body: "Synthetic mention", mentions: recipients };
+      const results = await Promise.all([
+        send(command),
+        send({ ...command, mentions: [...recipients].reverse() }),
+      ]);
+      assert.deepEqual(
+        results.map(({ status }) => status),
+        [201, 201],
+      );
+      assert.deepEqual(
+        await Promise.all(results.map((response) => response.json())),
+        [{ seq: 1 }, { seq: 1 }],
+      );
+      assert.equal(
+        (await send({ ...command, mentions: [peer.id] })).status,
+        409,
+      );
+      assert.equal(
+        (await send({ id: randomUUID(), body: "Later message" })).status,
+        201,
+      );
+      const mentions = async (actor) =>
+        (await (await api(inbox, actor)).json()).items.filter(
+          ({ kind }) => kind === "chat_mention",
+        );
+      const [mention] = await mentions(peer);
+      assert.equal(mention.resource_id, groupPath.split("/").at(-1));
+      assert.equal(mention.message_sequence, 1);
+      assert.equal(mention.is_read, false);
+      assert.deepEqual(await mentions(owner), []);
+      assert.equal(
+        (
+          await api(
+            "me/notifications/chat/" + mention.id + "/read?workspace=" + w,
+            peer,
+            "PUT",
+          )
+        ).status,
+        204,
+      );
+      assert.equal((await mentions(peer))[0].is_read, true);
+      assert.equal((await mentions(uninvited)).length, 1);
+      await assert.rejects(
+        chatLogin.query("SELECT * FROM chat_message_mentions"),
+        { code: "42501" },
+      );
+    },
+  );
   assert.equal(
     (await chat(groupPath + "/membership", uninvited, "DELETE")).status,
     204,
@@ -435,6 +688,11 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
     204,
   );
   assert.equal((await chat(groupPath, uninvited)).status, 404);
+  assert.ok(
+    !(await (await api(inbox, uninvited)).json()).items.some(
+      ({ kind }) => kind === "chat_mention",
+    ),
+  );
 
   await admin.query(
     "UPDATE memberships SET active=false,revoked_at=now() WHERE workspace_id=$1 AND user_id=$2",

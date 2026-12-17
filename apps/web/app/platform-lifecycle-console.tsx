@@ -1,11 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "./icons";
 import { ApiError, request } from "./model";
 import { FreshLogin } from "./project-team";
 import { WorkspaceHoldingAssignment } from "./workspace-holding-assignment";
 import { WorkspaceConfigurationClone } from "./workspace-configuration-clone";
+import { WorkspaceMemberLimit } from "./workspace-member-limit";
+import { WorkspaceBrandingSettings } from "./workspace-branding";
+import { HoldingResourceReport } from "./holding-resource-report";
+import { WorkspaceServiceCredentials } from "./workspace-service-credentials";
 
 const copy = {
   workspace: {
@@ -61,6 +65,8 @@ interface WorkspacePage {
   next: string | null;
   can_create: boolean;
   can_clone?: true;
+  can_manage_member_limits?: true;
+  can_report?: true;
 }
 
 function errorStatus(error: unknown) {
@@ -93,6 +99,8 @@ export function PlatformLifecycleConsole({
   const [editing, setEditing] = useState<Workspace | null>(null);
   const [association, setAssociation] = useState<Workspace | null>(null);
   const [cloning, setCloning] = useState<Workspace | null>(null);
+  const [reporting, setReporting] = useState<Workspace | null>(null);
+  const reportButton = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState({ name: "", state: "draft" as State });
   const [createName, setCreateName] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -321,6 +329,20 @@ export function PlatformLifecycleConsole({
                           Duplica configurazione
                         </button>
                       )}
+                      {data.can_report && workspace.state === "active" && (
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={busy || Boolean(editing || reporting)}
+                          aria-label={"Allocazioni di " + workspace.name}
+                          onClick={(event) => {
+                            reportButton.current = event.currentTarget;
+                            setReporting(workspace);
+                          }}
+                        >
+                          Allocazioni
+                        </button>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -337,6 +359,15 @@ export function PlatformLifecycleConsole({
                   ? "Mostra altri workspace"
                   : "Mostra altre holding"}
               </button>
+            )}
+            {reporting && data.can_report && (
+              <HoldingResourceReport
+                holding={reporting}
+                close={() => {
+                  setReporting(null);
+                  requestAnimationFrame(() => reportButton.current?.focus());
+                }}
+              />
             )}
             {editing && (
               <form
@@ -405,6 +436,21 @@ export function PlatformLifecycleConsole({
                   </button>
                 </fieldset>
               </form>
+            )}
+            {editing && data.can_manage_member_limits && (
+              <WorkspaceMemberLimit key={editing.id} workspace={editing.id} />
+            )}
+            {editing && data.can_manage_member_limits && (
+              <WorkspaceBrandingSettings
+                key={editing.id + "/branding"}
+                workspace={editing.id}
+              />
+            )}
+            {editing?.state === "active" && data.can_manage_member_limits && (
+              <WorkspaceServiceCredentials
+                key={editing.id + "/service-credentials"}
+                workspace={editing.id}
+              />
             )}
             {association && (
               <WorkspaceHoldingAssignment

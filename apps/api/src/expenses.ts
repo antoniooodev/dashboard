@@ -5,6 +5,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  HttpCode,
   HttpException,
   NotFoundException,
   Param,
@@ -171,21 +172,28 @@ function claimQuery<T = unknown>(
   workspace: string,
   query: string,
   parameters: unknown[] | ((storage: boolean) => unknown[]) = [],
+  changeAccess = false,
 ) {
   const token = session(req);
   const tenant = workspace.toLowerCase();
-  return inWorkspace(token, tenant, "finance", async (db, _user, modules) => {
-    const values =
-      typeof parameters === "function"
-        ? parameters(modules.storage)
-        : parameters;
-    const {
-      rows: [{ value }],
-    } = await db
-      .query<{ value: T }>(query, [tenant, digest(token), ...values])
-      .catch(claimError);
-    return value;
-  });
+  return inWorkspace(
+    token,
+    tenant,
+    "finance",
+    async (db, _user, modules) => {
+      const values =
+        typeof parameters === "function"
+          ? parameters(modules.storage)
+          : parameters;
+      const {
+        rows: [{ value }],
+      } = await db
+        .query<{ value: T }>(query, [tenant, digest(token), ...values])
+        .catch(claimError);
+      return value;
+    },
+    { changeAccess },
+  );
 }
 
 function expenseDate(value: unknown) {
@@ -208,8 +216,7 @@ function expenseCurrency(value: unknown) {
   return value;
 }
 
-function draftFields(body: unknown) {
-  const spentOn = expenseDate(field(body, "spent_on", 10));
+export function exactMoney(body: unknown) {
   const currency = expenseCurrency(field(body, "currency", 3));
   const rawAmount = field(body, "amount", 23);
   const match = /^(0|[1-9]\d{0,17})(?:\.(\d{1,4}))?$/.exec(rawAmount);
@@ -222,6 +229,12 @@ function draftFields(body: unknown) {
   const fraction = match[2]?.replace(/0+$/, "");
   if (match[1] === "0" && !fraction) throw new BadRequestException();
   const amount = fraction ? match[1] + "." + fraction : match[1];
+  return { amount, currency };
+}
+
+function draftFields(body: unknown) {
+  const spentOn = expenseDate(field(body, "spent_on", 10));
+  const { amount, currency } = exactMoney(body);
   const category = field(body, "category", 120);
   const description = field(body, "description", 2000);
   if (
@@ -335,6 +348,244 @@ export class ExpensesController {
          THEN jsonb_build_object('receipts_available',$3::boolean) ELSE '{}'::jsonb END AS value
        FROM (SELECT finance_claim_options($1,$2) AS options) claim_policy`,
       (storage) => [storage],
+    );
+  }
+
+  @Get("recurring") listRecurringExpenses(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Query("after", new ParseUUIDPipe({ optional: true })) after?: string,
+  ) {
+    return inWorkspace(session(req), workspace, "finance", async (db, user) => {
+      const { rows } = await db.query(
+        `SELECT id,kind,frequency,first_on,ends_on,next_on,trim_scale(amount)::text AS amount,
+                currency,category,description,stopped_at
+         FROM finance_recurring_expenses WHERE workspace_id=$1 AND owner_id=$2
+           AND ($3::uuid IS NULL OR id>$3) ORDER BY id LIMIT 41`,
+        [workspace, user, after ?? null],
+      );
+      return {
+        items: rows.slice(0, 40),
+        next: rows.length > 40 ? rows[39].id : null,
+      };
+    });
+  }
+
+  @Put("recurring/:id") createRecurringExpense(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body()
+    body:
+      | ({
+          kind?: unknown;
+          frequency?: unknown;
+          first_on?: unknown;
+          ends_on?: unknown;
+        } & Record<string, unknown>)
+      | null,
+  ) {
+    const kind = body?.kind;
+    const frequency = body?.frequency;
+    if (kind !== "expense" && kind !== "subscription")
+      throw new BadRequestException("Invalid recurring expense kind");
+    if (
+      frequency !== "weekly" &&
+      frequency !== "monthly" &&
+      frequency !== "yearly"
+    )
+      throw new BadRequestException("Invalid recurring expense frequency");
+    const first = expenseDate(body?.first_on);
+    const ends = body?.ends_on == null ? null : expenseDate(body.ends_on);
+    if (ends && ends < first)
+      throw new BadRequestException("Invalid recurrence dates");
+    const [, amount, currency, category, description] = draftFields({
+      ...body,
+      spent_on: first,
+    });
+    return inWorkspace(session(req), workspace, "finance", async (db, user) => {
+      const fields = [
+        workspace,
+        id,
+        user,
+        kind,
+        frequency,
+        first,
+        ends,
+        amount,
+        currency,
+        category,
+        description,
+      ];
+      await db.query(
+        `INSERT INTO finance_recurring_expenses(workspace_id,id,owner_id,kind,frequency,first_on,ends_on,next_on,amount,currency,category,description,time_zone)
+         SELECT $1,$2,$3,$4,$5,$6,$7,$6,$8,$9,$10,$11,current_setting('TimeZone')
+         WHERE $6::date BETWEEN current_date AND (current_date+interval '1 year')::date
+         ON CONFLICT(workspace_id,id) DO NOTHING`,
+        fields,
+      );
+      const {
+        rows: [schedule],
+      } = await db.query(
+        `SELECT stopped_at, next_on,
+           ROW(kind,frequency,first_on,ends_on,amount,currency,category,description)
+             IS NOT DISTINCT FROM ROW($4::text,$5::text,$6::date,$7::date,$8::numeric,$9::text,$10::text,$11::text) AS matches
+         FROM finance_recurring_expenses WHERE workspace_id=$1 AND id=$2 AND owner_id=$3`,
+        fields,
+      );
+      if (!schedule)
+        throw new BadRequestException(
+          "Recurring expense unavailable for these dates",
+        );
+      if (!schedule.matches)
+        throw new ConflictException("Recurring expense request conflicts");
+      return { id, next_on: schedule.next_on, stopped_at: schedule.stopped_at };
+    });
+  }
+
+  @Put("recurring/:id/stop")
+  @HttpCode(204)
+  async stopRecurringExpense(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    await inWorkspace(session(req), workspace, "finance", async (db, user) => {
+      const result = await db.query(
+        `UPDATE finance_recurring_expenses SET stopped_at=coalesce(stopped_at,clock_timestamp()),next_on=NULL
+         WHERE workspace_id=$1 AND owner_id=$2 AND id=$3`,
+        [workspace, user, id],
+      );
+      if (!result.rowCount) throw new NotFoundException();
+    });
+  }
+
+  @Get("categories") readCategories(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT read_finance_categories($1,$2) AS value",
+    );
+  }
+
+  @Get("budgets") readBudgets(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Query("month") value: unknown,
+  ) {
+    const month = expenseDate(typeof value === "string" ? value + "-01" : null);
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT read_finance_budgets($1,$2,$3) AS value",
+      [month],
+    );
+  }
+
+  @Get("budgets/enforcement") readBudgetEnforcement(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT finance_budget_enforcement($1,$2) AS value",
+    );
+  }
+
+  @Put("budgets/enforcement") changeBudgetEnforcement(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body() input: { revision?: unknown; enabled?: unknown } | null,
+  ) {
+    const revision = input?.revision;
+    const enabled = input?.enabled;
+    if (
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision >= 2147483647 ||
+      typeof enabled !== "boolean"
+    )
+      throw new BadRequestException("Invalid budget enforcement");
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT change_finance_budget_enforcement($1,$2,$3,$4) AS value",
+      [revision, enabled],
+      true,
+    );
+  }
+
+  @Put("budgets") changeBudget(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body()
+    input: {
+      month?: unknown;
+      cost_center_code?: unknown;
+      currency?: unknown;
+      amount?: unknown;
+      revision?: unknown;
+    } | null,
+  ) {
+    const month = expenseDate(
+      typeof input?.month === "string" ? input.month + "-01" : null,
+    );
+    const center = input?.cost_center_code;
+    const revision = input?.revision;
+    const currency = expenseCurrency(input?.currency);
+    if (
+      typeof center !== "string" ||
+      !/^[A-Z0-9][A-Z0-9_-]{0,31}$/.test(center) ||
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision >= 2147483647
+    )
+      throw new BadRequestException("Invalid finance budget");
+    const amount = input?.amount === null ? null : exactMoney(input).amount;
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT jsonb_build_object('revision',change_finance_budget($1,$2,$3,$4,$5,$6,$7)) AS value",
+      [month, center, currency, revision, amount],
+      true,
+    );
+  }
+
+  @Put("categories") changeCategories(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body() body: { revision?: unknown; categories?: unknown } | null,
+  ) {
+    const revision = body?.revision;
+    const categories = body?.categories;
+    if (
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision >= 2147483647 ||
+      !Array.isArray(categories) ||
+      categories.length > 40 ||
+      categories.some(
+        (name) =>
+          typeof name !== "string" ||
+          !name.trim() ||
+          name.trim().length > 120 ||
+          /[\p{Cc}\p{Surrogate}]/u.test(name),
+      )
+    )
+      throw new BadRequestException("Invalid Finance categories");
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT change_finance_categories($1,$2,$3,$4) AS value",
+      [revision, categories.map((name: string) => name.trim())],
+      true,
     );
   }
 
@@ -582,7 +833,10 @@ export class ExpensesController {
     return claimQuery(
       req,
       workspace,
-      "SELECT change_finance_claim($1,$3,$2,$4,$5,$6,$7) AS value",
+      action === "reimburse"
+        ? `WITH decision AS MATERIALIZED (SELECT change_finance_claim($1,$3,$2,$4,$5,$6,$7))
+           SELECT read_finance_claim($1,$3,$2) AS value FROM decision`
+        : "SELECT change_finance_claim($1,$3,$2,$4,$5,$6,$7) AS value",
       [
         id,
         revision,
@@ -590,6 +844,28 @@ export class ExpensesController {
         typeof rawReason === "string" ? rawReason.trim() || null : null,
         key,
       ],
+    );
+  }
+
+  @Put(":id/claim/reconciliation") reconcileClaim(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() input: unknown,
+  ) {
+    const { body, revision, key } = claimWriteFields(input, req);
+    const paidOn = expenseDate(Reflect.get(body, "paid_on"));
+    const reference = Reflect.get(body, "reference");
+    if (
+      typeof reference !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/.test(reference)
+    )
+      throw new BadRequestException("Invalid payment reference");
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT record_finance_reconciliation($1,$3,$2,$4,$5,$6,$7) AS value",
+      [id, revision, paidOn, reference, key],
     );
   }
 

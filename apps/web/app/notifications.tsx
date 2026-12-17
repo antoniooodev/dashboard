@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { accountEventLabels, ApiError, request } from "./model";
-import { ListFilter } from "lucide-react";
+import { ListFilter } from "./icons";
 import { PropertyChip } from "./composer-ui";
 
 type WorkspaceNotice = {
@@ -21,7 +21,13 @@ type WorkspaceNotice = {
       event_day: null;
       kind: "storage_warning" | "storage_full";
     }
-  | { source: "chat"; event_day: null; kind: "chat_message" }
+  | {
+      source: "chat";
+      event_day: null;
+      kind: "chat_message" | "chat_mention";
+      message_sequence?: number;
+    }
+  | { source: "notes"; event_day: null; kind: "note_mention" }
   | {
       source: "finance";
       event_day: null;
@@ -69,11 +75,14 @@ const labels = {
   storage_warning: "Quota quasi esaurita",
   storage_full: "Quota esaurita",
   chat_message: "Messaggio",
+  chat_mention: "Menzione in Chat",
+  note_mention: "Menzione in una nota",
 };
 
 type NotificationProps = {
   workspace: string;
   chatEnabled: boolean;
+  notesEnabled: boolean;
   zone: string;
   refresh: number;
   expire: () => void;
@@ -159,6 +168,7 @@ export function Notifications(props: NotificationProps) {
               <option value="finance">Rimborsi</option>
               <option value="storage">Spazio</option>
               {props.chatEnabled && <option value="chat">Chat</option>}
+              {props.notesEnabled && <option value="notes">Note</option>}
             </select>
           </PropertyChip>
         )}

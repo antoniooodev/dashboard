@@ -1,4 +1,4 @@
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "./icons";
 
 /**
  * Shared frame for the platform governance routes. The banner keeps the

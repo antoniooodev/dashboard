@@ -3,24 +3,31 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
+  HttpCode,
   NotFoundException,
   PayloadTooLargeException,
   Param,
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
   Req,
   Res,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
+import type { PoolClient } from "pg";
 import { field, reserveCreation, uuid } from "./creation.js";
 import { inWorkspace } from "./database.js";
 import { readProjectExpenseTotals } from "./expenses.js";
 import { session } from "./identity.js";
 import {
+  projectExportLimit,
+  readProjectDetails,
   readProjectOverview,
+  readProjectPrerequisites,
   readProjectTaskPlan,
 } from "./project-overview.js";
 
@@ -111,6 +118,21 @@ function projectWriteError(error: unknown): never {
       throw new ConflictException("Project code already in use");
   }
   throw error;
+}
+
+async function dependencyEditor(
+  db: PoolClient,
+  workspace: string,
+  project: string,
+) {
+  const {
+    rows: [source],
+  } = await db.query(
+    "SELECT project_manager(workspace_id,id) AS can_manage FROM projects WHERE workspace_id=$1 AND id=$2",
+    [workspace, project],
+  );
+  if (!source) throw new NotFoundException();
+  return source.can_manage as boolean;
 }
 
 @Controller("workspaces/:workspace/projects")
@@ -213,19 +235,109 @@ export class ProjectsController {
     @Param("id", ParseUUIDPipe) id: string,
   ) {
     return inWorkspace(session(req), workspace, "projects", async (db) => {
-      const {
-        rows: [result],
-      } = await db.query(
-        `SELECT p.id,p.code,p.name,p.category,p.color,p.description,p.status,p.starts_on,p.ends_on,
-          p.details_version AS version,i.name AS lead_name,coalesce(p.lead_id=app_user_id(),false) AS can_edit,
-          CASE WHEN t.id IS NOT NULL THEN json_build_object('id',t.id,'name',t.name) END AS workspace_team
-         FROM projects p LEFT JOIN identities i ON i.id=p.lead_id
-         LEFT JOIN workspace_teams t ON t.workspace_id=p.workspace_id AND t.id=p.workspace_team_id
-         WHERE p.workspace_id=$1 AND p.id=$2`,
-        [workspace, id],
-      );
+      const result = await readProjectDetails(db, workspace, id);
       if (!result) throw new NotFoundException();
       return result;
+    });
+  }
+
+  @Get(":id/dependencies") dependencies(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) project: string,
+    @Query("after", new ParseUUIDPipe({ optional: true })) after?: string,
+  ) {
+    return inWorkspace(session(req), workspace, "projects", async (db) => {
+      const can_manage = await dependencyEditor(db, workspace, project);
+      const rows = await readProjectPrerequisites(
+        db,
+        workspace,
+        project,
+        21,
+        after,
+      );
+      return {
+        can_manage,
+        items: rows.slice(0, 20),
+        next: rows[20] ? rows[19].id : null,
+      };
+    });
+  }
+
+  @Get(":id/dependency-options") dependencyOptions(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) project: string,
+    @Query("q") query: unknown = "",
+  ) {
+    if (
+      typeof query !== "string" ||
+      query.length > 120 ||
+      /[\0\p{Surrogate}]/u.test(query)
+    )
+      throw new BadRequestException();
+    return inWorkspace(session(req), workspace, "projects", async (db) => {
+      if (!(await dependencyEditor(db, workspace, project)))
+        throw new NotFoundException();
+      const { rows } = await db.query(
+        `SELECT p.id,p.name,p.status FROM projects p
+          WHERE p.workspace_id=$1 AND p.id<>$2
+          AND (strpos(lower(p.name),lower($3))>0 OR strpos(lower(p.code),lower($3))>0)
+          AND NOT EXISTS (SELECT FROM project_dependencies d
+            WHERE d.workspace_id=p.workspace_id AND d.project_id=$2 AND d.prerequisite_id=p.id)
+          ORDER BY lower(p.name),p.id LIMIT 21`,
+        [workspace, project, query.trim()],
+      );
+      return { items: rows.slice(0, 20), more: rows.length > 20 };
+    });
+  }
+
+  @Put(":id/dependencies/:prerequisite")
+  @HttpCode(204)
+  addDependency(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) project: string,
+    @Param("prerequisite", ParseUUIDPipe) prerequisite: string,
+  ) {
+    return this.changeDependency(req, workspace, project, prerequisite, true);
+  }
+
+  @Delete(":id/dependencies/:prerequisite")
+  @HttpCode(204)
+  removeDependency(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) project: string,
+    @Param("prerequisite", ParseUUIDPipe) prerequisite: string,
+  ) {
+    return this.changeDependency(req, workspace, project, prerequisite, false);
+  }
+
+  private changeDependency(
+    req: Request,
+    workspace: string,
+    project: string,
+    prerequisite: string,
+    enabled: boolean,
+  ) {
+    return inWorkspace(session(req), workspace, "projects", async (db) => {
+      try {
+        await db.query("SELECT change_project_dependency($1,$2,$3,$4)", [
+          workspace,
+          project,
+          prerequisite,
+          enabled,
+        ]);
+      } catch (reason) {
+        if (reason instanceof Error && "code" in reason) {
+          if (reason.code === "PT409")
+            throw new ConflictException("Project dependency creates a cycle");
+          if (reason.code === "PT404") throw new NotFoundException();
+          if (reason.code === "42501") throw new ForbiddenException();
+        }
+        throw reason;
+      }
     });
   }
 
@@ -276,6 +388,58 @@ export class ProjectsController {
       "Content-Disposition": `attachment; filename="forma-project-${id.toLowerCase()}-task-plan.csv"`,
     });
     res.send(plan);
+  }
+
+  @Get(":id/report.json") async exportProjectReport(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    const report = await inWorkspace(
+      session(req),
+      workspace,
+      "projects",
+      async (db, user, modules) => {
+        const project = await readProjectDetails(db, workspace, id);
+        const overview =
+          project &&
+          (await readProjectOverview(db, workspace, id, modules, true));
+        if (!overview) throw new NotFoundException();
+        const { resourceCount = 0, ...data } = overview;
+        if (resourceCount > projectExportLimit)
+          throw new PayloadTooLargeException(
+            "Project report exceeds 10000 resources",
+          );
+        const remaining = projectExportLimit - resourceCount;
+        const prerequisites = await readProjectPrerequisites(
+          db,
+          workspace,
+          id,
+          remaining + 1,
+        );
+        if (prerequisites.length > remaining)
+          throw new PayloadTooLargeException(
+            "Project report exceeds 10000 resources",
+          );
+        const totals = modules.finance
+          ? await readProjectExpenseTotals(db, workspace, id, user)
+          : { expenseTotals: [], claimTotals: [] };
+        return {
+          schema_version: 1,
+          project,
+          prerequisites,
+          ...data,
+          ...totals,
+        };
+      },
+      { recordActivity: false },
+    );
+    res.set(
+      "Content-Disposition",
+      `attachment; filename="forma-project-${id.toLowerCase()}.json"`,
+    );
+    res.json(report);
   }
 
   @Put(":id/details") edit(

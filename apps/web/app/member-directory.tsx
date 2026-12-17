@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CircleDot, Shield, UsersRound } from "lucide-react";
+import { CircleDot, Shield, UsersRound } from "./icons";
 import { PropertyChip, SearchField } from "./composer-ui";
 import { ApiError, request, type MembershipStatus } from "./model";
 import { FreshLogin } from "./project-team";

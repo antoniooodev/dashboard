@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { Check, FolderKanban, LayoutGrid, Plus } from "lucide-react";
+import { Check, FolderKanban, LayoutGrid, Plus } from "./icons";
 import { SearchField } from "./composer-ui";
 import { PopoverButton } from "./menu";
 import type { Project } from "./model";
@@ -155,10 +155,19 @@ export function ProjectSwitcher({
           <FolderKanban size={17} />
         </span>
       )}
-      <span className="visually-hidden">
-        {selected
-          ? "Cambia progetto, aperto " + selected.name
-          : "Cambia progetto"}
+      <span className="rail-project-label">
+        <small aria-hidden="true">Progetto</small>
+        {selected ? (
+          <strong>
+            <span className="visually-hidden">Cambia progetto, aperto </span>
+            {selected.name}
+          </strong>
+        ) : (
+          <strong>
+            <span className="visually-hidden">Cambia progetto</span>
+            <span aria-hidden="true">Scegli un progetto</span>
+          </strong>
+        )}
       </span>
     </PopoverButton>
   );

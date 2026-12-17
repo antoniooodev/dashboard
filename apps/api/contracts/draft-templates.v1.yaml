@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Forma personal draft templates
-  version: 1.1.0
-  description: Private task, project and note draft templates under TASK-08, PROJ-06 and NOTE-06.
+  title: Forma draft templates
+  version: 1.2.0
+  description: Personal draft templates and workspace task and project catalogs under TASK-08, PROJ-06 and NOTE-06.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
 paths:
@@ -22,6 +22,99 @@ paths:
                 maxItems: 50
                 items: { $ref: "#/components/schemas/Template" }
         "403": { description: The workspace or module is unavailable. }
+  /workspaces/{workspace}/templates/{kind}/shared:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/SharedKind"
+    get:
+      operationId: listWorkspaceDraftTemplates
+      description: Lists published template names for the current workspace and enabled module. Resolves publication authority for the active member.
+      responses:
+        "200":
+          description: The published catalog and its current publication capability.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, can_publish]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                  can_publish: { type: boolean }
+        "403": { description: The workspace or module is unavailable. }
+  /workspaces/{workspace}/templates/{kind}/shared/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/SharedKind"
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: readWorkspaceDraftTemplate
+      description: Resolves the latest publication state before applying a workspace template.
+      responses:
+        "200":
+          description: The currently published template and its allowlisted fields.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Template" }
+        "403": { description: The workspace or module is unavailable. }
+        "404":
+          { description: No current publication matches the requested model. }
+    put:
+      operationId: publishWorkspaceDraftTemplate
+      description: Publishes explicit draft fields with a current delegation for the exact module and recent MFA. The published definition is immutable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, fields]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 160 }
+                fields: { type: object }
+      responses:
+        "200":
+          description: Published ID. An identical retry by the same publisher returns the same ID while the publication is active.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+        "400": { description: Invalid template definition. }
+        "403":
+          {
+            description: The workspace,
+            module or current publication authority is unavailable.,
+          }
+        "409":
+          {
+            description: Conflicting ID,
+            duplicate name or catalog capacity reached.,
+          }
+        "428": { description: Recent multifactor authentication required. }
+    delete:
+      operationId: revokeWorkspaceDraftTemplate
+      description: Revokes the published template and erases its name and fields. The publication record retains the identifier and the two actors for retry and audit.
+      responses:
+        "204": { description: The publication is absent or revoked. }
+        "403":
+          {
+            description: The workspace,
+            module or current publication authority is unavailable.,
+          }
+        "428": { description: Recent multifactor authentication required. }
   /workspaces/{workspace}/templates/{kind}/{id}:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -83,6 +176,11 @@ components:
       in: path
       required: true
       schema: { type: string, enum: [task, project, note] }
+    SharedKind:
+      name: kind
+      in: path
+      required: true
+      schema: { type: string, enum: [task, project] }
   schemas:
     Template:
       type: object

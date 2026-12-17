@@ -1,5 +1,12 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowRight,
   Bell,
@@ -8,23 +15,24 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronsUpDown,
   Compass,
   DatabaseBackup,
+  FileClock,
+  Files,
+  Flag,
   FolderClosed,
   FolderKanban,
   Layers3,
   LayoutDashboard,
   ListChecks,
-  LockKeyhole,
   LoaderCircle,
+  LockKeyhole,
   LogOut,
   Menu,
   MessageCircle,
   Moon,
   NotebookPen,
-  Files,
-  FileClock,
-  Flag,
   Plus,
   Receipt,
   Search,
@@ -34,9 +42,10 @@ import {
   Users,
   Video,
   X,
-} from "lucide-react";
+} from "./icons";
 import { MenuButton, MenuItem } from "./menu";
 import { ProjectSwitcher } from "./project-switcher";
+import { Brand } from "./logo";
 import { PropertyChip } from "./composer-ui";
 import {
   ComposerTabs,
@@ -60,6 +69,7 @@ import { Notifications } from "./notifications";
 import { EventReminders } from "./event-reminders";
 import { DeadlineCalendar } from "./deadline-calendar";
 import { TaskViews } from "./task-views";
+import { TaskWorkflowSettings } from "./task-workflow";
 import { ProjectTeam, FreshLogin } from "./project-team";
 import { TaskHistory } from "./task-history";
 import { TaskTabs } from "./task-tabs";
@@ -73,6 +83,7 @@ import {
 } from "./task-details-fields";
 import { TaskConversation } from "./task-conversation";
 import { ProjectDetails, ProjectForm } from "./project-details";
+import { ProjectPortfolio } from "./project-portfolio";
 import { StorageLibrary } from "./storage-library";
 import { Expenses } from "./expenses";
 import { createNotePage, NotePages } from "./note-pages";
@@ -96,7 +107,9 @@ import {
   scheduleLabel,
   isOpenTask,
   priorities,
+  projectStatusLabels,
   statusLabels,
+  taskTransitionAllowed,
   request,
   type Profile,
   type Overview,
@@ -156,11 +169,15 @@ const createEntries: Record<
   },
 };
 /** Rail labels: the full page name stays the accessible name. */
-const railLabels: Partial<Record<(typeof pages)[number][0], string>> = {
-  Panoramica: "Home",
-  "Le mie attività": "Attività",
-};
 type Page = (typeof pages)[number][0];
+const pageIcons = new Map(pages);
+/** Sidebar sections. Each page appears only when its module is available. */
+const navGroups: readonly (readonly [string | null, readonly Page[]])[] = [
+  [null, ["Panoramica"]],
+  ["Lavoro", ["Le mie attività", "Agenda", "Riunioni", "Progetti"]],
+  ["Collabora", ["Chat", "Note", "File"]],
+  ["Amministrazione", ["Spese"]],
+];
 type Modal =
   | "notifications"
   | "memberDirectory"
@@ -229,14 +246,37 @@ function Overlay({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const leaving = useRef<number | undefined>(undefined);
   useEffect(() => {
     const d = ref.current;
     d?.showModal();
     // showModal() focuses the first control; React's autoFocus ran earlier
     // while the dialog was closed, so restore it for marked fields.
     d?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-    return () => d?.close();
+    return () => {
+      window.clearTimeout(leaving.current);
+      d?.close();
+    };
   }, []);
+  // Escape, the close button and a backdrop click play the exit before the
+  // owner unmounts the dialog. Closes requested by the owner stay immediate.
+  const dismiss = () => {
+    const d = ref.current;
+    if (!d || leaving.current !== undefined) return;
+    d.dataset.state = "closing";
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    leaving.current = window.setTimeout(
+      () => {
+        // An owner that keeps the dialog mounted gets it back in its open state.
+        leaving.current = undefined;
+        delete d.dataset.state;
+        close();
+      },
+      reduced ? 0 : 160,
+    );
+  };
   return (
     <dialog
       aria-label={title}
@@ -251,7 +291,10 @@ function Overlay({
           .join(" ") || undefined
       }
       ref={ref}
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault();
+        dismiss();
+      }}
       onInput={onInput}
       onKeyDown={(event) => {
         // Composer: ⌘↵ or Ctrl+Enter submits from any field.
@@ -263,7 +306,7 @@ function Overlay({
         form.requestSubmit();
       }}
       onClick={(e) => {
-        if (e.target === ref.current) close();
+        if (e.target === ref.current) dismiss();
       }}
     >
       <div className="dialog-inner">
@@ -277,7 +320,7 @@ function Overlay({
           {header}
           <button
             className="icon-btn"
-            onClick={close}
+            onClick={dismiss}
             lang={titleLanguage}
             aria-label={titleLanguage === "en" ? "Close" : "Chiudi"}
           >
@@ -435,6 +478,28 @@ export default function Dashboard() {
   }, []);
   const accountButton = useRef<HTMLButtonElement>(null);
   const accountPanel = useRef<HTMLDivElement>(null);
+  // The selection highlight slides to the current page in the sidebar.
+  const navigation = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const list = navigation.current;
+    if (!list) return;
+    const place = () => {
+      const current = list.querySelector<HTMLElement>(
+        'button[aria-current="page"]',
+      );
+      if (!current) {
+        delete list.dataset.indicator;
+        return;
+      }
+      list.style.setProperty("--nav-y", current.offsetTop + "px");
+      list.style.setProperty("--nav-h", current.offsetHeight + "px");
+      list.dataset.indicator = "";
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [page, data, auth]);
   useEffect(() => {
     if (!account) return;
     function outside(event: PointerEvent) {
@@ -753,6 +818,14 @@ export default function Dashboard() {
         setRefresh((r) => r + 1);
       } else if (
         e instanceof ApiError &&
+        e.status === 422 &&
+        method === "PATCH" &&
+        route.startsWith("tasks/")
+      ) {
+        setError("Il flusso di lavoro attuale non consente questo passaggio.");
+        setRefresh((r) => r + 1);
+      } else if (
+        e instanceof ApiError &&
         e.status === 404 &&
         route === "projects"
       ) {
@@ -818,12 +891,7 @@ export default function Dashboard() {
   if (auth !== "ready")
     return (
       <main className="entry">
-        <div className="brand">
-          <b>
-            <Layers3 />
-          </b>
-          forma<span>.</span>
-        </div>
+        <Brand />
         {auth === "loading" ? (
           <p role="status">
             <LoaderCircle className="spin" /> Apertura workspace…
@@ -862,6 +930,25 @@ export default function Dashboard() {
   const profileLanguage = profile?.language ?? "it";
   const profileTitle =
     profileLanguage === "en" ? "Personal profile" : "Profilo personale";
+  const pageAvailable = (title: Page) =>
+    title === "Panoramica" ||
+    Boolean(
+      title === "File"
+        ? data?.modules.storage
+        : title === "Note"
+          ? data?.modules.notes
+          : title === "Spese"
+            ? data?.modules.finance
+            : title === "Progetti"
+              ? data?.modules.projects
+              : title === "Agenda"
+                ? data?.modules.tasks || data?.modules.calendar
+                : title === "Riunioni"
+                  ? data?.meetingsAvailable
+                  : title === "Chat"
+                    ? data?.modules.chat
+                    : data?.modules.tasks,
+    );
   const showContentModal =
     modal && modal !== "notifications" && modal !== "memberDirectory";
   const due = tasks.filter(isOpenTask),
@@ -934,7 +1021,16 @@ export default function Dashboard() {
     }
   }
   /** Applies one status to every selected task, one request each. */
+  function canSetSelectedStatus(status: TaskStatus) {
+    return tasks.every(
+      (task) =>
+        !picked.has(task.id) ||
+        taskTransitionAllowed(data?.taskWorkflow, task.status, status),
+    );
+  }
+
   async function bulkStatus(status: TaskStatus) {
+    if (!canSetSelectedStatus(status)) return;
     const targets = tasks.filter((task) => picked.has(task.id));
     setPicked(new Set());
     for (const task of targets)
@@ -1000,7 +1096,14 @@ export default function Dashboard() {
         )}
         <button
           className="check"
-          disabled={busy}
+          disabled={
+            busy ||
+            !taskTransitionAllowed(
+              data?.taskWorkflow,
+              t.status,
+              isOpenTask(t) ? "done" : "todo",
+            )
+          }
           aria-label={(isOpenTask(t) ? "Completa " : "Riapri ") + t.title}
           onClick={() =>
             mutate(
@@ -1069,8 +1172,15 @@ export default function Dashboard() {
       </button>
     );
   }
-  function projectRow(p: Project) {
-    const progress = p.total ? Math.round((p.completed / p.total) * 100) : 0;
+  function projectRow(p: Project, portfolio = false) {
+    const counts = (portfolio && p.visible_progress) || p;
+    const progress = counts.total
+      ? Math.round((counts.completed / counts.total) * 100)
+      : 0;
+    const dateRange = [
+      p.starts_on && "Inizio " + displayDay(p.starts_on),
+      p.ends_on && "Fine " + displayDay(p.ends_on),
+    ].filter(Boolean);
     return (
       <button
         className="project-row"
@@ -1082,13 +1192,26 @@ export default function Dashboard() {
         <div className="row-body">
           <strong>{p.name}</strong>
           <small>{p.category}</small>
+          {portfolio && (
+            <small>
+              {[
+                projectStatusLabels[p.status],
+                p.workspace_team?.name,
+                ...dateRange,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          )}
         </div>
-        <div className="progress">
-          <span>{progress}%</span>
-          <i>
-            <b className={p.color} style={{ width: progress + "%" }} />
-          </i>
-        </div>
+        {(!portfolio || p.visible_progress) && (
+          <div className="progress">
+            <span>{progress}%</span>
+            <i>
+              <b className={p.color} style={{ width: progress + "%" }} />
+            </i>
+          </div>
+        )}
         <ChevronRight size={15} />
       </button>
     );
@@ -1169,7 +1292,10 @@ export default function Dashboard() {
     </>
   );
   return (
-    <div className="shell">
+    <div
+      className="shell"
+      data-workspace-accent={data?.branding?.palette ?? undefined}
+    >
       <a className="skip-link" href="#main-content">
         Vai al contenuto
       </a>
@@ -1190,11 +1316,7 @@ export default function Dashboard() {
         aria-label={nav ? "Menu workspace" : undefined}
         className={nav ? "sidebar open" : "sidebar"}
       >
-        <div className="brand">
-          <b>
-            <Layers3 strokeWidth={2.5} />
-          </b>
-          forma<span>.</span>
+        <Brand>
           {nav && (
             <button
               className="drawer-close icon-btn"
@@ -1204,10 +1326,10 @@ export default function Dashboard() {
               <X size={18} />
             </button>
           )}
-        </div>
+        </Brand>
         <div className="workspace">
-          <span className="workspace-avatar">
-            {active?.name.charAt(0) || "W"}
+          <span className="workspace-avatar" aria-hidden="true">
+            {data?.branding?.monogram ?? (active?.name.charAt(0) || "W")}
           </span>
           <div>
             <small>Workspace</small>
@@ -1229,13 +1351,13 @@ export default function Dashboard() {
         {data && (
           <MenuButton
             label="Crea"
-            buttonLabel="Crea"
             className="rail-create"
             menuClassName="create-menu"
             placement="right-start"
             content={createItems}
           >
             <Plus size={18} aria-hidden="true" />
+            Crea
           </MenuButton>
         )}
         {data && projects.length > 0 && (
@@ -1254,49 +1376,41 @@ export default function Dashboard() {
             }
           />
         )}
-        <div className="nav-label">Workspace</div>
-        <nav aria-label="Navigazione principale">
-          {pages
-            .filter(
-              ([title]) =>
-                title === "Panoramica" ||
-                (title === "File"
-                  ? data?.modules.storage
-                  : title === "Note"
-                    ? data?.modules.notes
-                    : title === "Spese"
-                      ? data?.modules.finance
-                      : title === "Progetti"
-                        ? data?.modules.projects
-                        : title === "Agenda"
-                          ? data?.modules.tasks || data?.modules.calendar
-                          : title === "Riunioni"
-                            ? data?.meetingsAvailable
-                            : title === "Chat"
-                              ? data?.modules.chat
-                              : data?.modules.tasks),
-            )
-            .map(([title, Icon]) => (
-              <button
-                key={title}
-                aria-current={page === title ? "page" : undefined}
-                className={page === title ? "selected" : ""}
-                onClick={() => navigate(title)}
-              >
-                <Icon size={18} aria-hidden="true" />
-                <span className="nav-text">{title}</span>
-                <span className="nav-short" aria-hidden="true">
-                  {railLabels[title] ?? title}
-                </span>
-                {title === "Le mie attività" &&
-                  Boolean(data?.metrics?.tasks?.dueSoon) && (
-                    // Visual summary only: the overview metric states it.
-                    <span className="nav-count" aria-hidden="true">
-                      {data?.metrics?.tasks?.dueSoon}
-                    </span>
-                  )}
-              </button>
-            ))}
+        <nav aria-label="Navigazione principale" ref={navigation}>
+          <span className="nav-indicator" aria-hidden="true" />
+          {navGroups.map(([group, titles]) => {
+            const visible = titles.filter(pageAvailable);
+            if (!visible.length) return null;
+            return (
+              <Fragment key={group ?? "home"}>
+                {group && <div className="nav-group">{group}</div>}
+                {visible.map((title) => {
+                  const Icon = pageIcons.get(title) ?? LayoutDashboard;
+                  return (
+                    <button
+                      key={title}
+                      aria-current={page === title ? "page" : undefined}
+                      onClick={() => navigate(title)}
+                    >
+                      <Icon
+                        size={18}
+                        filled={page === title}
+                        aria-hidden="true"
+                      />
+                      <span className="nav-text">{title}</span>
+                      {title === "Le mie attività" &&
+                        Boolean(data?.metrics?.tasks?.dueSoon) && (
+                          // Visual summary only: the overview metric states it.
+                          <span className="nav-count" aria-hidden="true">
+                            {data?.metrics?.tasks?.dueSoon}
+                          </span>
+                        )}
+                    </button>
+                  );
+                })}
+              </Fragment>
+            );
+          })}
         </nav>
         {projects.length > 0 && (
           <>
@@ -1328,35 +1442,41 @@ export default function Dashboard() {
             </nav>
           </>
         )}
-        <button
-          type="button"
-          className="rail-theme"
-          aria-label={dark ? "Tema chiaro" : "Tema scuro"}
-          title={dark ? "Passa al tema chiaro" : "Passa al tema scuro"}
-          onClick={theme}
-        >
-          {dark ? (
-            <Sun size={18} aria-hidden="true" />
-          ) : (
-            <Moon size={18} aria-hidden="true" />
-          )}
-        </button>
-        <button
-          ref={accountButton}
-          className="rail-account"
-          title="Account e impostazioni"
-          aria-expanded={account}
-          aria-controls="account-panel"
-          onClick={() => setAccount(!account)}
-        >
-          <span aria-hidden="true">
-            <ProfileAvatar
-              name={profile?.name ?? ""}
-              color={profile?.avatar_color ?? "violet"}
-            />
-          </span>
-          <span className="visually-hidden">Account e impostazioni</span>
-        </button>
+        <div className="sidebar-foot">
+          <button
+            ref={accountButton}
+            className="rail-account"
+            aria-expanded={account}
+            aria-controls="account-panel"
+            onClick={() => setAccount(!account)}
+          >
+            <span aria-hidden="true">
+              <ProfileAvatar
+                name={profile?.name ?? ""}
+                color={profile?.avatar_color ?? "violet"}
+              />
+            </span>
+            <span className="rail-account-text">
+              <strong>{profile?.name}</strong>
+              <small>{active?.name}</small>
+            </span>
+            <span className="visually-hidden">Account e impostazioni</span>
+            <ChevronsUpDown size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="rail-theme"
+            aria-label={dark ? "Tema chiaro" : "Tema scuro"}
+            title={dark ? "Passa al tema chiaro" : "Passa al tema scuro"}
+            onClick={theme}
+          >
+            {dark ? (
+              <Sun size={18} aria-hidden="true" />
+            ) : (
+              <Moon size={18} aria-hidden="true" />
+            )}
+          </button>
+        </div>
         <div
           id="account-panel"
           ref={accountPanel}
@@ -1538,28 +1658,32 @@ export default function Dashboard() {
                   )}
                 </div>
               )}
-              <h1>
+              {/* The overview greeting is the visible title; the crumb and
+                  assistive technology keep the page name. */}
+              <h1
+                className={
+                  page === "Panoramica" ? "visually-hidden" : undefined
+                }
+              >
                 {selected && page === "Le mie attività" ? selected.name : page}
               </h1>
-              {page !== "Chat" && (
+              {page !== "Chat" && page !== "Panoramica" && (
                 <p>
-                  {page === "Panoramica"
-                    ? "Progetti, attività e scadenze del tuo workspace."
-                    : page === "Agenda"
-                      ? "Scadenze personali, eventi di progetto ed eventi aziendali."
-                      : page === "Riunioni"
-                        ? "Pianifica e partecipa alle riunioni del workspace."
-                        : page === "File"
-                          ? "Cartelle personali, di progetto e del workspace."
-                          : page === "Note"
-                            ? "Le tue pagine e quelle condivise con te nel workspace."
-                            : page === "Spese"
-                              ? "Gestisci le tue spese e le richieste di rimborso del workspace."
-                              : page === "Progetti"
-                                ? "Avanzamento delle tue attività per progetto."
-                                : selected
-                                  ? "Le tue attività in questo progetto."
-                                  : "Gestisci le attività assegnate a te."}
+                  {page === "Agenda"
+                    ? "Scadenze personali, eventi di progetto ed eventi aziendali."
+                    : page === "Riunioni"
+                      ? "Pianifica e partecipa alle riunioni del workspace."
+                      : page === "File"
+                        ? "Cartelle personali, di progetto e del workspace."
+                        : page === "Note"
+                          ? "Le tue pagine e quelle condivise con te nel workspace."
+                          : page === "Spese"
+                            ? "Gestisci le tue spese e le richieste di rimborso del workspace."
+                            : page === "Progetti"
+                              ? "Avanzamento delle tue attività per progetto."
+                              : selected
+                                ? "Le tue attività in questo progetto."
+                                : "Gestisci le attività assegnate a te."}
                 </p>
               )}
             </div>
@@ -1570,45 +1694,20 @@ export default function Dashboard() {
                   {teamButton(selected)}
                 </>
               )}
-              {page === "Panoramica" && data?.modules.notes && (
-                <button
-                  className="secondary"
-                  disabled={creatingNote}
-                  onClick={() => openComposer("note", "")}
-                >
-                  <NotebookPen size={17} aria-hidden="true" />
-                  Nuova nota
-                </button>
-              )}
-              {page === "Panoramica" && data?.modules.finance && (
+              {page === "Agenda" && data?.modules.calendar && (
                 <button
                   className="secondary"
                   onClick={() => {
-                    navigate("Spese");
-                    setStartExpenseDraft(true);
+                    setError("");
+                    setModal("event");
                   }}
                 >
-                  <Receipt size={17} aria-hidden="true" />
-                  Nuova spesa
+                  <CalendarDays size={17} />
+                  Nuovo evento
                 </button>
               )}
-              {(page === "Agenda" || page === "Panoramica") &&
-                data?.modules.calendar && (
-                  <button
-                    className="secondary"
-                    onClick={() => {
-                      setError("");
-                      if (page === "Panoramica") setCalendarDate(today);
-                      setModal("event");
-                    }}
-                  >
-                    <CalendarDays size={17} />
-                    Nuovo evento
-                  </button>
-                )}
               {data?.canScheduleMeeting &&
                 (page === "Agenda" ||
-                  page === "Panoramica" ||
                   (page === "Riunioni" && meetingEntry === "")) && (
                   <button
                     className={page === "Riunioni" ? "primary" : "secondary"}
@@ -1618,7 +1717,8 @@ export default function Dashboard() {
                     Nuova riunione
                   </button>
                 )}
-              {page !== "Riunioni" &&
+              {page !== "Panoramica" &&
+                page !== "Riunioni" &&
                 page !== "Chat" &&
                 page !== "File" &&
                 page !== "Note" &&
@@ -1665,9 +1765,108 @@ export default function Dashboard() {
                 dueSoon={data.metrics?.tasks?.dueSoon ?? null}
                 dueThrough={data.metrics?.tasks?.dueThrough ?? null}
                 events={data.modules.calendar ? data.upcomingEvents : []}
+                pending={data.invitations.length + data.calendarUpdates.length}
                 openEvent={openEvent}
                 openMeeting={data.meetingsAvailable ? openMeeting : undefined}
+                openTasks={
+                  data.modules.tasks
+                    ? () => navigate("Le mie attività")
+                    : undefined
+                }
               />
+              <section className="quick-actions" aria-label="Crea">
+                {canCreate && (
+                  <button
+                    className="quick-action"
+                    onClick={() => {
+                      setError("");
+                      setNeedsFresh(false);
+                      setTaskTemplate(null);
+                      setModal(createProject ? "project" : "task");
+                    }}
+                  >
+                    <span className="quick-action-icon">
+                      {createProject ? (
+                        <FolderKanban size={20} filled aria-hidden="true" />
+                      ) : (
+                        <ListChecks size={20} filled aria-hidden="true" />
+                      )}
+                    </span>
+                    <span className="quick-action-text">
+                      {createProject ? "Nuovo progetto" : "Nuova attività"}
+                      <small aria-hidden="true">
+                        {createProject
+                          ? "Con obiettivo e squadra"
+                          : "Con scadenza e persone"}
+                      </small>
+                    </span>
+                  </button>
+                )}
+                {data.modules.calendar && (
+                  <button
+                    className="quick-action"
+                    onClick={() => {
+                      setError("");
+                      setCalendarDate(today);
+                      setModal("event");
+                    }}
+                  >
+                    <span className="quick-action-icon">
+                      <CalendarDays size={20} filled aria-hidden="true" />
+                    </span>
+                    <span className="quick-action-text">
+                      Nuovo evento
+                      <small aria-hidden="true">In agenda, con invitati</small>
+                    </span>
+                  </button>
+                )}
+                {data.canScheduleMeeting && (
+                  <button
+                    className="quick-action"
+                    onClick={() => openMeeting("new")}
+                  >
+                    <span className="quick-action-icon">
+                      <Video size={20} filled aria-hidden="true" />
+                    </span>
+                    <span className="quick-action-text">
+                      Nuova riunione
+                      <small aria-hidden="true">Con sala video</small>
+                    </span>
+                  </button>
+                )}
+                {data.modules.notes && (
+                  <button
+                    className="quick-action"
+                    disabled={creatingNote}
+                    onClick={() => openComposer("note", "")}
+                  >
+                    <span className="quick-action-icon">
+                      <NotebookPen size={20} filled aria-hidden="true" />
+                    </span>
+                    <span className="quick-action-text">
+                      Nuova nota
+                      <small aria-hidden="true">Pagina a blocchi</small>
+                    </span>
+                  </button>
+                )}
+                {data.modules.finance && (
+                  <button
+                    className="quick-action"
+                    onClick={() => {
+                      navigate("Spese");
+                      setStartExpenseDraft(true);
+                    }}
+                  >
+                    <span className="quick-action-icon">
+                      <Receipt size={20} filled aria-hidden="true" />
+                    </span>
+                    <span className="quick-action-text">
+                      Nuova spesa
+                      <small aria-hidden="true">Da una foto o un PDF</small>
+                    </span>
+                  </button>
+                )}
+              </section>
               {!Object.values(data.modules).some(Boolean) && (
                 <p>Nessun modulo operativo attivo in questo workspace.</p>
               )}
@@ -1928,7 +2127,7 @@ export default function Dashboard() {
                         {more("Tutti", "Progetti")}
                       </header>
                       <div className="list">
-                        {projects.slice(0, 4).map(projectRow)}
+                        {projects.slice(0, 4).map((p) => projectRow(p))}
                         {!projects.length && (
                           <p className="empty">
                             {data.canCreateProject
@@ -2002,20 +2201,19 @@ export default function Dashboard() {
             />
           )}
           {data && page === "Progetti" && (
-            <section className="card list">
-              {projects.map((p) => (
+            <ProjectPortfolio
+              key={workspace}
+              projects={projects}
+              renderProject={(p) => (
                 <div className="project-team-row" key={p.id}>
-                  {projectRow(p)}
+                  {projectRow(p, true)}
                   <div className="project-team-actions">
                     {projectDetailsButton(p)}
                     {teamButton(p)}
                   </div>
                 </div>
-              ))}
-              {!projects.length && (
-                <p className="empty">Nessun progetto presente.</p>
               )}
-            </section>
+            />
           )}
           {data?.meetingsAvailable && page === "Riunioni" && (
             <Meetings
@@ -2171,6 +2369,15 @@ export default function Dashboard() {
               </button>
             </form>
           )}
+          {data?.taskWorkflow?.can_manage && page === "Le mie attività" && (
+            <TaskWorkflowSettings
+              key={workspace + "/task-workflow"}
+              workspace={workspace}
+              workflow={data.taskWorkflow}
+              changed={() => setRefresh((r) => r + 1)}
+              expire={expire}
+            />
+          )}
           {data && page === "Le mie attività" && picked.size > 0 && (
             <div
               className="selection-bar"
@@ -2185,7 +2392,7 @@ export default function Dashboard() {
               <button
                 type="button"
                 className="secondary"
-                disabled={busy}
+                disabled={busy || !canSetSelectedStatus("done")}
                 onClick={() => void bulkStatus("done")}
               >
                 Completa
@@ -2197,14 +2404,16 @@ export default function Dashboard() {
                 disabled={busy}
                 content={(
                   Object.entries(statusLabels) as [TaskStatus, string][]
-                ).map(([status, label]) => (
-                  <MenuItem
-                    key={status}
-                    onSelect={() => void bulkStatus(status)}
-                  >
-                    {label}
-                  </MenuItem>
-                ))}
+                )
+                  .filter(([status]) => canSetSelectedStatus(status))
+                  .map(([status, label]) => (
+                    <MenuItem
+                      key={status}
+                      onSelect={() => void bulkStatus(status)}
+                    >
+                      {label}
+                    </MenuItem>
+                  ))}
               >
                 Stato
               </MenuButton>
@@ -2231,6 +2440,7 @@ export default function Dashboard() {
               today={today}
               renderTask={taskRow}
               openTask={openTask}
+              workflow={data.taskWorkflow}
               changeStatus={(task, status) =>
                 mutate(
                   "tasks/" + task.id,
@@ -2337,12 +2547,14 @@ export default function Dashboard() {
               data?.modules.tasks ||
               data?.modules.finance ||
               data?.modules.storage ||
+              data?.modules.notes ||
               data?.modules.chat
                 ? workspace
                 : ""
             }
             zone={profile?.timezone ?? "UTC"}
             chatEnabled={Boolean(data?.modules.chat)}
+            notesEnabled={Boolean(data?.modules.notes)}
             refresh={refresh}
             expire={expire}
             changed={() => setRefresh((n) => n + 1)}
@@ -2382,7 +2594,20 @@ export default function Dashboard() {
               }
               if (n.source === "chat") {
                 navigate("Chat");
-                setChatThread({ id: n.resource_id });
+                setChatThread({
+                  id: n.resource_id,
+                  sequence: n.message_sequence,
+                });
+                return;
+              }
+              if (n.source === "notes") {
+                await request(
+                  `workspaces/${workspace}/notes/${n.resource_id}`,
+                  { signal },
+                );
+                if (signal.aborted) return;
+                navigate("Note");
+                setRequestedNote(n.resource_id);
                 return;
               }
               const current = await request<Overview>(
@@ -2716,6 +2941,7 @@ export default function Dashboard() {
             <ProjectDetails
               key={workspace + detailsProjectId}
               teamsPath={"workspaces/" + workspace + "/projects/team-options"}
+              canManage={byId.get(detailsProjectId)?.can_manage === true}
               path={
                 "workspaces/" +
                 workspace +
@@ -3131,16 +3357,21 @@ function TodayHero({
   dueSoon,
   dueThrough,
   events,
+  pending,
   openEvent,
   openMeeting,
+  openTasks,
 }: {
   name: string;
   zone: string;
   dueSoon: number | null;
   dueThrough: string | null;
   events: Overview["upcomingEvents"];
+  /** Invitations and event updates waiting for an answer. */
+  pending: number;
   openEvent: (id: string) => void;
   openMeeting?: (id: string) => void;
+  openTasks?: () => void;
 }) {
   const hour = Number(
     new Intl.DateTimeFormat("en-GB", {
@@ -3183,42 +3414,118 @@ function TodayHero({
         ? "1 evento in arrivo"
         : events.length + " eventi in arrivo"),
   ].filter(Boolean);
+  const showNotices = () =>
+    document.querySelector(".assignment-notices")?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+      block: "start",
+    });
   return (
-    <section className="today-hero" aria-labelledby="today-greeting">
-      <div>
+    <section className="today" aria-labelledby="today-greeting">
+      <div className="today-intro">
         <h2 id="today-greeting">
           {greeting}
           {name ? ", " + name.split(" ")[0] : ""}
         </h2>
         {parts.length > 0 && <p>{parts.join(" · ")}</p>}
       </div>
-      {next && (
-        <div className="today-next">
-          <span className="today-next-when">
-            {soon || "Prossimo"}
-            {next.starts_at && " · " + scheduleLabel(next, zone)}
-          </span>
-          <strong>{next.title}</strong>
-          <span className="today-next-actions">
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => openEvent(next.id)}
-            >
-              Apri
-            </button>
-            {next.meeting_id && openMeeting && (
+      <div className="today-cards">
+        {next && (
+          <article className="today-card" aria-label="Prossimo evento">
+            <span className="today-card-kind accent">
+              <span className="today-card-icon">
+                {next.meeting_id ? (
+                  <Video size={20} filled aria-hidden="true" />
+                ) : (
+                  <CalendarDays size={20} filled aria-hidden="true" />
+                )}
+              </span>
+              {soon || "Prossimo"}
+            </span>
+            <span className="today-card-body">
+              <strong>{next.title}</strong>
+              <small>
+                {next.starts_at
+                  ? scheduleLabel(next, zone)
+                  : calendarDateLabel(next)}
+              </small>
+            </span>
+            <span className="today-card-actions">
               <button
                 type="button"
-                className="primary"
-                onClick={() => openMeeting(next.meeting_id as string)}
+                className="secondary"
+                onClick={() => openEvent(next.id)}
               >
-                Entra
+                Apri
               </button>
-            )}
-          </span>
-        </div>
-      )}
+              {next.meeting_id && openMeeting && (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => openMeeting(next.meeting_id as string)}
+                >
+                  Entra
+                </button>
+              )}
+            </span>
+          </article>
+        )}
+        {dueSoon !== null && openTasks && (
+          <article className="today-card" aria-label="Attività in scadenza">
+            <span className="today-card-kind">
+              <span className="today-card-icon">
+                <ListChecks size={20} filled aria-hidden="true" />
+              </span>
+              Attività
+            </span>
+            <span className="today-card-body">
+              <strong>
+                {dueSoon === 0
+                  ? "Niente in scadenza"
+                  : dueSoon === 1
+                    ? "1 in scadenza"
+                    : dueSoon + " in scadenza"}
+              </strong>
+              <small>
+                {dueThrough
+                  ? "Entro " + displayDay(dueThrough)
+                  : "Nei prossimi giorni"}
+              </small>
+            </span>
+            <span className="today-card-actions">
+              <button type="button" className="secondary" onClick={openTasks}>
+                Apri le attività
+                <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            </span>
+          </article>
+        )}
+        {pending > 0 && (
+          <article className="today-card" aria-label="Da confermare">
+            <span className="today-card-kind">
+              <span className="today-card-icon">
+                <Bell size={20} filled aria-hidden="true" />
+              </span>
+              Da confermare
+            </span>
+            <span className="today-card-body">
+              <strong>
+                {pending === 1
+                  ? "1 invito o aggiornamento"
+                  : pending + " inviti e aggiornamenti"}
+              </strong>
+              <small>Rispondi senza lasciare la panoramica</small>
+            </span>
+            <span className="today-card-actions">
+              <button type="button" className="secondary" onClick={showNotices}>
+                Vedi
+                <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            </span>
+          </article>
+        )}
+      </div>
     </section>
   );
 }

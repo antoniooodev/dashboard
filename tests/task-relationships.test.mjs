@@ -38,6 +38,7 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
     GRANT local_owner TO task_graph_fixture_executor WITH INHERIT TRUE, SET FALSE;
     ALTER FUNCTION set_task_parent(uuid,uuid,uuid,uuid) OWNER TO task_graph_fixture_executor;
     ALTER FUNCTION save_task_dependency(uuid,uuid,uuid,uuid,boolean) OWNER TO task_graph_fixture_executor;
+    ALTER FUNCTION change_project_dependency(uuid,uuid,uuid,boolean) OWNER TO task_graph_fixture_executor;
     ALTER FUNCTION decide_task_work_log(uuid,uuid,uuid,text,text) OWNER TO task_graph_fixture_executor;
   `);
   child = spawn(process.execPath, ["apps/api/dist/main.js"], {
@@ -115,6 +116,172 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
     api(tasks, actor, "POST", { ...defaults, title, ...extra }, key);
   const create = (title, extra, actor, key) =>
     result(post(title, extra, actor, key), 201);
+  await t.test(
+    "TASK-08 · task workflows enforce live workspace transitions and revisions",
+    async () => {
+      const task = await create("Synthetic workflow task");
+      const versioned = (actor, revision, blocked_transitions) =>
+        api(tasks + "/workflow", actor, "PUT", {
+          revision,
+          blocked_transitions,
+        });
+      const transition = (body, actor = author) =>
+        api(tasks + "/" + task.id, actor, "PATCH", body);
+      const workflow = async (actor) =>
+        (await result(api(root + "/overview", actor))).taskWorkflow;
+      assert.deepEqual(await workflow(author), {
+        revision: 0,
+        blocked_transitions: [],
+        can_manage: true,
+      });
+      await provisioning.query(
+        `INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at)
+         VALUES($1,$2,'tasks',now()+interval '1 hour')
+         ON CONFLICT(workspace_id,user_id,module) DO UPDATE SET expires_at=excluded.expires_at`,
+        [author.workspace, author.id],
+      );
+      await provisioning.query(
+        "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+        [author.id],
+      );
+      assert.equal((await versioned(author, 0, ["todo:done"])).status, 428);
+      assert.equal((await versioned(peer, 0, ["todo:done"])).status, 403);
+      assert.equal((await versioned(outsider, 0, ["todo:done"])).status, 403);
+      const confirmation = await api("auth/local/confirm", author, "POST");
+      assert.equal(confirmation.status, 204);
+      author.cookie = confirmation.headers.get("set-cookie").split(";")[0];
+      assert.equal((await versioned(author, 0, ["todo:todo"])).status, 400);
+      assert.equal(
+        (await versioned(author, 0, ["todo:done", "todo:done"])).status,
+        400,
+      );
+      const blocked = ["todo:done", "done:todo"];
+      const [saved, retried] = await Promise.all([
+        result(versioned(author, 0, blocked)),
+        result(versioned(author, 0, [...blocked].reverse())),
+      ]);
+      assert.deepEqual(saved, {
+        revision: 1,
+        blocked_transitions: [...blocked].reverse(),
+      });
+      assert.deepEqual(retried, saved);
+      assert.deepEqual(await workflow(peer), { ...saved, can_manage: false });
+      assert.equal((await versioned(author, 0, [])).status, 409);
+      assert.equal(
+        (await transition({ version: 1, done: true }, peer)).status,
+        404,
+      );
+      assert.equal((await transition({ version: 1, done: true })).status, 422);
+      assert.equal(
+        (await transition({ version: 1, status: "done" })).status,
+        422,
+      );
+      await result(transition({ version: 1, status: "in_review" }));
+      await result(transition({ version: 2, done: true }));
+      assert.equal((await transition({ version: 3, done: false })).status, 422);
+      assert.equal((await transition({ version: 2, done: false })).status, 409);
+      const foreign = await result(
+        api("workspaces/" + outsider.workspace + "/overview", outsider),
+      );
+      assert.deepEqual(foreign.taskWorkflow.blocked_transitions, []);
+      assert.equal(
+        (await transition({ version: 3, done: false }, outsider)).status,
+        403,
+      );
+      assert.deepEqual(await result(versioned(author, 1, [])), {
+        revision: 2,
+        blocked_transitions: [],
+      });
+      await result(transition({ version: 3, done: false }));
+      await provisioning.query(
+        "UPDATE workspace_module_delegations SET expires_at=now()-interval '1 second' WHERE workspace_id=$1 AND user_id=$2 AND module='tasks'",
+        [author.workspace, author.id],
+      );
+      assert.equal((await versioned(author, 2, blocked)).status, 403);
+      const history = await provisioning.query(
+        "SELECT revision,actor_id FROM task_workflow_revisions WHERE workspace_id=$1 ORDER BY revision",
+        [author.workspace],
+      );
+      assert.deepEqual(
+        history.rows,
+        [1, 2].map((revision) => ({ revision, actor_id: author.id })),
+      );
+    },
+  );
+  await t.test(
+    "PROJ-05 · project prerequisites use the live project scope and reject cycles",
+    async () => {
+      const make = (name, actor = author) =>
+        result(
+          api("workspaces/" + actor.workspace + "/projects", actor, "POST", {
+            name,
+            category: "Synthetic",
+            color: "teal",
+          }),
+          201,
+        );
+      const [first, second, unrelated] = await Promise.all([
+        make("Synthetic prerequisite"),
+        make("Synthetic subsequent project"),
+        make("Other tenant prerequisite", outsider),
+      ]);
+      const base = (id) => root + "/projects/" + id;
+      const list = (id, actor = author, query = "") =>
+        result(api(base(id) + "/dependencies" + query, actor));
+      const change = (id, target, verb = "PUT", actor = author) =>
+        api(base(id) + "/dependencies/" + target, actor, verb);
+      const options = base(project.id) + "/dependency-options?q=prerequisite";
+      assert.deepEqual(
+        (await result(api(options, author))).items.map(({ id }) => id),
+        [first.id],
+      );
+      assert.equal((await api(options, peer)).status, 404);
+      assert.equal((await api(options, outsider)).status, 403);
+      assert.equal((await change(project.id, unrelated.id)).status, 404);
+      assert.equal((await change(project.id, project.id)).status, 409);
+      assert.equal(
+        (await change(project.id, first.id, "PUT", peer)).status,
+        404,
+      );
+      assert.deepEqual(await list(project.id, peer), {
+        can_manage: false,
+        items: [],
+        next: null,
+      });
+      for (let attempt = 0; attempt < 2; attempt++)
+        assert.equal((await change(project.id, first.id)).status, 204);
+      assert.deepEqual((await list(project.id, peer)).items, [
+        { id: first.id, name: "Synthetic prerequisite", status: "active" },
+      ]);
+      assert.deepEqual(
+        (await list(project.id, author, "?after=" + first.id)).items,
+        [],
+      );
+      assert.deepEqual((await result(api(options, author))).items, []);
+      assert.equal((await change(first.id, second.id)).status, 204);
+      assert.equal((await change(second.id, project.id)).status, 409);
+      assert.equal((await change(first.id, second.id, "DELETE")).status, 204);
+      const racing = await Promise.all([
+        change(project.id, second.id),
+        change(second.id, project.id),
+      ]);
+      assert.deepEqual(racing.map(({ status }) => status).sort(), [204, 409]);
+      assert.equal(
+        (await change(project.id, first.id, "DELETE", peer)).status,
+        404,
+      );
+      for (let attempt = 0; attempt < 2; attempt++)
+        assert.equal(
+          (await change(project.id, first.id, "DELETE")).status,
+          204,
+        );
+      assert.ok(
+        !(await list(project.id, author)).items.some(
+          ({ id }) => id === first.id,
+        ),
+      );
+    },
+  );
   const relationships = (id) => tasks + "/" + id + "/relationships";
   const get = (id, actor = author) => result(api(relationships(id), actor));
   const parent = (id, target, expected = null) =>
@@ -453,6 +620,95 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
       assert.deepEqual(await result(api(base, author)), []);
     },
   );
+  await t.test(
+    "TASK-08 / PROJ-06 · workspace templates enforce module delegation and durable revocation",
+    async () => {
+      const base = root + "/templates/task/shared";
+      const id = randomUUID();
+      const path = base + "/" + id;
+      const projects = root + "/templates/project/shared";
+      const taskTemplate = {
+        name: "Synthetic workspace checklist",
+        fields: {
+          ...defaults,
+          title: "Synthetic shared task",
+          assignee_id: peer.id,
+          share_with_project: true,
+          checklist: [
+            { id: randomUUID(), text: "Review finish", checked: true },
+          ],
+        },
+      };
+      await provisioning.query(
+        `INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at)
+         VALUES($1,$2,'tasks',now()+interval '1 hour'),($1,$3,'projects',now()+interval '1 hour')
+         ON CONFLICT(workspace_id,user_id,module) DO UPDATE SET expires_at=excluded.expires_at`,
+        [author.workspace, author.id, peer.id],
+      );
+      assert.deepEqual(await result(api(base, peer)), {
+        items: [],
+        can_publish: false,
+      });
+      assert.deepEqual(await result(api(projects, peer)), {
+        items: [],
+        can_publish: true,
+      });
+      assert.equal((await api(path, peer, "PUT", taskTemplate)).status, 403);
+      assert.equal((await api(path, outsider)).status, 403);
+      await provisioning.query(
+        "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+        [author.id],
+      );
+      assert.equal((await api(path, author, "PUT", taskTemplate)).status, 428);
+      const confirmed = await api("auth/local/confirm", author, "POST");
+      assert.equal(confirmed.status, 204);
+      author.cookie = confirmed.headers.get("set-cookie").split(";")[0];
+      assert.deepEqual(await result(api(path, author, "PUT", taskTemplate)), {
+        id,
+      });
+      assert.deepEqual(await result(api(path, author, "PUT", taskTemplate)), {
+        id,
+      });
+      assert.deepEqual(await result(api(base, peer)), {
+        items: [{ id, name: taskTemplate.name }],
+        can_publish: false,
+      });
+      const read = await result(api(path, peer));
+      assert.deepEqual(read.fields.checklist, ["Review finish"]);
+      assert.equal(read.fields.project_id, undefined);
+      assert.equal(read.fields.assignee_id, undefined);
+      assert.equal(read.fields.share_with_project, undefined);
+      const separateCatalog = base.replace(
+        author.workspace,
+        outsider.workspace,
+      );
+      assert.deepEqual(
+        (await result(api(separateCatalog, outsider))).items,
+        [],
+      );
+      assert.equal(
+        (await api(separateCatalog + "/" + id, outsider)).status,
+        404,
+      );
+      assert.equal((await api(path, peer, "DELETE")).status, 403);
+      assert.equal((await api(path, author, "DELETE")).status, 204);
+      assert.equal((await api(path, author, "DELETE")).status, 204);
+      assert.equal((await api(path, peer)).status, 404);
+      assert.equal((await api(path, author, "PUT", taskTemplate)).status, 409);
+      const {
+        rows: [removed],
+      } = await provisioning.query(
+        "SELECT revoked_by,fields FROM workspace_draft_templates WHERE workspace_id=$1 AND id=$2",
+        [author.workspace, id],
+      );
+      assert.deepEqual(removed, { revoked_by: author.id, fields: null });
+      await provisioning.query(
+        "UPDATE workspace_module_delegations SET expires_at=now()-interval '1 second' WHERE workspace_id=$1 AND user_id=$2 AND module='tasks'",
+        [author.workspace, author.id],
+      );
+      assert.equal((await api(path, author, "PUT", taskTemplate)).status, 403);
+    },
+  );
 
   await t.test(
     "TASK-07 · work logs separate private time and delegated reviews",
@@ -575,11 +831,213 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
       assert.ok(peerRows.includes("Synthetic private peer task"));
       assert.ok(!peerRows.includes("Synthetic recurring milestone"));
       assert.equal((await api(report, outsider)).status, 403);
+    },
+  );
+
+  await t.test(
+    "PROJ-06 · project report includes every visible resource with live authorization",
+    async () => {
+      const report = root + "/projects/" + project.id + "/report.json";
+      const added = [];
+      for (let index = 0; index < 21; index++) {
+        added.push(
+          await create("Synthetic report activity " + index, {
+            description: "Synthetic export description",
+          }),
+        );
+      }
+      const response = await api(report, author);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("cache-control"), /no-store/);
+      assert.match(
+        response.headers.get("content-disposition"),
+        /^attachment;.*\.json/,
+      );
+      const data = await response.json();
+      assert.equal(data.schema_version, 1);
+      assert.equal(data.project.id, project.id);
+      assert.equal(
+        data.resources.tasks.filter(
+          (task) =>
+            task.description === "Synthetic export description" &&
+            added.some(({ id }) => task.id === id),
+        ).length,
+        21,
+      );
+      assert.equal(
+        data.resources.tasks.some(
+          ({ title }) => title === "Synthetic private peer task",
+        ),
+        false,
+      );
+      const peerData = await result(api(report, peer));
+      assert.equal(
+        peerData.resources.tasks.some(
+          ({ title }) => title === "Synthetic private peer task",
+        ),
+        true,
+      );
+      assert.equal(
+        peerData.resources.tasks.some(({ id }) => id === added[0].id),
+        false,
+      );
+      const peerPortfolio = (
+        await result(api(root + "/overview", peer))
+      ).projects.find(({ id }) => id === project.id);
+      assert.equal(peerPortfolio.status, data.project.status);
+      assert.deepEqual(peerPortfolio.visible_progress, {
+        total: peerData.progress.total,
+        completed: peerData.progress.completed,
+      });
+      assert.equal((await api(report, outsider)).status, 403);
+      const wrongWorkspace = report.replace(
+        author.workspace,
+        outsider.workspace,
+      );
+      assert.equal((await api(wrongWorkspace, outsider)).status, 404);
       await provisioning.query(
         "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='tasks'",
         [author.workspace],
       );
-      assert.equal((await api(report, author)).status, 403);
+      const disabled = await result(api(report, author));
+      assert.deepEqual(disabled.resources.tasks, []);
+      const disabledPortfolio = (
+        await result(api(root + "/overview", author))
+      ).projects.find(({ id }) => id === project.id);
+      assert.equal(disabledPortfolio.visible_progress, null);
+      assert.equal(
+        (await api(report.replace("report.json", "task-plan.csv"), author))
+          .status,
+        403,
+      );
+    },
+  );
+  await t.test(
+    "PROJ-05 · planned budget and allocations require live management and fresh authentication",
+    async () => {
+      const plannedProject = await result(
+        api(root + "/projects", author, "POST", {
+          name: "Synthetic budget and allocation project",
+          category: "Synthetic",
+          color: "teal",
+        }),
+        201,
+      );
+      const projectBase = root + "/projects/" + plannedProject.id;
+      const path = projectBase + "/planning";
+      const existing = await result(api(path, author));
+      assert.equal(existing.revision, 0);
+      assert.equal(existing.budget, null);
+      assert.equal((await api(path, peer)).status, 404);
+      assert.equal((await api(path, outsider)).status, 403);
+      await provisioning.query(
+        "UPDATE sessions SET authenticated_at=now()-interval '1 hour' WHERE user_id=$1",
+        [author.id],
+      );
+      const budget = {
+        revision: 0,
+        budget: { amount: "1200.50", currency: "EUR" },
+      };
+      assert.equal((await api(path, author, "PUT", budget)).status, 428);
+      const confirm = await api("auth/local/confirm", author, "POST");
+      assert.equal(confirm.status, 204);
+      const lead = {
+        ...author,
+        cookie: confirm.headers.get("set-cookie").split(";")[0],
+      };
+      const membership = projectBase + "/members/" + peer.id;
+      assert.deepEqual(
+        await result(
+          api(membership, lead, "PUT", { role: "member", version: 0 }),
+        ),
+        { version: 1 },
+      );
+      assert.equal((await api(path, peer)).status, 404);
+      const saved = await result(api(path, lead, "PUT", budget));
+      assert.equal(saved.revision, 1);
+      assert.deepEqual(saved.budget, { amount: "1200.5", currency: "EUR" });
+      assert.deepEqual(await result(api(path, lead, "PUT", budget)), saved);
+      const allocation = {
+        member_id: peer.id,
+        starts_on: "2031-02-01",
+        ends_on: "2031-02-28",
+        minutes: 1200,
+      };
+      assert.equal(
+        (
+          await api(path, lead, "PUT", {
+            revision: 1,
+            allocation: { ...allocation, member_id: outsider.id },
+          })
+        ).status,
+        404,
+      );
+      assert.equal(
+        (
+          await api(path, lead, "PUT", {
+            revision: 1,
+            allocation: { ...allocation, ends_on: "2031-01-31" },
+          })
+        ).status,
+        400,
+      );
+      const changes = await Promise.all([
+        api(path, lead, "PUT", { revision: 1, allocation }),
+        api(path, lead, "PUT", {
+          revision: 1,
+          allocation: { ...allocation, minutes: 90 },
+        }),
+      ]);
+      assert.deepEqual(changes.map(({ status }) => status).sort(), [200, 409]);
+      const updated = await changes.find(({ ok }) => ok).json();
+      assert.equal(updated.revision, 2);
+      assert.equal(
+        updated.roster.find(({ id }) => id === peer.id).allocation.starts_on,
+        "2031-02-01",
+      );
+      assert.deepEqual(
+        await result(
+          api(membership, lead, "PUT", { role: "delegate", version: 1 }),
+        ),
+        { version: 2 },
+      );
+      assert.deepEqual(await result(api(path, peer)), updated);
+      assert.deepEqual(
+        await result(
+          api(membership, lead, "PUT", { role: "member", version: 2 }),
+        ),
+        { version: 3 },
+      );
+      assert.equal((await api(path, peer)).status, 404);
+      assert.deepEqual(
+        await result(
+          api(membership, lead, "PUT", { role: "removed", version: 3 }),
+        ),
+        { version: 4 },
+      );
+      assert.equal(
+        (await result(api(path, lead))).roster.some(({ id }) => id === peer.id),
+        false,
+      );
+      const setup = [author.workspace, plannedProject.id];
+      assert.equal(
+        (
+          await provisioning.query(
+            "SELECT 1 FROM project_resource_allocations WHERE workspace_id=$1 AND project_id=$2",
+            setup,
+          )
+        ).rowCount,
+        0,
+      );
+      assert.equal(
+        (
+          await provisioning.query(
+            "SELECT 1 FROM project_plan_events WHERE workspace_id=$1 AND project_id=$2",
+            setup,
+          )
+        ).rowCount,
+        2,
+      );
     },
   );
 });

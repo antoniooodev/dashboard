@@ -1,5 +1,5 @@
 "use client";
-import { Search } from "lucide-react";
+import { Search } from "./icons";
 import type React from "react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 

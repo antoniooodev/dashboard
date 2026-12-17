@@ -3,6 +3,7 @@ import { claimStatus } from "./expense-claims";
 import { ApiError, request } from "./model";
 import { FreshLogin } from "./project-team";
 import { MonthlyExpenseReport } from "./monthly-expense-report";
+import { FinanceBudgets } from "./finance-budgets";
 
 interface ReportPage {
   items: {
@@ -75,6 +76,12 @@ export function ExpenseReport({
               expire={expire}
               formatMoney={formatMoney}
               refresh={refresh}
+            />
+            <FinanceBudgets
+              path={path + "/budgets"}
+              today={today}
+              expire={expire}
+              formatMoney={formatMoney}
             />
           </>
         )}

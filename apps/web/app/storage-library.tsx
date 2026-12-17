@@ -13,12 +13,12 @@ import {
   Plus,
   SlidersHorizontal,
   Upload,
-} from "lucide-react";
+} from "./icons";
 import { PropertyChip, SearchField } from "./composer-ui";
 import { MenuButton, MenuItem, MenuNote } from "./menu";
 import { useIsland } from "./island";
 
-const uploadable = /\.(txt|png|pdf)$/i;
+const uploadable = /\.(txt|md|png|pdf)$/i;
 const uploadLimit = 2097152;
 
 function base64(file: File) {
@@ -613,7 +613,7 @@ export function StorageLibrary({
         if (activity)
           island?.update(activity, {
             state: "error",
-            detail: "Solo TXT, PNG o PDF fino a 2 MiB",
+            detail: "Solo TXT, MD, PNG o PDF fino a 2 MiB",
           });
         continue;
       }
@@ -731,7 +731,7 @@ export function StorageLibrary({
       {over && dropTarget && (
         <div className="library-drop" aria-hidden="true">
           <strong>Rilascia per caricare in {dropTarget}</strong>
-          <span>TXT, PNG o PDF fino a 2 MiB ciascuno</span>
+          <span>TXT, MD, PNG o PDF fino a 2 MiB ciascuno</span>
         </div>
       )}
       <div className="tabs" role="group" aria-label="Vista libreria">
@@ -764,7 +764,9 @@ export function StorageLibrary({
                   disabled={!current?.writable || Boolean(draft)}
                   hint={
                     current?.writable && !draft
-                      ? "In " + current.name + " · TXT, PNG o PDF fino a 2 MiB"
+                      ? "In " +
+                        current.name +
+                        " · TXT, MD, PNG o PDF fino a 2 MiB"
                       : "Apri prima una cartella in cui puoi scrivere"
                   }
                   onSelect={() =>
