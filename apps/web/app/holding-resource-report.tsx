@@ -12,6 +12,14 @@ type Report = {
   planned_minutes: string;
 };
 
+const metricLabels = {
+  workspaces: "Workspace attivi con Progetti",
+  allocations: "Allocazioni nel periodo",
+  planned_time: "Minuti pianificati sulle allocazioni nel periodo",
+};
+type Section = keyof typeof metricLabels;
+type Template = { revision: number; sections: Section[] };
+const defaultSections = Object.keys(metricLabels) as Section[];
 const formatCount = new Intl.NumberFormat("it-IT");
 
 export function HoldingResourceReport({
@@ -28,6 +36,39 @@ export function HoldingResourceReport({
   const [busy, setBusy] = useState(false);
   const [fresh, setFresh] = useState(false);
   const [message, setMessage] = useState("");
+  const [template, setTemplate] = useState<Template | null>(null);
+  const [editingTemplate, setEditingTemplate] = useState(false);
+  const [sections, setSections] = useState(defaultSections);
+  const base = "platform/holdings/" + holding.id;
+  async function configure(save: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    setFresh(false);
+    try {
+      const next = await request<Template>(
+        base + "/dashboard-template",
+        save
+          ? {
+              method: "PUT",
+              body: JSON.stringify({ revision: template?.revision, sections }),
+            }
+          : undefined,
+      );
+      setTemplate(next);
+      setSections(next.sections);
+      setEditingTemplate(!save);
+      if (save) setMessage("Modello dashboard salvato.");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 428) setFresh(true);
+      else
+        setMessage(
+          "Modello dashboard indisponibile. Ricarica e verifica i permessi.",
+        );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function load(download: boolean) {
     setBusy(true);
@@ -39,6 +80,9 @@ export function HoldingResourceReport({
         "platform/holdings/" + holding.id + "/resource-report?" + period,
       );
       setReport(result);
+      const layout = await request<Template>(base + "/dashboard-template");
+      setTemplate(layout);
+      setSections(layout.sections);
       if (download) {
         const url = URL.createObjectURL(
           new Blob([JSON.stringify(result, null, 2)], {
@@ -113,12 +157,22 @@ export function HoldingResourceReport({
       </form>
       {report?.from === from && report.through === through && (
         <dl aria-live="polite">
-          <dt>Workspace attivi con Progetti</dt>
-          <dd>{formatCount.format(BigInt(report.workspace_count))}</dd>
-          <dt>Allocazioni nel periodo</dt>
-          <dd>{formatCount.format(BigInt(report.allocation_count))}</dd>
-          <dt>Minuti pianificati sulle allocazioni nel periodo</dt>
-          <dd>{formatCount.format(BigInt(report.planned_minutes))}</dd>
+          {(template?.sections ?? defaultSections).map((section) => (
+            <div key={section}>
+              <dt>{metricLabels[section]}</dt>
+              <dd>
+                {formatCount.format(
+                  BigInt(
+                    {
+                      workspaces: report.workspace_count,
+                      allocations: report.allocation_count,
+                      planned_time: report.planned_minutes,
+                    }[section],
+                  ),
+                )}
+              </dd>
+            </div>
+          ))}
           <dt>Aggiornato</dt>
           <dd>
             <time dateTime={report.as_of}>
@@ -126,6 +180,57 @@ export function HoldingResourceReport({
             </time>
           </dd>
         </dl>
+      )}
+      {editingTemplate && template ? (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void configure(true);
+          }}
+        >
+          <fieldset disabled={busy}>
+            <legend>Modello dashboard holding</legend>
+            {defaultSections.map((section) => (
+              <label key={section}>
+                <input
+                  type="checkbox"
+                  checked={sections.includes(section)}
+                  onChange={(event) =>
+                    setSections(
+                      event.target.checked
+                        ? [...sections, section]
+                        : sections.filter((value) => value !== section),
+                    )
+                  }
+                />
+                {metricLabels[section]}
+              </label>
+            ))}
+            <button
+              className="secondary"
+              type="submit"
+              disabled={!sections.length}
+            >
+              Salva modello dashboard
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setEditingTemplate(false)}
+            >
+              Annulla
+            </button>
+          </fieldset>
+        </form>
+      ) : (
+        <button
+          className="secondary"
+          type="button"
+          disabled={busy}
+          onClick={() => void configure(false)}
+        >
+          Configura modello dashboard
+        </button>
       )}
       {fresh && (
         <FreshLogin

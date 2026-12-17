@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Forma notifications
-  version: 1.9.0
-  description: Personal in-app inbox for TASK-02, TASK-04, CAL-03, FIN-03, AUTH-05/06 and SRS §§5.10 and 5.13 P0.
+  version: 1.11.0
+  description: Personal inbox for TASK-02, TASK-04, CAL-03, FIN-03, AUTH-05/06 and SRS §§5.10 and 5.13. SRS §5.10 P1 adds workspace delivery preferences.
 servers:
   - url: /api/v1
 security:
@@ -54,6 +54,79 @@ paths:
                     items: { $ref: "#/components/schemas/Notice" }
                   next: { type: [string, "null"] }
         "400": { description: Invalid workspace, status, source or cursor. }
+        "401": { description: Invalid session. }
+        "403": { description: Inactive workspace membership. }
+  /me/notifications/delivery:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      operationId: readNotificationDelivery
+      responses:
+        "200":
+          description: The recipient's delivery preferences and available channels.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeliverySettings" }
+        "401": { description: Invalid session. }
+        "403": { description: Inactive workspace membership. }
+    put:
+      operationId: saveNotificationDelivery
+      description: Time settings are minutes after midnight in the recipient's profile time zone. The end may fall on the following day. Email requires an enabled workspace channel and a verified identity-provider address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeliveryPreference" }
+      responses:
+        "200":
+          description: Saved preferences and current channel availability.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeliverySettings" }
+        "400": { description: Invalid preferences. }
+        "401": { description: Invalid session. }
+        "403":
+          {
+            description: Inactive membership,
+            unavailable channel or unverified email.,
+          }
+  /me/notifications/delivery/push:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    put:
+      operationId: subscribeToWorkspacePush
+      description: Enables generic workspace alerts in the current browser session. Destinations must be recognized HTTPS browser push services.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              properties:
+                endpoint: { type: string, format: uri, maxLength: 2048 }
+                keys:
+                  type: object
+                  required: [p256dh, auth]
+                  properties:
+                    p256dh: { type: string, minLength: 87, maxLength: 87 }
+                    auth: { type: string, minLength: 22, maxLength: 22 }
+      responses:
+        "200":
+          description: Current delivery preferences including the browser state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeliverySettings" }
+        "400": { description: Invalid subscription. }
+        "401": { description: Invalid session. }
+        "403": { description: Inactive membership or unavailable channel. }
+    delete:
+      operationId: unsubscribeFromWorkspacePush
+      responses:
+        "204":
+          {
+            description: The current browser session no longer receives push for this workspace.,
+          }
         "401": { description: Invalid session. }
         "403": { description: Inactive workspace membership. }
   /me/notifications/assignment/{id}/read:
@@ -265,13 +338,50 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    DeliveryPreference:
+      type: object
+      required: [email_mode, quiet_start, quiet_end, digest_at]
+      properties:
+        email_mode: { type: string, enum: ["off", instant, digest] }
+        quiet_start: { type: [integer, "null"], minimum: 0, maximum: 1439 }
+        quiet_end: { type: [integer, "null"], minimum: 0, maximum: 1439 }
+        digest_at: { type: integer, minimum: 0, maximum: 1439, default: 480 }
+    DeliverySettings:
+      allOf:
+        - $ref: "#/components/schemas/DeliveryPreference"
+        - type: object
+          required:
+            [
+              email_available,
+              verified_email,
+              push_available,
+              push_enabled,
+              push_key,
+            ]
+          properties:
+            email_available: { type: boolean }
+            verified_email: { type: boolean }
+            push_available: { type: boolean }
+            push_enabled: { type: boolean }
+            push_key: { type: [string, "null"] }
     AccountNotice:
       type: object
       required: [source, id, kind, occurred_at, is_read]
       properties:
         source: { type: string, const: security }
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [signed_in, signed_out, session_revoked] }
+        kind:
+          {
+            type: string,
+            enum:
+              [
+                signed_in,
+                signed_out,
+                session_revoked,
+                new_browser,
+                sign_in_burst,
+              ],
+          }
         occurred_at: { type: string, format: date-time }
         is_read: { type: boolean }
     Notice:

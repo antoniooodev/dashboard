@@ -1874,6 +1874,197 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
     },
   );
   await t.test(
+    "FIN-05 · currency thresholds require two distinct live reviewers and preserve retry scope",
+    async () => {
+      const actors = [];
+      for (let index = 0; index < 6; index++) actors.push(await signIn());
+      const [manager, applicant, reviewer, backup, departed, reader] = actors;
+      const tenant = manager.workspaces.find(
+        ({ name }) => name === "Studio Atlas",
+      ).id;
+      const base = path(tenant);
+      const settings = base + "/approval-tiers";
+      await owner.query(
+        "INSERT INTO memberships(workspace_id,user_id) SELECT $1,id FROM unnest($2::uuid[]) AS u(id)",
+        [
+          tenant,
+          [applicant.id, reviewer.id, backup.id, departed.id, reader.id],
+        ],
+      );
+      await owner.query(
+        "INSERT INTO finance_workflow_policies(workspace_id,receipt_policy,cost_center_required,allow_cancel,allow_reimbursement) VALUES($1,'none',false,true,true)",
+        [tenant],
+      );
+      await owner.query(
+        "INSERT INTO finance_allowed_currencies(workspace_id,currency) VALUES($1,'EUR'),($1,'USD')",
+        [tenant],
+      );
+      await owner.query(
+        "INSERT INTO finance_approver_delegations(workspace_id,user_id,expires_at,can_reimburse) SELECT $1,id,now()+interval '1 hour',true FROM unnest($2::uuid[]) AS reviewers(id)",
+        [tenant, [applicant.id, reviewer.id, backup.id, departed.id]],
+      );
+      await owner.query(
+        "INSERT INTO finance_report_readers(workspace_id,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour'),($1,$3,now()+interval '1 hour')",
+        [tenant, manager.id, reader.id],
+      );
+      await owner.query(
+        "INSERT INTO workspace_module_delegations(workspace_id,user_id,module,expires_at) VALUES($1,$2,'finance',now()+interval '1 hour') ON CONFLICT(workspace_id,user_id,module) DO UPDATE SET expires_at=excluded.expires_at",
+        [tenant, manager.id],
+      );
+      const configure = (revision, minimum, reviewers, actor = manager) =>
+        api(settings, {
+          ...actor,
+          method: "PUT",
+          body: { currency: "EUR", revision, minimum, reviewers },
+        });
+      const confirm = async (actor) => {
+        const response = await api("auth/local/confirm", {
+          ...actor,
+          method: "POST",
+        });
+        assert.equal(response.status, 204);
+        actor.cookie = response.headers.get("set-cookie").split(";")[0];
+      };
+      await owner.query(
+        "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
+        [manager.id],
+      );
+      assert.equal((await api(settings, manager)).status, 428);
+      await Promise.all([manager, reviewer, backup, reader].map(confirm));
+      assert.equal((await api(settings, applicant)).status, 403);
+      assert.equal(
+        (await api(path(secondTenant) + "/approval-tiers", manager)).status,
+        403,
+      );
+      assert.equal(
+        (await configure(0, "0.10", [backup.id], reader)).status,
+        403,
+      );
+      assert.equal((await configure(0, "0.10", [reader.id])).status, 403);
+      assert.deepEqual((await json(api(settings, manager))).rules[0], {
+        currency: "EUR",
+        revision: 0,
+        minimum: null,
+        reviewers: [],
+      });
+
+      async function prepare(amount, currency = "EUR") {
+        const draft = await json(
+          create({ ...fields, amount, currency }, { actor: applicant, tenant }),
+          201,
+        );
+        const route = base + "/" + draft.id + "/claim";
+        const key = randomUUID();
+        return {
+          id: draft.id,
+          route,
+          submit: () =>
+            api(route, {
+              ...applicant,
+              method: "POST",
+              key,
+              body: { revision: 1, approver_id: reviewer.id },
+            }),
+        };
+      }
+      const below = await prepare("0.09");
+      const candidates = [applicant.id, reviewer.id, departed.id, backup.id];
+      const policies = await Promise.all([
+        json(configure(0, "0.10", candidates)),
+        json(configure(0, "0.10", [...candidates].reverse())),
+      ]);
+      assert.deepEqual(policies[0], policies[1]);
+      assert.deepEqual(policies[0].rules[0], {
+        currency: "EUR",
+        revision: 1,
+        minimum: "0.1",
+        reviewers: [...candidates].sort(),
+      });
+      assert.deepEqual(
+        (await json(api(settings, reader))).rules[0].reviewers,
+        [],
+      );
+      assert.equal((await configure(0, "0.11", candidates)).status, 409);
+      assert.equal((await json(below.submit(), 201)).approval_stage, undefined);
+      const uncappedCurrency = await prepare("0.10", "USD");
+      assert.equal(
+        (await json(uncappedCurrency.submit(), 201)).approval_stage,
+        undefined,
+      );
+      const claim = await prepare("0.10");
+      assert.equal((await json(claim.submit(), 201)).approval_stage, 1);
+      assert.equal((await api(claim.route, backup)).status, 404);
+      assert.equal((await api(claim.route, reader)).status, 404);
+      assert.equal((await api(claim.route, alice)).status, 403);
+      assert.equal((await json(configure(1, null, []))).rules[0].minimum, null);
+      await owner.query(
+        "UPDATE finance_approver_delegations SET expires_at=now()-interval '1 second' WHERE workspace_id=$1 AND user_id=$2",
+        [tenant, departed.id],
+      );
+      const decision = (
+        actor,
+        revision,
+        key,
+        reason = "Synthetic approval",
+        action = "approve",
+      ) =>
+        api(claim.route, {
+          ...actor,
+          method: "PUT",
+          key,
+          body: { revision, action, reason },
+        });
+      assert.equal((await decision(applicant, 1, randomUUID())).status, 403);
+      const firstKey = randomUUID();
+      const firstReviews = await Promise.all([
+        json(decision(reviewer, 1, firstKey)),
+        json(decision(reviewer, 1, firstKey)),
+      ]);
+      assert.deepEqual(
+        firstReviews,
+        Array(2).fill({ revision: 2, approval_advanced: true }),
+      );
+      assert.equal(
+        (await decision(reviewer, 1, firstKey, "Changed reason")).status,
+        409,
+      );
+      assert.equal((await decision(reviewer, 2, randomUUID())).status, 404);
+      assert.equal((await api(claim.route, reviewer)).status, 404);
+      assert.equal((await api(claim.route, departed)).status, 404);
+      const secondStage = await json(api(claim.route, backup));
+      assert.equal(secondStage.approver_id, backup.id);
+      assert.equal(secondStage.approval_stage, 2);
+      assert.equal(secondStage.status, "submitted");
+      assert.equal(secondStage.history[1].approval_advanced, true);
+      const eligibleQueue = await json(api(base + "/claims", backup));
+      assert.ok(eligibleQueue.items.some(({ id }) => id === claim.id));
+      const notices = await json(
+        api("me/notifications?source=finance&workspace=" + tenant, backup),
+      );
+      assert.equal(
+        notices.items.filter(
+          ({ resource_id, kind }) =>
+            resource_id === claim.id && kind === "expense_submitted",
+        ).length,
+        1,
+      );
+      assert.equal((await decision(backup, 1, randomUUID())).status, 409);
+      const accepted = await json(decision(backup, 2, randomUUID()));
+      assert.equal(accepted.status, "approved");
+      assert.deepEqual(
+        accepted.history.map(({ status }) => status),
+        ["submitted", "submitted", "approved"],
+      );
+      assert.equal((await json(claim.submit(), 201)).status, "approved");
+      const after = await prepare("0.10");
+      assert.equal((await json(after.submit(), 201)).approval_stage, undefined);
+      await assert.rejects(
+        runtime.query("SELECT * FROM finance_approval_tier_revisions"),
+        { code: "42501" },
+      );
+    },
+  );
+  await t.test(
     "FIN-05 · delegated categories apply to new claims and preserve earlier submissions",
     async () => {
       const applicant = await signIn();

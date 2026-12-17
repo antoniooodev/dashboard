@@ -361,6 +361,21 @@ export default function Dashboard() {
     // does not overwrite the theme applied before paint by layout.tsx.
     [dark, setDark] = useState<boolean | null>(null),
     [project, setProject] = useState("");
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("notifications") === "1") {
+      window.sessionStorage.setItem("forma-open-notifications", "1");
+      url.searchParams.delete("notifications");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    if (
+      auth === "ready" &&
+      window.sessionStorage.getItem("forma-open-notifications") === "1"
+    ) {
+      window.sessionStorage.removeItem("forma-open-notifications");
+      setModal("notifications");
+    }
+  }, [auth]);
   const [taskTemplate, setTaskTemplate] = useState<{
     fields: TaskTemplateFields;
     checklist: ChecklistItem[];
@@ -582,6 +597,18 @@ export default function Dashboard() {
         const pageId = destination.get("note");
         const availableWorkspace = p.workspaces.find((w) => w.id === wanted);
         setWorkspace(availableWorkspace?.id || p.workspaces[0]?.id || "");
+        if (availableWorkspace && destination.has("calendar_sync"))
+          setPage("Agenda");
+        const room = destination.get("meeting_room");
+        if (
+          availableWorkspace &&
+          room &&
+          /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(room)
+        ) {
+          setPage("Riunioni");
+          setMeetingEntry("room:" + room);
+        }
+
         if (
           pageId &&
           /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(pageId)
@@ -873,11 +900,13 @@ export default function Dashboard() {
         const parameters = new URLSearchParams(location.search);
         const w = parameters.get("w");
         const note = parameters.get("note");
-        if (w && note)
-          sessionStorage.setItem(
-            "note-return",
-            new URLSearchParams({ w, note }).toString(),
-          );
+        const room = parameters.get("meeting_room");
+        if (w) {
+          const destination = new URLSearchParams({ w });
+          if (note) destination.set("note", note);
+          if (room) destination.set("meeting_room", room);
+          sessionStorage.setItem("note-return", destination.toString());
+        }
         location.assign("/api/v1/auth/login");
         return;
       }
@@ -1329,7 +1358,21 @@ export default function Dashboard() {
         </Brand>
         <div className="workspace">
           <span className="workspace-avatar" aria-hidden="true">
-            {data?.branding?.monogram ?? (active?.name.charAt(0) || "W")}
+            {data?.branding?.logo_revision ? (
+              <img
+                src={
+                  "/api/v1/workspaces/" +
+                  workspace +
+                  "/branding/logo?v=" +
+                  data.branding.logo_revision
+                }
+                width={32}
+                height={32}
+                alt=""
+              />
+            ) : (
+              (data?.branding?.monogram ?? (active?.name.charAt(0) || "W"))
+            )}
           </span>
           <div>
             <small>Workspace</small>
@@ -1504,6 +1547,16 @@ export default function Dashboard() {
               {profile.platform_ownership_role === "owner"
                 ? "Ruoli e deleghe"
                 : "Successione Owner"}
+            </a>
+          )}
+          {Boolean(profile?.delegated_workspaces?.length) && (
+            <a href="/ruoli-workspace">
+              <ShieldCheck size={17} aria-hidden="true" /> Ruoli assegnati
+            </a>
+          )}
+          {profile?.has_guest_projects && (
+            <a href="/accessi-ospite">
+              <Users size={17} aria-hidden="true" /> Accessi ospite
             </a>
           )}
           {profile?.can_manage_platform_workspaces && (
@@ -1753,7 +1806,11 @@ export default function Dashboard() {
             </div>
           )}
           {!workspace ? (
-            <p>Nessuna membership attiva.</p>
+            profile?.has_guest_projects ? (
+              <a href="/accessi-ospite">Apri i progetti condivisi con te</a>
+            ) : (
+              <p>Nessuna membership attiva.</p>
+            )
           ) : !data && !error ? (
             <p role="status">Caricamento dei dati…</p>
           ) : null}
@@ -2019,6 +2076,9 @@ export default function Dashboard() {
                 key={"widgets/" + workspace}
                 workspace={workspace}
                 layout={data.layout}
+                projects={data.projects.filter(
+                  (project) => project.joined || project.can_manage,
+                )}
                 expire={expire}
                 reload={() => setRefresh((value) => value + 1)}
                 saved={(layout) => {
@@ -2242,6 +2302,7 @@ export default function Dashboard() {
               workspace={workspace}
               initialThread={chatThread?.id ?? ""}
               initialSequence={chatThread?.sequence}
+              storageEnabled={data.modules.storage}
               zone={profile?.timezone ?? "UTC"}
               expire={expire}
               commands={[

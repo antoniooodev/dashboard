@@ -96,7 +96,7 @@ export class SearchController {
             (f.id IS NOT NULL OR can_access_task_attachment(a.workspace_id,a.task_id,false) OR
               EXISTS (SELECT FROM visible_note_pages n WHERE n.workspace_id=a.workspace_id AND n.id=a.page_id AND NOT n.archived)) AND
             (strpos(lower(a.filename),lower($2))>0 OR strpos(lower(f.name),lower($2))>0 OR
-              (f.id IS NOT NULL AND a.search_document @@ plainto_tsquery('simple',$2)))
+              (f.classification<>'restricted' AND a.search_document @@ plainto_tsquery('simple',$2)))
           UNION ALL
           SELECT 5,m.id,jsonb_build_object('kind','meeting','id',m.id,'title',m.title)
           FROM search_meetings($1,$2,CASE WHEN $9::int=5 THEN $8::uuid END) m WHERE $11

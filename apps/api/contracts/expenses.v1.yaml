@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma expenses and reimbursement claims
-  version: 1.12.0
+  version: 1.13.0
   description: Private capture, delegated reimbursement claims, category policy, reconciliation and authorized aggregate reports under FIN-01–07 and ADM-08.
 servers:
   - url: /api/v1
@@ -351,6 +351,43 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { description: The policy revision changed. }
         "428": { description: Recent multifactor authentication required. }
+  /workspaces/{workspace}/finance/expenses/approval-tiers:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: readFinanceApprovalTiers
+      description: Returns the optional FIN-05 threshold per configured currency. Requires the Finance report delegation and recent MFA. Reviewer identifiers are returned only to delegates who can manage the policy.
+      responses:
+        "200": { $ref: "#/components/responses/ApprovalTierPolicy" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "428": { description: Recent multifactor authentication required. }
+    put:
+      operationId: updateFinanceApprovalTier
+      description: Requires the Finance module delegation in addition to the report-reader authority. At or above the amount, a different live reviewer from the configured pool must issue the final approval. The pool applies to newly submitted claims. A null amount and an empty reviewer list disable the rule.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currency, minimum, reviewers, revision]
+              properties:
+                currency: { $ref: "#/components/schemas/Currency" }
+                minimum: { type: [string, "null"] }
+                reviewers:
+                  type: array
+                  maxItems: 8
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+                revision: { type: integer, minimum: 0 }
+      responses:
+        "200": { $ref: "#/components/responses/ApprovalTierPolicy" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: Approval tier policy revision changed. }
+        "428": { description: Recent multifactor authentication required. }
   /workspaces/{workspace}/finance/expenses/categories:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -609,6 +646,7 @@ paths:
         "422": { $ref: "#/components/responses/ClaimPolicy" }
     put:
       operationId: changeExpenseClaim
+      description: For a two-level claim, the first approval advances the claim to the next eligible reviewer and keeps the overall status submitted. The first reviewer receives a receipt and releases current review access.
       parameters:
         - $ref: "#/components/parameters/ClaimKey"
       requestBody:
@@ -628,7 +666,18 @@ paths:
                   maxLength: 1000
                   description: A nonblank reason is required for approval, rejection and reimbursement.
       responses:
-        "200": { $ref: "#/components/responses/ClaimDetail" }
+        "200":
+          description: The updated claim or an intermediate approval receipt.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ClaimDetail"
+                  - type: object
+                    required: [approval_advanced, revision]
+                    properties:
+                      approval_advanced: { const: true }
+                      revision: { $ref: "#/components/schemas/Revision" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403":
@@ -760,6 +809,35 @@ components:
     Forbidden:
       { description: Workspace membership or Finance access unavailable. }
     NotFound: { description: Draft unavailable in the caller's private scope. }
+    ApprovalTierPolicy:
+      description: Effective approval rules and management capability.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [can_manage, approvers, rules]
+            properties:
+              can_manage: { type: boolean }
+              approvers:
+                type: array
+                items:
+                  type: object
+                  required: [id, name]
+                  properties:
+                    id: { type: string, format: uuid }
+                    name: { type: string }
+              rules:
+                type: array
+                items:
+                  type: object
+                  required: [currency, minimum, reviewers, revision]
+                  properties:
+                    currency: { $ref: "#/components/schemas/Currency" }
+                    minimum: { type: [string, "null"] }
+                    reviewers:
+                      type: array
+                      items: { type: string, format: uuid }
+                    revision: { type: integer, minimum: 0 }
     ClaimDetail:
       description: Current authorized claim projection with chronological history and permitted actions.
       content:
@@ -924,6 +1002,7 @@ components:
             approver_name: { type: string }
             cost_center_code: { $ref: "#/components/schemas/CostCenterCode" }
             updated_at: { type: string, format: date-time }
+            approval_stage: { type: integer, enum: [1, 2] }
     ClaimDetail:
       allOf:
         - $ref: "#/components/schemas/Claim"
@@ -941,6 +1020,7 @@ components:
                       actor_id: { type: string, format: uuid }
                       reason: { type: [string, "null"], maxLength: 1000 }
                       occurred_at: { type: string, format: date-time }
+                      approval_advanced: { const: true }
             actions:
               type: array
               items: { $ref: "#/components/schemas/ClaimAction" }

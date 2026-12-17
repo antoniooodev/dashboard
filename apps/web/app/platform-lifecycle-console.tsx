@@ -8,6 +8,9 @@ import { WorkspaceHoldingAssignment } from "./workspace-holding-assignment";
 import { WorkspaceConfigurationClone } from "./workspace-configuration-clone";
 import { WorkspaceMemberLimit } from "./workspace-member-limit";
 import { WorkspaceBrandingSettings } from "./workspace-branding";
+import { WorkspaceDomain } from "./workspace-domain";
+import { WorkspaceOperations } from "./workspace-operations";
+import { WorkspaceScopedRoles } from "./workspace-scoped-roles";
 import { HoldingResourceReport } from "./holding-resource-report";
 import { WorkspaceServiceCredentials } from "./workspace-service-credentials";
 
@@ -443,6 +446,24 @@ export function PlatformLifecycleConsole({
             {editing && data.can_manage_member_limits && (
               <WorkspaceBrandingSettings
                 key={editing.id + "/branding"}
+                workspace={editing.id}
+              />
+            )}
+            {editing && data.can_manage_member_limits && (
+              <WorkspaceDomain
+                key={editing.id + "/domain"}
+                workspace={editing.id}
+              />
+            )}
+            {editing && data.can_manage_member_limits && (
+              <WorkspaceOperations
+                key={editing.id + "/operations"}
+                workspace={editing.id}
+              />
+            )}
+            {editing?.state === "active" && data.can_manage_member_limits && (
+              <WorkspaceScopedRoles
+                key={editing.id + "/roles"}
                 workspace={editing.id}
               />
             )}

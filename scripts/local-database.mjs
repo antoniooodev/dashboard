@@ -480,7 +480,8 @@ export async function startLocalDatabase(
       await db.query(`
         INSERT INTO meeting_media_worker_logins VALUES ('local_meetings_worker') ON CONFLICT DO NOTHING;
         GRANT EXECUTE ON FUNCTION reconcile_meeting_media_sessions(),claim_meeting_media_job(),
-          finish_meeting_media_job(uuid,uuid,boolean) TO local_meetings_worker
+          finish_meeting_media_job(uuid,uuid,boolean),lock_next_meeting_capture(),
+          finish_meeting_capture(uuid,text,text,text,text),defer_meeting_capture(uuid) TO local_meetings_worker
       `);
     }
     if (enableChat) {
@@ -502,7 +503,11 @@ export async function startLocalDatabase(
           create_chat_channel(uuid,text,uuid,text,uuid[]),list_chat_with_channels(uuid,text,uuid),
           read_chat_with_channel(uuid,text,uuid,integer),read_chat_channel_roster(uuid,text,uuid),
           change_chat_channel_roster(uuid,text,uuid,uuid,boolean,integer),
-          moderate_chat_channel_message(uuid,text,uuid,integer)
+          moderate_chat_channel_message(uuid,text,uuid,integer),
+          read_chat_with_files(uuid,text,uuid,integer),chat_file_option(uuid,text,uuid,text),
+          read_chat_with_contact(uuid,text,uuid,integer),change_chat_contact_block(uuid,text,uuid,boolean,integer),
+          read_chat_direct_presence(uuid,text,uuid),change_chat_direct_presence(uuid,text,uuid,uuid,text),prune_chat_direct_presence(),
+          send_chat_message_with_files(uuid,text,uuid,uuid,text,uuid[],uuid[])
           TO local_chat_service
       `);
       const { rowCount: provision } = await db.query(

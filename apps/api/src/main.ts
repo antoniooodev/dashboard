@@ -23,6 +23,7 @@ import {
 } from "./storage-folders.js";
 import { StorageQuotaController } from "./storage-quota.js";
 import {
+  ChatFileDownloadController,
   ExpenseReceiptsController,
   FolderFilesController,
   SharedFileDownloadController,
@@ -34,6 +35,7 @@ import { NoteCommentsController } from "./note-comments.js";
 import { NotesController } from "./notes.js";
 import { ExpensesController } from "./expenses.js";
 import { CalendarController } from "./calendar.js";
+import { CalendarProviderSyncController } from "./calendar-provider-sync.js";
 import { CalendarResourcesController } from "./calendar-resources.js";
 import { CalendarPublisherAdministrationController } from "./calendar-publisher-administration.js";
 import { TaskLinksController } from "./task-links.js";
@@ -41,6 +43,7 @@ import { TaskRelationshipsController } from "./task-relationships.js";
 import { TaskWorkLogsController } from "./task-work-logs.js";
 import { DraftTemplatesController } from "./draft-templates.js";
 import { TaskWorkflowController } from "./task-workflows.js";
+import { NotificationDeliverySettingsController } from "./notification-delivery-settings.js";
 import { NotificationsController } from "./notifications.js";
 import { SearchController } from "./search.js";
 import { OperationalHealthController } from "./operational-health.js";
@@ -57,6 +60,10 @@ import { PlatformOwnershipController } from "./platform-ownership.js";
 import { PlatformDelegationsController } from "./platform-delegations.js";
 import { PlatformOverviewController } from "./platform-overview.js";
 import { PlatformGovernanceDirectoryController } from "./platform-governance-directory.js";
+import { WorkspaceOperationsController } from "./workspace-operations.js";
+import { TenantPresentationController } from "./tenant-presentation.js";
+import { ProjectGuestsController } from "./project-guests.js";
+import { WorkspaceScopedRolesController } from "./workspace-scoped-roles.js";
 import { PlatformWorkspaceRolesController } from "./platform-workspace-roles.js";
 import { PlatformWorkspaceDefaultsController } from "./platform-workspace-defaults.js";
 import {
@@ -67,6 +74,13 @@ import {
   PlatformOffboardingDelegationsController,
   WorkspaceOffboardingController,
 } from "./workspace-offboarding.js";
+import { MeetingCollaborationController } from "./meeting-collaboration.js";
+import {
+  MeetingGuestAdministrationController,
+  MeetingGuestSessionController,
+} from "./meeting-guests.js";
+import { PermanentMeetingRoomsController } from "./permanent-meeting-rooms.js";
+import { MeetingRecordingsController } from "./meeting-recordings.js";
 import { MeetingsController } from "./meetings.js";
 import { attachMeetingSignal, validateMeetingSignal } from "./meeting-media.js";
 import { pool } from "./database.js";
@@ -84,6 +98,10 @@ import { pool } from "./database.js";
     PlatformOverviewController,
     PlatformGovernanceDirectoryController,
     PlatformWorkspaceRolesController,
+    WorkspaceScopedRolesController,
+    ProjectGuestsController,
+    TenantPresentationController,
+    WorkspaceOperationsController,
     PlatformWorkspaceDefaultsController,
     PlatformCredentialResetsController,
     WorkspaceCredentialResetsController,
@@ -101,17 +119,25 @@ import { pool } from "./database.js";
     NoteCommentsController,
     TaskFilesController,
     NotificationsController,
+    NotificationDeliverySettingsController,
     SearchController,
     CollaborationController,
     CalendarController,
+    CalendarProviderSyncController,
     CalendarResourcesController,
     MeetingsController,
+    MeetingRecordingsController,
+    PermanentMeetingRoomsController,
+    MeetingCollaborationController,
+    MeetingGuestAdministrationController,
+    MeetingGuestSessionController,
     CalendarPublisherAdministrationController,
     NotesController,
     ExpensesController,
     ExpenseReceiptsController,
     AttachmentController,
     FolderFilesController,
+    ChatFileDownloadController,
     SharedFileDownloadController,
     StorageFoldersController,
     StorageUsageController,

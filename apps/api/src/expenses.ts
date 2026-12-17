@@ -485,6 +485,56 @@ export class ExpensesController {
     );
   }
 
+  @Get("approval-tiers") readApprovalTiers(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT read_finance_approval_tiers($1,$2) AS value",
+    );
+  }
+
+  @Put("approval-tiers") changeApprovalTier(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body()
+    input: {
+      revision?: unknown;
+      currency?: unknown;
+      minimum?: unknown;
+      reviewers?: unknown;
+    } | null,
+  ) {
+    const currency = expenseCurrency(input?.currency);
+    const revision = input?.revision;
+    const reviewers = input?.reviewers;
+    if (
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision >= 2147483647 ||
+      !Array.isArray(reviewers) ||
+      reviewers.length > 8 ||
+      reviewers.some(
+        (reviewer) => typeof reviewer !== "string" || !uuid.test(reviewer),
+      )
+    )
+      throw new BadRequestException("Invalid approval tier");
+    const minimum =
+      input?.minimum === null
+        ? null
+        : exactMoney({ amount: input?.minimum, currency }).amount;
+    return claimQuery(
+      req,
+      workspace,
+      "SELECT change_finance_approval_tier($1,$2,$3,$4,$5,$6) AS value",
+      [currency, revision, minimum, reviewers],
+      true,
+    );
+  }
+
   @Get("budgets/enforcement") readBudgetEnforcement(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,

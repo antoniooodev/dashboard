@@ -23,6 +23,7 @@ const moduleIcons: Record<WorkspaceModule, IconComponent> = {
   storage: Files,
   tasks: ListChecks,
 };
+import { WorkspaceFeatureSettings } from "./workspace-feature-settings";
 import { FreshLogin } from "./project-team";
 
 interface ModuleSetting {
@@ -250,6 +251,9 @@ export function WorkspaceModuleAdministration({
         </ul>
       ) : (
         settings && <p role="status">Nessun modulo configurabile.</p>
+      )}
+      {settings?.some(({ module }) => module === "projects") && (
+        <WorkspaceFeatureSettings path={path + "/features"} changed={changed} />
       )}
     </section>
   );

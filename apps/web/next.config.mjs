@@ -1,17 +1,29 @@
 const backend = process.env.CORE_API_ORIGIN || "http://127.0.0.1:4311";
 const chat = process.env.CHAT_API_ORIGIN;
+const canonicalHostname =
+  process.env.CUSTOM_DOMAIN_ROUTING === "1" && process.env.PUBLIC_ORIGIN
+    ? RegExp.escape(new URL(process.env.PUBLIC_ORIGIN).hostname)
+    : null;
+const canonicalHost = canonicalHostname
+  ? { has: [{ type: "host", value: canonicalHostname }] }
+  : {};
 export default {
   agentRules: false,
   devIndicators: false,
   poweredByHeader: false,
   async rewrites() {
     return [
-      { source: "/api/v1/:path*", destination: backend + "/api/v1/:path*" },
+      {
+        source: "/api/v1/:path*",
+        destination: backend + "/api/v1/:path*",
+        ...canonicalHost,
+      },
       ...(chat
         ? [
             {
               source: "/api/chat/v1/:path*",
               destination: chat + "/api/chat/v1/:path*",
+              ...canonicalHost,
             },
           ]
         : []),

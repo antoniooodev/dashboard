@@ -233,6 +233,7 @@ launch(
     PUBLIC_ORIGIN: origin,
     CHAT_PORT: String(chatPort),
     CHAT_DATABASE_URL: db.chatUrl,
+    CHAT_PRESENCE_ENABLED: process.env.CHAT_PRESENCE_ENABLED ?? "1",
   },
   false,
 );

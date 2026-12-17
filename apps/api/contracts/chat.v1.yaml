@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace chat
-  version: 1.4.0
+  version: 1.8.0
   description: Internal workspace messaging (SRS §16 phase 7, P1). Each route requires a live workspace session and enabled Chat.
 servers:
   - url: /api/chat/v1
@@ -117,6 +117,10 @@ paths:
                       is_group: { type: boolean }
                       is_channel: { const: true }
                       can_manage_channel: { type: boolean }
+                      contact: { $ref: "#/components/schemas/DirectContact" }
+                      presence_available:
+                        const: true
+                        description: This deployment offers optional presence for direct conversations.
                       moderation_revision:
                         type: integer
                         minimum: 0
@@ -212,13 +216,121 @@ paths:
         "401": { description: Invalid session. }
         "403": { description: Workspace or Chat unavailable. }
         "404": { description: Conversation unavailable. }
+  /workspaces/{workspace}/threads/{thread}/presence:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    get:
+      operationId: readChatPresence
+      description: Returns the currently authorized direct peer's presence in this conversation. The response omits activity timestamps and never renews session activity.
+      responses:
+        "200":
+          description: The direct peer is currently sharing their presence.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [peer_visible]
+                properties:
+                  peer_visible: { type: boolean }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Chat unavailable. }
+        "404":
+          { description: Presence or the direct conversation is unavailable. }
+  /workspaces/{workspace}/threads/{thread}/presence/{lease}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+      - in: path
+        name: lease
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: startChatPresence
+      description: Starts optional presence for the caller's current session in the direct conversation. It expires in 45 seconds unless refreshed.
+      responses:
+        "204": { description: Presence is active. }
+        "409": { description: Direct exchange is unavailable. }
+    put:
+      operationId: refreshChatPresence
+      description: Refreshes the caller's active lease. This cannot reactivate a stopped, expired or replaced lease.
+      responses:
+        "204": { description: Expiry extended. }
+        "409": { description: Active presence is unavailable. }
+    delete:
+      operationId: stopChatPresence
+      description: Stops the caller's matching presence lease. Repeated requests return the same result.
+      responses:
+        "204": { description: The caller's lease is inactive. }
+  /workspaces/{workspace}/threads/{thread}/contact-block:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    put:
+      operationId: setChatContactBlock
+      description: Sets the caller's own block in an existing direct conversation (SRS §5.9, P1). Either participant's block pauses new direct messages, new direct reactions, invitations between the pair and explicit mentions in shared conversations. The participants retain access to their authorized history and shared conversations. The response exposes only the caller's setting and the effective availability of direct exchange.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [blocked, revision]
+              properties:
+                blocked: { type: boolean }
+                revision: { type: integer, minimum: 0, maximum: 2147483647 }
+      responses:
+        "200":
+          description: The caller's latest setting.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DirectContact" }
+        "400": { description: Invalid contact setting. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Chat unavailable. }
+        "404": { description: Direct conversation unavailable. }
+        "409": { description: The caller's setting changed. }
+  /workspaces/{workspace}/threads/{thread}/file-options:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    get:
+      operationId: findChatAttachmentFiles
+      description: Finds current published files that the active conversation participant can already read in the workspace Library.
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        "200":
+          description: Up to 15 accessible file choices.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 15
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/MessageFile"
+                        - type: object
+                          required: [folder]
+                          properties:
+                            folder: { type: string }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Chat unavailable. }
+        "404": { description: Conversation unavailable. }
   /workspaces/{workspace}/threads/{thread}/messages:
     parameters:
       - $ref: "#/components/parameters/workspace"
       - $ref: "#/components/parameters/thread"
     post:
       operationId: sendChatMessage
-      description: Sends text and optionally mentions current conversation members. Each recipient sees their own mention in the workspace inbox.
+      description: Sends text with optional mentions and references to existing Library files. References bind to the revision at send time. Each viewer's current Storage permissions govern attachment visibility and downloads.
       requestBody:
         required: true
         content:
@@ -239,6 +351,11 @@ paths:
                   maxItems: 10
                   uniqueItems: true
                   items: { type: string, format: uuid }
+                files:
+                  type: array
+                  maxItems: 5
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
       responses:
         "201":
           description: Stored message sequence. Retrying the same send returns the original sequence.
@@ -251,6 +368,14 @@ paths:
                   seq: { type: integer, minimum: 1 }
         "409":
           { description: Retry content changed or no active recipient remains. }
+        "404":
+          { description: A requested file or the conversation is unavailable. }
+        "423": { description: Direct exchange is unavailable. }
+        "429":
+          description: The author has sent 30 new messages in this workspace within 30 seconds. An identical retry is exempt.
+          headers:
+            Retry-After:
+              schema: { type: integer, const: 30 }
   /workspaces/{workspace}/threads/{thread}/messages/{sequence}/moderation:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -307,6 +432,7 @@ paths:
         "400": { description: Invalid reaction. }
         "403": { description: Chat is unavailable in this workspace. }
         "404": { description: The conversation or message is unavailable. }
+        "423": { description: Direct exchange is unavailable. }
   /workspaces/{workspace}/threads/{thread}/read:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -369,6 +495,20 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    DirectContact:
+      type: object
+      additionalProperties: false
+      required: [blocked, revision, can_exchange]
+      properties:
+        blocked: { type: boolean, description: The caller's own block setting. }
+        revision: { type: integer, minimum: 0 }
+        can_exchange: { type: boolean }
+    MessageFile:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
     ChannelRoster:
       type: object
       required: [revision, items]
@@ -411,6 +551,11 @@ components:
           }
         reactions:
           { type: array, items: { $ref: "#/components/schemas/Reaction" } }
+        files:
+          type: array
+          maxItems: 5
+          description: Current visible file revisions. Use the Chat attachment download in the Core Storage API.
+          items: { $ref: "#/components/schemas/MessageFile" }
     Reaction:
       type: object
       required: [code, count, mine]

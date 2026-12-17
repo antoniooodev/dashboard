@@ -4,6 +4,7 @@ import { ApiError, request } from "./model";
 import { FreshLogin } from "./project-team";
 import { MonthlyExpenseReport } from "./monthly-expense-report";
 import { FinanceBudgets } from "./finance-budgets";
+import { FinanceApprovalTiers } from "./finance-approval-tiers";
 
 interface ReportPage {
   items: {
@@ -80,6 +81,11 @@ export function ExpenseReport({
             <FinanceBudgets
               path={path + "/budgets"}
               today={today}
+              expire={expire}
+              formatMoney={formatMoney}
+            />
+            <FinanceApprovalTiers
+              path={path + "/approval-tiers"}
               expire={expire}
               formatMoney={formatMoney}
             />

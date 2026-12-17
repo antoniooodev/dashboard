@@ -7,6 +7,7 @@ import { jwtVerify } from "jose";
 import WebSocket, { WebSocketServer } from "ws";
 import { uuid } from "./creation.js";
 import { digest, pool } from "./database.js";
+import { meetingGuestSession } from "./meeting-guest-cookie.js";
 import { origin, session } from "./identity.js";
 import {
   liveKitConfiguration,
@@ -61,12 +62,15 @@ type MediaAccess = {
   meeting: string;
   media: string;
   cookieDigest: string;
+  guest: boolean;
   url: URL;
 };
 
-async function permitted({ meeting, media, cookieDigest }: MediaAccess) {
+async function permitted({ meeting, media, cookieDigest, guest }: MediaAccess) {
   const query = {
-    text: "SELECT meeting_media_allowed($1,$2,$3) AS allowed",
+    text: guest
+      ? "SELECT meeting_guest_media_allowed($1,$2,$3) AS allowed"
+      : "SELECT meeting_media_allowed($1,$2,$3) AS allowed",
     values: [meeting, media, cookieDigest],
     query_timeout: 2_000,
   };
@@ -86,9 +90,10 @@ async function authorize(
       return null;
     const token = input.searchParams.get("access_token");
     const cookie = session(req as Request);
+    const guestCookie = meetingGuestSession(req as Request);
     if (
       !token ||
-      !cookie ||
+      (!cookie && !guestCookie) ||
       input.searchParams.getAll("access_token").length !== 1
     )
       return null;
@@ -115,9 +120,17 @@ async function authorize(
       meeting: video.room.slice(6),
       media: payload.sub,
       cookieDigest: digest(cookie),
+      guest: false,
       url,
     };
-    return (await permitted(access)) ? access : null;
+    if (cookie && (await permitted(access))) return access;
+    if (!guestCookie) return null;
+    const guestAccess = {
+      ...access,
+      cookieDigest: digest(guestCookie),
+      guest: true,
+    };
+    return (await permitted(guestAccess)) ? guestAccess : null;
   } catch {
     return null;
   }
@@ -234,13 +247,14 @@ export function attachMeetingSignal(server: Server) {
                 code >= 1000 && code !== 1006 && code !== 1005 ? code : 1011,
               ),
             );
-            void pool
-              .query("SELECT mark_meeting_joined($1,$2,$3)", [
-                access.meeting,
-                access.media,
-                access.cookieDigest,
-              ])
-              .catch(() => client.terminate());
+            if (!access.guest)
+              void pool
+                .query("SELECT mark_meeting_joined($1,$2,$3)", [
+                  access.meeting,
+                  access.media,
+                  access.cookieDigest,
+                ])
+                .catch(() => client.terminate());
             void verify();
           });
         });

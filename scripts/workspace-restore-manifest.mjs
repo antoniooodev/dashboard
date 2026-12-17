@@ -9,12 +9,15 @@ const protectedWorkspaceTables = [
   "calendar_workspace_availability_sharing",
   "chat_channel_membership_events",
   "chat_channels",
+  "chat_contact_blocks",
+  "chat_message_files",
   "chat_messages",
   "chat_message_mentions",
   "chat_participants",
   "chat_reactions",
   "chat_threads",
   "finance_allowed_currencies",
+  "finance_approval_tier_revisions",
   "finance_approver_delegations",
   "finance_budget_enforcement_revisions",
   "finance_budget_revisions",
@@ -29,6 +32,13 @@ const protectedWorkspaceTables = [
   "finance_report_readers",
   "finance_workflow_policies",
   "meetings",
+  "meeting_action_items",
+  "meeting_capture_consents",
+  "meeting_recordings",
+  "meeting_guest_invitations",
+  "meeting_messages",
+  "meeting_message_reactions",
+  "meeting_minutes",
   "meeting_participants",
   "meeting_events",
   "meeting_media_jobs",
@@ -39,6 +49,10 @@ const protectedWorkspaceTables = [
   "note_readers",
   "note_sharing",
   "note_sharing_events",
+  "permanent_meeting_rooms",
+  "notification_delivery_preferences",
+  "notification_delivery_receipts",
+  "notification_push_subscriptions",
   "platform_credential_reset_attempts",
   "platform_credential_reset_results",
   "platform_delegation_events",
@@ -48,6 +62,7 @@ const protectedWorkspaceTables = [
   "platform_workspace_audit_readers",
   "platform_workspace_operators",
   "project_delegates",
+  "project_dashboard_templates",
   "project_dependencies",
   "project_members",
   "project_plan_events",
@@ -65,6 +80,18 @@ const protectedWorkspaceTables = [
   "vault_terminal_departures",
   "workspace_admin_role_events",
   "workspace_admin_roles",
+  "workspace_custom_roles",
+  "workspace_custom_role_grants",
+  "workspace_scoped_role_events",
+  "workspace_feature_flag_events",
+  "workspace_operation_events",
+  "workspace_operation_reviewers",
+  "workspace_operation_integrity",
+  "workspace_custom_domains",
+  "workspace_domain_events",
+  "project_guest_grants",
+  "project_guest_grant_events",
+  "workspace_super_admin_grants",
   "workspace_calendar_publisher_delegations",
   "workspace_calendar_publishers",
   "workspace_configuration_templates",
@@ -81,11 +108,16 @@ const protectedWorkspaceTables = [
   "workspace_lifecycle_events",
   "workspace_member_directory_readers",
   "workspace_branding_revisions",
+  "workspace_logo_assets",
+  "workspace_logo_events",
   "workspace_member_limit_events",
+  "workspace_meeting_guest_access",
+  "workspace_meeting_capture_policies",
   "workspace_membership_audit_readers",
   "workspace_membership_lifecycle_grants",
   "workspace_membership_status_events",
   "workspace_module_delegations",
+  "workspace_notification_channels",
   "workspace_modules",
   "workspace_offboarding_calendar_archive",
   "workspace_offboarding_delegations",
@@ -122,6 +154,12 @@ const calendarSeriesSnapshot = {
   source: `(SELECT workspace_id,id,series_id,series_ordinal,series_size,series_original_day
     FROM public.calendar_events WHERE series_id IS NOT NULL)`,
 };
+const calendarProviderSnapshot = {
+  table_name: "public.calendar_provider_sources (published snapshots)",
+  scope_column: "workspace_id",
+  source: `(SELECT workspace_id,user_id,provider,access_epoch,synced_at,events
+    FROM public.calendar_provider_sources WHERE synced_at IS NOT NULL)`,
+};
 const taskPlanningSnapshot = {
   table_name: "public.tasks (planning metadata)",
   scope_column: "workspace_id",
@@ -134,6 +172,12 @@ const externalLinkFilesSnapshot = {
   source: `(SELECT a.workspace_id,a.id,a.folder_id,a.file_revision,a.external_share_generation,a.ready,a.trashed_at,a.purging
     FROM public.note_attachments a WHERE EXISTS (SELECT FROM public.storage_external_links l
       WHERE (l.workspace_id,l.folder_id,l.file_id)=(a.workspace_id,a.folder_id,a.id)))`,
+};
+const folderClassificationsSnapshot = {
+  table_name: "public.storage_folders (classification)",
+  scope_column: "workspace_id",
+  source: `(SELECT workspace_id,id,classification FROM public.storage_folders
+    WHERE classification<>'internal')`,
 };
 const offboardedResponsibilities = [
   { kind: "project", table: "projects", authority: "lead_id" },
@@ -153,8 +197,10 @@ const protectedWorkspaceSnapshots = [
   claimedDraftsSnapshot.table_name,
   claimedReceiptsSnapshot.table_name,
   calendarSeriesSnapshot.table_name,
+  calendarProviderSnapshot.table_name,
   taskPlanningSnapshot.table_name,
   externalLinkFilesSnapshot.table_name,
+  folderClassificationsSnapshot.table_name,
   ...offboardedResponsibilities.map(({ table_name }) => table_name),
 ];
 
@@ -206,6 +252,7 @@ export async function captureWorkspaceManifest(
                 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped) AS columns
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND c.relkind IN ('r','p') AND NOT c.relispartition
+        AND c.relname<>'chat_direct_presence'
       ORDER BY c.relname COLLATE "C"`,
     );
     const scopedTables = tables.filter(({ scope_column }) => scope_column);
@@ -245,8 +292,10 @@ export async function captureWorkspaceManifest(
             claimedDraftsSnapshot,
             claimedReceiptsSnapshot,
             calendarSeriesSnapshot,
+            calendarProviderSnapshot,
             taskPlanningSnapshot,
             externalLinkFilesSnapshot,
+            folderClassificationsSnapshot,
             ...offboardedResponsibilities,
           ]
         : scopedTables,

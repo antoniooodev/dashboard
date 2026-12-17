@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, request, type WorkspaceBranding } from "./model";
 import { FreshLogin } from "./project-team";
+import { WorkspaceLogoSettings } from "./workspace-logo-settings";
 
 type Settings = WorkspaceBranding & { revision: number };
 
@@ -140,6 +141,7 @@ export function WorkspaceBrandingSettings({
           </button>
         </fieldset>
       </form>
+      {open && settings && <WorkspaceLogoSettings path={path + "/logo"} />}
       {!settings && !error && !fresh && (
         <p role="status">Caricamento delle impostazioni…</p>
       )}

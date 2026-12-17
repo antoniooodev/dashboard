@@ -10,7 +10,7 @@ import { test } from "node:test";
 import pg from "pg";
 import { startLocalDatabase } from "../scripts/local-database.mjs";
 
-test("FILE-05 and AC-03 · library trash pages and restores files within current folder permissions", async (t) => {
+test("FILE-05/07 and AC-03 · library trash pages and restores files within current folder permissions", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-storage-trash-"));
   const origin = "http://127.0.0.1:25825";
   let child, cluster, owner;
@@ -375,6 +375,44 @@ test("FILE-05 and AC-03 · library trash pages and restores files within current
     (await api(filePath(editors, first.files[0].id) + "/restore", peer, "POST"))
       .status,
     404,
+  );
+
+  await owner.query(
+    `UPDATE workspace_storage_policies SET retention_days=30,internal_retention_days=3,
+      confidential_retention_days=7,restricted_retention_days=21 WHERE workspace_id=$1`,
+    [workspace],
+  );
+  for (const [name, id, eligible] of [
+    ["internal", editors, true],
+    ["confidential", readers, true],
+    ["restricted", personal, false],
+  ]) {
+    await owner.query(
+      "UPDATE storage_folders SET classification=$3 WHERE workspace_id=$1 AND id=$2",
+      [workspace, id, name],
+    );
+    const retained = await seedFile(id, "Class-" + name + ".txt");
+    await owner.query(
+      "UPDATE note_attachments SET trashed_at=now()-interval '8 days' WHERE workspace_id=$1 AND id=$2",
+      [workspace, retained],
+    );
+    assert.equal(
+      (await trash(author, "?q=Class-" + name)).files[0].can_purge,
+      eligible,
+    );
+  }
+  assert.deepEqual(await trash(peer, "?q=Class-restricted"), {
+    files: [],
+    next: null,
+  });
+  await owner.query(
+    "UPDATE workspace_storage_policies SET deletion_hold=true WHERE workspace_id=$1",
+    [workspace],
+  );
+  assert.ok(
+    (await trash(author, "?q=Class-")).files.every(
+      ({ can_purge }) => !can_purge,
+    ),
   );
 
   await owner.query(

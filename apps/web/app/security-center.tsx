@@ -8,6 +8,7 @@ import {
   Smartphone,
 } from "./icons";
 import { accountEventLabels, ApiError, request } from "./model";
+import { AccountSecurityPolicy } from "./account-security-policy";
 import { FreshLogin } from "./project-team";
 
 interface AccountSession {
@@ -21,6 +22,10 @@ type AccountEvent = {
   id: string;
   kind: keyof typeof accountEventLabels;
   occurred_at: string;
+};
+type SecurityActivity = Partial<Record<AccountEvent["kind"], number>> & {
+  starts_at: string;
+  ends_at: string;
 };
 interface SecurityData {
   canManageCredentials: boolean;
@@ -37,6 +42,86 @@ const formatTime = (v: string, timezone: string) =>
     dateStyle: "short",
     timeStyle: "short",
   });
+
+function SecurityActivityReport({
+  timezone,
+  onExpired,
+  revision,
+}: {
+  timezone: string;
+  onExpired: () => void;
+  revision: number;
+}) {
+  const [report, setReport] = useState<SecurityActivity | null>(null);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const abort = new AbortController();
+    request<SecurityActivity>("me/security/activity", { signal: abort.signal })
+      .then((result) => {
+        if (!abort.signal.aborted) setReport(result);
+      })
+      .catch((reason) => {
+        if (abort.signal.aborted) return;
+        setReport(null);
+        if (reason instanceof ApiError && reason.status === 401) onExpired();
+        else setError(true);
+      });
+    return () => abort.abort();
+  }, [onExpired, revision, retry]);
+
+  return (
+    <section className="settings-group" aria-labelledby="sec-activity">
+      <h3 id="sec-activity">Attività di sicurezza negli ultimi 30 giorni</h3>
+      {report ? (
+        <>
+          <p className="settings-meta">
+            Dal {formatTime(report.starts_at, timezone)} al{" "}
+            {formatTime(report.ends_at, timezone)}
+          </p>
+          <dl>
+            <div className="settings-row">
+              <dt>Accessi effettuati</dt>
+              <dd>{report.signed_in}</dd>
+            </div>
+            <div className="settings-row">
+              <dt>Disconnessioni</dt>
+              <dd>{report.signed_out}</dd>
+            </div>
+            <div className="settings-row">
+              <dt>Eventi di revoca delle sessioni</dt>
+              <dd>{report.session_revoked}</dd>
+            </div>
+            <div className="settings-row">
+              <dt>Nuovi tipi di browser</dt>
+              <dd>{report.new_browser ?? 0}</dd>
+            </div>
+            <div className="settings-row">
+              <dt>Avvisi per accessi ravvicinati</dt>
+              <dd>{report.sign_in_burst ?? 0}</dd>
+            </div>
+          </dl>
+        </>
+      ) : error ? (
+        <div className="settings-row">
+          <p role="alert">Impossibile caricare il riepilogo di sicurezza.</p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setError(false);
+              setRetry((value) => value + 1);
+            }}
+          >
+            Riprova
+          </button>
+        </div>
+      ) : (
+        <p role="status">Caricamento del riepilogo di sicurezza…</p>
+      )}
+    </section>
+  );
+}
 
 export function SecurityCenter({
   accountId,
@@ -369,6 +454,16 @@ export function SecurityCenter({
               </div>
             ))}
           </section>
+          <AccountSecurityPolicy
+            key={"policy/" + accountId}
+            onExpired={onExpired}
+          />
+          <SecurityActivityReport
+            key={"activity/" + accountId}
+            timezone={timezone}
+            onExpired={onExpired}
+            revision={revision}
+          />
           <section className="settings-group" aria-labelledby="sec-events">
             <h3 id="sec-events">Eventi recenti</h3>
             {data.events

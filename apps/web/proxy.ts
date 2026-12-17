@@ -13,11 +13,69 @@ import { NextResponse, type NextRequest } from "next/server";
  * - Network access stays on the dashboard origin, including the meeting
  *   signal and chat streams over WebSocket.
  */
-export function proxy(request: NextRequest) {
-  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+export async function proxy(request: NextRequest) {
   const origin = process.env.PUBLIC_ORIGIN
     ? new URL(process.env.PUBLIC_ORIGIN)
     : null;
+  if (origin && process.env.CUSTOM_DOMAIN_ROUTING === "1") {
+    const host = request.headers.get("host")?.toLowerCase();
+    if (host !== origin.host) {
+      const unavailable = () =>
+        new NextResponse(null, {
+          status: 404,
+          headers: { "Cache-Control": "no-store" },
+        });
+      if (
+        !host ||
+        !/^[a-z0-9.-]{3,253}$/.test(host) ||
+        request.nextUrl.pathname !== "/" ||
+        !["GET", "HEAD"].includes(request.method)
+      )
+        return unavailable();
+      const backend = process.env.CORE_API_ORIGIN || "http://127.0.0.1:4311";
+      try {
+        const response = await fetch(
+          new URL(
+            "/api/v1/workspace-entry/" + encodeURIComponent(host),
+            backend,
+          ),
+          {
+            cache: "no-store",
+            redirect: "error",
+            signal: AbortSignal.timeout(2000),
+          },
+        );
+        if (!response.ok) return unavailable();
+        const { workspace_id } = await response.json();
+        if (
+          typeof workspace_id !== "string" ||
+          !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(workspace_id)
+        )
+          return unavailable();
+        const destination = new URL("/", origin.origin);
+        destination.searchParams.set("w", workspace_id);
+        // Keep the canonical URL absolute even when Next's configured listen host matches it.
+        const entry =
+          '<!doctype html><html lang="it"><meta charset="utf-8"><title>Forma</title>' +
+          '<main><h1>Forma</h1><a href="' +
+          destination.href +
+          '">Apri workspace</a></main></html>';
+        return new NextResponse(request.method === "HEAD" ? null : entry, {
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Content-Security-Policy":
+              "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+            Refresh: "0; url=" + destination.href,
+          },
+        });
+      } catch {
+        return unavailable();
+      }
+    }
+  }
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const secure = origin?.protocol === "https:";
   const host = origin?.host ?? request.headers.get("host") ?? "";
   const socket = (secure ? "wss://" : "ws://") + host;
@@ -49,6 +107,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/",
     {
       source:
         "/((?!api/|internal/|mediapipe/|_next/static|_next/image|favicon.ico).*)",

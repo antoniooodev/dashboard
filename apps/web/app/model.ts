@@ -2,6 +2,8 @@ export const accountEventLabels = {
   signed_in: "Accesso effettuato",
   signed_out: "Disconnessione",
   session_revoked: "Sessione revocata",
+  new_browser: "Accesso da un nuovo tipo di browser",
+  sign_in_burst: "Più accessi in un breve intervallo",
 };
 
 export interface Project {
@@ -144,6 +146,7 @@ export function localEventDay(instant: string, zone: string) {
   }).format(new Date(instant));
 }
 export interface CalendarEvent extends EventTiming {
+  external_provider?: "google" | "microsoft";
   meeting_id?: string;
   series_id?: string;
   series_ordinal?: number;
@@ -220,6 +223,7 @@ export type DashboardLayout = { widgets: DashboardWidget[]; revision: number };
 export type WorkspaceBranding = {
   palette: "iris" | "blue" | "teal" | null;
   monogram: string | null;
+  logo_revision?: number;
 };
 
 export interface Overview {
@@ -300,6 +304,8 @@ export interface Profile {
   version: number;
   name: string;
   workspaces: { id: string; name: string }[];
+  delegated_workspaces?: { id: string; name: string }[];
+  has_guest_projects?: true;
   personal_vault_preview_url?: string;
   can_manage_platform_workspaces?: true;
   can_manage_platform_holdings?: true;

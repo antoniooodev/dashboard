@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma project team
-  version: 1.0.0
+  version: 1.1.0
   description: Project roster and authorized shared-task filtering under PROJ-02 and TASK-03.
 servers:
   - url: /api/v1
@@ -32,6 +32,48 @@ paths:
         "403":
           description: Workspace, Projects or project team management is unavailable to the caller.
         "404": { description: Project unavailable in the selected workspace. }
+  /workspaces/{workspace}/projects/{project}/members/{member}:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: project,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: member,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    put:
+      operationId: changeProjectTeamMember
+      description: Sets a project roster role. Only the project lead can grant or revoke Manager authority. The delegate value is the versioned representation of Manager.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, role]
+              properties:
+                version: { type: integer, minimum: 0 }
+                role: { enum: [member, delegate, removed] }
+                expires_at:
+                  type: [string, "null"]
+                  format: date-time
+                  description: Optional UTC Manager expiry with milliseconds, at most 90 days ahead.
+      responses:
+        "200": { description: New project roster version. }
+        "403": { description: The caller cannot apply this roster change. }
+        "409": { description: The project roster version changed. }
+        "428": { description: Recent authentication required. }
 components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: forma_session }
@@ -61,6 +103,7 @@ components:
         name: { type: string }
         active: { type: boolean }
         role: { enum: [lead, delegate, member, outside] }
+        expires_at: { type: [string, "null"], format: date-time }
     SharedTask:
       type: object
       required: [id, title, version, assignee_id, status, priority]

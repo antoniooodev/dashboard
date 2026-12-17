@@ -10,6 +10,14 @@ import {
 } from "react";
 import { ArrowLeft, ChevronRight, FolderKanban, Search, Video } from "./icons";
 import { PropertyChip } from "./composer-ui";
+import {
+  CreatePermanentMeetingRoom,
+  PermanentMeetingRoom,
+  PermanentMeetingRooms,
+} from "./permanent-meeting-rooms";
+import { MeetingRecording } from "./meeting-recording";
+import { MeetingGuests } from "./meeting-guests";
+import { MeetingChat, MeetingMinutes } from "./meeting-collaboration";
 import { DeviceCheck } from "./device-check";
 import { EventScheduleFields } from "./event-schedule";
 import type { RoomGrant } from "./meeting-room";
@@ -39,6 +47,7 @@ type Meeting = {
   time_zone: string;
   project_id: string | null;
   host: boolean;
+  e2ee: boolean;
   host_name: string;
   revision: number;
   state: "scheduled" | "live" | "ended" | "cancelled";
@@ -171,6 +180,7 @@ function MeetingForm({
       ends_at: new Date(String(fields.get("ends_at"))).toISOString(),
       time_zone: fields.get("time_zone"),
       participant_ids: selected.map(({ id }) => id),
+      ...(!meeting && { e2ee: fields.get("e2ee") === "on" }),
       ...(meeting && { revision: meeting.revision }),
     });
     if (submission.current?.body !== body)
@@ -283,6 +293,12 @@ function MeetingForm({
             </PropertyChip>
           )}
         </fieldset>
+        {!meeting && (
+          <label>
+            <input type="checkbox" name="e2ee" />
+            Crittografia end-to-end di audio e video
+          </label>
+        )}
         <fieldset disabled={busy} className="composer-people">
           <legend>
             Invitati
@@ -411,6 +427,66 @@ function MeetingForm({
   );
 }
 
+function MeetingEncryptionKey({
+  host,
+  connect,
+}: {
+  host: boolean;
+  connect: (key: string) => void;
+}) {
+  const [key, setKey] = useState("");
+  const [generated, setGenerated] = useState(false);
+  return (
+    <form
+      className="card"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (/^[A-Za-z0-9_-]{43}$/.test(key.trim())) connect(key.trim());
+      }}
+    >
+      <label>
+        Chiave della riunione
+        <input
+          type={generated ? "text" : "password"}
+          value={key}
+          required
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => setKey(event.target.value)}
+        />
+      </label>
+      <p>Comunica la chiave ai partecipanti tramite un canale riservato.</p>
+      <div className="toolbar">
+        {host && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              const bytes = crypto.getRandomValues(new Uint8Array(32));
+              setKey(
+                btoa(String.fromCharCode(...bytes))
+                  .replaceAll("+", "-")
+                  .replaceAll("/", "_")
+                  .replace(/=+$/, ""),
+              );
+              setGenerated(true);
+            }}
+          >
+            Genera chiave
+          </button>
+        )}
+        <button
+          type="submit"
+          className="primary"
+          disabled={!/^[A-Za-z0-9_-]{43}$/.test(key.trim())}
+        >
+          Connetti audio e video
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function initials(name: string) {
   return [...name.trim()].slice(0, 2).join("").toUpperCase();
 }
@@ -442,6 +518,8 @@ export function Meetings({
     null,
   );
   const [grant, setGrant] = useState<RoomGrant | null>(null);
+  const [roomKey, setRoomKey] = useState("");
+  const [captureActive, setCaptureActive] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -451,6 +529,7 @@ export function Meetings({
     setEditing(false);
     setConfirmation(null);
     setGrant(null);
+    setRoomKey("");
     setError("");
     select(id);
   }
@@ -482,7 +561,7 @@ export function Meetings({
       void loadList(undefined, controller.signal);
       return () => controller.abort();
     }
-    if (entry === "new") return;
+    if (entry === "new" || entry.startsWith("room:")) return;
     const refresh = async () => {
       try {
         const result = await request<Meeting>(path + "/" + entry, {
@@ -490,8 +569,10 @@ export function Meetings({
         });
         if (controller.signal.aborted) return;
         setDetail(result);
-        if (result.state !== "live" || result.access === "removed")
+        if (result.state !== "live" || result.access === "removed") {
           setGrant(null);
+          setRoomKey("");
+        }
       } catch (failure) {
         if (controller.signal.aborted) return;
         setGrant(null);
@@ -531,7 +612,10 @@ export function Meetings({
         }),
       );
       setConfirmation(null);
-      if (action === "end" || action === "cancel") setGrant(null);
+      if (action === "end" || action === "cancel") {
+        setGrant(null);
+        setRoomKey("");
+      }
       changed();
     } catch (failure) {
       setError(errorMessage(failure, expire));
@@ -552,7 +636,11 @@ export function Meetings({
       if (result.status === "admitted") setGrant(result);
       else setDetail((current) => current && { ...current, access: "waiting" });
     } catch (failure) {
-      setError(errorMessage(failure, expire));
+      setError(
+        failure instanceof ApiError && failure.status === 428
+          ? "Esprimi il consenso alla registrazione prima di entrare nella sala."
+          : errorMessage(failure, expire),
+      );
     } finally {
       setBusy(false);
     }
@@ -588,6 +676,17 @@ export function Meetings({
       setBusy(false);
     }
   }
+
+  if (entry.startsWith("room:"))
+    return (
+      <PermanentMeetingRoom
+        key={entry}
+        workspace={workspace}
+        room={entry.slice(5)}
+        open={open}
+        expire={expire}
+      />
+    );
 
   if (entry === "new" || (entry && editing && detail?.id === entry))
     return (
@@ -643,6 +742,7 @@ export function Meetings({
                   {projects.find(({ id }) => id === meeting.project_id)?.name}
                 </p>
               )}
+              {meeting.e2ee && <p>Crittografia end-to-end di audio e video</p>}
               {meeting.agenda && (
                 <p className="meeting-agenda">{meeting.agenda}</p>
               )}
@@ -733,6 +833,14 @@ export function Meetings({
                   Termina riunione
                 </button>
               )}
+              {meeting.host && meeting.state !== "cancelled" && (
+                <CreatePermanentMeetingRoom
+                  key={meeting.id}
+                  workspace={workspace}
+                  meeting={meeting.id}
+                  expire={expire}
+                />
+              )}
               {confirmation && (
                 <fieldset disabled={busy}>
                   <legend>
@@ -761,11 +869,27 @@ export function Meetings({
                 </fieldset>
               )}
             </section>
-            {grant && meeting.state === "live" && (
+            {!meeting.e2ee &&
+              (meeting.state === "live" || meeting.state === "ended") && (
+                <MeetingRecording
+                  key={"recording-" + meeting.id}
+                  path={path + "/" + meeting.id}
+                  live={meeting.state === "live"}
+                  expire={expire}
+                  activeChanged={setCaptureActive}
+                />
+              )}
+            {grant && meeting.state === "live" && grant.e2ee && !roomKey && (
+              <MeetingEncryptionKey host={meeting.host} connect={setRoomKey} />
+            )}
+            {grant && meeting.state === "live" && (!grant.e2ee || roomKey) && (
               <MeetingRoom
                 grant={grant}
+                roomKey={roomKey || undefined}
+                captureActive={captureActive}
                 leave={() => {
                   setGrant(null);
+                  setRoomKey("");
                   void request(path + "/" + meeting.id + "/leave", {
                     method: "POST",
                   }).catch((failure) =>
@@ -774,6 +898,37 @@ export function Meetings({
                 }}
               />
             )}
+            {grant && !grant.e2ee && meeting.state === "live" && (
+              <MeetingChat
+                key={"chat-" + meeting.id}
+                path={path + "/" + meeting.id}
+                expire={expire}
+              />
+            )}
+            {(meeting.state === "live" || meeting.state === "ended") &&
+              (meeting.host || meeting.access === "admitted") && (
+                <MeetingMinutes
+                  key={"minutes-" + meeting.id}
+                  path={path + "/" + meeting.id}
+                  workspace={workspace}
+                  meeting={meeting.id}
+                  project={meeting.project_id}
+                  date={localEventDay(new Date().toISOString(), zone)}
+                  expire={expire}
+                  changed={changed}
+                />
+              )}
+            {meeting.host &&
+              !meeting.e2ee &&
+              (meeting.state === "scheduled" || meeting.state === "live") && (
+                <MeetingGuests
+                  key={"guests-" + meeting.id}
+                  path={path + "/" + meeting.id}
+                  live={meeting.state === "live"}
+                  zone={zone}
+                  expire={expire}
+                />
+              )}
             {meeting.host && meeting.participants && (
               <section className="card" aria-label="Partecipanti">
                 <h2>Partecipanti</h2>
@@ -829,6 +984,12 @@ export function Meetings({
   return (
     <section className="card" aria-label="Le tue riunioni">
       <h2>Le tue riunioni</h2>
+      <PermanentMeetingRooms
+        key={workspace}
+        workspace={workspace}
+        open={open}
+        expire={expire}
+      />
       {error && (
         <p role="alert" className="error">
           {error}{" "}
