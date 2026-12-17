@@ -7,112 +7,16 @@ import {
   type Task,
 } from "./model";
 import { CircleDot, Flag, UserRound } from "./icons";
+import { FreshLogin } from "./fresh-login";
+import { ProjectGuestSettings } from "./project-guest-settings";
 import { PropertyChip } from "./composer-ui";
 
-export function FreshLogin({
-  confirmed,
-  membership = false,
-  bindSession = false,
-  newTab = false,
-  description,
-  beforeRedirect,
-}: {
-  confirmed: () => void;
-  membership?: boolean;
-  bindSession?: boolean;
-  newTab?: boolean;
-  description?: string;
-  beforeRedirect?: () => void;
-}) {
-  const [error, setError] = useState("");
-  const [localMode, setLocalMode] = useState<boolean | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const loginPath =
-    "/api/v1/auth/login?fresh=1" +
-    (membership ? "&membership=1" : "") +
-    (bindSession || newTab ? "&bind=1" : "");
-  useEffect(() => {
-    if (!newTab) return;
-    const controller = new AbortController();
-    void request<{ local: boolean }>("auth/mode", {
-      signal: controller.signal,
-    }).then(
-      ({ local }) => {
-        if (!controller.signal.aborted) setLocalMode(local);
-      },
-      () => {
-        if (!controller.signal.aborted)
-          setError("Impossibile avviare la verifica dell’accesso.");
-      },
-    );
-    return () => controller.abort();
-  }, [newTab, attempt]);
+export { FreshLogin } from "./fresh-login";
 
-  async function confirm() {
-    setError("");
-    try {
-      const local =
-        localMode ?? (await request<{ local: boolean }>("auth/mode")).local;
-      if (!local) {
-        beforeRedirect?.();
-        location.assign(loginPath);
-        return;
-      }
-      await request("auth/local/confirm", { method: "POST" });
-      confirmed();
-    } catch {
-      setError("Conferma dell’accesso non riuscita.");
-    }
-  }
-  return (
-    <div>
-      <p>
-        {description ??
-          (newTab
-            ? "Per condividere l’attività serve un accesso recente. Dopo la conferma, torna al modulo e scegli Crea attività."
-            : membership
-              ? "Per proseguire, conferma l’accesso con autenticazione a più fattori."
-              : "Per modificare i permessi o le assegnazioni serve un accesso recente.")}
-      </p>
-      {newTab && localMode === false ? (
-        <a
-          className="secondary"
-          href={loginPath}
-          target="_blank"
-          rel="noopener"
-        >
-          Conferma accesso in una nuova scheda
-        </a>
-      ) : !newTab || localMode === true ? (
-        <button className="secondary" type="button" onClick={confirm}>
-          Conferma accesso
-        </button>
-      ) : !error ? (
-        <p role="status">Caricamento della verifica dell’accesso…</p>
-      ) : null}
-      {error && (
-        <p role="alert">
-          {error}{" "}
-          {newTab && localMode === null && (
-            <button
-              type="button"
-              onClick={() => {
-                setError("");
-                setAttempt((value) => value + 1);
-              }}
-            >
-              Riprova
-            </button>
-          )}
-        </p>
-      )}
-    </div>
-  );
-}
 type Role = "lead" | "delegate" | "member" | "outside";
 const labels = {
   lead: "Responsabile",
-  delegate: "Delegato",
+  delegate: "Manager",
   member: "Membro",
   outside: "Fuori dal team",
   removed: "Fuori dal team",
@@ -123,6 +27,7 @@ interface Person {
   name: string;
   role: Role;
   active: boolean;
+  expires_at?: string | null;
 }
 interface Team {
   lead: boolean;
@@ -156,6 +61,7 @@ export function ProjectTeam({
   const [error, setError] = useState(""),
     [status, setStatus] = useState("");
   const [candidate, setCandidate] = useState("");
+  const [managerDays, setManagerDays] = useState(7);
   const [assigneeFilter, setAssigneeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
@@ -269,9 +175,22 @@ export function ProjectTeam({
         <>
           <h3>Membri del progetto</h3>
           <p>
-            I delegati gestiscono il team e le assegnazioni. Rimuovendo un
+            I Manager gestiscono il team e le assegnazioni. Rimuovendo un
             membro, le sue attività condivise tornano da assegnare.
           </p>
+          {team.lead && (
+            <label>
+              Durata delle deleghe Manager
+              <select
+                value={managerDays}
+                onChange={(event) => setManagerDays(Number(event.target.value))}
+              >
+                <option value={1}>24 ore</option>
+                <option value={7}>7 giorni</option>
+                <option value={30}>30 giorni</option>
+              </select>
+            </label>
+          )}
           <ul>
             {roster.map((p) => (
               <li key={p.id}>
@@ -290,21 +209,53 @@ export function ProjectTeam({
                       save("members/" + p.id, {
                         role: e.target.value,
                         version: team.version,
+                        expires_at:
+                          e.target.value === "delegate"
+                            ? new Date(
+                                Date.now() + managerDays * 86400000,
+                              ).toISOString()
+                            : null,
                       })
                     }
                   >
                     <option value="member">Membro</option>
                     {team.lead && (
                       <option value="delegate" disabled={!p.active}>
-                        Delegato
+                        Manager
                       </option>
                     )}
                     <option value="removed">Rimuovi dal team</option>
                   </select>
                 )}
+                {p.role === "delegate" && p.expires_at && (
+                  <>
+                    <small>
+                      Scadenza {new Date(p.expires_at).toLocaleString("it-IT")}
+                    </small>
+                    {team.lead && p.active && (
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={busy || fresh}
+                        onClick={() =>
+                          void save("members/" + p.id, {
+                            role: "delegate",
+                            version: team.version,
+                            expires_at: new Date(
+                              Date.now() + managerDays * 86400000,
+                            ).toISOString(),
+                          })
+                        }
+                      >
+                        Rinnova Manager
+                      </button>
+                    )}
+                  </>
+                )}
               </li>
             ))}
           </ul>
+          {team.lead && <ProjectGuestSettings key={path} path={path} />}
           {candidates.length > 0 && (
             <form
               onSubmit={(e) => {

@@ -901,7 +901,7 @@ export default function Dashboard() {
         const w = parameters.get("w");
         const note = parameters.get("note");
         const room = parameters.get("meeting_room");
-        if (w && (note || room)) {
+        if (w) {
           const destination = new URLSearchParams({ w });
           if (note) destination.set("note", note);
           if (room) destination.set("meeting_room", room);
@@ -1549,6 +1549,16 @@ export default function Dashboard() {
                 : "Successione Owner"}
             </a>
           )}
+          {Boolean(profile?.delegated_workspaces?.length) && (
+            <a href="/ruoli-workspace">
+              <ShieldCheck size={17} aria-hidden="true" /> Ruoli assegnati
+            </a>
+          )}
+          {profile?.has_guest_projects && (
+            <a href="/accessi-ospite">
+              <Users size={17} aria-hidden="true" /> Accessi ospite
+            </a>
+          )}
           {profile?.can_manage_platform_workspaces && (
             <a href="/gestione-workspace">
               <Layers3 size={17} aria-hidden="true" />
@@ -1796,7 +1806,11 @@ export default function Dashboard() {
             </div>
           )}
           {!workspace ? (
-            <p>Nessuna membership attiva.</p>
+            profile?.has_guest_projects ? (
+              <a href="/accessi-ospite">Apri i progetti condivisi con te</a>
+            ) : (
+              <p>Nessuna membership attiva.</p>
+            )
           ) : !data && !error ? (
             <p role="status">Caricamento dei dati…</p>
           ) : null}

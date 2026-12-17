@@ -2236,7 +2236,9 @@ try {
   await page
     .getByRole("button", { name: "Crea attività", exact: true })
     .click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page
+    .getByRole("dialog", { name: "Nuova attività", exact: true })
+    .waitFor({ state: "hidden" });
   const taskLinks = page.getByRole("dialog", { name: "Modifica attività" });
   const openTaskLinks = async () => {
     await nav.getByRole("button", { name: "Le mie attività" }).click();

@@ -102,20 +102,22 @@ async function issue(
 ) {
   const token = randomBytes(32).toString("hex");
   await db.query("SELECT set_config('app.user_id',$1,true)", [user]);
+  const family = browserFamily(req);
+  const { rows } = await db.query(
+    "SELECT sign_in_with_security_policy($1) AS hours",
+    [family],
+  );
   await db.query(
-    "INSERT INTO sessions(digest,user_id,expires_at,browser_family,authenticated_at,membership_mfa,provider_sid_digest) VALUES($1,$2,now()+interval '8 hours',$3,to_timestamp($4),$5,$6)",
+    "INSERT INTO sessions(digest,user_id,expires_at,browser_family,authenticated_at,membership_mfa,provider_sid_digest) VALUES($1,$2,now()+make_interval(hours => $7),$3,to_timestamp($4),$5,$6)",
     [
       digest(token),
       user,
-      browserFamily(req),
+      family,
       authTime,
       membershipMfa,
       providerSid,
+      rows[0].hours,
     ],
-  );
-  await db.query(
-    "INSERT INTO account_events(user_id,kind) VALUES($1,'signed_in')",
-    [user],
   );
   return token;
 }
@@ -549,18 +551,25 @@ export class IdentityController {
               audit: boolean;
               recovery: boolean;
               ownership: "owner" | "nominee" | null;
+              delegated: { id: string; name: string }[];
             }>(
               `SELECT has_platform_workspace_grant($1) AS workspaces,
                  has_platform_holding_grant($1) AS holdings,
                  has_platform_audit_grant($1) AS audit,
                  has_platform_recovery_grant($1) AS recovery,
-                 platform_ownership_access($1) AS ownership`,
+                 platform_ownership_access($1) AS ownership, list_my_super_admin_workspaces() AS delegated`,
               [digest(token)],
             )
           ).rows[0]
         : null;
+      const {
+        rows: [{ available: guestProjects }],
+      } = await db.query(
+        "SELECT jsonb_array_length(list_my_guest_projects())>0 AS available",
+      );
       return {
         account_id: user.id,
+        ...(guestProjects && { has_guest_projects: true }),
         name: pref?.display_name ?? user.name,
         timezone: pref?.timezone ?? "UTC",
         event_reminders: pref?.event_reminders ?? true,
@@ -584,6 +593,9 @@ export class IdentityController {
         ...(platform?.holdings && { can_manage_platform_holdings: true }),
         ...(platform?.audit && { can_read_platform_audit: true }),
         ...(platform?.recovery && { can_read_platform_recovery: true }),
+        ...(platform?.delegated.length && {
+          delegated_workspaces: platform.delegated,
+        }),
         ...(platform?.ownership && {
           platform_ownership_role: platform.ownership,
         }),
@@ -777,12 +789,77 @@ export class IdentityController {
         `SELECT now()-interval '720 hours' AS starts_at,now() AS ends_at,
            (count(*) FILTER (WHERE kind='signed_in'))::int AS signed_in,
            (count(*) FILTER (WHERE kind='signed_out'))::int AS signed_out,
-           (count(*) FILTER (WHERE kind='session_revoked'))::int AS session_revoked
+           (count(*) FILTER (WHERE kind='session_revoked'))::int AS session_revoked,
+           nullif((count(*) FILTER (WHERE kind='new_browser'))::int,0) AS new_browser,
+           nullif((count(*) FILTER (WHERE kind='sign_in_burst'))::int,0) AS sign_in_burst
          FROM account_events
          WHERE user_id=$1 AND occurred_at>=now()-interval '720 hours' AND occurred_at<now()`,
         [user.id],
       );
-      return rows[0];
+      const { new_browser, sign_in_burst, ...report } = rows[0];
+      return {
+        ...report,
+        ...(new_browser && { new_browser }),
+        ...(sign_in_burst && { sign_in_burst }),
+      };
+    });
+  }
+
+  @Get("me/security/policy") securityPolicy(@Req() req: Request) {
+    return transaction(async (db) => {
+      const user = await currentUser(db, session(req));
+      const { rows } = await db.query(
+        "SELECT revision,anomaly_notices,session_hours FROM account_security_policies WHERE user_id=$1",
+        [user.id],
+      );
+      return (
+        rows[0] ?? { revision: 0, anomaly_notices: false, session_hours: 8 }
+      );
+    });
+  }
+
+  @Put("me/security/policy") saveSecurityPolicy(
+    @Req() req: Request,
+    @Body()
+    input: {
+      revision?: unknown;
+      anomaly_notices?: unknown;
+      session_hours?: unknown;
+    } | null,
+  ) {
+    const {
+      revision,
+      anomaly_notices: alerts,
+      session_hours: hours,
+    } = input ?? {};
+    if (
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision >= 2147483647 ||
+      typeof alerts !== "boolean" ||
+      typeof hours !== "number" ||
+      ![2, 4, 8].includes(hours)
+    )
+      throw new BadRequestException("Invalid security policy");
+    const token = session(req);
+    return transaction(async (db) => {
+      await currentUser(db, token, false);
+      try {
+        const { rows } = await db.query(
+          "SELECT save_account_security_policy($1,$2,$3,$4) AS policy",
+          [digest(token), revision, alerts, hours],
+        );
+        return rows[0].policy;
+      } catch (error) {
+        if (error instanceof Error && "code" in error) {
+          if (error.code === "PT428")
+            throw new HttpException("Recent authentication required", 428);
+          if (error.code === "PT409") throw new ConflictException();
+          if (error.code === "PT400") throw new BadRequestException();
+        }
+        throw error;
+      }
     });
   }
 

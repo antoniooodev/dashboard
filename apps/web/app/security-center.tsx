@@ -8,6 +8,7 @@ import {
   Smartphone,
 } from "./icons";
 import { accountEventLabels, ApiError, request } from "./model";
+import { AccountSecurityPolicy } from "./account-security-policy";
 import { FreshLogin } from "./project-team";
 
 interface AccountSession {
@@ -22,7 +23,7 @@ type AccountEvent = {
   kind: keyof typeof accountEventLabels;
   occurred_at: string;
 };
-type SecurityActivity = Record<AccountEvent["kind"], number> & {
+type SecurityActivity = Partial<Record<AccountEvent["kind"], number>> & {
   starts_at: string;
   ends_at: string;
 };
@@ -90,6 +91,14 @@ function SecurityActivityReport({
             <div className="settings-row">
               <dt>Eventi di revoca delle sessioni</dt>
               <dd>{report.session_revoked}</dd>
+            </div>
+            <div className="settings-row">
+              <dt>Nuovi tipi di browser</dt>
+              <dd>{report.new_browser ?? 0}</dd>
+            </div>
+            <div className="settings-row">
+              <dt>Avvisi per accessi ravvicinati</dt>
+              <dd>{report.sign_in_burst ?? 0}</dd>
             </div>
           </dl>
         </>
@@ -445,8 +454,12 @@ export function SecurityCenter({
               </div>
             ))}
           </section>
+          <AccountSecurityPolicy
+            key={"policy/" + accountId}
+            onExpired={onExpired}
+          />
           <SecurityActivityReport
-            key={accountId}
+            key={"activity/" + accountId}
             timezone={timezone}
             onExpired={onExpired}
             revision={revision}

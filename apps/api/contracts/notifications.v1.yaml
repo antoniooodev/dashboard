@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma notifications
-  version: 1.10.0
+  version: 1.11.0
   description: Personal inbox for TASK-02, TASK-04, CAL-03, FIN-03, AUTH-05/06 and SRS §§5.10 and 5.13. SRS §5.10 P1 adds workspace delivery preferences.
 servers:
   - url: /api/v1
@@ -370,7 +370,18 @@ components:
       properties:
         source: { type: string, const: security }
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [signed_in, signed_out, session_revoked] }
+        kind:
+          {
+            type: string,
+            enum:
+              [
+                signed_in,
+                signed_out,
+                session_revoked,
+                new_browser,
+                sign_in_burst,
+              ],
+          }
         occurred_at: { type: string, format: date-time }
         is_read: { type: boolean }
     Notice:
