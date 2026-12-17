@@ -336,6 +336,8 @@ try {
     await checkAccessibility(page, "Blocked direct conversation");
     await page.getByRole("button", { name: "Sblocca contatto" }).press("Enter");
     await composer.waitFor();
+    // Fresh sign-in returns through the dashboard after replacing the session.
+    await page.goto("about:blank");
     assert.equal(
       (
         await context.request.post(origin + "/api/v1/auth/local/confirm", {
@@ -344,6 +346,8 @@ try {
       ).status(),
       204,
     );
+    await page.goto(origin);
+    await nav.getByRole("button", { name: "Chat", exact: true }).click();
     await page.getByRole("button", { name: "Nuova conversazione" }).click();
     const channelForm = page.locator("form").filter({
       has: page.getByRole("checkbox", { name: "Canale privato" }),
