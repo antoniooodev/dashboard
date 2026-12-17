@@ -22,6 +22,11 @@ export async function verifyExpenseClaimsBrowser(
     colorScheme: "dark",
     reducedMotion: "reduce",
   });
+  const secondApprover = await browser.newContext({
+    viewport,
+    colorScheme: "dark",
+    reducedMotion: "reduce",
+  });
   const keys = JSON.parse(await readFile(".local/database.json", "utf8"));
   const owner = new pg.Client({
     host: "127.0.0.1",
@@ -32,7 +37,7 @@ export async function verifyExpenseClaimsBrowser(
   });
   try {
     await owner.connect();
-    for (const context of [applicant, approver]) {
+    for (const context of [applicant, approver, secondApprover]) {
       assert.equal(
         (
           await context.request.post(origin + "/api/v1/auth/local", {
@@ -46,6 +51,9 @@ export async function verifyExpenseClaimsBrowser(
       await applicant.request.get(origin + "/api/v1/me")
     ).json();
     const workspace = workspaces.find(({ name }) => name === "Studio Atlas").id;
+    const { account_id: secondId } = await (
+      await secondApprover.request.get(origin + "/api/v1/me")
+    ).json();
     const { value: session } = (await approver.cookies()).find(
       ({ name }) => name === "forma_session",
     );
@@ -56,8 +64,12 @@ export async function verifyExpenseClaimsBrowser(
       digest,
     ]);
     await owner.query(
-      "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
-      [workspace, approverId],
+      "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2),($1,$3)",
+      [workspace, approverId, secondId],
+    );
+    await owner.query(
+      "UPDATE identities SET name='Secondo revisore sintetico' WHERE id=$1",
+      [secondId],
     );
     await owner.query(
       `INSERT INTO finance_workflow_policies(workspace_id,receipt_policy,cost_center_required,allow_cancel,allow_reimbursement)
@@ -74,8 +86,8 @@ export async function verifyExpenseClaimsBrowser(
     );
     await owner.query(
       `INSERT INTO finance_approver_delegations(workspace_id,user_id,expires_at,can_reimburse)
-       VALUES($1,$2,now()+interval '20 minutes',true)`,
-      [workspace, approverId],
+       VALUES($1,$2,now()+interval '20 minutes',true),($1,$3,now()+interval '20 minutes',true)`,
+      [workspace, approverId, secondId],
     );
     await owner.query(
       "INSERT INTO finance_report_readers(workspace_id,user_id,expires_at) SELECT $1,id,now()+interval '20 minutes' FROM identities WHERE id IN ($2,$3)",
@@ -161,6 +173,24 @@ export async function verifyExpenseClaimsBrowser(
     await budget.getByText("Limiti usati per il monitoraggio.").waitFor();
     assert.equal(await enforce.isChecked(), false);
     await checkAccessibility(form, "Mobile cost center budget");
+    const tiers = form
+      .locator("details")
+      .filter({ hasText: "Approvazioni a due livelli" });
+    await tiers
+      .getByText("Approvazioni a due livelli", { exact: true })
+      .press("Enter");
+    await tiers.getByLabel("Importo minimo").fill("80,00");
+    await tiers
+      .getByRole("checkbox", { name: "Secondo revisore sintetico" })
+      .check();
+    await tiers.getByRole("button", { name: "Salva soglia" }).click();
+    await tiers
+      .getByText("Soglia di approvazione salvata.", { exact: true })
+      .waitFor();
+    await checkAccessibility(
+      form,
+      "Mobile Finance approval tier configuration",
+    );
     await form
       .getByRole("button", { name: "Chiudi report", exact: true })
       .click();
@@ -586,7 +616,87 @@ export async function verifyExpenseClaimsBrowser(
         .count(),
       0,
     );
+    const stagedDescription = "Rimborso sintetico a due livelli";
+    const staged = await applicant.request.post(path, {
+      headers: { Origin: origin, "Idempotency-Key": randomUUID() },
+      data: {
+        spent_on: "2026-11-19",
+        amount: "80",
+        currency: "EUR",
+        category: "Materiali",
+        description: stagedDescription,
+      },
+    });
+    assert.equal(staged.status(), 201);
+    const stagedPath = path + "/" + (await staged.json()).id;
+    if (withReceipts) {
+      assert.equal(
+        (
+          await applicant.request.put(
+            stagedPath + "/receipts/" + randomUUID(),
+            {
+              headers: { Origin: origin },
+              data: {
+                filename: receiptName,
+                data: receiptBytes.toString("base64"),
+              },
+            },
+          )
+        ).status(),
+        200,
+      );
+    }
+    assert.equal(
+      (
+        await applicant.request.post(stagedPath + "/claim", {
+          headers: { Origin: origin, "Idempotency-Key": randomUUID() },
+          data: {
+            revision: 1,
+            approver_id: approverId,
+            cost_center_code: "STUDIO",
+          },
+        })
+      ).status(),
+      201,
+    );
+    const initialReview = await openExpenses(approver);
+    const stagedButton = (page) =>
+      page
+        .getByRole("region", { name: "Richieste assegnate" })
+        .getByRole("button", { name: new RegExp(stagedDescription) });
+    await stagedButton(initialReview).click();
+    async function approveStage(page, stage) {
+      const panel = page.getByRole("dialog", { name: "Richiesta di rimborso" });
+      await panel
+        .getByText("Livello di approvazione " + stage + " di 2", {
+          exact: true,
+        })
+        .waitFor();
+      await panel.getByRole("button", { name: "Approva", exact: true }).click();
+      await panel
+        .getByLabel("Motivazione")
+        .fill("Verifica sintetica del livello " + stage);
+      await panel.getByRole("button", { name: "Conferma decisione" }).click();
+      return panel;
+    }
+    const advanced = await approveStage(initialReview, 1);
+    await advanced.waitFor({ state: "hidden" });
+    await stagedButton(initialReview).waitFor({ state: "hidden" });
+    const finalReview = await openExpenses(secondApprover);
+    await stagedButton(finalReview).click();
+    const approved = await approveStage(finalReview, 2);
+    await approved
+      .getByText("Richiesta aggiornata.", { exact: true })
+      .waitFor();
+    await approved
+      .getByText("Primo livello approvato", { exact: true })
+      .waitFor();
   } finally {
-    await Promise.all([owner.end(), applicant.close(), approver.close()]);
+    await Promise.all([
+      owner.end(),
+      applicant.close(),
+      approver.close(),
+      secondApprover.close(),
+    ]);
   }
 }

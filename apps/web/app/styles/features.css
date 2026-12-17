@@ -1992,6 +1992,12 @@
     margin: var(--space-1) 0 0;
     white-space: pre-wrap;
   }
+  .chat-message-files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
   .chat-reactions {
     display: flex;
     flex-wrap: wrap;

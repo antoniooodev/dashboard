@@ -37,9 +37,16 @@ interface Folder {
   project_id: string | null;
   access_mode: string;
   revision: number;
+  classification: FolderClassification;
   owned: boolean;
   writable: boolean;
 }
+const folderClassifications = {
+  internal: "Interno",
+  confidential: "Riservato",
+  restricted: "Ristretto",
+};
+type FolderClassification = keyof typeof folderClassifications;
 interface Directory {
   canViewUsage?: boolean;
   canManageQuota?: boolean;
@@ -797,6 +804,7 @@ export function StorageLibrary({
                       scope: "personal",
                       access_mode: "read",
                       revision: 0,
+                      classification: "internal",
                       project_id: null,
                       owned: true,
                       writable: true,
@@ -1011,6 +1019,35 @@ export function StorageLibrary({
                         </select>
                       </label>
                     )}
+                    <label>
+                      Classificazione della cartella
+                      <select
+                        value={draft.classification}
+                        onChange={(event) =>
+                          setDraft({
+                            ...draft,
+                            classification: event.target
+                              .value as FolderClassification,
+                          })
+                        }
+                        aria-describedby="folder-classification-hint"
+                      >
+                        {Object.entries(folderClassifications).map(
+                          ([value, name]) => (
+                            <option key={value} value={value}>
+                              {name}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                    <p id="folder-classification-hint">
+                      {draft.classification === "restricted"
+                        ? "Disattiva i link esterni e la ricerca nel contenuto di tutti i file della cartella."
+                        : draft.classification === "confidential"
+                          ? "Disattiva i link esterni per tutti i file della cartella."
+                          : "I link esterni richiedono l’abilitazione del workspace."}
+                    </p>
                     {draft.scope !== "personal" && (
                       <p>
                         Il permesso si applica anche ai file già presenti nella
@@ -1047,6 +1084,10 @@ export function StorageLibrary({
                 current && (
                   <section className="library-folder">
                     <h3>{current.name}</h3>
+                    <p>
+                      Classificazione{" "}
+                      {folderClassifications[current.classification]}
+                    </p>
                     {current.owned && (
                       <button
                         className="secondary"
@@ -1061,6 +1102,7 @@ export function StorageLibrary({
                       owned={current.writable}
                       expire={expire}
                       folder
+                      indexAllowed={current.classification !== "restricted"}
                       changed={() => setUsageRefresh((n) => n + 1)}
                       refresh={reload + refresh}
                     />

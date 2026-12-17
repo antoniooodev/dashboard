@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma platform workspace and holding lifecycle
-  version: 1.7.0
+  version: 1.8.0
   description: Delegated workspace and holding operations under WS-01, WS-02, WS-06, OWN-01, OWN-05, OWN-06, AUTH-08 and SEC-07.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
@@ -152,6 +152,41 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/WorkspaceBranding" }
         "409": { description: The branding revision is stale. }
+        default: { $ref: "#/components/responses/Rejected" }
+  /platform/workspaces/{workspace}/branding/logo:
+    parameters:
+      - name: workspace
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: readWorkspaceLogoSettings
+      description: Requires current platform ownership, the exact workspace operator grant and recent MFA.
+      responses:
+        "200": { $ref: "#/components/responses/WorkspaceLogoSettings" }
+        default: { $ref: "#/components/responses/Rejected" }
+    put:
+      operationId: updateWorkspaceLogo
+      description: Publishes a scanned PNG of at most 64 KiB and 512 by 512 pixels to current members. Null clears the file. The previous revision's image is replaced and the audit metadata is retained.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, png]
+              properties:
+                revision: { type: integer, minimum: 0 }
+                png:
+                  {
+                    type: [string, "null"],
+                    contentEncoding: base64,
+                    maxLength: 87384,
+                  }
+      responses:
+        "200": { $ref: "#/components/responses/WorkspaceLogoSettings" }
+        "409": { description: The logo revision is stale. }
+        "503": { description: The scanner is unavailable. }
         default: { $ref: "#/components/responses/Rejected" }
   /platform/workspaces/{workspace}/clone:
     parameters:
@@ -483,6 +518,16 @@ components:
                       id: { type: string, format: uuid }
                       name: { $ref: "#/components/schemas/Name" }
                       state: { $ref: "#/components/schemas/State" }
+    WorkspaceLogoSettings:
+      description: Current publication state and logo revision.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [revision, has_logo]
+            properties:
+              revision: { type: integer, minimum: 0 }
+              has_logo: { type: boolean }
     WorkspaceBranding:
       description: The current workspace appearance.
       content:

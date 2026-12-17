@@ -1,0 +1,431 @@
+openapi: 3.1.0
+info:
+  title: Scoped governance and workspace operations
+  version: 1.0.0
+  description: SRS §§2.3 and 3.3, WS-07, WS-09, ADM-09, OWN-06 through OWN-09.
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+paths:
+  /platform/workspaces/{workspace}/scoped-roles:
+    parameters: [{ $ref: "#/components/parameters/Workspace" }]
+    get:
+      operationId: listScopedWorkspaceRoles
+      description: Recent MFA and an active scoped administration grant or the current Owner seat. Only the Owner receives delegation and policy details.
+      responses:
+        "200": { description: Current members, scoped roles and revisions. }
+        "403": { $ref: "#/components/responses/Denied" }
+        "428": { $ref: "#/components/responses/StepUp" }
+  /platform/workspaces/{workspace}/scoped-roles/super-admins/{account}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Account"
+    put:
+      operationId: updateSuperAdminGrant
+      description: The current Owner may delegate Admin and User role administration in the selected workspace. A grant authorizes no membership or content access.
+      requestBody: { $ref: "#/components/requestBodies/ExpiringGrant" }
+      responses:
+        "200": { $ref: "#/components/responses/Revision" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "428": { $ref: "#/components/responses/StepUp" }
+  /platform/workspaces/{workspace}/scoped-roles/custom/{role}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Role"
+    put:
+      operationId: updateWorkspaceCustomRole
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, name, capabilities, active]
+              properties:
+                revision: { $ref: "#/components/schemas/Revision" }
+                name: { type: string, minLength: 1, maxLength: 80 }
+                active: { type: boolean }
+                capabilities:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    enum:
+                      [
+                        membership.audit,
+                        modules.calendar,
+                        modules.chat,
+                        modules.finance,
+                        modules.meetings,
+                        modules.notes,
+                        modules.projects,
+                        modules.storage,
+                        modules.tasks,
+                      ]
+      responses:
+        "200": { $ref: "#/components/responses/Revision" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "428": { $ref: "#/components/responses/StepUp" }
+  /platform/workspaces/{workspace}/scoped-roles/custom/{role}/accounts/{account}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Role"
+      - $ref: "#/components/parameters/Account"
+    put:
+      operationId: updateWorkspaceCustomRoleGrant
+      description: Custom capabilities apply while the membership and role remain active and the grant remains unexpired.
+      requestBody: { $ref: "#/components/requestBodies/ExpiringGrant" }
+      responses:
+        "200": { $ref: "#/components/responses/Revision" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "428": { $ref: "#/components/responses/StepUp" }
+  /workspaces/{workspace}/projects/{project}/guests:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Project"
+    get:
+      operationId: listProjectGuestGrants
+      responses:
+        "200": { description: Versioned grants issued in the project. }
+        "403": { $ref: "#/components/responses/Denied" }
+  /workspaces/{workspace}/projects/{project}/guests/{account}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Project"
+      - $ref: "#/components/parameters/Account"
+    put:
+      operationId: updateProjectGuestGrant
+      description: An active project lead with recent MFA can grant selected read-only sections to an external identity for up to 30 days.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ExpiringGrant"
+                - type: object
+                  required: [sections]
+                  properties:
+                    sections: { $ref: "#/components/schemas/GuestSections" }
+      responses:
+        "200": { $ref: "#/components/responses/Revision" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { description: Account or feature unavailable. }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "428": { $ref: "#/components/responses/StepUp" }
+  /me/guest-projects:
+    get:
+      operationId: listMyGuestProjects
+      responses:
+        "200":
+          {
+            description: Active project guest grants issued to the authenticated account.,
+          }
+  /me/guest-projects/{workspace}/{project}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Project"
+    get:
+      operationId: readMyGuestProject
+      description: Read-only projections of up to 100 records per allowed section. Notes must be explicitly published to the project. Calendar entries must be published by the current project lead.
+      responses:
+        "200":
+          {
+            description: Visible task,
+            calendar and note projections. Unavailable sections are null.,
+          }
+        "404":
+          {
+            description: The requesting account has no effective project grant.,
+          }
+  /workspaces/{workspace}/admin/modules/features:
+    parameters: [{ $ref: "#/components/parameters/Workspace" }]
+    get:
+      operationId: listWorkspaceFeatures
+      responses:
+        "200":
+          {
+            description: Revision and state of each independently controlled Projects feature.,
+          }
+        "403": { $ref: "#/components/responses/Denied" }
+        "428": { $ref: "#/components/responses/StepUp" }
+  /workspaces/{workspace}/admin/modules/features/{feature}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - in: path
+        name: feature
+        required: true
+        schema: { enum: [project_guests, project_dashboard_templates] }
+    put:
+      operationId: updateWorkspaceFeature
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, enabled]
+              properties:
+                revision: { $ref: "#/components/schemas/Revision" }
+                enabled: { type: boolean }
+      responses:
+        "200": { description: Updated feature with revision. }
+        "403": { $ref: "#/components/responses/Denied" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "428": { $ref: "#/components/responses/StepUp" }
+  /platform/holdings/{holding}/dashboard-template:
+    parameters:
+      - in: path
+        name: holding
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: readHoldingDashboardTemplate
+      responses:
+        "200":
+          {
+            description: Current ordered holding dashboard sections and revision.,
+          }
+        "403": { $ref: "#/components/responses/Denied" }
+        "428": { $ref: "#/components/responses/StepUp" }
+    put:
+      operationId: updateHoldingDashboardTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, sections]
+              properties:
+                revision: { $ref: "#/components/schemas/Revision" }
+                sections:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items: { enum: [workspaces, allocations, planned_time] }
+      responses:
+        "200": { description: Updated holding dashboard template. }
+        "403": { $ref: "#/components/responses/Denied" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "428": { $ref: "#/components/responses/StepUp" }
+  /platform/workspaces/{workspace}/domain:
+    parameters: [{ $ref: "#/components/parameters/Workspace" }]
+    get:
+      operationId: readWorkspaceDomain
+      responses:
+        "200":
+          {
+            description: Hostname,
+            DNS challenge,
+            verification instant and revision.,
+          }
+        "403": { $ref: "#/components/responses/Denied" }
+        "428": { $ref: "#/components/responses/StepUp" }
+    put:
+      operationId: updateWorkspaceDomain
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, hostname]
+              properties:
+                revision: { $ref: "#/components/schemas/Revision" }
+                hostname: { type: [string, "null"], maxLength: 253 }
+      responses:
+        "200":
+          {
+            description: Pending DNS challenge or an empty domain after removal.,
+          }
+        "403": { $ref: "#/components/responses/Denied" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "428": { $ref: "#/components/responses/StepUp" }
+  /platform/workspaces/{workspace}/domain/verify:
+    parameters: [{ $ref: "#/components/parameters/Workspace" }]
+    post:
+      operationId: verifyWorkspaceDomain
+      description: Verifies the exact TXT challenge at _forma on the configured hostname and publishes the tenant entry for active workspaces.
+      requestBody: { $ref: "#/components/requestBodies/Revision" }
+      responses:
+        "201": { description: Verified domain revision. }
+        "403": { $ref: "#/components/responses/Denied" }
+        "409": { description: DNS TXT challenge mismatch or stale revision. }
+        "428": { $ref: "#/components/responses/StepUp" }
+  /workspace-entry/{hostname}:
+    parameters:
+      - in: path
+        name: hostname
+        required: true
+        schema: { type: string, maxLength: 253 }
+    get:
+      operationId: resolveWorkspaceDomain
+      security: []
+      responses:
+        "200":
+          {
+            description: Workspace identifier for a verified hostname and active workspace.,
+          }
+        "404": { description: Routing disabled or hostname unavailable. }
+  /platform/workspaces/{workspace}/operations:
+    parameters: [{ $ref: "#/components/parameters/Workspace" }]
+    get:
+      operationId: listWorkspaceOperations
+      responses:
+        "200":
+          {
+            description: Latest operation states and local request and review permissions.,
+          }
+        "403": { $ref: "#/components/responses/Denied" }
+        "428": { $ref: "#/components/responses/StepUp" }
+  /platform/workspaces/{workspace}/operations/{operation}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Operation"
+    post:
+      operationId: requestWorkspaceOperation
+      description: An Owner with a matching workspace operation grant can request export, verified restore or archival decommissioning. The operation UUID is the retry key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { enum: [export, restore, decommission] }
+                evidence_id: { type: [string, "null"], format: uuid }
+              if: { properties: { kind: { const: restore } } }
+              then:
+                {
+                  required: [evidence_id],
+                  properties: { evidence_id: { type: string } },
+                }
+      responses:
+        "201": { description: Recorded operation identifier. }
+        "403": { $ref: "#/components/responses/Denied" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422":
+          {
+            description: Workspace lifecycle state or linked recovery evidence does not qualify.,
+          }
+        "428": { $ref: "#/components/responses/StepUp" }
+  /platform/workspaces/{workspace}/operations/{operation}/review:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Operation"
+    post:
+      operationId: reviewWorkspaceOperation
+      description: A different account with a separate, live workspace operation review grant and recent MFA records a decision. A separate workspace-scoped reporting login executes the approved operational command.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approved]
+              properties:
+                approved: { type: boolean }
+      responses:
+        "201":
+          { description: Operation identifier after the review is recorded. }
+        "403": { $ref: "#/components/responses/Denied" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "428": { $ref: "#/components/responses/StepUp" }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: forma_session
+  parameters:
+    Workspace:
+      {
+        in: path,
+        name: workspace,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    Project:
+      {
+        in: path,
+        name: project,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    Account:
+      {
+        in: path,
+        name: account,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    Role:
+      {
+        in: path,
+        name: role,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    Operation:
+      {
+        in: path,
+        name: operation,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+  requestBodies:
+    ExpiringGrant:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ExpiringGrant" }
+    Revision:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [revision]
+            properties:
+              revision: { $ref: "#/components/schemas/Revision" }
+  schemas:
+    Revision: { type: integer, minimum: 0, maximum: 2147483646 }
+    ExpiringGrant:
+      type: object
+      required: [revision, expires_at]
+      properties:
+        revision: { $ref: "#/components/schemas/Revision" }
+        expires_at:
+          {
+            type: [string, "null"],
+            format: date-time,
+            description: UTC with milliseconds. A null value revokes access.,
+          }
+    GuestSections:
+      type: array
+      minItems: 1
+      uniqueItems: true
+      items: { enum: [tasks, calendar, notes] }
+  responses:
+    Denied:
+      {
+        description: The actor has no active authority for the requested scope.,
+      }
+    Conflict:
+      { description: The target revision, identifier or state has changed. }
+    StepUp: { description: Recent multifactor authentication required. }
+    Revision:
+      description: New revision.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [revision]
+            properties:
+              revision: { $ref: "#/components/schemas/Revision" }

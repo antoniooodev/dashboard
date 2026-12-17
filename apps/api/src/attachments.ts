@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Delete,
   Get,
   HttpCode,
@@ -30,7 +31,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { createConnection } from "node:net";
 import type { PoolClient } from "pg";
 import { digest, inWorkspace, transaction } from "./database.js";
-import { attachmentContentType, isLibraryText } from "./attachment-format.js";
+import { attachmentContentType } from "./attachment-format.js";
+import {
+  isLibraryIndexable,
+  librarySearchText,
+} from "./library-search-text.js";
 import { uuid } from "./creation.js";
 import { session } from "./identity.js";
 
@@ -79,6 +84,8 @@ async function pageAccess(
     ).rowCount,
   );
 }
+export { scan as scanAttachment };
+
 async function scan(bytes: Buffer) {
   return new Promise<void>((resolve, reject) => {
     const socket = createConnection({
@@ -136,14 +143,6 @@ function decodeFile(body: { filename: string; data: string }, library = false) {
   const contentType = attachmentContentType(body.filename, bytes, library);
   const digest = createHash("sha256").update(bytes).digest("hex");
   return { bytes, contentType, digest };
-}
-
-function searchableText(filename: string, bytes: Buffer) {
-  if (!isLibraryText(filename)) return null;
-  return bytes
-    .toString("utf8")
-    .slice(0, 32768)
-    .replace(/[\uD800-\uDBFF]$/u, "");
 }
 
 function sendDownload(res: Response, file: { bytes: Buffer; name: string }) {
@@ -405,7 +404,7 @@ abstract class StoredFilesController {
             w,
             id,
             this.module === "storage"
-              ? searchableText(body.filename, bytes)
+              ? await librarySearchText(db, w, page, body.filename, bytes)
               : null,
           ],
         );
@@ -525,7 +524,7 @@ abstract class StoredFilesController {
         if (!(await this.access(db, w, page))) throw new NotFoundException();
         const row = (
           await db.query(
-            `SELECT a.file_revision,a.trashed_at IS NOT NULL AND NOT p.deletion_hold AND a.trashed_at+make_interval(days=>p.retention_days)<=now() AS eligible FROM note_attachments a JOIN workspace_storage_policies p USING(workspace_id) WHERE a.workspace_id=$1 AND a.${this.parentColumn}=$2 AND a.id=$3 FOR UPDATE OF a`,
+            `SELECT a.file_revision,a.trashed_at<=clock_timestamp()-current_file_retention($1,a.folder_id) AS eligible FROM note_attachments a WHERE a.workspace_id=$1 AND a.${this.parentColumn}=$2 AND a.id=$3 FOR UPDATE OF a`,
             [w, page, id],
           )
         ).rows[0];
@@ -551,7 +550,7 @@ abstract class StoredFilesController {
         if (!(await this.access(db, w, page))) throw new NotFoundException();
         const row = (
           await db.query(
-            `SELECT object_id,trashed_at<=clock_timestamp()-current_storage_retention($1) AS eligible FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND purging FOR UPDATE`,
+            `SELECT object_id,trashed_at<=clock_timestamp()-current_file_retention($1,folder_id) AS eligible FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND purging FOR UPDATE`,
             [w, page, id],
           )
         ).rows[0];
@@ -689,6 +688,59 @@ export class TaskFilesController extends StoredFilesController {
     );
   }
 }
+@Controller(
+  "workspaces/:workspace/chat/threads/:thread/messages/:sequence/files",
+)
+export class ChatFileDownloadController {
+  @Get(":id") async download(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("thread", ParseUUIDPipe) thread: string,
+    @Param("sequence", ParseIntPipe) sequence: number,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    if (sequence < 1 || sequence > 2147483647) throw new BadRequestException();
+    const file = await inWorkspace(
+      session(req),
+      workspace,
+      "storage",
+      async (db) => {
+        const { rows } = await db
+          .query<{
+            folder_id: string;
+            object_id: string;
+            filename: string;
+            digest: string;
+          }>("SELECT * FROM chat_attachment_download($1,$2,$3,$4)", [
+            workspace,
+            thread,
+            sequence,
+            id,
+          ])
+          .catch((error: unknown) => {
+            if (
+              error instanceof Error &&
+              "code" in error &&
+              error.code === "PT404"
+            )
+              throw new NotFoundException();
+            throw error;
+          });
+        const row = rows[0];
+        if (!row) throw new NotFoundException();
+        return readFileObject(
+          [workspace, "folders", row.folder_id, row.object_id]
+            .join("/")
+            .toLowerCase(),
+          row,
+        );
+      },
+    );
+    sendDownload(res, file);
+  }
+}
+
 @Controller("workspaces/:workspace/storage/folders/:page/files")
 export class FolderFilesController extends StoredFilesController {
   readonly module = "storage";
@@ -840,13 +892,29 @@ export class FolderFilesController extends StoredFilesController {
   ) {
     return inWorkspace(session(req), w, "storage", async (db) => {
       const row = await this.requireActiveFile(db, w, folder, id, true);
-      if (!isLibraryText(row.filename)) throw new BadRequestException();
+      const {
+        rows: [scope],
+      } = await db.query(
+        "SELECT classification FROM storage_folders WHERE workspace_id=$1 AND id=$2",
+        [w, folder],
+      );
+      if (scope?.classification === "restricted")
+        throw new ForbiddenException();
+      if (!isLibraryIndexable(row.filename)) throw new BadRequestException();
       if (!row.indexed) {
         const { bytes } = await this.readObject(w, folder, row.object_id, row);
         attachmentContentType(row.filename, bytes, true);
+        const text = await librarySearchText(
+          db,
+          w,
+          folder,
+          row.filename,
+          bytes,
+        );
+        if (text === null) return { indexed: false };
         await db.query(
           "UPDATE note_attachments SET search_document=to_tsvector('simple',$3::text) WHERE workspace_id=$1 AND id=$2",
-          [w, id, searchableText(row.filename, bytes)],
+          [w, id, text],
         );
       }
       return { indexed: true };
@@ -1006,7 +1074,7 @@ export class FolderFilesController extends StoredFilesController {
             draft.object_id,
             digest,
             bytes.length,
-            searchableText(row.filename, bytes),
+            await librarySearchText(db, w, folder, row.filename, bytes),
           ],
         );
         await db.query(

@@ -41,6 +41,9 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
   await assert.rejects(chatLogin.query("SELECT * FROM chat_messages"), {
     code: "42501",
   });
+  await assert.rejects(chatLogin.query("SELECT * FROM chat_message_files"), {
+    code: "42501",
+  });
   await assert.rejects(chatLogin.query("SELECT * FROM sessions"), {
     code: "42501",
   });
@@ -62,6 +65,7 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
   let service = launch("services/chat/server.mjs", {
     CHAT_PORT: "25891",
     CHAT_DATABASE_URL: cluster.chatUrl,
+    CHAT_PRESENCE_ENABLED: "1",
   });
   async function ready(child, base) {
     for (let attempt = 0; attempt < 75; attempt++) {
@@ -592,6 +596,239 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
       );
     },
   );
+  await t.test(
+    "§5.9 · Chat throttles concurrent sends across threads without consuming retry receipts",
+    async () => {
+      const sender = await signIn();
+      await admin.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+        [w, sender.id],
+      );
+      const chats = await Promise.all(
+        [peer, uninvited].map(async (participant) => {
+          const response = await chat("/threads", sender, "POST", {
+            id: randomUUID(),
+            members: [participant.id],
+          });
+          assert.equal(response.status, 201);
+          return "/threads/" + (await response.json()).id + "/messages";
+        }),
+      );
+      const first = { id: randomUUID(), body: "Synthetic rate-limit retry" };
+      assert.deepEqual(
+        await (await chat(chats[0], sender, "POST", first)).json(),
+        { seq: 1 },
+      );
+      const outcomes = await Promise.all(
+        Array.from({ length: 30 }, (_, offset) => {
+          const command = {
+            id: randomUUID(),
+            body: "Synthetic rate-limit message " + offset,
+          };
+          return chat(chats[offset % 2], sender, "POST", command);
+        }),
+      );
+      assert.equal(outcomes.filter(({ status }) => status === 201).length, 29);
+      const throttled = outcomes.filter(({ status }) => status === 429);
+      assert.equal(throttled.length, 1);
+      assert.equal(throttled[0].headers.get("retry-after"), "30");
+      const retry = await chat(chats[0], sender, "POST", first);
+      assert.equal(retry.status, 201);
+      assert.deepEqual(await retry.json(), { seq: 1 });
+      const reply = await chat(chats[0], peer, "POST", {
+        id: randomUUID(),
+        body: "Independent sender",
+      });
+      assert.equal(reply.status, 201);
+      await admin.query(
+        "UPDATE chat_messages SET sent_at=clock_timestamp()-interval '31 seconds' WHERE workspace_id=$1 AND author_id=$2",
+        [w, sender.id],
+      );
+      assert.equal(
+        (
+          await chat(chats[0], sender, "POST", {
+            id: randomUUID(),
+            body: "Allowed after window",
+          })
+        ).status,
+        201,
+      );
+    },
+  );
+  if (process.env.TEST_ATTACHMENTS === "1") {
+    await t.test(
+      "§5.9 · Chat file references require current conversation and Storage access",
+      async () => {
+        const tenant = "workspaces/" + w;
+        const channelId = randomUUID();
+        const channel = "/threads/" + channelId;
+        const created = await chat("/threads", owner, "POST", {
+          id: channelId,
+          title: "Synthetic attachment channel",
+          members: [peer.id],
+          is_channel: true,
+        });
+        assert.equal(created.status, 201);
+        async function file(scope, filename) {
+          const folder = tenant + "/storage/folders/" + randomUUID();
+          const access = {
+            name: "Synthetic files " + scope,
+            scope,
+            access_mode: "read",
+            revision: 0,
+          };
+          assert.equal((await api(folder, owner, "PUT", access)).status, 200);
+          const id = randomUUID();
+          const bytes = Buffer.from("Synthetic attachment for scoped Chat");
+          const uri = folder + "/files/" + id;
+          assert.equal(
+            (
+              await api(uri, owner, "PUT", {
+                filename,
+                data: bytes.toString("base64"),
+              })
+            ).status,
+            200,
+          );
+          return { id, filename, folder, access, uri, bytes };
+        }
+        const shared = await file("workspace", "synthetic-chat-shared.txt");
+        const personal = await file("personal", "synthetic-chat-personal.txt");
+        const options = (actor) =>
+          chat(channel + "/file-options?q=synthetic-chat", actor);
+        assert.deepEqual(
+          (await (await options(owner)).json()).items
+            .map(({ id }) => id)
+            .sort(),
+          [shared.id, personal.id].sort(),
+        );
+        assert.deepEqual(
+          (await (await options(peer)).json()).items.map(({ id }) => id),
+          [shared.id],
+        );
+        assert.equal((await options(uninvited)).status, 404);
+        assert.equal((await options(otherTenant)).status, 403);
+        const send = (payload) =>
+          chat(channel + "/messages", owner, "POST", payload);
+        const message = {
+          id: randomUUID(),
+          body: "Synthetic files in Chat",
+          files: [personal.id, shared.id],
+        };
+        assert.equal(
+          (await send({ ...message, files: [shared.id, shared.id] })).status,
+          400,
+        );
+        assert.equal(
+          (await send({ ...message, files: [randomUUID()] })).status,
+          404,
+        );
+        const sent = await Promise.all([
+          send(message),
+          send({ ...message, files: [...message.files].reverse() }),
+        ]);
+        assert.deepEqual(
+          await Promise.all(sent.map((response) => response.json())),
+          [{ seq: 1 }, { seq: 1 }],
+        );
+        assert.equal((await send({ ...message, files: [] })).status, 409);
+        const history = async (actor) =>
+          (await (await chat(channel, actor)).json()).messages[0];
+        assert.equal((await history(owner)).files.length, 2);
+        assert.deepEqual((await history(peer)).files, [
+          { id: shared.id, name: shared.filename },
+        ]);
+        const download = (fileId, actor, threadId = channelId, sequence = 1) =>
+          api(
+            tenant +
+              "/chat/threads/" +
+              threadId +
+              "/messages/" +
+              sequence +
+              "/files/" +
+              fileId,
+            actor,
+          );
+        const received = await download(shared.id, peer);
+        assert.equal(received.status, 200);
+        assert.deepEqual(
+          Buffer.from(await received.arrayBuffer()),
+          shared.bytes,
+        );
+        assert.equal((await download(personal.id, peer)).status, 404);
+        assert.equal((await download(shared.id, uninvited)).status, 404);
+        assert.equal((await api(shared.uri, uninvited)).status, 200);
+        assert.equal((await download(shared.id, otherTenant)).status, 403);
+        assert.equal(
+          (await download(shared.id, peer, randomUUID())).status,
+          404,
+        );
+
+        assert.equal(
+          (
+            await api(shared.folder, owner, "PUT", {
+              ...shared.access,
+              scope: "personal",
+              revision: 1,
+            })
+          ).status,
+          200,
+        );
+        assert.equal((await history(peer)).files, undefined);
+        assert.equal((await download(shared.id, peer)).status, 404);
+        assert.deepEqual(await (await send(message)).json(), { seq: 1 });
+        assert.equal(
+          (
+            await api(shared.folder, owner, "PUT", {
+              ...shared.access,
+              revision: 2,
+            })
+          ).status,
+          200,
+        );
+        assert.equal((await download(shared.id, peer)).status, 200);
+        assert.equal(
+          (await chat(channel + "/messages/1/moderation", owner, "PUT")).status,
+          204,
+        );
+        assert.equal((await history(owner)).files, undefined);
+        assert.equal((await history(peer)).files, undefined);
+        assert.equal((await download(shared.id, peer)).status, 404);
+        const afterModeration = await send({
+          ...message,
+          id: randomUUID(),
+          files: [shared.id],
+        });
+        assert.deepEqual(await afterModeration.json(), { seq: 2 });
+        assert.equal(
+          (await download(shared.id, peer, channelId, 2)).status,
+          200,
+        );
+        assert.equal(
+          (
+            await api(shared.uri + "/content", owner, "PATCH", {
+              filename: shared.filename,
+              data: Buffer.from("Synthetic replacement bytes").toString(
+                "base64",
+              ),
+              revision: 1,
+              upload_id: randomUUID(),
+            })
+          ).status,
+          200,
+        );
+        assert.equal((await history(peer)).files, undefined);
+        assert.equal(
+          (await download(shared.id, peer, channelId, 2)).status,
+          404,
+        );
+        assert.equal(
+          await (await api(shared.uri, peer)).text(),
+          "Synthetic replacement bytes",
+        );
+      },
+    );
+  }
   const group = await chat("/threads", owner, "POST", {
     id: randomUUID(),
     title: "Gruppo di prova",
@@ -679,6 +916,231 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
       );
     },
   );
+  await t.test(
+    "§5.9 · Personal Chat blocks stop direct exchange and targeted contact in the selected workspace",
+    async () => {
+      const state = async (actor) =>
+        (await (await chat(thread, actor)).json()).thread.contact;
+      const change = (actor, blocked, revision, path = thread) =>
+        chat(path + "/contact-block", actor, "PUT", { blocked, revision });
+      const send = (actor, path = thread, payload = {}) =>
+        chat(path + "/messages", actor, "POST", {
+          id: randomUUID(),
+          body: "Synthetic contact test",
+          ...payload,
+        });
+      const expected = { blocked: false, revision: 0, can_exchange: true };
+      assert.deepEqual(await state(owner), expected);
+      assert.equal((await change(null, true, 0)).status, 401);
+      assert.equal((await change(otherTenant, true, 0)).status, 403);
+      assert.equal((await change(uninvited, true, 0)).status, 404);
+      assert.equal((await change(owner, true, 0, groupPath)).status, 404);
+      await assert.rejects(
+        chatLogin.query("SELECT * FROM chat_contact_blocks"),
+        { code: "42501" },
+      );
+
+      await admin.query(
+        "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2),($1,$3)",
+        [otherTenant.workspace, owner.id, peer.id],
+      );
+      const elsewhere = (path, actor, method, body) =>
+        call(
+          chatOrigin,
+          "/api/chat/v1/workspaces/" + otherTenant.workspace + path,
+          actor.cookie,
+          method,
+          body,
+        );
+      const elsewhereCreated = await elsewhere("/threads", owner, "POST", {
+        id: randomUUID(),
+        members: [peer.id],
+      });
+      assert.equal(elsewhereCreated.status, 201);
+      const otherPath = "/threads/" + (await elsewhereCreated.json()).id;
+
+      const block = await change(owner, true, 0);
+      assert.equal(block.status, 200);
+      const blocked = { blocked: true, revision: 1, can_exchange: false };
+      assert.deepEqual(await block.json(), blocked);
+      assert.deepEqual(await (await change(owner, true, 0)).json(), blocked);
+      assert.deepEqual(await state(peer), { ...expected, can_exchange: false });
+      assert.equal((await change(owner, false, 0)).status, 409);
+      assert.equal((await send(owner)).status, 423);
+      assert.equal((await send(peer)).status, 423);
+      assert.equal(
+        (await chat(thread + "/messages", owner, "POST", message)).status,
+        201,
+      );
+      const history = await (await chat(thread, peer)).json();
+      assert.equal(history.messages[0].body, message.body);
+      assert.equal((await react(peer, { code: "heart" })).status, 423);
+      assert.equal(
+        (await send(owner, groupPath, { mentions: [peer.id] })).status,
+        400,
+      );
+      assert.equal((await send(peer, groupPath)).status, 201);
+      assert.equal(
+        (
+          await chat("/threads", peer, "POST", {
+            id: randomUUID(),
+            title: "Synthetic blocked invitation",
+            members: [owner.id],
+          })
+        ).status,
+        404,
+      );
+      assert.deepEqual(
+        (await (await elsewhere(otherPath, peer)).json()).thread.contact,
+        expected,
+      );
+      assert.equal(
+        (
+          await elsewhere(otherPath + "/messages", peer, "POST", {
+            id: randomUUID(),
+            body: "Synthetic message in another workspace",
+          })
+        ).status,
+        201,
+      );
+
+      assert.equal((await change(peer, true, 0)).status, 200);
+      assert.deepEqual(await (await change(owner, false, 1)).json(), {
+        blocked: false,
+        revision: 2,
+        can_exchange: false,
+      });
+      assert.equal((await change(peer, false, 1)).status, 200);
+      assert.deepEqual(await state(owner), { ...expected, revision: 2 });
+    },
+  );
+  await t.test(
+    "§5.9 · direct presence is opt-in, expires and follows current contact permissions",
+    async () => {
+      const presence = thread + "/presence";
+      const lease = presence + "/" + randomUUID();
+      const status = async (viewer) =>
+        (await (await chat(presence, viewer)).json()).peer_visible;
+      assert.equal((await chat(presence, null)).status, 401);
+      assert.equal((await chat(presence, uninvited)).status, 404);
+      assert.equal((await chat(presence, otherTenant)).status, 403);
+      assert.equal((await chat(groupPath + "/presence", peer)).status, 404);
+      assert.equal(await status(owner), false);
+      assert.equal(await status(peer), false);
+      await assert.rejects(
+        chatLogin.query("SELECT * FROM chat_direct_presence"),
+        { code: "42501" },
+      );
+      assert.equal((await chat(lease, peer, "POST")).status, 204);
+      assert.equal(await status(owner), true);
+      assert.equal(await status(peer), false);
+      assert.deepEqual(await (await chat(presence, owner)).json(), {
+        peer_visible: true,
+      });
+      assert.equal((await chat(lease, owner, "DELETE")).status, 204);
+      assert.equal(await status(owner), true);
+      const otherScope = "/api/chat/v1/workspaces/" + otherTenant.workspace;
+      const otherThreads = await call(
+        chatOrigin,
+        otherScope + "/threads",
+        peer.cookie,
+      );
+      assert.equal(otherThreads.status, 200);
+      const { items } = await otherThreads.json();
+      const direct = items.find(
+        (item) => item.project_id === null && !item.is_group,
+      );
+      const otherPresence = await call(
+        chatOrigin,
+        otherScope + "/threads/" + direct.id + "/presence",
+        owner.cookie,
+      );
+      assert.deepEqual(await otherPresence.json(), { peer_visible: false });
+      const otherPath = otherScope + "/threads/" + direct.id + "/presence";
+      const scopedPulse = otherPath + "/" + randomUUID();
+      const scopedSetting =
+        "workspaces/" + otherTenant.workspace + "/admin/modules/chat";
+      assert.equal(
+        (await call(chatOrigin, scopedPulse, peer.cookie, "POST")).status,
+        204,
+      );
+      assert.equal(
+        (
+          await api(scopedSetting, otherTenant, "PUT", {
+            enabled: false,
+            revision: 0,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (await call(chatOrigin, otherPath, owner.cookie)).status,
+        403,
+      );
+      assert.equal(
+        (
+          await api(scopedSetting, otherTenant, "PUT", {
+            enabled: true,
+            revision: 1,
+          })
+        ).status,
+        200,
+      );
+      assert.deepEqual(
+        await (await call(chatOrigin, otherPath, owner.cookie)).json(),
+        { peer_visible: false },
+      );
+      assert.equal(
+        (await call(chatOrigin, scopedPulse, peer.cookie, "PUT")).status,
+        409,
+      );
+      assert.equal((await chat(lease, peer, "DELETE")).status, 204);
+      assert.equal((await chat(lease, peer, "PUT")).status, 409);
+      assert.equal(await status(owner), false);
+
+      assert.equal((await chat(lease, peer, "POST")).status, 204);
+      assert.equal((await chat(lease, peer, "PUT")).status, 204);
+      await admin.query(
+        "UPDATE chat_direct_presence SET expires_at=now()-interval '1 second' WHERE workspace_id=$1",
+        [w],
+      );
+      assert.equal(await status(owner), false);
+      assert.equal((await chat(lease, peer, "PUT")).status, 409);
+      await chatLogin.query("SELECT prune_chat_direct_presence()");
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT 1 FROM chat_direct_presence WHERE workspace_id=$1",
+            [w],
+          )
+        ).rowCount,
+        0,
+      );
+
+      assert.equal((await chat(lease, peer, "POST")).status, 204);
+      const block = (blocked, revision) =>
+        chat(thread + "/contact-block", owner, "PUT", { blocked, revision });
+      assert.equal((await block(true, 2)).status, 200);
+      assert.equal(await status(owner), false);
+      assert.equal((await chat(lease, peer, "POST")).status, 409);
+      assert.equal((await block(false, 3)).status, 200);
+      assert.equal(await status(owner), false);
+      assert.equal((await chat(lease, peer, "PUT")).status, 409);
+
+      assert.equal((await chat(lease, peer, "POST")).status, 204);
+      await admin.query(
+        "UPDATE memberships SET active=false WHERE workspace_id=$1 AND user_id=$2",
+        [w, peer.id],
+      );
+      assert.equal(await status(owner), false);
+      await admin.query(
+        "UPDATE memberships SET active=true WHERE workspace_id=$1 AND user_id=$2",
+        [w, peer.id],
+      );
+      assert.equal(await status(owner), false);
+      assert.equal((await chat(lease, peer, "PUT")).status, 409);
+    },
+  );
   assert.equal(
     (await chat(groupPath + "/membership", uninvited, "DELETE")).status,
     204,
@@ -739,8 +1201,14 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
   service = launch("services/chat/server.mjs", {
     CHAT_PORT: "25891",
     CHAT_DATABASE_URL: cluster.chatUrl,
+    CHAT_PRESENCE_ENABLED: "0",
   });
   await ready(service, chatOrigin);
+  assert.equal((await chat(thread + "/presence", owner)).status, 404);
+  assert.equal(
+    (await (await chat(thread, owner)).json()).thread.presence_available,
+    undefined,
+  );
   assert.equal(
     (await (await chat(thread, owner)).json()).messages[0].body,
     message.body,

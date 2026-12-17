@@ -81,6 +81,66 @@ export class WorkspaceModuleAdministrationController {
     );
   }
 
+  @Get("features") features(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    const token = session(req);
+    return inWorkspace(
+      token,
+      workspace,
+      "overview",
+      async (db) => {
+        if (!membershipAdminEnabled) throw new ForbiddenException();
+        const { rows } = await db
+          .query("SELECT read_workspace_features($1,$2) AS features", [
+            workspace,
+            digest(token),
+          ])
+          .catch(moduleError);
+        return rows[0];
+      },
+      { recordActivity: false },
+    );
+  }
+
+  @Put("features/:feature") setFeature(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("feature") feature: string,
+    @Body() input: { enabled?: unknown; revision?: unknown } | null,
+  ) {
+    const { enabled, revision } = input ?? {};
+    if (
+      typeof enabled !== "boolean" ||
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision >= 2147483647
+    )
+      throw new BadRequestException();
+    const token = session(req);
+    return inWorkspace(
+      token,
+      workspace,
+      "overview",
+      async (db) => {
+        if (!membershipAdminEnabled) throw new ForbiddenException();
+        const { rows } = await db
+          .query("SELECT change_workspace_feature($1,$2,$3,$4,$5) AS feature", [
+            workspace,
+            digest(token),
+            feature,
+            revision,
+            enabled,
+          ])
+          .catch(moduleError);
+        return rows[0].feature;
+      },
+      { changeAccess: true },
+    );
+  }
+
   @Put(":module") change(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,

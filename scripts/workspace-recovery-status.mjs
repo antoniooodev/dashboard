@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { open } from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
 import pg from "pg";
@@ -29,14 +30,17 @@ function databaseUrl() {
 }
 
 async function preflightResult(file, workspace) {
-  let report;
+  let report, digest;
   try {
     const handle = await open(file, "r");
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size > reportLimit)
         throw new Error("Invalid report file");
-      report = JSON.parse(await handle.readFile("utf8"));
+      const raw = await handle.readFile();
+      if (raw.length > reportLimit) throw new Error("Invalid report file");
+      report = JSON.parse(raw.toString("utf8"));
+      digest = createHash("sha256").update(raw).digest("hex");
     } finally {
       await handle.close();
     }
@@ -64,12 +68,111 @@ async function preflightResult(file, workspace) {
     (!objectsChecked || report.objects.valid);
   if (report.valid !== passed)
     throw new InputError("The cutover report contains inconsistent results.");
-  return { outcome: passed ? "passed" : "failed", objectsChecked };
+  return { outcome: passed ? "passed" : "failed", objectsChecked, digest };
+}
+
+async function processOperation(db, command, workspace, operation, file) {
+  if (command === "export") {
+    if (!file)
+      throw new InputError("Provide a destination for the workspace export.");
+    await db.query("BEGIN");
+    try {
+      const {
+        rows: [exported],
+      } = await db.query(
+        "SELECT * FROM generate_workspace_operational_export($1,$2)",
+        [workspace, operation],
+      );
+      const handle = await open(file, "wx", 0o600);
+      try {
+        await handle.writeFile(exported.document, "utf8");
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await db.query("SELECT complete_workspace_operation($1,$2,true,$3)", [
+        workspace,
+        operation,
+        exported.digest,
+      ]);
+      await db.query("COMMIT");
+      console.log("Workspace export recorded. SHA-256 " + exported.digest);
+    } catch (error) {
+      await db.query("ROLLBACK");
+      if (error.code === "EEXIST")
+        throw new InputError("The export destination already exists.");
+      throw error;
+    }
+    return;
+  }
+  if (command === "authorize-restore" || command === "complete-restore") {
+    if (!file)
+      throw new InputError("Provide the approved recovery cutover report.");
+    const { digest, objectsChecked, outcome } = await preflightResult(
+      file,
+      workspace,
+    );
+    if (!objectsChecked || outcome !== "passed")
+      throw new InputError(
+        "A passing recovery report covering the database and attachments is required.",
+      );
+    if (command === "authorize-restore") {
+      await db.query("SELECT authorize_workspace_restore($1,$2,$3)", [
+        workspace,
+        operation,
+        digest,
+      ]);
+      console.log("Restore authorized for the approved cutover report.");
+      return;
+    }
+    await db.query("SELECT complete_workspace_operation($1,$2,true,$3)", [
+      workspace,
+      operation,
+      digest,
+    ]);
+  } else {
+    if (file) throw new InputError("Unexpected argument.");
+    await db.query("SELECT complete_workspace_operation($1,$2,$3,NULL)", [
+      workspace,
+      operation,
+      command === "archive",
+    ]);
+  }
+  console.log("Workspace operation outcome recorded.");
 }
 
 async function main() {
   const [command, workspace, run, first, second, point, extra] =
     process.argv.slice(2);
+  if (
+    [
+      "export",
+      "authorize-restore",
+      "complete-restore",
+      "archive",
+      "fail",
+    ].includes(command)
+  ) {
+    if (
+      !uuid.test(workspace ?? "") ||
+      !uuid.test(run ?? "") ||
+      second !== undefined
+    )
+      throw new InputError(
+        "Provide the workspace UUID, operation UUID and any required file.",
+      );
+    const db = new pg.Client({
+      connectionString: databaseUrl(),
+      connectionTimeoutMillis: 5000,
+      query_timeout: 30000,
+    });
+    try {
+      await db.connect();
+      return await processOperation(db, command, workspace, run, first);
+    } finally {
+      await db.end();
+    }
+  }
   if (
     !["backup", "preflight"].includes(command) ||
     !uuid.test(workspace ?? "") ||
@@ -80,7 +183,9 @@ async function main() {
   )
     throw new InputError(
       "Usage: workspace-recovery-status.mjs backup WORKSPACE_UUID RUN_UUID OUTCOME OCCURRED_AT [BACKUP_POINT_AT]\n" +
-        "       workspace-recovery-status.mjs preflight WORKSPACE_UUID RUN_UUID OCCURRED_AT CUTOVER_JSON [BACKUP_POINT_AT]",
+        "       workspace-recovery-status.mjs preflight WORKSPACE_UUID RUN_UUID OCCURRED_AT CUTOVER_JSON [BACKUP_POINT_AT]\n" +
+        "       workspace-recovery-status.mjs export|authorize-restore|complete-restore WORKSPACE_UUID OPERATION_UUID FILE\n" +
+        "       workspace-recovery-status.mjs archive|fail WORKSPACE_UUID OPERATION_UUID",
     );
   const backup = command === "backup";
   const occurredAt = time(backup ? second : first, "OCCURRED_AT");
@@ -95,8 +200,8 @@ async function main() {
       "A backup outcome must be passed or failed. A passed backup needs its recovery point.",
     );
 
-  const { outcome, objectsChecked } = backup
-    ? { outcome: first, objectsChecked: null }
+  const { outcome, objectsChecked, digest } = backup
+    ? { outcome: first, objectsChecked: null, digest: null }
     : await preflightResult(second, workspace);
   const db = new pg.Client({
     connectionString: databaseUrl(),
@@ -106,15 +211,16 @@ async function main() {
   try {
     await db.connect();
     await db.query(
-      "SELECT record_platform_recovery_event($1::uuid,$2::uuid,$3::text,$4::text,$5::timestamptz,$6::timestamptz,$7::boolean)",
+      backup
+        ? "SELECT record_platform_recovery_event($1,$2,'backup_finished',$3,$4,$5,NULL)"
+        : "SELECT register_workspace_restore_evidence($1,$2,$3,$4,$5,$6,$7)",
       [
         workspace,
         run,
-        backup ? "backup_finished" : "restore_preflight",
         outcome,
         occurredAt,
         backupPointAt,
-        objectsChecked,
+        ...(backup ? [] : [objectsChecked, digest]),
       ],
     );
   } finally {

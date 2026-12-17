@@ -63,6 +63,7 @@ export function NoteAttachments({
   owned,
   expire,
   folder = false,
+  indexAllowed = true,
   task = false,
   refresh = 0,
   changed,
@@ -71,6 +72,7 @@ export function NoteAttachments({
   owned: boolean;
   expire: () => void;
   folder?: boolean;
+  indexAllowed?: boolean;
   task?: boolean;
   refresh?: number;
   changed?: () => void;
@@ -264,8 +266,15 @@ export function NoteAttachments({
     setBusy(true);
     setMessage("");
     try {
-      await request(`${base}/${id}/search-index`, { method: "PUT" });
-      setMessage("Testo disponibile nella ricerca.");
+      const result = await request<{ indexed: boolean }>(
+        `${base}/${id}/search-index`,
+        { method: "PUT" },
+      );
+      setMessage(
+        result.indexed
+          ? "Testo disponibile nella ricerca."
+          : "Nessun testo indicizzabile nel file.",
+      );
       setReload((value) => value + 1);
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) expire();
@@ -377,10 +386,11 @@ export function NoteAttachments({
                   />
                 )}
                 {folder &&
+                  indexAllowed &&
                   owned &&
                   file.ready &&
                   file.indexed === false &&
-                  /\.(txt|md)$/i.test(file.filename) && (
+                  /\.(txt|md|pdf)$/i.test(file.filename) && (
                     <button
                       type="button"
                       className="secondary"

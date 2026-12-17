@@ -129,6 +129,25 @@ try {
     ({ name }) => name === "Studio Atlas",
   );
   assert.ok(selectedWorkspace);
+  const projectModel = page.getByLabel("Progetto del modello");
+  await projectModel.selectOption({ label: "Design system" });
+  await page
+    .getByRole("button", { name: "Pubblica modello del progetto" })
+    .click();
+  await page.getByText("Modello del progetto pubblicato.").waitFor();
+  await page.getByRole("checkbox", { name: "Prossimi eventi" }).check();
+  await page
+    .getByRole("button", { name: "Carica modello", exact: true })
+    .click();
+  assert.equal(
+    await page.getByRole("checkbox", { name: "Prossimi eventi" }).isChecked(),
+    false,
+  );
+  await checkAccessibility(page, "Project dashboard template");
+  await page
+    .getByRole("button", { name: "Ritira modello del progetto" })
+    .click();
+  await page.getByText("Modello del progetto ritirato.").waitFor();
   assert.equal(
     (
       await context.request.put(
@@ -283,6 +302,40 @@ try {
       .getByText("Messaggio più recente della verifica", { exact: true })
       .waitFor();
     await page.setViewportSize({ width: 1366, height: 900 });
+    await page.getByRole("button", { name: "Nuova conversazione" }).click();
+    const directForm = page.locator("form").filter({
+      has: page.getByRole("checkbox", { name: "Canale privato" }),
+    });
+    await directForm.getByLabel("Cerca partecipanti").fill("Collaboratore");
+    await directForm
+      .getByRole("checkbox", { name: "Collaboratore demo" })
+      .check();
+    await directForm
+      .getByRole("button", { name: "Avvia conversazione" })
+      .click();
+    const presence = page.getByRole("button", {
+      name: "Mostra la mia presenza",
+    });
+    if (process.env.CHAT_PRESENCE_ENABLED !== "0") {
+      await page
+        .getByRole("button", { name: "Mostra la mia presenza", pressed: false })
+        .press("Enter");
+      await page
+        .getByRole("button", { name: "Mostra la mia presenza", pressed: true })
+        .waitFor();
+      await checkAccessibility(page, "Optional direct Chat presence");
+      await presence.press("Enter");
+      await page
+        .getByRole("button", { name: "Mostra la mia presenza", pressed: false })
+        .waitFor();
+    }
+    await page.getByRole("button", { name: "Blocca contatto" }).press("Enter");
+    await page.getByText(/Contatto bloccato/).waitFor();
+    await composer.waitFor({ state: "hidden" });
+    await presence.waitFor({ state: "hidden" });
+    await checkAccessibility(page, "Blocked direct conversation");
+    await page.getByRole("button", { name: "Sblocca contatto" }).press("Enter");
+    await composer.waitFor();
     assert.equal(
       (
         await context.request.post(origin + "/api/v1/auth/local/confirm", {
@@ -1403,6 +1456,53 @@ try {
       await recipient.close();
     }
     await page.keyboard.press("Escape");
+    await library
+      .getByRole("button", { name: "Impostazioni cartella" })
+      .click();
+    await library
+      .getByLabel("Classificazione della cartella")
+      .selectOption("restricted");
+    await library.getByRole("button", { name: "Salva cartella" }).click();
+    await library
+      .getByText("Classificazione Ristretto", { exact: true })
+      .waitFor();
+    await externalLinkButton.waitFor({ state: "hidden" });
+    await library
+      .getByRole("button", { name: /Indicizza testo/ })
+      .waitFor({ state: "hidden" });
+    await checkAccessibility(page, "Restricted Library folder");
+    if (await chat.count()) {
+      await chat.click();
+      await page
+        .getByRole("complementary", { name: "Conversazioni" })
+        .getByRole("button", { name: /Operations hub/ })
+        .click();
+      await page
+        .getByText("Allega dalla libreria", { exact: true })
+        .press("Enter");
+      await page
+        .getByRole("searchbox", { name: "Cerca file da allegare" })
+        .fill("guida.md");
+      await page
+        .getByRole("button", { name: "Allega guida.md", exact: true })
+        .click();
+      await checkAccessibility(page, "Chat Library file picker");
+      const caption = "Allegato dalla libreria sintetica";
+      await page
+        .getByRole("textbox", { name: "Scrivi un messaggio" })
+        .fill(caption);
+      await page.getByRole("button", { name: "Invia", exact: true }).click();
+      const item = page
+        .getByRole("log", { name: "Cronologia della conversazione" })
+        .getByRole("listitem")
+        .filter({ hasText: caption });
+      const downloaded = page.waitForEvent("download");
+      await item.getByRole("link", { name: "guida.md", exact: true }).click();
+      assert.equal(
+        await readFile(await (await downloaded).path(), "utf8"),
+        "# Verbena sintetica",
+      );
+    }
   }
   await nav.getByRole("button", { name: "Panoramica", exact: true }).click();
   await page.getByRole("button", { name: "Nuova nota", exact: true }).click();
@@ -2136,7 +2236,9 @@ try {
   await page
     .getByRole("button", { name: "Crea attività", exact: true })
     .click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page
+    .getByRole("dialog", { name: "Nuova attività", exact: true })
+    .waitFor({ state: "hidden" });
   const taskLinks = page.getByRole("dialog", { name: "Modifica attività" });
   const openTaskLinks = async () => {
     await nav.getByRole("button", { name: "Le mie attività" }).click();
@@ -2930,6 +3032,11 @@ try {
     .getByText("Accesso effettuato")
     .first()
     .waitFor();
+  const activity = page.getByRole("region", {
+    name: "Attività di sicurezza negli ultimi 30 giorni",
+  });
+  await activity.getByText("Accessi effettuati", { exact: true }).waitFor();
+  assert.ok(Number(await activity.locator("dd").first().innerText()) >= 1);
   await page.keyboard.press("Escape");
   const currentSession = (await context.cookies()).find(
     ({ name }) => name === "forma_session",
@@ -3610,7 +3717,31 @@ try {
   await notifications
     .getByText("Caricamento notifiche…")
     .waitFor({ state: "hidden" });
+  await notifications
+    .getByText("Preferenze di consegna", { exact: true })
+    .click();
+  await notifications.getByLabel("Orario di silenzio").check();
+  await notifications.getByLabel("Inizio", { exact: true }).fill("22:30");
+  await notifications.getByLabel("Fine", { exact: true }).fill("07:15");
+  await notifications.getByRole("button", { name: "Salva preferenze" }).click();
+  await notifications.getByText("Preferenze salvate.").waitFor();
   await checkAccessibility(page, "Notification center");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Notifiche", exact: true }).click();
+  await notifications
+    .getByText("Preferenze di consegna", { exact: true })
+    .click();
+  assert.equal(
+    await notifications.getByLabel("Inizio", { exact: true }).inputValue(),
+    "22:30",
+  );
+  assert.equal(
+    await notifications.getByLabel("Fine", { exact: true }).inputValue(),
+    "07:15",
+  );
+  await notifications.getByLabel("Orario di silenzio").uncheck();
+  await notifications.getByRole("button", { name: "Salva preferenze" }).click();
+  await notifications.getByText("Preferenze salvate.").waitFor();
   await page.keyboard.press("Escape");
   const reminderPreference = page.getByLabel(
     "Promemoria degli eventi confermati",

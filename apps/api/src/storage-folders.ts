@@ -18,6 +18,7 @@ import { inWorkspace } from "./database.js";
 import { membershipAdminEnabled, session } from "./identity.js";
 
 const folderScopes = ["personal", "workspace", "project"];
+const folderClassifications = ["internal", "confidential", "restricted"];
 
 @Controller("workspaces/:workspace/storage/folders")
 export class StorageFoldersController {
@@ -28,7 +29,7 @@ export class StorageFoldersController {
     return inWorkspace(session(req), w, "storage", async (db, user) => {
       const folders = (
         await db.query(
-          "SELECT id,name,scope,access_mode,project_id,revision,owner_id=$2 AS owned,owner_id=$2 OR access_mode='edit' AS writable FROM storage_folders WHERE workspace_id=$1 ORDER BY lower(name),id",
+          "SELECT id,name,scope,access_mode,project_id,revision,classification,owner_id=$2 AS owned,owner_id=$2 OR access_mode='edit' AS writable FROM storage_folders WHERE workspace_id=$1 ORDER BY lower(name),id",
           [w, user],
         )
       ).rows;
@@ -59,6 +60,7 @@ export class StorageFoldersController {
       project_id?: string | null;
       access_mode: string;
       revision: number;
+      classification?: string;
     },
   ) {
     if (
@@ -67,6 +69,8 @@ export class StorageFoldersController {
       body.name.trim().length > 100 ||
       !folderScopes.includes(body.scope) ||
       !["read", "edit"].includes(body.access_mode) ||
+      (body.classification !== undefined &&
+        !folderClassifications.includes(body.classification)) ||
       (body.scope === "personal" && body.access_mode !== "read") ||
       !Number.isSafeInteger(body.revision) ||
       body.revision < 0
@@ -102,11 +106,14 @@ export class StorageFoldersController {
         ).rows[0];
         if (current && current.owner_id !== user)
           throw new ForbiddenException();
+        const classification =
+          body.classification ?? current?.classification ?? "internal";
         if (
           current?.name === name &&
           current.scope === body.scope &&
           current.access_mode === body.access_mode &&
-          current.project_id === (project?.toLowerCase() ?? null)
+          current.project_id === (project?.toLowerCase() ?? null) &&
+          current.classification === classification
         )
           return { id, revision: current.revision };
         if ((current?.revision ?? 0) !== body.revision)
@@ -114,12 +121,21 @@ export class StorageFoldersController {
         const revision = body.revision + 1;
         if (current)
           await db.query(
-            "UPDATE storage_folders SET name=$3,scope=$4,access_mode=$5,project_id=$6,revision=$7 WHERE workspace_id=$1 AND id=$2",
-            [w, id, name, body.scope, body.access_mode, project, revision],
+            "UPDATE storage_folders SET name=$3,scope=$4,access_mode=$5,project_id=$6,revision=$7,classification=$8 WHERE workspace_id=$1 AND id=$2",
+            [
+              w,
+              id,
+              name,
+              body.scope,
+              body.access_mode,
+              project,
+              revision,
+              classification,
+            ],
           );
         else {
           const result = await db.query(
-            "INSERT INTO storage_folders(workspace_id,id,owner_id,name,scope,access_mode,project_id,revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING",
+            "INSERT INTO storage_folders(workspace_id,id,owner_id,name,scope,access_mode,project_id,revision,classification) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING",
             [
               w,
               id,
@@ -129,6 +145,7 @@ export class StorageFoldersController {
               body.access_mode,
               project,
               revision,
+              classification,
             ],
           );
           if (!result.rowCount) throw new ConflictException();
@@ -188,14 +205,14 @@ export class StorageUsageController {
       : "a.trashed_at IS NULL";
     const metadata = trash
       ? `,a.file_revision,a.size_bytes,a.trashed_at,
-         coalesce(NOT p.deletion_hold AND a.trashed_at+make_interval(days=>p.retention_days)<=now(),false) AS can_purge`
+         coalesce(a.trashed_at+storage_class_retention(p,f.classification)<=now(),false) AS can_purge`
       : "";
     const policy = trash
       ? "JOIN workspace_storage_policies p ON p.workspace_id=a.workspace_id"
       : "";
     const content = trash
       ? ""
-      : " OR a.search_document @@ plainto_tsquery('simple',$2)";
+      : " OR (f.classification<>'restricted' AND a.search_document @@ plainto_tsquery('simple',$2))";
     return inWorkspace(session(req), w, "storage", async (db) => {
       const rows = (
         await db.query(

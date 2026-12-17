@@ -779,6 +779,19 @@ try {
       ],
       authenticationFlows: [
         {
+          alias: "Forma passkey sign-in",
+          providerId: "basic-flow",
+          topLevel: true,
+          builtIn: false,
+          authenticationExecutions: [
+            {
+              authenticator: "webauthn-authenticator-passwordless",
+              requirement: "REQUIRED",
+              priority: 10,
+            },
+          ],
+        },
+        {
           alias: "Forma password recovery",
           providerId: "basic-flow",
           topLevel: true,
@@ -968,6 +981,8 @@ try {
     OIDC_RP_LOGOUT: "keycloak",
     OIDC_MEMBERSHIP_MFA_ACR: "workspace-membership-mfa",
     INVITATION_MAIL_TOKEN_KEY: mailKey,
+    NOTIFICATION_SMTP_FROM: "forma@example.invalid",
+    NOTIFICATION_SMTP_URL: "smtp://127.0.0.1:" + mailbox.server.address().port,
     NODE_EXTRA_CA_CERTS: crt,
   });
   const web = testBrowser
@@ -1064,8 +1079,24 @@ try {
     "INSERT INTO identities(issuer,subject,name) VALUES($1,$2,'Synthetic user') RETURNING id",
     [issuer, subject],
   );
+  const deliveryAddress = async () => {
+    await db.query("BEGIN");
+    try {
+      await db.query("SELECT set_config('app.user_id',$1,true)", [
+        platformOwnerId,
+      ]);
+      const { rows } = await db.query(
+        "SELECT address FROM notification_verified_addresses WHERE user_id=$1",
+        [platformOwnerId],
+      );
+      return rows[0]?.address;
+    } finally {
+      await db.query("ROLLBACK");
+    }
+  };
   const login = await authenticate(true, true);
   assert.equal(login.result.status, 302);
+  assert.equal(await deliveryAddress(), verifiedEmail);
   const session = login.result.cookies.find((c) =>
     c.startsWith("__Host-forma_session="),
   );
@@ -1324,6 +1355,7 @@ try {
   assert.equal((await emailEvents()).length, 0);
   const startEmail = mailbox.messages.length;
   async function pendingLink() {
+    assert.equal(await deliveryAddress(), undefined);
     const pending = await emailProfile();
     assert.equal(pending.email, verifiedEmail);
     assert.equal(pending.emailVerified, true);
@@ -1406,6 +1438,7 @@ try {
   coreCookies.set("__Host-forma_session", updatedSession);
   assert.equal((await visit(cancelledCallback)).status, 302);
   assert.equal((await visit(cancelledCallback)).status, 401);
+  assert.equal(await deliveryAddress(), replacementEmail);
   assert.equal((await emailProfile()).email, replacementEmail);
   assert.equal((await emailEvents()).length, 1);
   assert.equal(mailbox.messages.length, emailPendingBeforeCancel);
@@ -2046,8 +2079,40 @@ try {
         (await passkeyContext.request.get(origin + "/api/v1/me")).status(),
         200,
       );
+      const realm = new URL(issuer).origin + "/admin/realms/dashboard-test";
+      const enabled = await visit(
+        realm,
+        JSON.stringify({ browserFlow: "Forma passkey sign-in" }),
+        "application/json",
+        { method: "PUT", headers: await fixtureRealmHeaders() },
+      );
+      assert.equal(enabled.status, 204);
+      await passkeyPage.waitForURL(origin + "/");
+      await passkeyContext.clearCookies();
+      assert.equal(
+        (await passkeyContext.request.get(origin + "/api/v1/me")).status(),
+        401,
+      );
+      await passkeyPage.goto(origin + "/api/v1/auth/login?fresh=1");
+      const signInButton = passkeyPage.locator("#authenticateWebAuthnButton");
+      await signInButton.waitFor();
+      let assertedCredential;
+      authenticator.once("WebAuthn.credentialAsserted", ({ credential }) => {
+        assertedCredential = credential.credentialId;
+      });
+      const [signedIn] = await Promise.all([
+        passkeyPage.waitForResponse((response) =>
+          response.url().startsWith(callback + "?"),
+        ),
+        signInButton.click(),
+      ]);
+      assert.equal(signedIn.status(), 302);
+      assert.equal(assertedCredential, credentials[0].credentialId);
+      const profile = await passkeyContext.request.get(origin + "/api/v1/me");
+      assert.equal(profile.status(), 200);
+      assert.equal((await profile.json()).account_id, platformOwnerId);
       console.log(
-        "PASS Chromium Dashboard passkey enrollment with fresh Keycloak MFA and a discoverable WebAuthn credential.",
+        "PASS Chromium Dashboard passkey enrollment and clean-session sign-in with a discoverable WebAuthn credential.",
       );
     } finally {
       await passkeyContext.close();

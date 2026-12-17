@@ -15,6 +15,7 @@ import {
   Put,
   Query,
   Req,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import type { Request } from "express";
@@ -23,6 +24,8 @@ import { civilDay } from "./task-fields.js";
 import { field, uuid } from "./creation.js";
 import { currentUser, digest, transaction } from "./database.js";
 import { membershipAdminEnabled, session } from "./identity.js";
+import { attachmentContentType } from "./attachment-format.js";
+import { scanAttachment } from "./attachments.js";
 
 const states = new Set(["draft", "active", "suspended", "archived"]);
 const pageSize = 50;
@@ -336,6 +339,58 @@ export class PlatformWorkspacesController {
     @Param("workspace", ParseUUIDPipe) workspace: string,
   ) {
     return this.branding(req, workspace, null, null, null);
+  }
+
+  @Get("workspaces/:workspace/branding/logo") readLogo(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return this.logo(req, workspace, null, null);
+  }
+
+  @Put("workspaces/:workspace/branding/logo") async changeLogo(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body() input: { revision?: unknown; png?: unknown } | null,
+  ) {
+    const { revision, png } = input ?? {};
+    if (
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision >= 2147483647 ||
+      (png !== null && (typeof png !== "string" || png.length > 87384))
+    )
+      throw new BadRequestException("Invalid workspace logo");
+    let bytes: Buffer | null = null;
+    if (png !== null) {
+      await this.logo(req, workspace, null, null);
+      bytes = Buffer.from(png, "base64");
+      if (bytes.length > 65536 || bytes.toString("base64") !== png)
+        throw new BadRequestException("Invalid workspace logo");
+      attachmentContentType("logo.png", bytes);
+      if (bytes.readUInt32BE(16) > 512 || bytes.readUInt32BE(20) > 512)
+        throw new BadRequestException("Workspace logo exceeds 512 pixels");
+      if (!process.env.CLAMAV_HOST || !process.env.CLAMAV_PORT)
+        throw new ServiceUnavailableException("Scanner unavailable");
+      await scanAttachment(bytes);
+    }
+    return this.logo(req, workspace, revision, bytes);
+  }
+
+  private logo(
+    req: Request,
+    workspace: string,
+    revision: number | null,
+    bytes: Buffer | null,
+  ) {
+    return inWorkspaceGovernance(req, async (db, token) => {
+      const { rows } = await db.query(
+        "SELECT manage_workspace_logo($1,$2,$3,$4) AS logo",
+        [workspace, token, revision, bytes],
+      );
+      return rows[0].logo;
+    });
   }
 
   @Put("workspaces/:workspace/branding") changeBranding(

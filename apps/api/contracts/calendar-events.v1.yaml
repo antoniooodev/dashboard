@@ -1,19 +1,91 @@
 openapi: 3.1.0
 info:
   title: Forma calendar events
-  version: 1.14.0
-  description: Personal, project and company calendar events under CAL-01/02/03 and SRS §5.10.
+  version: 1.15.0
+  description: Personal, project and company calendar events and read-only provider synchronization under CAL-01/02/03/06 and SRS §5.10.
 servers:
   - url: /api/v1
 security:
   - session: []
 paths:
+  /workspaces/{workspace}/calendar/providers:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      operationId: listCalendarProviders
+      responses:
+        "200":
+          description: The two supported providers, their deployment availability and the caller's last completed refresh in this workspace.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 2
+                items:
+                  type: object
+                  required: [provider, available, synced_at]
+                  properties:
+                    provider: { $ref: "#/components/schemas/CalendarProvider" }
+                    available: { type: boolean }
+                    synced_at: { type: [string, "null"], format: date-time }
+  /workspaces/{workspace}/calendar/providers/{provider}/sync:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/provider"
+    post:
+      operationId: startCalendarProviderSync
+      description: Begins a user-initiated read of the primary external calendar. A five-minute authorization state binds the next callback to this provider, workspace, user and Forma session. Starting again supersedes the earlier attempt for the same provider.
+      responses:
+        "200":
+          description: The selected provider authorization link.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authorization_url]
+                properties:
+                  authorization_url: { type: string, format: uri }
+        "404": { description: The external provider is unavailable. }
+  /workspaces/{workspace}/calendar/providers/{provider}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/provider"
+    delete:
+      operationId: disconnectCalendarProvider
+      description: Clears the saved snapshot and invalidates pending calendar updates for the caller in this workspace.
+      responses:
+        "204": { description: The caller's snapshot is cleared. }
+  /calendar/providers/{provider}/callback:
+    parameters:
+      - $ref: "#/components/parameters/provider"
+    get:
+      operationId: completeCalendarProviderSync
+      description: Consumes the matching authorization state and replaces the private Agenda snapshot atomically after a complete provider read. The new snapshot contains up to 500 occurrences in a range from seven days ago through 90 days ahead. A failed or cancelled attempt preserves the previous snapshot.
+      parameters:
+        - in: query
+          name: state
+          required: true
+          schema: { type: string }
+        - in: query
+          name: code
+          schema: { type: string }
+        - in: query
+          name: error
+          schema: { type: string }
+      responses:
+        "303":
+          {
+            description: Returns to the original workspace Agenda with the outcome.,
+          }
+        "400": { description: The authorization state is invalid or expired. }
+        "401": { description: The initiating session is required. }
+        "404": { description: The external provider is unavailable. }
   /workspaces/{workspace}/calendar/events:
     parameters:
       - $ref: "#/components/parameters/workspace"
     get:
       operationId: listCalendarEvents
-      description: Returns visible events overlapping an inclusive range of up to 42 civil days.
+      description: Returns visible events overlapping an inclusive range of up to 42 civil days. Provider entries appear only in the caller's personal Agenda and are read-only.
       parameters:
         - {
             in: query,
@@ -606,6 +678,11 @@ components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: forma_session }
   parameters:
+    provider:
+      in: path
+      name: provider
+      required: true
+      schema: { $ref: "#/components/schemas/CalendarProvider" }
     workspace:
       {
         in: path,
@@ -621,6 +698,7 @@ components:
         schema: { type: string, format: uuid },
       }
   schemas:
+    CalendarProvider: { enum: [google, microsoft] }
     Version: { type: integer, minimum: 1, maximum: 2147483646 }
     InvitationVersion:
       type: integer
@@ -756,6 +834,7 @@ components:
           can_manage_participants,
         ]
       properties:
+        external_provider: { $ref: "#/components/schemas/CalendarProvider" }
         meeting_id:
           {
             type: string,
@@ -780,7 +859,11 @@ components:
         ends_at: { type: [string, "null"], format: date-time }
         time_zone: { type: [string, "null"] }
         cancelled: { type: boolean }
-        event_version: { $ref: "#/components/schemas/Version" }
+        event_version:
+          type: integer
+          minimum: 0
+          maximum: 2147483646
+          description: A zero version identifies a read-only provider occurrence.
         response:
           {
             type: [string, "null"],

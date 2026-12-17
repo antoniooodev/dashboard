@@ -13,6 +13,7 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 import type { PoolClient } from "pg";
+import { roleExpiry } from "./workspace-scoped-roles.js";
 import { inWorkspace } from "./database.js";
 import { session } from "./identity.js";
 import {
@@ -47,10 +48,10 @@ export class CollaborationController {
         `SELECT i.id,i.name,(m.active AND i.enabled) AS active, CASE
           WHEN i.id=$3 THEN 'lead'
           WHEN pm.user_id IS NULL THEN 'outside'
-          ELSE coalesce(e.role,'member') END AS role
+          ELSE coalesce(e.role,'member') END AS role,e.expires_at
          FROM memberships m JOIN identities i ON i.id=m.user_id
          LEFT JOIN project_members pm ON pm.workspace_id=m.workspace_id AND pm.project_id=$2 AND pm.user_id=i.id
-         LEFT JOIN LATERAL (SELECT role FROM project_team_events WHERE workspace_id=$1 AND project_id=$2 AND member_id=i.id ORDER BY revision DESC LIMIT 1) e ON true
+         LEFT JOIN LATERAL (SELECT role,expires_at FROM project_team_events WHERE workspace_id=$1 AND project_id=$2 AND member_id=i.id ORDER BY revision DESC LIMIT 1) e ON true
          WHERE m.workspace_id=$1 AND ((m.active AND i.enabled) OR pm.user_id IS NOT NULL)
          ORDER BY i.name,i.id`,
         [w, p, lead],
@@ -80,13 +81,22 @@ export class CollaborationController {
     @Param("workspace", ParseUUIDPipe) w: string,
     @Param("project", ParseUUIDPipe) p: string,
     @Param("member", ParseUUIDPipe) member: string,
-    @Body() body: { role?: TeamRole; version?: number },
+    @Body() body: { role?: TeamRole; version?: number; expires_at?: unknown },
   ) {
     if (
       !validVersion(body?.version) ||
       !["member", "delegate", "removed"].includes(body?.role ?? "")
     )
       throw new BadRequestException();
+    const expires =
+      body.expires_at === undefined ? undefined : roleExpiry(body.expires_at);
+    if (
+      expires &&
+      (body.role !== "delegate" ||
+        Date.parse(expires) <= Date.now() ||
+        Date.parse(expires) > Date.now() + 90 * 86400000)
+    )
+      throw new BadRequestException("Invalid Manager expiry");
     return inWorkspace(
       session(req),
       w,
@@ -99,6 +109,7 @@ export class CollaborationController {
         } = await db.query(
           `SELECT (SELECT coalesce(max(revision),0) FROM project_team_events WHERE workspace_id=$1 AND project_id=$2) AS version,
          EXISTS(SELECT 1 FROM project_members WHERE workspace_id=$1 AND project_id=$2 AND user_id=$3) AS present,
+         (SELECT expires_at FROM project_delegates WHERE workspace_id=$1 AND project_id=$2 AND user_id=$3) AS expiry,
          (SELECT role FROM project_team_events WHERE workspace_id=$1 AND project_id=$2 AND member_id=$3 ORDER BY revision DESC LIMIT 1) AS role`,
           [w, p, member],
         );
@@ -121,7 +132,12 @@ export class CollaborationController {
         )
           throw new NotFoundException();
         if (state.version !== body.version) throw new ConflictException();
-        if (body.role === previous) return { version: state.version };
+        if (
+          body.role === previous &&
+          (expires === undefined ||
+            (state.expiry?.toISOString() ?? null) === expires)
+        )
+          return { version: state.version };
         if (!state.present)
           await db.query("INSERT INTO project_members VALUES($1,$2,$3)", [
             w,
@@ -134,11 +150,10 @@ export class CollaborationController {
             [w, p, member],
           );
         if (body.role === "delegate")
-          await db.query("INSERT INTO project_delegates VALUES($1,$2,$3)", [
-            w,
-            p,
-            member,
-          ]);
+          await db.query(
+            "INSERT INTO project_delegates(workspace_id,project_id,user_id,expires_at) VALUES($1,$2,$3,$4)",
+            [w, p, member, expires ?? null],
+          );
         if (body.role === "removed")
           await db.query(
             "DELETE FROM project_members WHERE workspace_id=$1 AND project_id=$2 AND user_id=$3",
@@ -146,8 +161,8 @@ export class CollaborationController {
           );
         const version = state.version + 1;
         await db.query(
-          "INSERT INTO project_team_events(workspace_id,project_id,revision,actor_id,member_id,previous_role,role) VALUES($1,$2,$3,$4,$5,$6,$7)",
-          [w, p, version, user, member, previous, body.role],
+          "INSERT INTO project_team_events(workspace_id,project_id,revision,actor_id,member_id,previous_role,role,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+          [w, p, version, user, member, previous, body.role, expires ?? null],
         );
         return { version };
       },

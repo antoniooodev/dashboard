@@ -1525,6 +1525,14 @@ try {
   const chatThread = randomUUID();
   await ownerConnection(source, 54511, async (db) => {
     await db.query(
+      "INSERT INTO storage_folders(workspace_id,id,owner_id,name,scope,access_mode,revision,classification) VALUES($1,$2,$3,'Restricted synthetic folder','personal','read',1,'restricted')",
+      [first, randomUUID(), accounts[0]],
+    );
+    await db.query(
+      "INSERT INTO project_dashboard_templates(workspace_id,project_id,revision,actor_id,widgets) VALUES($1,$2,1,$3,ARRAY['tasks'])",
+      [first, seedProject.id, accounts[0]],
+    );
+    await db.query(
       "INSERT INTO chat_threads(workspace_id,id,project_id,last_seq) VALUES($1,$2,$3,1)",
       [first, chatThread, seedProject.id],
     );
@@ -1535,6 +1543,14 @@ try {
     await db.query(
       "INSERT INTO chat_messages(workspace_id,thread_id,seq,author_id,client_id,body) VALUES($1,$2,1,$3,$4,'Current synthetic chat message')",
       [first, chatThread, accounts[0], randomUUID()],
+    );
+    await db.query(
+      "INSERT INTO chat_contact_blocks(workspace_id,owner_id,contact_id,revision,blocked) VALUES($1,$2,$3,1,true)",
+      [first, ...accounts],
+    );
+    await db.query(
+      "INSERT INTO calendar_provider_sources(workspace_id,user_id,provider,access_epoch,synced_at) VALUES($1,$2,'google','0:1:0',now())",
+      [first, accounts[0]],
     );
     await db.query(
       "INSERT INTO identities(id,issuer,subject,name) VALUES($1,'local-development',$2,'Departing synthetic member')",
@@ -1850,6 +1866,14 @@ try {
 
   await stopApi();
   preservedCurrent = await startLocalDatabase(source, 54511);
+  await ownerConnection(source, 54511, async (db) => {
+    const {
+      rows: [{ relpersistence }],
+    } = await db.query(
+      "SELECT relpersistence FROM pg_class WHERE oid='public.chat_direct_presence'::regclass",
+    );
+    assert.equal(relpersistence, "u");
+  });
   const [servingManifest, copiedManifest] = await Promise.all([
     ownerConnection(source, 54511, (db) =>
       captureWorkspaceManifest(db, first, { cutover: true }),
@@ -1858,6 +1882,14 @@ try {
       captureWorkspaceManifest(db, first, { cutover: true }),
     ),
   ]);
+  assert.equal(
+    servingManifest.tables["public.chat_direct_presence"],
+    undefined,
+  );
+  assert.equal(
+    copiedManifest.outside["public.chat_direct_presence"],
+    undefined,
+  );
   const claimedRows = "public.expense_drafts (claimed rows)";
   assert.equal(servingManifest.tables[claimedRows].count, 2);
   assert.deepEqual(
@@ -1868,6 +1900,16 @@ try {
     "Synthetic claimed-draft fingerprint mismatch",
   );
   const calendarSeries = "public.calendar_events (series membership)";
+  const calendarProviders =
+    "public.calendar_provider_sources (published snapshots)";
+  assert.equal(servingManifest.tables[calendarProviders].count, 1);
+  assert.deepEqual(
+    copiedManifest.tables[calendarProviders],
+    servingManifest.tables[calendarProviders],
+  );
+  copiedManifest.tables[calendarProviders].digest = sha256(
+    "Synthetic external calendar snapshot mismatch",
+  );
   const planning = "public.tasks (planning metadata)";
   const taskRelationships = "public.task_relationships";
   const projectRelationships = "public.project_dependencies";
@@ -2035,8 +2077,10 @@ try {
   );
   const chatMessages = "public.chat_messages";
   const chatThreads = "public.chat_threads";
+  const chatContactBlocks = "public.chat_contact_blocks";
   assert.equal(servingManifest.tables[chatMessages].count, 1);
   assert.equal(servingManifest.tables[chatThreads].count, 1);
+  assert.equal(servingManifest.tables[chatContactBlocks].count, 1);
   assert.deepEqual(
     copiedManifest.tables[chatThreads],
     servingManifest.tables[chatThreads],
@@ -2047,6 +2091,31 @@ try {
   );
   copiedManifest.tables[chatMessages].digest = sha256(
     "Synthetic chat message fingerprint mismatch",
+  );
+  assert.deepEqual(
+    copiedManifest.tables[chatContactBlocks],
+    servingManifest.tables[chatContactBlocks],
+  );
+  copiedManifest.tables[chatContactBlocks].digest = sha256(
+    "Synthetic Chat block fingerprint mismatch",
+  );
+  const folderClassifications = "public.storage_folders (classification)";
+  assert.equal(servingManifest.tables[folderClassifications].count, 1);
+  assert.deepEqual(
+    copiedManifest.tables[folderClassifications],
+    servingManifest.tables[folderClassifications],
+  );
+  copiedManifest.tables[folderClassifications].digest = sha256(
+    "Synthetic folder classification fingerprint mismatch",
+  );
+  const projectDashboardTemplates = "public.project_dashboard_templates";
+  assert.equal(servingManifest.tables[projectDashboardTemplates].count, 1);
+  assert.deepEqual(
+    copiedManifest.tables[projectDashboardTemplates],
+    servingManifest.tables[projectDashboardTemplates],
+  );
+  copiedManifest.tables[projectDashboardTemplates].digest = sha256(
+    "Synthetic project dashboard template fingerprint mismatch",
   );
   for (const table of [
     handoverHistory,
@@ -2094,6 +2163,7 @@ try {
     calendarSharing,
     calendarBookings,
     companySharing,
+    chatContactBlocks,
     chatMessages,
     budgetRows,
     categoryRows,
@@ -2102,6 +2172,7 @@ try {
     collaborationRows,
     noteMentions,
     delegationRows,
+    projectDashboardTemplates,
     projectRelationships,
     ...Object.keys(projectPlanTables),
     taskRelationships,
@@ -2117,7 +2188,9 @@ try {
     serviceRows,
     claimedRows,
     calendarSeries,
+    calendarProviders,
     planning,
+    folderClassifications,
     handedOverProject,
   ]);
   assert.deepEqual(changedClaim.outsideChanges, [globalOwner, globalDefaults]);

@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   Get,
   HttpCode,
+  HttpException,
   NotFoundException,
   Param,
   ParseUUIDPipe,
@@ -35,6 +36,7 @@ type Meeting = {
   revision: number;
   host: boolean;
   state: string;
+  e2ee: boolean;
 };
 
 function identifier(value: unknown) {
@@ -83,6 +85,7 @@ function schedule(input: unknown) {
   return {
     title,
     zone,
+    e2ee: body.e2ee === true,
     agenda: body.agenda,
     project: body.project_id == null ? null : identifier(body.project_id),
     start: instant(body.starts_at),
@@ -91,18 +94,25 @@ function schedule(input: unknown) {
   };
 }
 
-function meetingError(error: unknown): never {
+export function meetingError(error: unknown): never {
   if (error && typeof error === "object" && "code" in error) {
     if (error.code === "PT400")
       throw new BadRequestException("Invalid meeting schedule or participant");
     if (error.code === "PT404") throw new NotFoundException();
     if (error.code === "PT409") throw new ConflictException();
+    if (error.code === "PT428")
+      throw new HttpException(
+        "Recent multifactor authentication required",
+        428,
+      );
+    if (error.code === "PT429")
+      throw new HttpException("Meeting message rate limit", 429);
     if (error.code === "42501") throw new ForbiddenException();
   }
   throw error;
 }
 
-async function scope<T>(
+export async function meetingScope<T>(
   req: Request,
   workspace: string,
   operation: (db: PoolClient, user: string) => Promise<T>,
@@ -135,7 +145,7 @@ export class MeetingsController {
         throw new BadRequestException();
       cursor = [instant(after.slice(0, 24)), identifier(after.slice(25))];
     }
-    return scope(req, workspace, async (db) => {
+    return meetingScope(req, workspace, async (db) => {
       const { rows } = await db.query<{ value: Meeting }>(
         "SELECT read_meetings($1,NULL,$2,$3) AS value",
         [workspace, ...cursor],
@@ -167,7 +177,7 @@ export class MeetingsController {
       throw new BadRequestException();
     const projectId = project === undefined ? null : identifier(project);
     const cursor = after === undefined ? null : identifier(after);
-    return scope(req, workspace, async (db) => {
+    return meetingScope(req, workspace, async (db) => {
       const { rows } = await db.query<{ id: string; name: string }>(
         "SELECT * FROM meeting_roster($1,$2,$3,$4)",
         [workspace, projectId, query.trim(), cursor],
@@ -181,7 +191,7 @@ export class MeetingsController {
     @Param("workspace", ParseUUIDPipe) workspace: string,
     @Param("meeting", ParseUUIDPipe) meeting: string,
   ) {
-    return scope(req, workspace, (db) => detail(db, workspace, meeting));
+    return meetingScope(req, workspace, (db) => detail(db, workspace, meeting));
   }
 
   @Post() create(
@@ -189,20 +199,29 @@ export class MeetingsController {
     @Param("workspace", ParseUUIDPipe) workspace: string,
     @Body() input: unknown,
   ) {
-    const { title, zone, agenda, project, start, end, members } =
+    const { title, zone, agenda, project, start, end, members, e2ee } =
       schedule(input);
     const key = req.get("idempotency-key");
     if (!key) throw new BadRequestException();
-    return scope(req, workspace, async (db, user) => {
+    return meetingScope(req, workspace, async (db, user) => {
       const { id, replay } = await reserveCreation(
         db,
         workspace,
         user,
         "meeting",
         key,
-        [title, agenda, project ?? "", start, end, zone, ...members],
+        [
+          title,
+          agenda,
+          project ?? "",
+          start,
+          end,
+          zone,
+          ...members,
+          ...(e2ee ? ["e2ee"] : []),
+        ],
       );
-      if (!replay)
+      if (!replay) {
         await db.query("SELECT save_meeting($1,$2,0,$3,$4,$5,$6,$7,$8,$9)", [
           workspace,
           id,
@@ -214,6 +233,9 @@ export class MeetingsController {
           zone,
           members,
         ]);
+        if (e2ee)
+          await db.query("SELECT enable_meeting_e2ee($1,$2)", [workspace, id]);
+      }
       return detail(db, workspace, id);
     });
   }
@@ -227,7 +249,7 @@ export class MeetingsController {
     const { title, zone, agenda, project, start, end, members } =
       schedule(input);
     const expected = version((input as { revision?: unknown }).revision);
-    return scope(req, workspace, async (db) => {
+    return meetingScope(req, workspace, async (db) => {
       await db.query("SELECT save_meeting($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", [
         workspace,
         meeting,
@@ -261,7 +283,7 @@ export class MeetingsController {
       command === "admit" || command === "remove"
         ? identifier(body.participant_id)
         : null;
-    const updated = await scope(req, workspace, async (db) => {
+    const updated = await meetingScope(req, workspace, async (db) => {
       const { rows } = await db.query<{
         value: Meeting & { evictions: string[] };
       }>("SELECT change_meeting($1,$2,$3,$4,$5) AS value", [
@@ -294,7 +316,7 @@ export class MeetingsController {
     @Param("workspace", ParseUUIDPipe) workspace: string,
     @Param("meeting", ParseUUIDPipe) meeting: string,
   ) {
-    const media = await scope(req, workspace, async (db) => {
+    const media = await meetingScope(req, workspace, async (db) => {
       const { rows } = await db.query<{ id: string | null }>(
         "SELECT leave_meeting_room($1,$2,$3) AS id",
         [workspace, meeting, digest(session(req))],
@@ -312,7 +334,7 @@ export class MeetingsController {
     @Param("workspace", ParseUUIDPipe) workspace: string,
     @Param("meeting", ParseUUIDPipe) meeting: string,
   ) {
-    return scope(req, workspace, async (db, user) => {
+    return meetingScope(req, workspace, async (db, user) => {
       const { rows } = await db.query<{
         value: { status: "waiting" | "admitted"; media_id?: string };
         name: string;
@@ -321,9 +343,12 @@ export class MeetingsController {
         [workspace, meeting, digest(session(req)), user],
       );
       const { value, name } = rows[0];
-      return value.media_id
-        ? meetingRoomGrant(meeting, value.media_id, name)
-        : value;
+      if (!value.media_id) return value;
+      const room = await detail(db, workspace, meeting);
+      return {
+        ...(await meetingRoomGrant(meeting, value.media_id, name)),
+        e2ee: room.e2ee,
+      };
     });
   }
 }

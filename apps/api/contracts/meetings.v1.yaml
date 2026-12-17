@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Forma internal meetings
-  version: 1.0.0
-  description: MEET-01 through MEET-05 (P0), CAL-04, AC-06 and AC-07.
+  title: Forma meetings
+  version: 1.1.0
+  description: MEET-01 through MEET-05, MEET-09, CAL-04, AC-06 and AC-07. Meeting collaboration and recording contracts are in meeting-collaboration.v1.yaml.
 servers:
   - url: /api/v1
 security:
@@ -201,6 +201,10 @@ components:
         - type: object
           required: [participant_ids]
           properties:
+            e2ee:
+              type: boolean
+              default: false
+              description: Set at creation. Participants supply a shared media key directly to their browsers.
             participant_ids:
               type: array
               maxItems: 49
@@ -230,6 +234,7 @@ components:
                 description: The canonical Calendar event ID.,
               }
             state: { enum: [scheduled, live, ended, cancelled] }
+            e2ee: { type: boolean }
             host: { type: boolean }
             host_name: { type: string }
             revision: { type: integer, minimum: 1 }

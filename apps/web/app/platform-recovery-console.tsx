@@ -1,5 +1,6 @@
 "use client";
 
+import { WorkspaceOperations } from "./workspace-operations";
 import { ArrowLeft } from "./icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, request } from "./model";
@@ -36,6 +37,7 @@ function Timestamp({ value }: { value: string }) {
 
 function RecoveryRow({ status }: { status: RecoveryStatus }) {
   const { backup, restore_preflight: preflight } = status;
+  const [operating, setOperating] = useState(false);
   return (
     <li className="platform-recovery-row">
       <h3>{status.name}</h3>
@@ -92,6 +94,10 @@ function RecoveryRow({ status }: { status: RecoveryStatus }) {
           )}
         </div>
       </dl>
+      <details onToggle={(event) => setOperating(event.currentTarget.open)}>
+        <summary>Richieste di operazioni</summary>
+        {operating && <WorkspaceOperations workspace={status.id} />}
+      </details>
     </li>
   );
 }

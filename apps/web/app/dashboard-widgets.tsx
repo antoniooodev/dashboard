@@ -6,12 +6,15 @@ import {
   request,
   type DashboardLayout,
   type DashboardWidget,
+  type Project,
 } from "./model";
 import { PopoverButton } from "./menu";
+import { ProjectDashboardTemplate } from "./project-dashboard-template";
 
 export function DashboardWidgets({
   workspace,
   layout,
+  projects,
   widgets,
   saved,
   reload,
@@ -19,6 +22,7 @@ export function DashboardWidgets({
 }: {
   workspace: string;
   layout: DashboardLayout;
+  projects: Project[];
   widgets: Record<DashboardWidget, ReactNode>;
   saved: (next: DashboardLayout) => void;
   reload: () => void;
@@ -154,6 +158,15 @@ export function DashboardWidgets({
                 >
                   Salva panoramica
                 </button>
+                {projects.length > 0 && (
+                  <ProjectDashboardTemplate
+                    workspace={workspace}
+                    projects={projects}
+                    widgets={selection}
+                    apply={change}
+                    expire={expire}
+                  />
+                )}
                 {message && <p role="status">{message}</p>}
                 {error && <p role="alert">{error}</p>}
               </form>

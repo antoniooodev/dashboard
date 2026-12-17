@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { accountEventLabels, ApiError, request } from "./model";
 import { ListFilter } from "./icons";
+import { NotificationDeliverySettings } from "./notification-delivery-settings";
 import { PropertyChip } from "./composer-ui";
 
 type WorkspaceNotice = {
@@ -173,6 +174,14 @@ export function Notifications(props: NotificationProps) {
           </PropertyChip>
         )}
       </div>
+      {!security && (
+        <NotificationDeliverySettings
+          key={props.workspace}
+          workspace={props.workspace}
+          zone={props.zone}
+          expire={props.expire}
+        />
+      )}
       <NotificationList
         key={`${security ? "account" : props.workspace}:${unread}:${workspaceSource}`}
         {...props}

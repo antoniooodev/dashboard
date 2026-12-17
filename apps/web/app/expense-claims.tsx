@@ -37,6 +37,7 @@ interface ExpenseForClaim {
 }
 interface ClaimListItem extends ExpenseForClaim, ClaimSummary {
   owner_name?: string | null;
+  approval_stage?: 1 | 2;
 }
 interface ClaimDetail extends ClaimListItem {
   owner_id: string;
@@ -57,6 +58,7 @@ interface ClaimDetail extends ClaimListItem {
     actor_id: string;
     reason: string | null;
     occurred_at: string;
+    approval_advanced?: true;
   }[];
 }
 export interface ClaimOptions {
@@ -347,16 +349,23 @@ export function ExpenseClaimDialog({
     setError("");
     setNotice("");
     try {
-      const result = await request<ClaimDetail>(
-        detail + (reconciliation ? "/reconciliation" : ""),
-        {
-          method,
-          body,
-          headers: { "Idempotency-Key": receipt.current.key },
-          signal,
-        },
-      );
+      const result = await request<
+        ClaimDetail | { approval_advanced: true; revision: number }
+      >(detail + (reconciliation ? "/reconciliation" : ""), {
+        method,
+        body,
+        headers: { "Idempotency-Key": receipt.current.key },
+        signal,
+      });
       if (signal.aborted) return;
+      if ("approval_advanced" in result) {
+        setClaim(null);
+        const message =
+          "Primo livello approvato. La richiesta è passata al secondo revisore.";
+        changed(message);
+        close();
+        return;
+      }
       setClaim(result);
       setAction(null);
       setFresh(false);
@@ -470,6 +479,9 @@ export function ExpenseClaimDialog({
               </time>
             </p>
             {claim && <p>{claimStatus[claim.status]}</p>}
+            {claim?.approval_stage && (
+              <p>Livello di approvazione {claim.approval_stage} di 2</p>
+            )}
             {claim?.owner_name && <p>Richiedente · {claim.owner_name}</p>}
             {claim?.cost_center_code && (
               <p>Centro di costo · {claim.cost_center_code}</p>
@@ -793,7 +805,11 @@ export function ExpenseClaimDialog({
                       : claim.approver_name;
                   return (
                     <li key={event.revision}>
-                      <strong>{claimStatus[event.status]}</strong>
+                      <strong>
+                        {event.approval_advanced
+                          ? "Primo livello approvato"
+                          : claimStatus[event.status]}
+                      </strong>
                       <small>
                         <time dateTime={event.occurred_at}>
                           {claimDate.format(new Date(event.occurred_at))} UTC

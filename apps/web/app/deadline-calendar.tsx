@@ -12,6 +12,10 @@ import { PropertyChip } from "./composer-ui";
 import { PopoverButton } from "./menu";
 import { CalendarResources } from "./calendar-resources";
 import { CalendarAvailabilitySharing } from "./calendar-availability-sharing";
+import {
+  CalendarProviderSettings,
+  calendarProviderLabels,
+} from "./calendar-provider-settings";
 import { WeekTimeline } from "./week-timeline";
 import {
   ApiError,
@@ -328,6 +332,20 @@ export function DeadlineCalendar({
   }
   function renderItem(item: Task | CalendarEvent) {
     if (!("event_day" in item)) return renderTask(item);
+    if (item.external_provider)
+      return (
+        <div className="task-row event-row" key={"event-" + item.id}>
+          <div className="row-body">
+            <strong>{item.title}</strong>
+            <small>
+              {calendarProviderLabels[item.external_provider]} ·{" "}
+              {item.starts_at
+                ? scheduleLabel(item, zone)
+                : calendarDateLabel(item)}
+            </small>
+          </div>
+        </div>
+      );
     return (
       <div className="task-row event-row" key={"event-" + item.id}>
         <button
@@ -613,6 +631,14 @@ export function DeadlineCalendar({
             </span>
           </div>
         </header>
+        {calendarEnabled && (
+          <CalendarProviderSettings
+            key={workspace}
+            workspace={workspace}
+            changed={() => setRetry((count) => count + 1)}
+            expire={expire}
+          />
+        )}
         {(mode === "Mese" || mode === "Settimana") && (
           <table aria-label={title} className="calendar-grid">
             <thead>

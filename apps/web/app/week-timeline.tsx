@@ -203,39 +203,46 @@ export function WeekTimeline({
               }}
             />
           )}
-          {blocks.map((block) => (
-            <button
-              key={block.event.id + "/" + day}
-              type="button"
-              className={
-                "week-event " +
-                (block.event.project_id
-                  ? (projects.get(block.event.project_id)?.color ?? "blue")
-                  : block.event.visibility === "workspace"
-                    ? "teal"
-                    : "blue") +
-                (block.event.cancelled ? " cancelled" : "") +
-                (block.end - block.start < 45 ? " compact" : "")
-              }
-              style={{
-                top: position(block.start) + "%",
-                height:
-                  Math.max(position(block.end) - position(block.start), 2) +
-                  "%",
-                left: (block.lane / block.lanes) * 100 + "%",
-                width: 100 / block.lanes + "%",
-              }}
-              onClick={() => openEvent(block.event.id)}
-            >
-              <strong>
-                {block.event.cancelled ? "Annullato · " : ""}
-                {block.event.title}
-              </strong>
-              <small>
-                {clock.format(new Date(block.event.starts_at as string))}
-              </small>
-            </button>
-          ))}
+          {blocks.map((block) => {
+            const EventBlock = block.event.external_provider ? "div" : "button";
+            return (
+              <EventBlock
+                key={block.event.id + "/" + day}
+                type={block.event.external_provider ? undefined : "button"}
+                className={
+                  "week-event " +
+                  (block.event.project_id
+                    ? (projects.get(block.event.project_id)?.color ?? "blue")
+                    : block.event.visibility === "workspace"
+                      ? "teal"
+                      : "blue") +
+                  (block.event.cancelled ? " cancelled" : "") +
+                  (block.end - block.start < 45 ? " compact" : "")
+                }
+                style={{
+                  top: position(block.start) + "%",
+                  height:
+                    Math.max(position(block.end) - position(block.start), 2) +
+                    "%",
+                  left: (block.lane / block.lanes) * 100 + "%",
+                  width: 100 / block.lanes + "%",
+                }}
+                onClick={
+                  block.event.external_provider
+                    ? undefined
+                    : () => openEvent(block.event.id)
+                }
+              >
+                <strong>
+                  {block.event.cancelled ? "Annullato · " : ""}
+                  {block.event.title}
+                </strong>
+                <small>
+                  {clock.format(new Date(block.event.starts_at as string))}
+                </small>
+              </EventBlock>
+            );
+          })}
           {showNow && day === today && (
             <i
               className="week-timeline-now"

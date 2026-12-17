@@ -19,6 +19,79 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
   const media = process.env.TEST_MEETINGS_SFU_URL;
   let cluster, admin, browser, workerDb;
   const children = [];
+  const captureProvider = createServer((request, response) => {
+    void (async () => {
+      const blocks = [];
+      for await (const chunk of request) blocks.push(chunk);
+      const incoming = Buffer.concat(blocks).toString();
+      const path = new URL(request.url, "http://127.0.0.1").pathname;
+      if (path === "/transcribe" && request.method === "POST") {
+        assert.match(incoming, /Synthetic media bytes/);
+        response.setHeader("Content-Type", "application/json");
+        response.end(
+          JSON.stringify({ text: "Synthetic approved transcript." }),
+        );
+        return;
+      }
+      if (
+        path.startsWith("/recordings/") &&
+        recordingStatus === "EGRESS_COMPLETE"
+      ) {
+        if (request.method === "DELETE") {
+          objectDeleted = true;
+          response.writeHead(204).end();
+          return;
+        }
+
+        const output = "Synthetic media bytes";
+        response.setHeader("Content-Length", Buffer.byteLength(output));
+        response.setHeader("Content-Type", "video/mp4");
+        response.end(request.method === "HEAD" ? undefined : output);
+        return;
+      }
+      response.setHeader("Content-Type", "application/json");
+      if (path.endsWith("/StartRoomCompositeEgress")) {
+        const { roomName, fileOutputs } = JSON.parse(incoming);
+        egressRoom = roomName;
+        egressFile = fileOutputs[0].filepath;
+        recordingStatus = "EGRESS_ACTIVE";
+      } else if (path.endsWith("/StopEgress")) {
+        recordingStatus = "EGRESS_COMPLETE";
+      }
+      const entry = {
+        egressId: "EG_synthetic",
+        roomName: egressRoom,
+        status: recordingStatus,
+        fileResults: [{ filename: egressFile, size: "20" }],
+      };
+      response.end(
+        JSON.stringify(
+          path.endsWith("/ListEgress")
+            ? { items: recordingStatus ? [entry] : [] }
+            : entry,
+        ),
+      );
+    })().catch(() => {
+      response.statusCode = 500;
+      response.end();
+    });
+  });
+  let objectDeleted = false;
+  let recordingStatus = "",
+    egressRoom = "",
+    egressFile = "";
+  captureProvider.listen(0, "127.0.0.1");
+  await once(captureProvider, "listening");
+  const captureUrl = "http://127.0.0.1:" + captureProvider.address().port;
+  const captureEnv = {
+    MEETINGS_RECORDING_S3_BUCKET: "recordings",
+    MEETINGS_RECORDING_S3_ENDPOINT: captureUrl,
+    MEETINGS_RECORDING_S3_ACCESS_KEY_ID: "capture-synthetic",
+    MEETINGS_RECORDING_S3_SECRET_ACCESS_KEY: "capture-synthetic",
+    MEETINGS_TRANSCRIPTION_URL: captureUrl + "/transcribe",
+    MEETINGS_TRANSCRIPTION_MODEL: "synthetic",
+    MEETINGS_TRANSCRIPTION_TOKEN: "synthetic",
+  };
   t.after(async () => {
     await browser?.close();
     await Promise.all(
@@ -30,6 +103,7 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
         }
       }),
     );
+    await new Promise((resolve) => captureProvider.close(resolve));
     await workerDb?.end();
     await admin?.end();
     await cluster?.stop();
@@ -50,6 +124,7 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
     spawn(process.execPath, ["apps/api/dist/main.js"], {
       env: {
         ...process.env,
+        ...captureEnv,
         DASHBOARD_LOCAL: "1",
         NODE_ENV: "test",
         DATABASE_URL: cluster.url,
@@ -344,6 +419,326 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
       "INSERT INTO meeting_room_sessions(id,workspace_id,meeting_id,user_id,session_digest) VALUES($1,$2,$3,$4,$5)",
       [mediaId, workspace, created.id, host.id, hostSession],
     );
+    await t.test(
+      "MEET-06/07/09 · scoped chat, minutes, guest links and encrypted room mode",
+      async () => {
+        const message = path + "/messages/" + randomUUID();
+        await result(send(path + "/messages", guest), 404);
+        await result(
+          send(message, host, "PUT", { body: "Synthetic collaboration" }),
+          204,
+        );
+        await result(
+          send(message, host, "PUT", { body: "Synthetic collaboration" }),
+          204,
+        );
+        assert.equal(
+          (await result(send(path + "/messages", host))).items.length,
+          1,
+        );
+        await result(
+          send(message + "/reactions/clap", host, "PUT", { active: true }),
+          204,
+        );
+        assert.deepEqual(
+          (await result(send(path + "/messages", host))).items[0].reactions,
+          [{ reaction: "clap", count: 1, mine: true }],
+        );
+        await result(send(message, host, "DELETE"), 204);
+        assert.deepEqual(
+          (await result(send(path + "/messages", host))).items,
+          [],
+        );
+
+        await result(send(path + "/minutes", guest), 404);
+        await result(
+          send(path + "/minutes", host, "PUT", {
+            revision: 0,
+            summary: "Synthetic summary",
+            decisions: "Proceed",
+          }),
+          204,
+        );
+        await result(
+          send(path + "/minutes", host, "PUT", {
+            revision: 0,
+            summary: "Stale",
+            decisions: "",
+          }),
+          409,
+        );
+        assert.equal(
+          (await result(send(path + "/minutes", host))).summary,
+          "Synthetic summary",
+        );
+
+        const actionRoom = await result(
+          send(base, host, "POST", {
+            ...body,
+            title: "Synthetic action",
+            project_id: project.id,
+            participant_ids: [],
+          }),
+          201,
+        );
+        await admin.query(
+          "UPDATE meetings SET state='live',started_at=now() WHERE workspace_id=$1 AND id=$2",
+          [workspace, actionRoom.id],
+        );
+        const minutes = base + "/" + actionRoom.id + "/minutes";
+        await result(
+          send(minutes, host, "PUT", {
+            revision: 0,
+            summary: "Actions",
+            decisions: "",
+          }),
+          204,
+        );
+        const item = randomUUID();
+        const actionTitle = "Follow up on the synthetic action";
+        await result(
+          send(minutes + "/actions/" + item, host, "PUT", {
+            title: actionTitle,
+          }),
+          204,
+        );
+        const actionTask = {
+          title: actionTitle,
+          project_id: project.id,
+          due: now.toISOString().slice(0, 10),
+          priority: "Media",
+          meeting_action: { meeting_id: actionRoom.id, item_id: item },
+        };
+        const conversion = () =>
+          result(send(root + "/tasks", host, "POST", actionTask), 201);
+        const [firstActionTask, secondActionTask] = await Promise.all([
+          conversion(),
+          conversion(),
+        ]);
+        assert.deepEqual(firstActionTask, secondActionTask);
+        assert.equal(
+          (await result(send(minutes, host))).actions[0].task_id,
+          firstActionTask.id,
+        );
+
+        await result(
+          send(path + "/guests", host, "POST", {
+            label: "External fixture",
+            minutes: 25,
+          }),
+          403,
+        );
+        await admin.query(
+          "INSERT INTO workspace_meeting_guest_access VALUES($1)",
+          [workspace],
+        );
+        await result(send(path + "/guests", peer), 404);
+        await result(
+          send(
+            "workspaces/" +
+              outsider.workspaces[0].id +
+              "/meetings/" +
+              created.id +
+              "/guests",
+            outsider,
+          ),
+          403,
+        );
+        const invite = await result(
+          send(path + "/guests", host, "POST", {
+            label: "External fixture",
+            minutes: 25,
+          }),
+          201,
+        );
+        const invitationToken = invite.path.split("#")[1];
+        assert.ok(invitationToken);
+        const redeemed = await send("meeting-guest/redeem", null, "POST", {
+          token: invitationToken,
+        });
+        assert.equal(redeemed.status, 204, await redeemed.text());
+        const external = {
+          cookie: redeemed.headers.get("set-cookie").split(";")[0],
+        };
+        await result(
+          send("meeting-guest/redeem", null, "POST", {
+            token: invitationToken,
+          }),
+          404,
+        );
+        await result(send(path + "/minutes", external), 401);
+        assert.equal(
+          (await result(send("meeting-guest", external))).status,
+          "waiting",
+        );
+        await result(
+          send(path + "/guests/" + invite.id, host, "PUT", { action: "admit" }),
+          204,
+        );
+        assert.equal(
+          (await result(send("meeting-guest", external))).status,
+          "admitted",
+        );
+        await result(
+          send(path + "/guests/" + invite.id, host, "PUT", {
+            action: "revoke",
+          }),
+          204,
+        );
+        await result(send("meeting-guest", external), 404);
+        await admin.query(
+          "DELETE FROM meeting_media_jobs WHERE participant_id=$1",
+          [invite.id],
+        );
+
+        const room = await result(
+          send(root + "/meeting-rooms/from/" + created.id, host, "POST"),
+          201,
+        );
+        assert.equal(
+          (
+            await result(
+              send(root + "/meeting-rooms/from/" + created.id, host, "POST"),
+              201,
+            )
+          ).id,
+          room.id,
+        );
+        assert.equal(
+          (await result(send(root + "/meeting-rooms/" + room.id, guest))).host,
+          false,
+        );
+        await result(send(root + "/meeting-rooms/" + room.id, peer), 404);
+        await result(
+          send(root + "/meeting-rooms/" + room.id + "/open", guest, "POST"),
+          404,
+        );
+        await result(
+          send(root + "/meeting-rooms/" + room.id + "/open", host, "POST"),
+          503,
+        );
+        assert.equal(
+          (await result(send(root + "/meeting-rooms/" + room.id, host)))
+            .meeting_id,
+          null,
+        );
+
+        const recording = path + "/recording";
+        await admin.query(
+          "INSERT INTO workspace_meeting_capture_policies VALUES($1,3,true,'Synthetic participant disclosure')",
+          [workspace],
+        );
+        await result(
+          send(recording + "/actions", host, "POST", {
+            action: "start",
+            transcription: true,
+          }),
+          409,
+        );
+        await result(send(recording + "/consent", host, "PUT"), 204);
+        await result(
+          send(recording + "/actions", host, "POST", {
+            action: "start",
+            transcription: true,
+          }),
+          204,
+        );
+        assert.equal((await result(send(recording, host))).state, "queued");
+        await result(send(recording + "/download", guest), 403);
+        await result(
+          send("meeting-guest/redeem", null, "POST", {
+            token: invitationToken,
+          }),
+          404,
+        );
+        const captureWorker = spawn(
+          process.execPath,
+          ["services/meetings/recording-worker.mjs"],
+          {
+            env: {
+              ...process.env,
+              ...captureEnv,
+              NODE_ENV: "test",
+              MEETINGS_WORKER_DATABASE_URL: cluster.meetingsWorkerUrl,
+              MEETINGS_RECORDING_WORKER_HEALTH_PORT: "25880",
+              MEETINGS_SFU_URL: captureUrl,
+              MEETINGS_API_KEY: "synthetic",
+              MEETINGS_API_SECRET: randomUUID() + randomUUID(),
+            },
+            stdio: ["ignore", "ignore", "inherit"],
+          },
+        );
+        children.push(captureWorker);
+        async function waitForRecording(predicate) {
+          for (let attempt = 0; attempt < 120; attempt++) {
+            const state = await result(send(recording, host));
+            if (predicate(state)) return state;
+            await wait(100);
+          }
+          assert.fail("Meeting recording transition did not complete");
+        }
+        await waitForRecording(({ state }) => state === "recording");
+        assert.ok(
+          egressFile.startsWith(
+            workspace + "/meeting-recordings/" + created.id + "/",
+          ),
+        );
+        await result(
+          send(recording + "/actions", host, "POST", { action: "stop" }),
+          204,
+        );
+        await waitForRecording(({ state }) => state === "ready");
+        await admin.query(
+          "UPDATE meeting_recordings SET next_check=now() WHERE (workspace_id,meeting_id)=($1,$2)",
+          [workspace, created.id],
+        );
+        assert.equal(
+          (
+            await waitForRecording(
+              ({ transcription_state }) => transcription_state === "ready",
+            )
+          ).transcript,
+          "Synthetic approved transcript.",
+        );
+        const download = await send(recording + "/download", host);
+        assert.equal(download.status, 200);
+        assert.equal(await download.text(), "Synthetic media bytes");
+        await admin.query(
+          "UPDATE meeting_recordings SET expires_at=now()-interval '1 minute',next_check=now() WHERE (workspace_id,meeting_id)=($1,$2)",
+          [workspace, created.id],
+        );
+        await result(send(recording + "/download", host), 404);
+        for (let attempt = 0; attempt < 30 && !objectDeleted; attempt++)
+          await wait(100);
+        assert.equal(objectDeleted, true);
+        const encrypted = await result(
+          send(base, host, "POST", {
+            ...body,
+            title: "Encrypted synthetic room",
+            e2ee: true,
+          }),
+          201,
+        );
+        assert.equal(encrypted.e2ee, true);
+        await admin.query(
+          "UPDATE meetings SET state='live',started_at=now() WHERE workspace_id=$1 AND id=$2",
+          [workspace, encrypted.id],
+        );
+        const encryptedPath = base + "/" + encrypted.id;
+        assert.equal(
+          (await result(send(encryptedPath + "/access", host, "POST"))).e2ee,
+          true,
+        );
+        await result(send(encryptedPath + "/messages", host), 404);
+        await result(
+          send(encryptedPath + "/guests", host, "POST", {
+            label: "External fixture",
+            minutes: 25,
+          }),
+          409,
+        );
+      },
+    );
     await admin.query("BEGIN");
     try {
       assert.equal(
@@ -593,6 +988,18 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
         ),
       );
       await attendee.locator("audio").first().waitFor({ state: "attached" });
+      const roomMessage = "Messaggio sintetico inviato nella sala";
+      await presenter
+        .getByRole("textbox", { name: "Messaggio alla sala" })
+        .fill(roomMessage);
+      await presenter.getByRole("button", { name: "Invia messaggio" }).click();
+      await attendee.getByText(roomMessage, { exact: true }).waitFor();
+      await attendee
+        .getByRole("button", { name: "Applauso", exact: true })
+        .click();
+      await attendee
+        .getByRole("button", { name: "Applauso 1", pressed: true })
+        .waitFor();
       const localCamera = presenter
         .getByRole("figure", {
           name: "Organizzatore sintetico (tu)",
@@ -708,6 +1115,40 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
         audit.violations.map(({ id }) => id),
         [],
       );
+      await admin.query(
+        "INSERT INTO workspace_meeting_guest_access VALUES($1)",
+        [workspace],
+      );
+      const visitorInvite = await result(
+        send(path + "/guests", host, "POST", {
+          label: "Visitatore sintetico",
+          minutes: 25,
+        }),
+        201,
+      );
+      const visitorContext = await browser.newContext();
+      const visitor = await visitorContext.newPage();
+      await visitor.goto(origin + visitorInvite.path);
+      await visitor
+        .getByText("In attesa dell’ammissione da parte dell’organizzatore.")
+        .waitFor();
+      await result(
+        send(path + "/guests/" + visitorInvite.id, host, "PUT", {
+          action: "admit",
+        }),
+        204,
+      );
+      await visitor.getByRole("button", { name: "Entra nella sala" }).click();
+      await visitor
+        .getByText("Visitatore sintetico (tu)", { exact: true })
+        .waitFor();
+      await result(
+        send(path + "/guests/" + visitorInvite.id, host, "PUT", {
+          action: "revoke",
+        }),
+        204,
+      );
+      await visitorContext.close();
       await presenter
         .getByRole("button", { name: "Rimuovi Invitato sintetico" })
         .click();
@@ -846,6 +1287,87 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
         (await result(send(root + "/calendar/events/" + invited.id, guest)))
           .meeting_id,
         invited.id,
+      );
+
+      const encryptedMeeting = await result(
+        send(base, host, "POST", {
+          ...body,
+          title: "Sala cifrata sintetica",
+          e2ee: true,
+        }),
+        201,
+      );
+      const { id: stableRoom } = await result(
+        send(root + "/meeting-rooms/from/" + encryptedMeeting.id, host, "POST"),
+        201,
+      );
+      const stablePath = root + "/meeting-rooms/" + stableRoom;
+      const roomLink = () =>
+        result(send(stablePath + "/open", host, "POST"), 201);
+      const [opened, reopened] = await Promise.all([roomLink(), roomLink()]);
+      assert.deepEqual(opened, reopened);
+      assert.equal(
+        (await result(send(base + "/" + opened.meeting_id, host))).e2ee,
+        true,
+      );
+      const navigateRoom = async (page) => {
+        await page.goto(
+          origin +
+            "/?" +
+            new URLSearchParams({ w: workspace, meeting_room: stableRoom }),
+        );
+        await page
+          .getByRole("button", { name: "Apri riunione in corso" })
+          .click();
+        await page
+          .getByRole("heading", { name: "Sala cifrata sintetica" })
+          .waitFor();
+      };
+      await Promise.all([navigateRoom(presenter), navigateRoom(attendee)]);
+      await presenter.getByRole("button", { name: "Entra nella sala" }).click();
+      await presenter.getByRole("button", { name: "Genera chiave" }).click();
+      const sessionKey = await presenter
+        .getByLabel("Chiave della riunione")
+        .inputValue();
+      assert.match(sessionKey, /^[A-Za-z0-9_-]{43}$/);
+      await presenter
+        .getByRole("button", { name: "Connetti audio e video" })
+        .click();
+      await attendee.getByRole("button", { name: "Chiedi di entrare" }).click();
+      await presenter
+        .getByRole("button", { name: "Ammetti Invitato sintetico" })
+        .click();
+      await attendee.getByRole("button", { name: "Entra nella sala" }).click();
+      await attendee.getByLabel("Chiave della riunione").fill(sessionKey);
+      await attendee
+        .getByRole("button", { name: "Connetti audio e video" })
+        .click();
+      await presenter.getByRole("button", { name: "Videocamera" }).click();
+      await attendee.waitForFunction(() =>
+        Array.from(document.querySelectorAll("video")).some(
+          (video) => video.videoWidth > 0,
+        ),
+      );
+      assert.equal(
+        await presenter
+          .getByRole("heading", { name: "Chat della sala" })
+          .count(),
+        0,
+      );
+      assert.equal(
+        await attendee
+          .getByRole("region", { name: "Sala audio e video" })
+          .locator("[role=alert]")
+          .count(),
+        0,
+      );
+      const encryptedPath = base + "/" + opened.meeting_id;
+      const encryptedDetail = await result(send(encryptedPath, host));
+      await result(
+        send(encryptedPath + "/actions", host, "POST", {
+          action: "end",
+          revision: encryptedDetail.revision,
+        }),
       );
     },
   );
