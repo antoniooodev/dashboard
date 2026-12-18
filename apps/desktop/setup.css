@@ -1,0 +1,72 @@
+@font-face {
+  font-family: "Host Grotesk Variable";
+  src: url("/host-grotesk.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+body {
+  display: grid;
+  place-items: center;
+  padding: var(--space-8);
+}
+.setup {
+  width: min(100%, var(--dialog-w));
+  display: grid;
+  gap: var(--space-6);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tighter);
+}
+.brand img {
+  width: var(--icon-btn);
+  height: var(--icon-btn);
+}
+form,
+fieldset,
+#shared {
+  display: grid;
+  gap: var(--space-4);
+}
+fieldset {
+  padding: 0;
+  border: 0;
+}
+legend {
+  font-weight: var(--weight-medium);
+  margin-bottom: var(--space-3);
+}
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.option:has(input:checked) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.option small {
+  display: block;
+  color: var(--color-text-secondary);
+  margin-top: var(--space-1);
+}
+#shared label {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: var(--weight-medium);
+}
+[hidden] {
+  display: none;
+}
+#status {
+  color: var(--color-text-secondary);
+}

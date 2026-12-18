@@ -62,6 +62,10 @@ async function request(endpoint, body, key) {
     method: body ? "POST" : "GET",
     headers: {
       Cookie: cookie,
+      ...(local &&
+        process.env.FORMA_DESKTOP_KEY && {
+          "x-forma-desktop-key": process.env.FORMA_DESKTOP_KEY,
+        }),
       ...(body && {
         Origin: origin.origin,
         "Content-Type": "application/json",

@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { mkdtemp, realpath, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+import { _electron as electron } from "playwright";
+
+const folder = join("output", "desktop", `${process.platform}-${process.arch}`);
+const packagedDirectory = process.argv[2]
+  ? null
+  : (await readdir(folder)).find(
+      (name) =>
+        name.endsWith("-unpacked") || name === "mac" || name.startsWith("mac-"),
+    );
+const executablePath = await realpath(
+  process.argv[2] ??
+    join(
+      folder,
+      packagedDirectory,
+      process.platform === "darwin"
+        ? "Forma.app/Contents/MacOS/Forma"
+        : process.platform === "win32"
+          ? "Forma.exe"
+          : "forma",
+    ),
+);
+const profileDirectory = await mkdtemp(join(tmpdir(), "forma-desktop-test-"));
+let application;
+async function launch() {
+  application = await electron.launch({
+    executablePath,
+    args: [`--user-data-dir=${profileDirectory}`],
+    chromiumSandbox: true,
+    timeout: 60_000,
+  });
+  const directory = await application.evaluate(({ app }) =>
+    app.getPath("userData"),
+  );
+  assert.equal(await realpath(directory), await realpath(profileDirectory));
+  await application.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async (_window, options) => {
+      console.error("Desktop test dialog:", options?.message);
+      return { response: 0, checkboxChecked: false };
+    };
+  });
+}
+async function dashboard() {
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const page = application
+      .windows()
+      .find((candidate) => candidate.url().startsWith("http://127.0.0.1:"));
+    if (page) {
+      await page
+        .getByRole("button", { name: "Progetti", exact: true })
+        .waitFor({ timeout: 60_000 });
+      return page;
+    }
+    await wait(500);
+  }
+  throw new Error("The local desktop dashboard did not start.");
+}
+async function readProfile(page) {
+  return page.evaluate(async () => {
+    const response = await fetch("/api/v1/me");
+    if (!response.ok) throw new Error("Local account unavailable");
+    const profile = await response.json();
+    const workspace = profile.workspaces[0].id;
+    const overview = await fetch(
+      `/api/v1/workspaces/${workspace}/overview`,
+    ).then((result) => result.json());
+    return {
+      user: profile.account_id,
+      workspace,
+      projects: overview.projects,
+      tasks: overview.tasks,
+    };
+  });
+}
+try {
+  await launch();
+  const setup = await application.firstWindow();
+  await setup.getByRole("button", { name: "Continua" }).click();
+  let page = await dashboard();
+  const origin = new URL(page.url()).origin;
+  // The private listener must reject requests from an ordinary browser or client.
+  assert.equal(
+    (
+      await fetch(origin + "/api/v1/auth/local", {
+        method: "POST",
+        headers: { Origin: origin },
+      })
+    ).status,
+    403,
+  );
+  assert.equal((await fetch(origin + "/api/v1/me")).status, 403);
+  const preferences = await application.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences(),
+  );
+  assert.equal(preferences.nodeIntegration, false);
+  assert.equal(preferences.contextIsolation, true);
+  assert.equal(preferences.sandbox, true);
+  // Reject all remote traffic during the local workflow.
+  await application.evaluate(({ BrowserWindow }) => {
+    const contents = BrowserWindow.getAllWindows()[0].webContents;
+    contents.session.webRequest.onBeforeRequest((details, callback) =>
+      callback({
+        cancel:
+          !details.url.startsWith("http://127.0.0.1:") &&
+          !details.url.startsWith("blob:") &&
+          !details.url.startsWith("data:"),
+      }),
+    );
+  });
+  const before = await readProfile(page);
+  const initial = before.projects.find(
+    (project) => project.name === "Progetto di collaudo Forma",
+  );
+  assert.ok(initial, "The starter project must be available");
+  await page.getByRole("button", { name: "Progetti", exact: true }).click();
+  await page
+    .getByRole("button", { name: `Scheda di ${initial.name}`, exact: true })
+    .waitFor();
+  const renamed = "Progetto locale modificato";
+  const updated = await page.evaluate(
+    async ({ workspace, project, name }) => {
+      const endpoint = `/api/v1/workspaces/${workspace}/projects/${project}/details`;
+      const currentResponse = await fetch(endpoint);
+      if (!currentResponse.ok) throw new Error("Project details unavailable");
+      const current = await currentResponse.json();
+      const result = await fetch(endpoint, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...current, name }),
+      });
+      return result.status;
+    },
+    { workspace: before.workspace, project: initial.id, name: renamed },
+  );
+  assert.equal(updated, 200);
+  await application.close();
+  application = undefined;
+  await launch();
+  page = await dashboard();
+  const after = await readProfile(page);
+  assert.equal(after.user, before.user);
+  assert.equal(after.workspace, before.workspace);
+  assert.equal(
+    after.projects.find((project) => project.id === initial.id)?.name,
+    renamed,
+  );
+  assert.equal(after.projects.length, before.projects.length);
+  console.log(
+    "PASS native standalone desktop: private sign-in, sandbox, offline project editing, stable identity and persisted data after restart.",
+  );
+} finally {
+  if (application) await application.close();
+  await rm(profileDirectory, { recursive: true, force: true });
+}

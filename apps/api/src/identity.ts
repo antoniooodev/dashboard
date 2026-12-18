@@ -30,6 +30,7 @@ import { notificationEmailConfigured } from "./notification-providers.js";
 import { providerClaim, verifyProviderLogout } from "./oidc-logout.js";
 import { limitAuthFlow } from "./auth-flow-limits.js";
 import { vaultPreviewUrl } from "./vault-preview.js";
+import { desktopStandalone, desktopAccountId } from "./desktop-standalone.js";
 
 export const origin = process.env.PUBLIC_ORIGIN || "http://127.0.0.1:3000";
 export const local =
@@ -137,19 +138,25 @@ function configuration() {
 }
 const callback = origin + "/api/v1/auth/callback";
 const accountActionsEnabled =
-  !local && process.env.OIDC_ACCOUNT_ACTIONS === "keycloak";
+  !local &&
+  !desktopStandalone &&
+  process.env.OIDC_ACCOUNT_ACTIONS === "keycloak";
 const passkeyEnrollmentEnabled =
   accountActionsEnabled && process.env.OIDC_PASSKEY_ENROLLMENT === "keycloak";
 const accountRecoveryEnabled =
-  !local && process.env.OIDC_ACCOUNT_RECOVERY === "keycloak";
+  !local &&
+  !desktopStandalone &&
+  process.env.OIDC_ACCOUNT_RECOVERY === "keycloak";
 const recoveryEmailChangeEnabled =
   accountActionsEnabled &&
   accountRecoveryEnabled &&
   process.env.OIDC_RECOVERY_EMAIL_CHANGE === "keycloak";
 const providerLogoutEnabled =
-  !local && process.env.OIDC_BACKCHANNEL_LOGOUT === "keycloak";
+  !local &&
+  !desktopStandalone &&
+  process.env.OIDC_BACKCHANNEL_LOGOUT === "keycloak";
 const upstreamLogoutEnabled =
-  !local && process.env.OIDC_RP_LOGOUT === "keycloak";
+  !local && !desktopStandalone && process.env.OIDC_RP_LOGOUT === "keycloak";
 const membershipMfaAcr = process.env.OIDC_MEMBERSHIP_MFA_ACR?.trim();
 export const membershipAdminEnabled = local || Boolean(membershipMfaAcr);
 
@@ -246,23 +253,31 @@ async function startLogin(
 @Controller()
 export class IdentityController {
   @Get("auth/mode") mode() {
-    return { local, canRecoverAccount: accountRecoveryEnabled };
+    return {
+      local: local || desktopStandalone,
+      canRecoverAccount: accountRecoveryEnabled,
+    };
   }
 
   @Post("auth/local") async startLocal(
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    if (!local) throw new NotFoundException();
-    const token = await transaction(async (db) =>
-      issue(
-        db,
-        await createFixtures(db),
-        req,
-        Math.floor(Date.now() / 1000),
-        true,
-      ),
-    );
+    if (!local && !desktopStandalone) throw new NotFoundException();
+    const token = await transaction(async (db) => {
+      let user: string;
+      if (desktopStandalone) {
+        const { rows } = await db.query<{ id: string }>(
+          "SELECT id FROM identities WHERE id=$1 AND issuer='forma-desktop' AND enabled",
+          [desktopAccountId],
+        );
+        if (!rows[0]) throw new ForbiddenException();
+        user = rows[0].id;
+      } else {
+        user = await createFixtures(db);
+      }
+      return issue(db, user, req, Math.floor(Date.now() / 1000), local);
+    });
     res
       .cookie(sessionCookie, token, { ...cookieOptions, maxAge: 8 * 3600000 })
       .status(201)
@@ -273,21 +288,26 @@ export class IdentityController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    if (!local) throw new NotFoundException();
+    if (!local && !desktopStandalone) throw new NotFoundException();
     const token = await transaction(async (db) => {
       const old = session(req);
       const user = await currentUser(db, old);
       if (
         !(
           await db.query(
-            "SELECT 1 FROM identities WHERE id=$1 AND issuer='local-development'",
-            [user.id],
+            "SELECT 1 FROM identities WHERE id=$1 AND enabled AND issuer=$2",
+            [
+              user.id,
+              desktopStandalone ? "forma-desktop" : "local-development",
+            ],
           )
         ).rowCount
       )
         throw new ForbiddenException();
+      if (desktopStandalone && user.id !== desktopAccountId)
+        throw new ForbiddenException();
       await db.query("DELETE FROM sessions WHERE digest=$1", [digest(old)]);
-      return issue(db, user.id, req, Math.floor(Date.now() / 1000), true);
+      return issue(db, user.id, req, Math.floor(Date.now() / 1000), local);
     });
     res
       .cookie(sessionCookie, token, { ...cookieOptions, maxAge: 8 * 3600000 })
@@ -302,7 +322,7 @@ export class IdentityController {
     @Query("membership") membership?: string,
     @Query("bind") bind?: string,
   ) {
-    if (local) throw new NotFoundException();
+    if (local || desktopStandalone) throw new NotFoundException();
     await limitAuthFlow("login", req, res);
     if (bind === "1" && fresh !== "1") throw new BadRequestException();
     const token = session(req);
@@ -333,7 +353,7 @@ export class IdentityController {
     @Body() body: { token?: unknown },
     @Res({ passthrough: true }) res: Response,
   ) {
-    if (local) throw new NotFoundException();
+    if (local || desktopStandalone) throw new NotFoundException();
     await limitAuthFlow("invitation", req, res);
     if (typeof body?.token !== "string" || !/^[0-9a-f]{64}$/.test(body.token))
       throw new BadRequestException();
@@ -354,7 +374,7 @@ export class IdentityController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    if (local) throw new NotFoundException();
+    if (local || desktopStandalone) throw new NotFoundException();
     const state = cookie(req, loginCookie),
       url = new URL(req.originalUrl, origin);
     if (!state || state !== url.searchParams.get("state"))

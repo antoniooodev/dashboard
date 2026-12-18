@@ -1,0 +1,284 @@
+import { spawn, execFile } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile, access } from "node:fs/promises";
+import { createServer } from "node:net";
+import path from "node:path";
+import { promisify } from "node:util";
+import { setTimeout as wait } from "node:timers/promises";
+import EmbeddedPostgres from "embedded-postgres";
+
+const exec = promisify(execFile);
+const directory = path.resolve(process.argv[2] ?? "");
+const key = process.env.FORMA_DESKTOP_KEY;
+const apiPort = 55391;
+if (!process.argv[2] || !/^[a-f0-9]{64}$/.test(key ?? ""))
+  throw new Error("Launch the local workspace from the Forma desktop app.");
+process.umask(0o077);
+await mkdir(directory, { recursive: true, mode: 0o700 });
+
+const settingsPath = path.join(directory, "database.json");
+let settings;
+try {
+  settings = JSON.parse(await readFile(settingsPath, "utf8"));
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+  settings = {
+    admin: randomBytes(32).toString("hex"),
+    runtime: randomBytes(32).toString("hex"),
+    account: randomUUID(),
+    workspace: randomUUID(),
+    startDate: new Date().toISOString().slice(0, 10),
+  };
+  await writeFile(settingsPath, JSON.stringify(settings), {
+    flag: "wx",
+    mode: 0o600,
+  });
+}
+if (
+  ![settings.admin, settings.runtime].every((value) =>
+    /^[a-f0-9]{64}$/.test(value),
+  )
+)
+  throw new Error("The local database configuration is invalid.");
+
+async function availablePort(port = 0) {
+  const server = createServer();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", resolve);
+  });
+  const selected = server.address().port;
+  await new Promise((resolve) => server.close(resolve));
+  return selected;
+}
+await availablePort(apiPort);
+let postgresPort, webPort;
+do {
+  postgresPort = await availablePort();
+} while (postgresPort === apiPort);
+do {
+  webPort = await availablePort();
+} while (webPort === apiPort || webPort === postgresPort);
+const origin = `http://127.0.0.1:${webPort}`;
+const apiOrigin = `http://127.0.0.1:${apiPort}`;
+const data = path.join(directory, "postgres");
+const cluster = new EmbeddedPostgres({
+  databaseDir: data,
+  port: postgresPort,
+  user: "desktop_owner",
+  password: settings.admin,
+  authMethod: "scram-sha-256",
+  persistent: true,
+  autoRehydrateSymlinks: false,
+  postgresFlags: [
+    "-h",
+    "127.0.0.1",
+    ...(process.platform !== "win32" ? ["-k", ""] : []),
+  ],
+  onLog() {},
+});
+const ownerUrl = `postgresql://desktop_owner:${settings.admin}@127.0.0.1:${postgresPort}/postgres`;
+const runtimeUrl = `postgresql://dashboard_runtime:${settings.runtime}@127.0.0.1:${postgresPort}/postgres`;
+const env = {
+  ...process.env,
+  NODE_ENV: "production",
+  NEXT_TELEMETRY_DISABLED: "1",
+};
+const children = [];
+let stopping = false,
+  started = false,
+  shutdown;
+function requestStop(code = 0) {
+  if (stopping) return;
+  stopping = true;
+  process.exitCode = code;
+  if (started) void stop();
+}
+async function stop() {
+  if (shutdown) return shutdown;
+  shutdown = (async () => {
+    await Promise.all(
+      children.map(async (child) => {
+        if (child.exitCode !== null || child.signalCode !== null) return;
+        const exited = new Promise((resolve) => child.once("exit", resolve));
+        child.kill();
+        await exited;
+      }),
+    );
+    await cluster.stop();
+    if (process.connected) process.disconnect();
+  })();
+  return shutdown;
+}
+process.on("message", (message) => {
+  if (message?.type === "stop") requestStop();
+});
+process.on("disconnect", () => requestStop());
+process.on("SIGINT", () => requestStop());
+process.on("SIGTERM", () => requestStop());
+
+function launch(args, childEnv) {
+  const child = spawn(process.execPath, args, {
+    env: childEnv,
+    stdio: "inherit",
+  });
+  children.push(child);
+  child.once("error", () => requestStop(1));
+  child.once("exit", () => {
+    if (!stopping) requestStop(1);
+  });
+}
+async function request(base, endpoint, options = {}) {
+  return fetch(base + endpoint, {
+    ...options,
+    headers: { "x-forma-desktop-key": key, ...options.headers },
+    signal: AbortSignal.timeout(2000),
+    redirect: "error",
+  });
+}
+async function ready(base, endpoint) {
+  for (let attempt = 0; attempt < 120 && !stopping; attempt++) {
+    try {
+      const response = await request(base, endpoint);
+      if (response.ok) return;
+    } catch {
+      /* Wait for the process to start. */
+    }
+    await wait(250);
+  }
+  throw new Error("A local application service failed readiness.");
+}
+
+try {
+  if (
+    !(await access(path.join(data, "PG_VERSION")).then(
+      () => true,
+      () => false,
+    ))
+  )
+    await cluster.initialise();
+  await cluster.start();
+  const db = cluster.getPgClient("postgres", "127.0.0.1");
+  await db.connect();
+  try {
+    const result = await db.query(
+      "SELECT 1 FROM pg_roles WHERE rolname='dashboard_runtime'",
+    );
+    if (!result.rowCount)
+      await db.query(
+        `CREATE ROLE dashboard_runtime LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${settings.runtime}'`,
+      );
+  } finally {
+    await db.end();
+  }
+  await exec(process.execPath, ["scripts/migrate-release.mjs"], {
+    env: { ...env, MIGRATIONS_DATABASE_URL: ownerUrl },
+  });
+  const owner = cluster.getPgClient("postgres", "127.0.0.1");
+  await owner.connect();
+  try {
+    await owner.query("BEGIN");
+    await owner.query(
+      "INSERT INTO identities(id,issuer,subject,name) VALUES($1::uuid,'forma-desktop',$1::uuid::text,'Profilo locale') ON CONFLICT(id) DO NOTHING",
+      [settings.account],
+    );
+    const workspace = await owner.query(
+      "INSERT INTO workspaces(id,name) VALUES($1,'Workspace locale') ON CONFLICT(id) DO NOTHING RETURNING id",
+      [settings.workspace],
+    );
+    if (workspace.rowCount) {
+      await owner.query(
+        "INSERT INTO memberships(workspace_id,user_id,may_create_projects) VALUES($1,$2,true)",
+        [settings.workspace, settings.account],
+      );
+      await owner.query(
+        "INSERT INTO workspace_modules(workspace_id,module) SELECT $1,module FROM unnest(ARRAY['projects','tasks','calendar','notes','finance']) AS module",
+        [settings.workspace],
+      );
+      await owner.query(
+        "INSERT INTO workspace_calendar_publishers(workspace_id,user_id) VALUES($1,$2)",
+        [settings.workspace, settings.account],
+      );
+      await owner.query(
+        "INSERT INTO workspace_member_directory_readers(workspace_id,user_id) VALUES($1,$2)",
+        [settings.workspace, settings.account],
+      );
+    }
+    await owner.query("COMMIT");
+  } catch (error) {
+    await owner.query("ROLLBACK");
+    throw error;
+  } finally {
+    await owner.end();
+  }
+  if (stopping) {
+    await stop();
+  } else {
+    launch(["apps/api/dist/main.js"], {
+      ...env,
+      DATABASE_URL: runtimeUrl,
+      PUBLIC_ORIGIN: origin,
+      API_PORT: String(apiPort),
+      DASHBOARD_STANDALONE: "1",
+      FORMA_DESKTOP_ACCOUNT: settings.account,
+    });
+    await ready(apiOrigin, "/internal/health/ready");
+    launch(
+      [
+        "node_modules/next/dist/bin/next",
+        "start",
+        "apps/web",
+        "-H",
+        "127.0.0.1",
+        "-p",
+        String(webPort),
+      ],
+      {
+        ...env,
+        FORMA_DESKTOP_KEY: undefined,
+        PUBLIC_ORIGIN: origin,
+        CORE_API_ORIGIN: apiOrigin,
+      },
+    );
+    await ready(origin, "/api/v1/auth/mode");
+    const seeded = path.join(directory, "starter-project-created");
+    if (
+      !(await access(seeded).then(
+        () => true,
+        () => false,
+      ))
+    ) {
+      const login = await request(origin, "/api/v1/auth/local", {
+        method: "POST",
+        headers: { Origin: origin },
+      });
+      const token = login.headers
+        .get("set-cookie")
+        ?.match(/forma_session=([a-f0-9]{64})/)?.[1];
+      if (login.status !== 201 || !token)
+        throw new Error("Local account sign-in failed.");
+      await exec(
+        process.execPath,
+        [
+          "scripts/staging-seed-project.mjs",
+          "--origin",
+          origin,
+          "--workspace",
+          settings.workspace,
+          "--start-date",
+          settings.startDate,
+        ],
+        { env: { ...env, FORMA_STAGING_SESSION: token } },
+      );
+      await writeFile(seeded, "1\n", { flag: "wx", mode: 0o600 });
+    }
+    started = true;
+    if (stopping) await stop();
+    else console.log("FORMA_READY " + origin);
+  }
+} catch (error) {
+  console.error("Local workspace startup failed:", error.message);
+  process.exitCode = 1;
+  stopping = true;
+  await stop().catch(() => {});
+}

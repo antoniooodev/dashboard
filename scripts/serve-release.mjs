@@ -23,7 +23,7 @@ for (const name of ["DATABASE_URL", "OIDC_ISSUER", "OIDC_CLIENT_ID"]) {
 if (URL.parse(env.OIDC_ISSUER)?.protocol !== "https:") {
   throw new Error("Use an HTTPS OIDC issuer.");
 }
-if (env.DASHBOARD_LOCAL === "1") {
+if (env.DASHBOARD_LOCAL === "1" || env.DASHBOARD_STANDALONE === "1") {
   throw new Error("Local fixtures are unavailable in the release launcher.");
 }
 const port = Number(env.PORT ?? 8080);

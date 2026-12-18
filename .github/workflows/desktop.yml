@@ -1,0 +1,41 @@
+name: Desktop packages
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - name: Build native desktop installer
+        run: pnpm desktop:build
+      - name: Verify native app and local persistence
+        if: runner.os != 'Linux'
+        run: node tests/desktop.mjs
+      - name: Verify native app and local persistence on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node tests/desktop.mjs
+      - name: Upload desktop package
+        uses: actions/upload-artifact@v4
+        with:
+          name: forma-desktop-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            output/desktop/*/*.dmg
+            output/desktop/*/*.exe
+            output/desktop/*/*.AppImage
+            output/desktop/*/*.zip
+            output/desktop/*/*.tar.gz
+          if-no-files-found: error
