@@ -22,7 +22,11 @@
     "lint": "oxlint apps/api/src apps/web/app scripts services tests",
     "test:browser": "node tests/browser.mjs",
     "test:restore": "tsc -p apps/api && node tests/core-restore.mjs",
-    "test:oidc": "tsc -p apps/api && node tests/keycloak.mjs"
+    "test:oidc": "tsc -p apps/api && node tests/keycloak.mjs",
+    "preview:local": "node scripts/develop.mjs --production-web",
+    "start:release": "node scripts/serve-release.mjs",
+    "seed:staging": "node scripts/staging-seed-project.mjs",
+    "migrate:release": "node scripts/migrate-release.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1168.0",

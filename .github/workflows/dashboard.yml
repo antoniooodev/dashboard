@@ -66,3 +66,13 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl --fail --silent --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3100/api/v1/auth/mode
           pnpm test:browser
+
+  release-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the release image
+        run: docker build -t forma-release:ci .
+      - name: Verify the production container with a disposable database
+        run: bash tests/release-container.sh forma-release:ci
