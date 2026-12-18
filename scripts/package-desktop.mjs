@@ -209,7 +209,7 @@ for (const [platform, arch] of targets) {
     runtime,
     "node_modules",
     "@embedded-postgres",
-    `${platform}-${arch}`,
+    `${platform === "win32" ? "windows" : platform}-${arch}`,
   );
   for (const executable of ["postgres", "pg_ctl", "initdb"]) {
     await access(

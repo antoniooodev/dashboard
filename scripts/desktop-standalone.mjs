@@ -102,15 +102,17 @@ const windows = process.platform === "win32";
 const binaries = createRequire(
   createRequire(import.meta.url).resolve("embedded-postgres"),
 );
-const { pg_ctl: pgCtl } = await import(
-  pathToFileURL(
-    binaries.resolve(`@embedded-postgres/${process.platform}-${process.arch}`),
-  ).href
-);
+let pgCtl;
 const control = (args, timeout = 40_000) =>
   exec(pgCtl, ["-D", data, ...args], { windowsHide: true, timeout });
 async function startDatabase() {
   console.log("FORMA_STAGE Starting local PostgreSQL");
+  const platform = windows ? "windows" : process.platform;
+  ({ pg_ctl: pgCtl } = await import(
+    pathToFileURL(
+      binaries.resolve(`@embedded-postgres/${platform}-${process.arch}`),
+    ).href
+  ));
   // Recover a private cluster left running after an interrupted desktop process.
   const active = await control(["status"]).then(
     () => true,

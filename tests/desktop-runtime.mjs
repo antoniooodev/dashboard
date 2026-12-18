@@ -64,9 +64,11 @@ try {
       }
     });
     child.stderr.on("data", (chunk) => {
-      const line = chunk.toString();
-      if (line.includes("FORMA_ERROR"))
-        console.error(line.replaceAll(key, "[redacted]"));
+      const diagnostic = chunk
+        .toString()
+        .replaceAll(key, "[redacted]")
+        .replaceAll(/\b[a-f0-9]{64}\b/gi, "[redacted]");
+      if (diagnostic.trim()) console.error(diagnostic.slice(0, 4000));
     });
     child.once("error", (error) => {
       clearTimeout(timer);

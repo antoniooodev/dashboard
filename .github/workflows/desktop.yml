@@ -22,11 +22,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build native desktop installer
         run: pnpm desktop:build
-      - name: Verify bundled runtime and native app
+      - name: Verify bundled runtime
         if: runner.os != 'Linux'
-        run: |
-          node tests/desktop-runtime.mjs
-          node tests/desktop.mjs
+        run: node tests/desktop-runtime.mjs
+      - name: Verify native app and local persistence
+        if: runner.os != 'Linux'
+        run: node tests/desktop.mjs
       - name: Install Linux package and verify native app with Chromium sandbox
         if: runner.os == 'Linux'
         env:
