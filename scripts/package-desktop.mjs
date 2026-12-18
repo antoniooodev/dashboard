@@ -1,6 +1,10 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import {
   cp,
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -72,6 +76,7 @@ await writeFile(
     description: "Forma workspace desktop application",
     main: "main.cjs",
     author: "Forma",
+    homepage: "https://github.com/antoniooodev/dashboard",
     private: true,
   }),
 );
@@ -117,9 +122,71 @@ run("pnpm", ["build"], {
   },
 });
 
+const nodeVersion = "24.24.0";
+const nodeChecksums = {
+  "darwin-arm64":
+    "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14",
+  "darwin-x64":
+    "584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272",
+  "linux-arm64":
+    "b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8",
+  "linux-x64":
+    "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937",
+  "win32-x64":
+    "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e",
+};
+async function download(url, file, checksum) {
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(180_000),
+    redirect: "error",
+  });
+  if (!response.ok || !response.body)
+    throw new Error(`Node runtime download failed (${response.status}).`);
+  await pipeline(response.body, createWriteStream(file));
+  const digest = createHash("sha256")
+    .update(await readFile(file))
+    .digest("hex");
+  if (digest !== checksum) throw new Error("Node runtime checksum mismatch.");
+}
+async function packageNode(runtime, platform, arch) {
+  const base = `https://nodejs.org/dist/v${nodeVersion}/`;
+  const checksum = nodeChecksums[`${platform}-${arch}`];
+  if (platform === "win32") {
+    await download(
+      base + "win-x64/node.exe",
+      path.join(runtime, "node.exe"),
+      checksum,
+    );
+    await download(
+      `https://raw.githubusercontent.com/nodejs/node/v${nodeVersion}/LICENSE`,
+      path.join(runtime, "NODE-LICENSE.txt"),
+      "0d3371e921ea91519c5fb046f169eb2fb3ac3a9cee53d06a7e87604425dc491b",
+    );
+  } else {
+    const name = `node-v${nodeVersion}-${platform}-${arch}`;
+    const archive = path.join(stage, name + ".tar.gz");
+    await download(base + name + ".tar.gz", archive, checksum);
+    run("tar", [
+      "-xzf",
+      archive,
+      "-C",
+      stage,
+      `${name}/bin/node`,
+      `${name}/LICENSE`,
+    ]);
+    await cp(path.join(stage, name, "bin/node"), path.join(runtime, "node"));
+    await chmod(path.join(runtime, "node"), 0o755);
+    await cp(
+      path.join(stage, name, "LICENSE"),
+      path.join(runtime, "NODE-LICENSE.txt"),
+    );
+  }
+}
+
 for (const [platform, arch] of targets) {
   const runtime = path.join(stage, `runtime-${platform}-${arch}`);
   await mkdir(runtime, { recursive: true });
+  await packageNode(runtime, platform, arch);
   for (const name of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"])
     await cp(path.join(root, name), path.join(runtime, name));
   run(
@@ -242,6 +309,15 @@ for (const [platform, arch] of targets) {
     },
     npmRebuild: false,
     asar: true,
+    electronFuses: {
+      runAsNode: false,
+      enableNodeOptionsEnvironmentVariable: false,
+      onlyLoadAppFromAsar: true,
+      grantFileProtocolExtraPrivileges: false,
+      ...(platform !== "linux"
+        ? { enableEmbeddedAsarIntegrityValidation: true }
+        : {}),
+    },
     publish: null,
     mac: {
       icon: path.join(appDir, "icon.png"),

@@ -25,13 +25,20 @@ const executablePath = await realpath(
     ),
 );
 const profileDirectory = await mkdtemp(join(tmpdir(), "forma-desktop-test-"));
-let application;
+let application, backendFailure;
 async function launch() {
+  backendFailure = undefined;
   application = await electron.launch({
     executablePath,
     args: [`--user-data-dir=${profileDirectory}`],
     chromiumSandbox: true,
     timeout: 60_000,
+  });
+  application.on("console", (message) => {
+    const line = message.text();
+    if (line.startsWith("FORMA_ERROR ")) backendFailure = line;
+    if (line.startsWith("FORMA_") || line.startsWith("Desktop test dialog:"))
+      console.log(line);
   });
   const directory = await application.evaluate(({ app }) =>
     app.getPath("userData"),
@@ -45,7 +52,8 @@ async function launch() {
   });
 }
 async function dashboard() {
-  for (let attempt = 0; attempt < 300; attempt++) {
+  for (let attempt = 0; attempt < 480; attempt++) {
+    if (backendFailure) throw new Error(backendFailure);
     const page = application
       .windows()
       .find((candidate) => candidate.url().startsWith("http://127.0.0.1:"));

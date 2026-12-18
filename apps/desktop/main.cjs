@@ -337,14 +337,17 @@ async function startBackend() {
       ),
     ),
   );
+  const executable = path.join(
+    runtime,
+    process.platform === "win32" ? "node.exe" : "node",
+  );
   const child = spawn(
-    process.execPath,
+    executable,
     [path.join(runtime, "scripts", "desktop-standalone.mjs"), data],
     {
       cwd: runtime,
       env: {
         ...environment,
-        ELECTRON_RUN_AS_NODE: "1",
         FORMA_DESKTOP_KEY: key,
       },
       stdio: ["ignore", "pipe", "pipe", "ipc"],
@@ -352,12 +355,15 @@ async function startBackend() {
     },
   );
   backend = child;
-  child.stderr.resume();
+  const diagnostics = createInterface({ input: child.stderr });
+  diagnostics.on("line", (line) => {
+    if (line.startsWith("FORMA_ERROR ")) console.error(line);
+  });
   const lines = createInterface({ input: child.stdout });
   return new Promise((resolve, reject) => {
     const timer = setTimeout(
       () => reject(new Error("Il servizio locale non si è avviato in tempo.")),
-      150_000,
+      240_000,
     );
     child.once("error", () => {
       clearTimeout(timer);
@@ -374,6 +380,7 @@ async function startBackend() {
         );
     });
     lines.on("line", (line) => {
+      if (line.startsWith("FORMA_STAGE ")) console.info(line);
       if (!line.startsWith("FORMA_READY ")) return;
       const origin = line.slice(12).trim();
       if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) return;
