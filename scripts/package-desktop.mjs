@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { build, Platform, Arch } from "electron-builder";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL ??= "3";
 const requireNext = createRequire(
   createRequire(import.meta.url).resolve("next/package.json"),
 );
@@ -33,7 +34,7 @@ const { values } = parseArgs({
 });
 if (values.help) {
   console.log(
-    "pnpm desktop:build [--platform darwin|linux|win32] [--arch arm64|x64] [--format dir|dmg|zip|AppImage|tar.gz|nsis] [--all]",
+    "pnpm desktop:build [--platform darwin|linux|win32] [--arch arm64|x64] [--format dir|dmg|zip|AppImage|deb|tar.gz|nsis] [--all]",
   );
   process.exit(0);
 }
@@ -192,7 +193,7 @@ for (const [platform, arch] of targets) {
             ? "nsis"
             : "zip"
           : nativePlatform
-            ? "AppImage"
+            ? "AppImage,deb"
             : "tar.gz");
   const platformOptions =
     platform === "darwin"
@@ -201,6 +202,27 @@ for (const [platform, arch] of targets) {
         ? Platform.WINDOWS
         : Platform.LINUX;
   const destination = path.join(output, `${platform}-${arch}`);
+  const types = format.split(",");
+  let afterInstall;
+  if (platform === "linux" && types.includes("deb")) {
+    const builderRequire = createRequire(
+      createRequire(import.meta.url).resolve("electron-builder/package.json"),
+    );
+    const builderRoot = path.dirname(
+      builderRequire.resolve("app-builder-lib/package.json"),
+    );
+    const upstream = await readFile(
+      path.join(builderRoot, "templates/linux/after-install.tpl"),
+      "utf8",
+    );
+    afterInstall = path.join(stage, "linux-after-install.sh");
+    await writeFile(
+      afterInstall,
+      upstream +
+        "\n# Keep Chromium's sandbox usable on Ubuntu when unprivileged user namespaces are restricted.\nchown root:root '/opt/${sanitizedProductName}/chrome-sandbox'\nchmod 4755 '/opt/${sanitizedProductName}/chrome-sandbox'\n",
+      { mode: 0o755 },
+    );
+  }
   const config = {
     appId: "com.forma.workspace",
     productName: "Forma",
@@ -242,11 +264,14 @@ for (const [platform, arch] of targets) {
       icon: path.join(appDir, "icon.png"),
       category: "Office",
       executableName: "forma",
+      maintainer: "Forma <desktop@forma.invalid>",
     },
+    ...(afterInstall ? { deb: { afterInstall } } : {}),
   };
   await build({
     projectDir: root,
-    targets: platformOptions.createTarget([format], Arch[arch]),
+    targets: platformOptions.createTarget(types, Arch[arch]),
+    publish: "never",
     config,
   });
   if (values.run) {

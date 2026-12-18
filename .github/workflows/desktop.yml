@@ -25,9 +25,13 @@ jobs:
       - name: Verify native app and local persistence
         if: runner.os != 'Linux'
         run: node tests/desktop.mjs
-      - name: Verify native app and local persistence on Linux
+      - name: Install Linux package and verify native app with Chromium sandbox
         if: runner.os == 'Linux'
-        run: xvfb-run -a node tests/desktop.mjs
+        env:
+          DEBUG: pw:browser
+        run: |
+          sudo apt-get install -y ./output/desktop/linux-*/*.deb
+          xvfb-run -a node tests/desktop.mjs "$(command -v forma)"
       - name: Upload desktop package
         uses: actions/upload-artifact@v4
         with:
@@ -36,6 +40,7 @@ jobs:
             output/desktop/*/*.dmg
             output/desktop/*/*.exe
             output/desktop/*/*.AppImage
+            output/desktop/*/*.deb
             output/desktop/*/*.zip
             output/desktop/*/*.tar.gz
           if-no-files-found: error
