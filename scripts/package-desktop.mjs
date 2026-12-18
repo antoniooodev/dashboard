@@ -5,6 +5,7 @@ import { pipeline } from "node:stream/promises";
 import {
   cp,
   chmod,
+  access,
   mkdir,
   mkdtemp,
   readFile,
@@ -210,23 +211,34 @@ for (const [platform, arch] of targets) {
     "@embedded-postgres",
     `${platform}-${arch}`,
   );
+  for (const executable of ["postgres", "pg_ctl", "initdb"]) {
+    await access(
+      path.join(
+        binary,
+        "native",
+        "bin",
+        executable + (platform === "win32" ? ".exe" : ""),
+      ),
+    );
+  }
+  const manifest = path.join(binary, "native/pg-symlinks.json");
   const links = JSON.parse(
-    await readFile(path.join(binary, "native/pg-symlinks.json"), "utf8").catch(
-      (error) => {
-        if (platform === "win32" && error.code === "ENOENT") return "[]";
-        throw error;
-      },
-    ),
+    await readFile(manifest, "utf8").catch(async (error) => {
+      if (platform !== "win32" || error.code !== "ENOENT") throw error;
+      await writeFile(manifest, "[]");
+      return "[]";
+    }),
   );
   for (const link of links) {
-    await mkdir(path.dirname(path.join(binary, link.target)), {
-      recursive: true,
-    });
-    await symlink(link.source, path.join(binary, link.target)).catch(
+    const target = path.join(binary, link.target);
+    const source = path.join(binary, link.source);
+    await mkdir(path.dirname(target), { recursive: true });
+    await symlink(path.relative(path.dirname(target), source), target).catch(
       (error) => {
         if (error.code !== "EEXIST") throw error;
       },
     );
+    await access(target);
   }
   await rm(path.join(runtime, "node_modules/.bin"), {
     recursive: true,
