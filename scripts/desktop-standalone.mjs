@@ -103,8 +103,33 @@ const binaries = createRequire(
   createRequire(import.meta.url).resolve("embedded-postgres"),
 );
 let pgCtl;
-const control = (args, timeout = 40_000) =>
-  exec(pgCtl, ["-D", data, ...args], { windowsHide: true, timeout });
+function control(args, timeout = 40_000) {
+  return new Promise((resolve, reject) => {
+    // The background postmaster can inherit pipes from pg_ctl on Windows.
+    // Wait for pg_ctl itself to exit; PostgreSQL logs to pgLog independently.
+    const child = spawn(pgCtl, ["-D", data, ...args], {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    const operation = args.at(-1);
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`PostgreSQL ${operation} timed out.`));
+    }, timeout);
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once("exit", (code, signal) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else
+        reject(
+          new Error(`PostgreSQL ${operation} exited (${code ?? signal}).`),
+        );
+    });
+  });
+}
 async function startDatabase() {
   console.log("FORMA_STAGE Starting local PostgreSQL");
   const platform = windows ? "windows" : process.platform;
