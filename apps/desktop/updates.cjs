@@ -4,8 +4,7 @@ const { mkdir, mkdtemp, rename, rm, stat } = require("node:fs/promises");
 const { pipeline } = require("node:stream/promises");
 const path = require("node:path");
 
-const releasePage =
-  "https://github.com/antoniooodev/forma-desktop-releases/releases";
+const releasePage = "https://github.com/antoniooodev/dashboard/releases";
 
 async function matchesInstaller(file, metadata) {
   try {
@@ -18,30 +17,41 @@ async function matchesInstaller(file, metadata) {
   }
 }
 
-async function downloadMacInstaller(info, directory, fetchFile = fetch) {
+async function downloadMacInstaller(info, directory, token, fetchFile = fetch) {
   const version = info.version;
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version))
     throw new Error("Invalid update version.");
   const name = `Forma-${version}-darwin-${process.arch}.dmg`;
   const metadata = info.files.find((file) => file.url === name);
+  const asset = info.assets?.find((item) => item.name === name);
   if (
     !metadata?.sha512 ||
     !Number.isSafeInteger(metadata.size) ||
     metadata.size <= 0
   )
     throw new Error("Missing macOS installer verification metadata.");
+  if (
+    !token ||
+    !asset ||
+    asset.size !== metadata.size ||
+    !/^https:\/\/api\.github\.com\/repos\/antoniooodev\/dashboard\/releases\/assets\/\d+$/.test(
+      asset.url,
+    )
+  )
+    throw new Error("Invalid private release asset.");
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const destination = path.join(directory, name);
   if (await matchesInstaller(destination, metadata)) return destination;
   const temporary = await mkdtemp(path.join(directory, ".download-"));
   const file = path.join(temporary, name);
   try {
-    const response = await fetchFile(
-      `${releasePage}/download/v${version}/${name}`,
-      {
-        signal: AbortSignal.timeout(20 * 60 * 1000),
+    const response = await fetchFile(asset.url, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/octet-stream",
       },
-    );
+      signal: AbortSignal.timeout(20 * 60 * 1000),
+    });
     if (!response.ok || !response.body || !response.url.startsWith("https://"))
       throw new Error("Installer download failed.");
     await pipeline(response.body, createWriteStream(file, { mode: 0o600 }));
@@ -119,7 +129,7 @@ function createUpdateController({
         await showMessage({
           type: "warning",
           message: "Impossibile completare l'aggiornamento.",
-          detail: "Riprova quando è disponibile una connessione a Internet.",
+          detail: "Verifica la connessione a Internet e l'accesso a GitHub.",
         });
     } finally {
       busy = false;
@@ -129,4 +139,4 @@ function createUpdateController({
   return { check };
 }
 
-module.exports = { createUpdateController, downloadMacInstaller };
+module.exports = { createUpdateController, downloadMacInstaller, releasePage };

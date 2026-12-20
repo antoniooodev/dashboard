@@ -97,6 +97,27 @@ try {
     true,
     "The packaged updater must be initialized.",
   );
+  if (process.env.TEST_PRIVATE_UPDATE_FEED === "1") {
+    const verified = await application.evaluate(async () => {
+      const updater = process.mainModule.require(
+        `${process.resourcesPath}/runtime/node_modules/electron-updater`,
+      ).autoUpdater;
+      updater.allowPrerelease = true;
+      const result = await updater.checkForUpdates();
+      return Boolean(
+        result?.updateInfo?.assets?.some((asset) =>
+          asset.url.startsWith(
+            "https://api.github.com/repos/antoniooodev/dashboard/releases/assets/",
+          ),
+        ),
+      );
+    });
+    assert.ok(
+      verified,
+      "The private GitHub update feed must be readable with the scoped CI credential.",
+    );
+    console.log("PASS authenticated private GitHub update feed.");
+  }
   const origin = new URL(page.url()).origin;
   // The private listener must reject requests from an ordinary browser or client.
   assert.equal(

@@ -46,6 +46,9 @@ jobs:
         run: node tests/desktop-runtime.mjs
       - name: Verify native app and local persistence
         if: runner.os != 'Linux'
+        env:
+          TEST_PRIVATE_UPDATE_FEED: ${{ runner.os == 'macOS' && github.event_name == 'pull_request' && github.repository == 'antoniooodev/dashboard' && '1' || '' }}
+          GH_TOKEN: ${{ runner.os == 'macOS' && github.event_name == 'pull_request' && github.repository == 'antoniooodev/dashboard' && github.token || '' }}
         run: node tests/desktop.mjs
       - name: Install Linux package and verify native app with Chromium sandbox
         if: runner.os == 'Linux'
@@ -105,9 +108,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: gh release upload "$RELEASE_TAG" --clobber release-assets/*
-      - name: Publish update feed
-        env:
-          GH_TOKEN: ${{ secrets.DESKTOP_RELEASE_TOKEN }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
-        run: bash scripts/publish-desktop-release.sh "$RELEASE_TAG" release-assets "$GITHUB_SHA" "$PRERELEASE"

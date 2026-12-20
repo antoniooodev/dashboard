@@ -18,6 +18,7 @@ const path = require("node:path");
 const {
   createUpdateController,
   downloadMacInstaller,
+  releasePage,
 } = require("./updates.cjs");
 
 const setupUrl = "forma://setup/";
@@ -449,9 +450,13 @@ async function configureUpdates() {
   if (!app.isPackaged) return;
   try {
     await readFile(path.join(resource, "app-update.yml"));
+    Menu.getApplicationMenu().getMenuItemById("desktop-updates").enabled = true;
+    const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+    if (!token) return;
     const { autoUpdater } = require(
       path.join(resource, "runtime", "node_modules", "electron-updater"),
     );
+    autoUpdater.logger = null;
     autoUpdater.on("error", () => {
       if (!installingUpdate) return;
       installingUpdate = false;
@@ -467,6 +472,7 @@ async function configureUpdates() {
               downloadMacInstaller(
                 info,
                 path.join(app.getPath("userData"), "updates"),
+                token,
               ),
             openInstaller: async (installer) => {
               if (await shell.openPath(installer))
@@ -482,7 +488,6 @@ async function configureUpdates() {
         autoUpdater.quitAndInstall(false, true);
       },
     });
-    Menu.getApplicationMenu().getMenuItemById("desktop-updates").enabled = true;
     setTimeout(() => void updates.check(), 45_000).unref();
     setInterval(() => void updates.check(), 4 * 60 * 60 * 1000).unref();
   } catch {
@@ -537,13 +542,18 @@ app.whenReady().then(async () => {
           id: "desktop-updates",
           label: "Cerca aggiornamenti…",
           enabled: false,
-          click: () => {
-            if (updates) void updates.check(true);
-            else
-              void updateMessage({
-                message:
-                  "Gli aggiornamenti non sono disponibili per questa installazione.",
-              });
+          click: async () => {
+            if (updates) return updates.check(true);
+            const { response } = await updateMessage({
+              message:
+                "Accedi a GitHub per scaricare gli aggiornamenti di Forma.",
+              detail:
+                "Apri le release del repository privato. Per il download automatico, avvia Forma con una credenziale GitHub di sola lettura (GH_TOKEN).",
+              buttons: ["Apri release", "Annulla"],
+              defaultId: 0,
+              cancelId: 1,
+            });
+            if (response === 0) await shell.openExternal(releasePage);
           },
         },
         { type: "separator" },
