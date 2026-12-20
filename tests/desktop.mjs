@@ -89,6 +89,14 @@ try {
   const setup = await application.firstWindow();
   await setup.getByRole("button", { name: "Continua" }).click();
   let page = await dashboard();
+  assert.equal(
+    await application.evaluate(
+      ({ Menu }) =>
+        Menu.getApplicationMenu().getMenuItemById("desktop-updates").enabled,
+    ),
+    true,
+    "The packaged updater must be initialized.",
+  );
   const origin = new URL(page.url()).origin;
   // The private listener must reject requests from an ordinary browser or client.
   assert.equal(

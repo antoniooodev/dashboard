@@ -1,6 +1,12 @@
 name: Desktop packages
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -15,13 +21,26 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
       - name: Build native desktop installer
+        env:
+          FORMA_RELEASE_TAG: ${{ github.event.release.tag_name }}
+          CSC_LINK: ${{ github.event_name == 'release' && runner.os == 'macOS' && secrets.MAC_CSC_LINK || github.event_name == 'release' && runner.os == 'Windows' && secrets.WIN_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ github.event_name == 'release' && runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || github.event_name == 'release' && runner.os == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ github.event_name == 'release' && runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ github.event_name == 'release' && runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ github.event_name == 'release' && runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
         run: pnpm desktop:build
+      - name: Verify native update metadata
+        env:
+          FORMA_RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: node scripts/collect-desktop-release.mjs --native
       - name: Verify bundled runtime
         if: runner.os != 'Linux'
         run: node tests/desktop-runtime.mjs
@@ -40,6 +59,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: forma-desktop-${{ runner.os }}-${{ runner.arch }}
+          compression-level: 0
+          overwrite: true
           path: |
             output/desktop/*/*.dmg
             output/desktop/*/*.exe
@@ -47,4 +68,46 @@ jobs:
             output/desktop/*/*.deb
             output/desktop/*/*.zip
             output/desktop/*/*.tar.gz
+            output/desktop/*/*.blockmap
+            output/desktop/*/*.yml
+            !output/desktop/*/builder-*.yml
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'release'
+    needs: desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: desktop-release-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: forma-desktop-*
+          path: release-artifacts
+      - name: Verify release packages and update metadata
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: node scripts/collect-desktop-release.mjs "$RELEASE_TAG" release-artifacts release-assets
+      - name: Attach packages to source release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" --clobber release-assets/*
+      - name: Publish update feed
+        env:
+          GH_TOKEN: ${{ secrets.DESKTOP_RELEASE_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: bash scripts/publish-desktop-release.sh "$RELEASE_TAG" release-assets "$GITHUB_SHA" "$PRERELEASE"

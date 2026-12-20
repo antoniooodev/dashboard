@@ -15,6 +15,10 @@ const { randomBytes, createHash } = require("node:crypto");
 const { readFile, mkdir, writeFile } = require("node:fs/promises");
 const { createInterface } = require("node:readline");
 const path = require("node:path");
+const {
+  createUpdateController,
+  downloadMacInstaller,
+} = require("./updates.cjs");
 
 const setupUrl = "forma://setup/";
 const locked = app.requestSingleInstanceLock();
@@ -28,6 +32,8 @@ const resource = app.isPackaged
 const settingsPath = path.join(app.getPath("userData"), "connection.json");
 let window,
   backend,
+  updates,
+  installingUpdate = false,
   settings = { mode: "local", server: "", identity: "" },
   switching = false,
   quitting = false;
@@ -434,6 +440,55 @@ function fromSetup(event) {
     event.senderFrame === event.senderFrame.top,
   );
 }
+function updateMessage(options) {
+  return window && !window.isDestroyed()
+    ? dialog.showMessageBox(window, { title: "Forma", ...options })
+    : dialog.showMessageBox({ title: "Forma", ...options });
+}
+async function configureUpdates() {
+  if (!app.isPackaged) return;
+  try {
+    await readFile(path.join(resource, "app-update.yml"));
+    const { autoUpdater } = require(
+      path.join(resource, "runtime", "node_modules", "electron-updater"),
+    );
+    autoUpdater.on("error", () => {
+      if (!installingUpdate) return;
+      installingUpdate = false;
+      quitting = false;
+      void start(settings);
+    });
+    updates = createUpdateController({
+      updater: autoUpdater,
+      showMessage: updateMessage,
+      ...(process.platform === "darwin" && !require("./package.json").macSigned
+        ? {
+            downloadInstaller: (info) =>
+              downloadMacInstaller(
+                info,
+                path.join(app.getPath("userData"), "updates"),
+              ),
+            openInstaller: async (installer) => {
+              if (await shell.openPath(installer))
+                throw new Error("Unable to open the installer.");
+            },
+          }
+        : {}),
+      install: async () => {
+        if (switching || quitting) return;
+        installingUpdate = true;
+        quitting = true;
+        await stopBackend();
+        autoUpdater.quitAndInstall(false, true);
+      },
+    });
+    Menu.getApplicationMenu().getMenuItemById("desktop-updates").enabled = true;
+    setTimeout(() => void updates.check(), 45_000).unref();
+    setInterval(() => void updates.check(), 4 * 60 * 60 * 1000).unref();
+  } catch {
+    console.warn("Forma updates are unavailable for this package.");
+  }
+}
 app.whenReady().then(async () => {
   const assets = {
     "/": ["setup.html", "text/html"],
@@ -478,6 +533,19 @@ app.whenReady().then(async () => {
             if (!switching) void openSetup();
           },
         },
+        {
+          id: "desktop-updates",
+          label: "Cerca aggiornamenti…",
+          enabled: false,
+          click: () => {
+            if (updates) void updates.check(true);
+            else
+              void updateMessage({
+                message:
+                  "Gli aggiornamenti non sono disponibili per questa installazione.",
+              });
+          },
+        },
         { type: "separator" },
         { role: "quit", label: "Esci" },
       ],
@@ -515,6 +583,7 @@ app.whenReady().then(async () => {
   } catch {
     await openSetup();
   }
+  await configureUpdates();
 });
 app.on("second-instance", () => {
   if (window) {

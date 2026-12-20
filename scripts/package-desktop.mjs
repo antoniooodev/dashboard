@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { build, Platform, Arch } from "electron-builder";
+import semver from "semver";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL ??= "3";
@@ -63,6 +64,16 @@ for (const [platform, arch] of targets) {
 const meta = JSON.parse(
   await readFile(path.join(root, "package.json"), "utf8"),
 );
+const releaseTag = process.env.FORMA_RELEASE_TAG;
+if (releaseTag) {
+  const version = releaseTag.slice(1);
+  if (!releaseTag.startsWith("v") || semver.valid(version) !== version)
+    throw new Error(
+      "Release tags must use vMAJOR.MINOR.PATCH with an optional prerelease.",
+    );
+  meta.version = version;
+}
+const macSigned = Boolean(process.env.CSC_LINK || process.env.CSC_NAME);
 const output = path.join(root, "output", "desktop");
 await mkdir(output, { recursive: true });
 const stage = await mkdtemp(path.join(tmpdir(), "forma-desktop-build-"));
@@ -78,6 +89,7 @@ await writeFile(
     main: "main.cjs",
     author: "Forma",
     homepage: "https://github.com/antoniooodev/dashboard",
+    macSigned,
     private: true,
   }),
 );
@@ -266,7 +278,7 @@ for (const [platform, arch] of targets) {
     (values.run
       ? "dir"
       : platform === "darwin"
-        ? "dmg"
+        ? "dmg,zip"
         : platform === "win32"
           ? nativePlatform
             ? "nsis"
@@ -306,6 +318,7 @@ for (const [platform, arch] of targets) {
     appId: "com.forma.workspace",
     productName: "Forma",
     electronVersion: meta.devDependencies.electron,
+    ...(macSigned && platform === "darwin" ? { forceCodeSigning: true } : {}),
     directories: { app: appDir, output: destination },
     artifactName: `Forma-${meta.version}-${platform}-${arch}.\${ext}`,
     files: ["**/*", "!**/node_modules/**"],
@@ -330,13 +343,15 @@ for (const [platform, arch] of targets) {
         ? { enableEmbeddedAsarIntegrityValidation: true }
         : {}),
     },
-    publish: null,
+    publish: {
+      provider: "github",
+      owner: "antoniooodev",
+      repo: "forma-desktop-releases",
+    },
     mac: {
       icon: path.join(appDir, "icon.png"),
       category: "public.app-category.business",
-      ...(process.env.CSC_LINK || process.env.CSC_NAME
-        ? {}
-        : { identity: "-", notarize: false }),
+      ...(macSigned ? {} : { identity: "-", notarize: false }),
       extendInfo: {
         NSCameraUsageDescription:
           "Forma utilizza la fotocamera durante le riunioni.",
