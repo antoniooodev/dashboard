@@ -24,6 +24,15 @@ import semver from "semver";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL ??= "3";
+for (const name of [
+  "CSC_LINK",
+  "CSC_KEY_PASSWORD",
+  "APPLE_ID",
+  "APPLE_APP_SPECIFIC_PASSWORD",
+  "APPLE_TEAM_ID",
+]) {
+  if (process.env[name] === "") delete process.env[name];
+}
 const requireNext = createRequire(
   createRequire(import.meta.url).resolve("next/package.json"),
 );
