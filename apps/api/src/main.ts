@@ -5,6 +5,10 @@ import { json, urlencoded } from "express";
 import { providerLogoutPath } from "./oidc-logout.js";
 import type { Request, Response, NextFunction } from "express";
 import { IdentityController, local, origin } from "./identity.js";
+import {
+  desktopStandalone,
+  desktopRequestAllowed,
+} from "./desktop-standalone.js";
 import { DashboardController } from "./dashboard.js";
 import { ProjectsController } from "./projects.js";
 import { ProjectPlanningController } from "./project-planning.js";
@@ -156,6 +160,7 @@ class DashboardModule {}
 if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required.");
 if (
   !local &&
+  !desktopStandalone &&
   (!origin.startsWith("https://") ||
     !process.env.OIDC_CLIENT_ID ||
     !process.env.OIDC_ISSUER)
@@ -190,6 +195,10 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   );
   res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
   res.setHeader("X-Content-Type-Options", "nosniff");
+  if (!desktopRequestAllowed(req)) {
+    res.status(403).json({ message: "Desktop instance denied" });
+    return;
+  }
   const providerLogout =
     req.method === "POST" &&
     req.path === providerLogoutPath &&

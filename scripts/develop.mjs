@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { parseEnv } from "node:util";
 import { setTimeout as wait } from "node:timers/promises";
 
+const productionWeb = process.argv.includes("--production-web");
 const port = Number(process.env.PORT || 3100),
   apiPort = Number(process.env.API_PORT || 4311),
   chatPort = Number(process.env.CHAT_PORT || 4331),
@@ -77,7 +78,13 @@ async function usesThisDatabase() {
 }
 
 const occupied = await Promise.all(portNumbers.map(portInUse));
-if (occupied[0] && occupied[1] && occupied[3] && (await usesThisDatabase())) {
+if (
+  !productionWeb &&
+  occupied[0] &&
+  occupied[1] &&
+  occupied[3] &&
+  (await usesThisDatabase())
+) {
   const [webReady, apiReady] = await Promise.all([
     localApiReady(origin),
     localApiReady(apiOrigin),
@@ -206,13 +213,26 @@ function launch(args, environment = env, required = true) {
 }
 process.on("SIGINT", () => void stop());
 process.on("SIGTERM", () => void stop());
-const compiler = spawn(
-  process.execPath,
-  ["node_modules/typescript/bin/tsc", "-p", "apps/api"],
-  { env, stdio: "inherit" },
-);
-const code = await new Promise((resolve) => compiler.once("exit", resolve));
-if (code !== 0) await stop(1);
+async function compile(args, environment) {
+  const child = spawn(process.execPath, args, {
+    env: environment,
+    stdio: "inherit",
+  });
+  children.push(child);
+  const code = await new Promise((resolve) => {
+    child.once("exit", resolve);
+    child.once("error", () => resolve(1));
+  });
+  if (code !== 0) await stop(1);
+}
+await compile(["node_modules/typescript/bin/tsc", "-p", "apps/api"], env);
+const webEnv = productionWeb ? { ...env, NODE_ENV: "production" } : env;
+if (productionWeb) {
+  await compile(
+    ["node_modules/next/dist/bin/next", "build", "apps/web", "--webpack"],
+    webEnv,
+  );
+}
 launch(["apps/api/dist/main.js"], {
   ...env,
   ...attachmentSettings,
@@ -261,16 +281,19 @@ if (!ready) {
   console.error("Core API failed readiness.");
   await stop(1);
 }
-launch([
-  "node_modules/next/dist/bin/next",
-  "dev",
-  "apps/web",
-  "--webpack",
-  "-H",
-  "127.0.0.1",
-  "-p",
-  String(port),
-]);
+launch(
+  [
+    "node_modules/next/dist/bin/next",
+    productionWeb ? "start" : "dev",
+    "apps/web",
+    ...(productionWeb ? [] : ["--webpack"]),
+    "-H",
+    "127.0.0.1",
+    "-p",
+    String(port),
+  ],
+  webEnv,
+);
 for (let attempt = 0; attempt < 100 && !stopping; attempt++) {
   if (await localApiReady(origin)) {
     console.log("Dashboard: " + origin);

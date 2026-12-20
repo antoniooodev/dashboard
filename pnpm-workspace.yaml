@@ -1,4 +1,16 @@
 allowBuilds:
   '@embedded-postgres/darwin-arm64': false
+  '@embedded-postgres/darwin-x64': false
+  '@embedded-postgres/linux-arm64': false
   '@embedded-postgres/linux-x64': false
+  '@embedded-postgres/windows-x64': false
+  electron: true
+  electron-winstaller: false
   esbuild: false
+overrides:
+  'app-builder-lib>tar': 8.1.9
+  '@electron/rebuild>node-gyp': 13.2.0
+  'app-builder-lib>minimatch': 11.0.13
+  '@electron/universal>minimatch': 11.0.13
+  'app-builder-lib>semver': 7.8.6
+  'electron-updater>semver': 7.8.6

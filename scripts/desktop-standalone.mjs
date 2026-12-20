@@ -1,0 +1,396 @@
+import { spawn, execFile } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile, access } from "node:fs/promises";
+import { createServer } from "node:net";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+import { setTimeout as wait } from "node:timers/promises";
+import EmbeddedPostgres from "embedded-postgres";
+
+const exec = promisify(execFile);
+const directory = path.resolve(process.argv[2] ?? "");
+const key = process.env.FORMA_DESKTOP_KEY;
+const apiPort = 55391;
+if (!process.argv[2] || !/^[a-f0-9]{64}$/.test(key ?? ""))
+  throw new Error("Launch the local workspace from the Forma desktop app.");
+if (process.platform !== "win32") process.umask(0o077);
+await mkdir(directory, { recursive: true, mode: 0o700 });
+
+const settingsPath = path.join(directory, "database.json");
+let settings;
+try {
+  settings = JSON.parse(await readFile(settingsPath, "utf8"));
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+  settings = {
+    admin: randomBytes(32).toString("hex"),
+    runtime: randomBytes(32).toString("hex"),
+    account: randomUUID(),
+    workspace: randomUUID(),
+    startDate: new Date().toISOString().slice(0, 10),
+  };
+  await writeFile(settingsPath, JSON.stringify(settings), {
+    flag: "wx",
+    mode: 0o600,
+  });
+}
+if (
+  ![settings.admin, settings.runtime].every((value) =>
+    /^[a-f0-9]{64}$/.test(value),
+  )
+)
+  throw new Error("The local database configuration is invalid.");
+
+async function availablePort(port = 0) {
+  const server = createServer();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", resolve);
+  });
+  const selected = server.address().port;
+  await new Promise((resolve) => server.close(resolve));
+  return selected;
+}
+await availablePort(apiPort);
+let postgresPort, webPort;
+do {
+  postgresPort = await availablePort();
+} while (postgresPort === apiPort);
+do {
+  webPort = await availablePort();
+} while (webPort === apiPort || webPort === postgresPort);
+const origin = `http://127.0.0.1:${webPort}`;
+const apiOrigin = `http://127.0.0.1:${apiPort}`;
+const data = path.join(directory, "postgres");
+let databaseDiagnostics = [];
+const cluster = new EmbeddedPostgres({
+  databaseDir: data,
+  port: postgresPort,
+  user: "desktop_owner",
+  password: settings.admin,
+  authMethod: "scram-sha-256",
+  persistent: true,
+  autoRehydrateSymlinks: false,
+  postgresFlags: [
+    "-h",
+    "127.0.0.1",
+    ...(process.platform !== "win32" ? ["-k", ""] : []),
+  ],
+  onLog(message) {
+    const lines = message
+      .split(/\r?\n/)
+      .filter((line) => /\b(FATAL|PANIC|ERROR|HINT):/.test(line));
+    databaseDiagnostics = [...databaseDiagnostics, ...lines].slice(-4);
+  },
+});
+const ownerUrl = `postgresql://desktop_owner:${settings.admin}@127.0.0.1:${postgresPort}/postgres`;
+const runtimeUrl = `postgresql://dashboard_runtime:${settings.runtime}@127.0.0.1:${postgresPort}/postgres`;
+const env = {
+  ...process.env,
+  NODE_ENV: "production",
+  NEXT_TELEMETRY_DISABLED: "1",
+};
+const children = [];
+let stopping = false,
+  started = false,
+  shutdown,
+  databaseStarted = false;
+const pgLog = path.join(directory, "postgres-startup.log");
+const windows = process.platform === "win32";
+const binaries = createRequire(
+  createRequire(import.meta.url).resolve("embedded-postgres"),
+);
+let pgCtl;
+function control(args, timeout = 40_000) {
+  return new Promise((resolve, reject) => {
+    // The background postmaster can inherit pipes from pg_ctl on Windows.
+    // Wait for pg_ctl itself to exit; PostgreSQL logs to pgLog independently.
+    const child = spawn(pgCtl, ["-D", data, ...args], {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    const operation = args.at(-1);
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`PostgreSQL ${operation} timed out.`));
+    }, timeout);
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once("exit", (code, signal) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else
+        reject(
+          new Error(`PostgreSQL ${operation} exited (${code ?? signal}).`),
+        );
+    });
+  });
+}
+async function startDatabase() {
+  console.log("FORMA_STAGE Starting local PostgreSQL");
+  const platform = windows ? "windows" : process.platform;
+  ({ pg_ctl: pgCtl } = await import(
+    pathToFileURL(
+      binaries.resolve(`@embedded-postgres/${platform}-${process.arch}`),
+    ).href
+  ));
+  // Recover a private cluster left running after an interrupted desktop process.
+  const active = await control(["status"]).then(
+    () => true,
+    () => false,
+  );
+  if (active) {
+    databaseStarted = true;
+    await stopDatabase();
+  }
+  // pg_ctl uses a restricted process token on Windows and provides a graceful
+  // database shutdown and readiness check on every supported operating system.
+  const options = `-h 127.0.0.1 -p ${postgresPort}` + (windows ? "" : " -k ''");
+  try {
+    await control(
+      ["-l", pgLog, "-w", "-t", "90", "-o", options, "start"],
+      100_000,
+    );
+    databaseStarted = true;
+  } catch (error) {
+    databaseStarted = await control(["status"]).then(
+      () => true,
+      () => false,
+    );
+    throw error;
+  }
+  console.log("FORMA_STAGE Local PostgreSQL is ready");
+}
+async function stopDatabase() {
+  if (!databaseStarted) return;
+  await control(["-w", "-t", "30", "-m", "fast", "stop"]);
+  databaseStarted = false;
+}
+function requestStop(code = 0) {
+  if (stopping) return;
+  stopping = true;
+  process.exitCode = code;
+  if (started) void stop();
+}
+async function stop() {
+  if (shutdown) return shutdown;
+  shutdown = (async () => {
+    await Promise.all(
+      children.map(async (child) => {
+        if (child.exitCode !== null || child.signalCode !== null) return;
+        const exited = new Promise((resolve) => child.once("exit", resolve));
+        child.kill();
+        await exited;
+      }),
+    );
+    await stopDatabase();
+    if (process.connected) process.disconnect();
+  })();
+  return shutdown;
+}
+process.on("message", (message) => {
+  if (message?.type === "stop") requestStop();
+});
+process.on("disconnect", () => requestStop());
+process.on("SIGINT", () => requestStop());
+process.on("SIGTERM", () => requestStop());
+
+function launch(args, childEnv) {
+  const child = spawn(process.execPath, args, {
+    env: childEnv,
+    stdio: "inherit",
+  });
+  children.push(child);
+  child.once("error", () => requestStop(1));
+  child.once("exit", () => {
+    if (!stopping) requestStop(1);
+  });
+}
+async function request(base, endpoint, options = {}) {
+  return fetch(base + endpoint, {
+    ...options,
+    headers: { "x-forma-desktop-key": key, ...options.headers },
+    signal: AbortSignal.timeout(2000),
+    redirect: "error",
+  });
+}
+async function ready(base, endpoint) {
+  for (let attempt = 0; attempt < 120 && !stopping; attempt++) {
+    try {
+      const response = await request(base, endpoint);
+      if (response.ok) return;
+    } catch {
+      /* Wait for the process to start. */
+    }
+    await wait(250);
+  }
+  throw new Error("A local application service failed readiness.");
+}
+
+try {
+  if (windows) {
+    // PostgreSQL's restricted token needs the actual user's SID, including on elevated Windows runners.
+    const { stdout } = await exec(
+      "whoami.exe",
+      ["/user", "/fo", "csv", "/nh"],
+      { windowsHide: true },
+    );
+    const sid = stdout.match(/S-\d-\d+(?:-\d+)+/)?.[0];
+    if (!sid) throw new Error("Cannot resolve the Windows account SID.");
+    await exec("icacls.exe", [directory, "/grant", `*${sid}:(OI)(CI)F`, "/Q"], {
+      windowsHide: true,
+    });
+  }
+  if (
+    !(await access(path.join(data, "PG_VERSION")).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    console.log("FORMA_STAGE Initializing local PostgreSQL");
+    await cluster.initialise();
+  }
+  await startDatabase();
+  const db = cluster.getPgClient("postgres", "127.0.0.1");
+  await db.connect();
+  try {
+    const result = await db.query(
+      "SELECT 1 FROM pg_roles WHERE rolname='dashboard_runtime'",
+    );
+    if (!result.rowCount)
+      await db.query(
+        `CREATE ROLE dashboard_runtime LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${settings.runtime}'`,
+      );
+  } finally {
+    await db.end();
+  }
+  console.log("FORMA_STAGE Applying local database migrations");
+  await exec(process.execPath, ["scripts/migrate-release.mjs"], {
+    env: { ...env, MIGRATIONS_DATABASE_URL: ownerUrl },
+  });
+  const owner = cluster.getPgClient("postgres", "127.0.0.1");
+  await owner.connect();
+  try {
+    await owner.query("BEGIN");
+    await owner.query(
+      "INSERT INTO identities(id,issuer,subject,name) VALUES($1::uuid,'forma-desktop',$1::uuid::text,'Profilo locale') ON CONFLICT(id) DO NOTHING",
+      [settings.account],
+    );
+    const workspace = await owner.query(
+      "INSERT INTO workspaces(id,name) VALUES($1,'Workspace locale') ON CONFLICT(id) DO NOTHING RETURNING id",
+      [settings.workspace],
+    );
+    if (workspace.rowCount) {
+      await owner.query(
+        "INSERT INTO memberships(workspace_id,user_id,may_create_projects) VALUES($1,$2,true)",
+        [settings.workspace, settings.account],
+      );
+      await owner.query(
+        "INSERT INTO workspace_modules(workspace_id,module) SELECT $1,module FROM unnest(ARRAY['projects','tasks','calendar','notes','finance']) AS module",
+        [settings.workspace],
+      );
+      await owner.query(
+        "INSERT INTO workspace_calendar_publishers(workspace_id,user_id) VALUES($1,$2)",
+        [settings.workspace, settings.account],
+      );
+      await owner.query(
+        "INSERT INTO workspace_member_directory_readers(workspace_id,user_id) VALUES($1,$2)",
+        [settings.workspace, settings.account],
+      );
+    }
+    await owner.query("COMMIT");
+  } catch (error) {
+    await owner.query("ROLLBACK");
+    throw error;
+  } finally {
+    await owner.end();
+  }
+  if (stopping) {
+    await stop();
+  } else {
+    launch(["apps/api/dist/main.js"], {
+      ...env,
+      DATABASE_URL: runtimeUrl,
+      PUBLIC_ORIGIN: origin,
+      API_PORT: String(apiPort),
+      DASHBOARD_STANDALONE: "1",
+      FORMA_DESKTOP_ACCOUNT: settings.account,
+    });
+    await ready(apiOrigin, "/internal/health/ready");
+    launch(
+      [
+        "node_modules/next/dist/bin/next",
+        "start",
+        "apps/web",
+        "-H",
+        "127.0.0.1",
+        "-p",
+        String(webPort),
+      ],
+      {
+        ...env,
+        FORMA_DESKTOP_KEY: undefined,
+        PUBLIC_ORIGIN: origin,
+        CORE_API_ORIGIN: apiOrigin,
+      },
+    );
+    await ready(origin, "/api/v1/auth/mode");
+    const seeded = path.join(directory, "starter-project-created");
+    if (
+      !(await access(seeded).then(
+        () => true,
+        () => false,
+      ))
+    ) {
+      const login = await request(origin, "/api/v1/auth/local", {
+        method: "POST",
+        headers: { Origin: origin },
+      });
+      const token = login.headers
+        .get("set-cookie")
+        ?.match(/forma_session=([a-f0-9]{64})/)?.[1];
+      if (login.status !== 201 || !token)
+        throw new Error("Local account sign-in failed.");
+      await exec(
+        process.execPath,
+        [
+          "scripts/staging-seed-project.mjs",
+          "--origin",
+          origin,
+          "--workspace",
+          settings.workspace,
+          "--start-date",
+          settings.startDate,
+        ],
+        { env: { ...env, FORMA_STAGING_SESSION: token } },
+      );
+      await writeFile(seeded, "1\n", { flag: "wx", mode: 0o600 });
+    }
+    started = true;
+    if (stopping) await stop();
+    else console.log("FORMA_READY " + origin);
+  }
+} catch (error) {
+  const pgDetails = await readFile(pgLog, "utf8").then(
+    (value) =>
+      value
+        .split(/\r?\n/)
+        .filter((line) => /\b(FATAL|PANIC|ERROR|HINT):/.test(line))
+        .slice(-4)
+        .join(" "),
+    () => databaseDiagnostics.join(" "),
+  );
+  let message = `${error?.message ?? "Database service exited before readiness."} ${pgDetails}`;
+  for (const secret of [settings.admin, settings.runtime, key])
+    message = message.replaceAll(secret, "[redacted]");
+  console.error(
+    "FORMA_ERROR " + message.replaceAll(/\s+/g, " ").slice(0, 1500),
+  );
+  process.exitCode = 1;
+  stopping = true;
+  await stop().catch(() => {});
+}

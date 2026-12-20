@@ -12,7 +12,7 @@ import { startLocalDatabase } from "../scripts/local-database.mjs";
 
 test("ADM-04 / AUTH-08 · departments are delegated, revisioned and tenant-scoped", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "forma-departments-"));
-  const origin = "http://127.0.0.1:25881";
+  const origin = "http://127.0.0.1:25915";
   let cluster, child, owner, runtime;
   t.after(async () => {
     if (child?.exitCode === null && child.signalCode === null) {
@@ -24,7 +24,7 @@ test("ADM-04 / AUTH-08 · departments are delegated, revisioned and tenant-scope
     await cluster?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  cluster = await startLocalDatabase(directory, 25880);
+  cluster = await startLocalDatabase(directory, 25914);
   const keys = JSON.parse(
     await readFile(join(directory, "database.json"), "utf8"),
   );
@@ -40,7 +40,7 @@ test("ADM-04 / AUTH-08 · departments are delegated, revisioned and tenant-scope
       DATABASE_URL: cluster.url,
       NODE_ENV: "test",
       DASHBOARD_LOCAL: "1",
-      API_PORT: "25881",
+      API_PORT: "25915",
       PUBLIC_ORIGIN: origin,
     },
     stdio: ["ignore", "ignore", "inherit"],
