@@ -355,7 +355,8 @@ for (const [platform, arch] of targets) {
     publish: {
       provider: "github",
       owner: "antoniooodev",
-      repo: "forma-desktop-releases",
+      repo: "dashboard",
+      private: true,
     },
     mac: {
       icon: path.join(appDir, "icon.png"),

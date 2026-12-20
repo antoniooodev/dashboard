@@ -67,6 +67,9 @@ test("The macOS disk image download verifies size and SHA-512 before opening", a
   const directory = await mkdtemp(join(tmpdir(), "forma-update-test-"));
   const fixture = Buffer.from("synthetic installer");
   const name = `Forma-0.2.1-darwin-${process.arch}.dmg`;
+  const assetUrl =
+    "https://api.github.com/repos/antoniooodev/dashboard/releases/assets/12345";
+  const token = "synthetic-read-only-token";
   const info = {
     version: "0.2.1",
     files: [
@@ -76,6 +79,7 @@ test("The macOS disk image download verifies size and SHA-512 before opening", a
         sha512: createHash("sha512").update(fixture).digest("base64"),
       },
     ],
+    assets: [{ name, size: fixture.length, url: assetUrl }],
   };
   const response = (bytes) => ({
     ok: true,
@@ -84,22 +88,42 @@ test("The macOS disk image download verifies size and SHA-512 before opening", a
   });
   try {
     await assert.rejects(
-      downloadMacInstaller(info, directory, async () =>
+      downloadMacInstaller(info, directory, token, async () =>
         response(Buffer.alloc(fixture.length)),
       ),
       /does not match/,
     );
     assert.deepEqual(await readdir(directory), []);
-    const file = await downloadMacInstaller(info, directory, async (url) => {
-      assert.equal(
-        url,
-        `https://github.com/antoniooodev/forma-desktop-releases/releases/download/v0.2.1/${name}`,
-      );
-      return response(fixture);
-    });
+    await assert.rejects(
+      downloadMacInstaller(
+        {
+          ...info,
+          assets: [
+            { name, size: fixture.length, url: "https://example.com/asset" },
+          ],
+        },
+        directory,
+        token,
+        async () => {
+          throw new Error("Unexpected request");
+        },
+      ),
+      /Invalid private release asset/,
+    );
+    const file = await downloadMacInstaller(
+      info,
+      directory,
+      token,
+      async (url, options) => {
+        assert.equal(url, assetUrl);
+        assert.equal(options.headers.Authorization, `Bearer ${token}`);
+        assert.equal(options.headers.Accept, "application/octet-stream");
+        return response(fixture);
+      },
+    );
     assert.deepEqual(await readFile(file), fixture);
     assert.equal(
-      await downloadMacInstaller(info, directory, async () => {
+      await downloadMacInstaller(info, directory, token, async () => {
         throw new Error("Unexpected download");
       }),
       file,
