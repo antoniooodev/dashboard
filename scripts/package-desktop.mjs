@@ -21,6 +21,7 @@ import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { build, Platform, Arch } from "electron-builder";
 import semver from "semver";
+import { createDesktopIcon } from "./desktop-icon.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL ??= "3";
@@ -33,10 +34,6 @@ for (const name of [
 ]) {
   if (process.env[name] === "") delete process.env[name];
 }
-const requireNext = createRequire(
-  createRequire(import.meta.url).resolve("next/package.json"),
-);
-const sharp = requireNext("sharp");
 const { values } = parseArgs({
   options: {
     platform: { type: "string" },
@@ -109,11 +106,7 @@ for (const name of ["tokens", "base", "components"])
   );
 const mark = path.join(root, "apps/web/app/icon.svg");
 await cp(mark, path.join(appDir, "icon.svg"));
-await sharp(mark)
-  .resize(384, 384)
-  .extend({ top: 64, bottom: 64, left: 64, right: 64, background: "#ffffff" })
-  .png()
-  .toFile(path.join(appDir, "icon.png"));
+await writeFile(path.join(appDir, "icon.png"), await createDesktopIcon(mark));
 await cp(
   path.join(
     root,
