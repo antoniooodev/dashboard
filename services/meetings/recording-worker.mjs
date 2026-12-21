@@ -159,6 +159,8 @@ async function processRecording(db, job) {
       room,
       new EncodedFileOutput({
         fileType: EncodedFileType.MP4,
+        // The retention worker owns only the MP4 object.
+        disableManifest: true,
         filepath: Key,
         output: {
           case: "s3",
