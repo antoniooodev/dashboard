@@ -10,16 +10,18 @@ map $http_x_forwarded_for $forma_client_address {
     ~(?:^|,)\s*(?<forma_last_ip>[0-9A-Fa-f:.]+)\s*$ $forma_last_ip;
 }
 
+# Override the image's inherited access log in each server to exclude query credentials.
 log_format staging '$remote_addr $request_method $uri $status';
-access_log /var/log/nginx/access.log staging;
 
 server {
+    access_log /var/log/nginx/access.log staging;
     listen 8080 default_server;
     server_name _;
     return 404;
 }
 
 server {
+    access_log /var/log/nginx/access.log staging;
     listen 8080;
     server_name ${PUBLIC_HOST};
     server_tokens off;
