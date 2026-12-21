@@ -54,6 +54,7 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
         const { roomName, fileOutputs } = JSON.parse(incoming);
         egressRoom = roomName;
         egressFile = fileOutputs[0].filepath;
+        manifestDisabled = fileOutputs[0].disableManifest;
         recordingStatus = "EGRESS_ACTIVE";
       } else if (path.endsWith("/StopEgress")) {
         recordingStatus = "EGRESS_COMPLETE";
@@ -77,6 +78,7 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
     });
   });
   let objectDeleted = false;
+  let manifestDisabled;
   let recordingStatus = "",
     egressRoom = "",
     egressFile = "";
@@ -420,7 +422,7 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
       [mediaId, workspace, created.id, host.id, hostSession],
     );
     await t.test(
-      "MEET-06/07/09 · scoped chat, minutes, guest links and encrypted room mode",
+      "MEET-06–09 · scoped chat, minutes, guest links, recording and encrypted room mode",
       async () => {
         const message = path + "/messages/" + randomUUID();
         await result(send(path + "/messages", guest), 404);
@@ -678,6 +680,11 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
           assert.fail("Meeting recording transition did not complete");
         }
         await waitForRecording(({ state }) => state === "recording");
+        assert.equal(
+          manifestDisabled,
+          true,
+          "MEET-08 must not leave an Egress manifest outside recording retention",
+        );
         assert.ok(
           egressFile.startsWith(
             workspace + "/meeting-recordings/" + created.id + "/",
