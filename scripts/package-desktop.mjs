@@ -84,7 +84,7 @@ const output = path.join(root, "output", "desktop");
 await mkdir(output, { recursive: true });
 const stage = await mkdtemp(path.join(tmpdir(), "forma-desktop-build-"));
 const appDir = path.join(stage, "app");
-await cp(path.join(root, "apps/desktop"), appDir, { recursive: true });
+await cp(path.join(root, "desktop"), appDir, { recursive: true });
 await writeFile(
   path.join(appDir, "package.json"),
   JSON.stringify({
@@ -101,16 +101,16 @@ await writeFile(
 );
 for (const name of ["tokens", "base", "components"])
   await cp(
-    path.join(root, `apps/web/app/styles/${name}.css`),
+    path.join(root, `frontend/app/styles/${name}.css`),
     path.join(appDir, `${name}.css`),
   );
-const mark = path.join(root, "apps/web/app/icon.svg");
+const mark = path.join(root, "frontend/app/icon.svg");
 await cp(mark, path.join(appDir, "icon.svg"));
 await writeFile(path.join(appDir, "icon.png"), await createDesktopIcon(mark));
 await cp(
   path.join(
     root,
-    "node_modules/@fontsource-variable/host-grotesk/files/host-grotesk-latin-wght-normal.woff2",
+    "frontend/node_modules/@fontsource-variable/host-grotesk/files/host-grotesk-latin-wght-normal.woff2",
   ),
   path.join(appDir, "host-grotesk.woff2"),
 );
@@ -202,21 +202,30 @@ for (const [platform, arch] of targets) {
   const runtime = path.join(stage, `runtime-${platform}-${arch}`);
   await mkdir(runtime, { recursive: true });
   await packageNode(runtime, platform, arch);
-  for (const name of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"])
-    await cp(path.join(root, name), path.join(runtime, name));
-  run(
-    "pnpm",
-    [
-      "install",
-      "--prod",
-      "--frozen-lockfile",
-      "--ignore-scripts",
-      "--node-linker=hoisted",
-      `--os=${platform}`,
-      `--cpu=${arch}`,
-    ],
-    { cwd: runtime },
-  );
+  const packages = [".", "backend", "frontend"];
+  for (const directory of packages) {
+    const target = path.join(runtime, directory);
+    await mkdir(target, { recursive: true });
+    for (const name of [
+      "package.json",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+    ])
+      await cp(path.join(root, directory, name), path.join(target, name));
+    run(
+      "pnpm",
+      [
+        "install",
+        "--prod",
+        "--frozen-lockfile",
+        "--ignore-scripts",
+        "--node-linker=hoisted",
+        `--os=${platform}`,
+        `--cpu=${arch}`,
+      ],
+      { cwd: target },
+    );
+  }
   // Package a real platform-specific PostgreSQL distribution. Preserve the
   // upstream symlink manifest in archives whose operating system supports it.
   const binary = path.join(
@@ -254,18 +263,19 @@ for (const [platform, arch] of targets) {
     );
     await access(target);
   }
-  await rm(path.join(runtime, "node_modules/.bin"), {
-    recursive: true,
-    force: true,
-  });
+  for (const directory of packages)
+    await rm(path.join(runtime, directory, "node_modules/.bin"), {
+      recursive: true,
+      force: true,
+    });
   for (const name of [
-    "apps/api/dist",
-    "apps/api/migrations",
-    "apps/web/.next",
-    "apps/web/public",
-    "apps/web/next.config.mjs",
+    "backend/dist",
+    "backend/migrations",
+    "frontend/.next",
+    "frontend/public",
+    "frontend/next.config.mjs",
     "scripts/desktop-standalone.mjs",
-    "scripts/migrate-release.mjs",
+    "backend/scripts/migrate-release.mjs",
     "scripts/staging-seed-project.mjs",
   ]) {
     await mkdir(path.dirname(path.join(runtime, name)), { recursive: true });

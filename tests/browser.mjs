@@ -6,7 +6,7 @@ import { join } from "node:path";
 import pg from "pg";
 import { chromium, firefox, webkit } from "playwright";
 import AxeBuilder from "@axe-core/playwright";
-import { syntheticPdf } from "./helpers/synthetic-pdf.mjs";
+import { syntheticPdf } from "../backend/tests/helpers/synthetic-pdf.mjs";
 import { accountItem } from "./helpers/account-menu.mjs";
 import { verifyPlatformWorkspaceBrowser } from "./helpers/platform-workspaces-browser.mjs";
 import { verifyExpenseClaimsBrowser } from "./helpers/expense-claims-browser.mjs";

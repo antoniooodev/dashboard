@@ -49,9 +49,9 @@ CREATE ROLE dashboard_runtime LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '$runtime';
 CREATE ROLE dashboard_chat_runtime LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '$chat';
 SQL
 for attempt in 1 2; do
-  docker run --rm --network "$network" --env-file "$settings/migrate.env" "$image" node scripts/migrate-release.mjs
+  docker run --rm --network "$network" --env-file "$settings/migrate.env" "$image" node backend/scripts/migrate-release.mjs
 done
-docker exec -i "$database" psql -v ON_ERROR_STOP=1 -U release_owner -d forma < scripts/release-chat-grants.sql
+docker exec -i "$database" psql -v ON_ERROR_STOP=1 -U release_owner -d forma < backend/scripts/release-chat-grants.sql
 docker run -d --rm --name "$app" --network "$network" --network-alias application --network-alias identity --env-file "$settings/app.env" "$image" >/dev/null
 
 docker exec -i "$app" node --input-type=module <<'JS'

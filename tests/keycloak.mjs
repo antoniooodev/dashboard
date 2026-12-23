@@ -11,9 +11,9 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import pg from "pg";
 import { Secret, TOTP } from "otpauth";
-import { startLocalDatabase } from "../scripts/local-database.mjs";
-import { deliverInvitationMail } from "../scripts/invitation-mail.mjs";
-import { smtpSink } from "./helpers/smtp-sink.mjs";
+import { startLocalDatabase } from "../backend/scripts/local-database.mjs";
+import { deliverInvitationMail } from "../backend/scripts/invitation-mail.mjs";
+import { smtpSink } from "../backend/tests/helpers/smtp-sink.mjs";
 import {
   openRecoveryEmail,
   verifyRecoveryEmailInBrowser,
@@ -961,7 +961,7 @@ try {
   cluster = await startLocalDatabase(join(root, "db"), 54445);
   db = new pg.Client({ connectionString: cluster.url });
   await db.connect();
-  const api = launch(process.execPath, ["apps/api/dist/main.js"], {
+  const api = launch(process.execPath, ["backend/dist/main.js"], {
     NODE_ENV: "test",
     DASHBOARD_LOCAL: "0",
     PUBLIC_ORIGIN: origin,
@@ -989,9 +989,9 @@ try {
     ? launch(
         process.execPath,
         [
-          "node_modules/next/dist/bin/next",
+          "frontend/node_modules/next/dist/bin/next",
           "start",
-          "apps/web",
+          "frontend",
           "--hostname",
           "127.0.0.1",
           "--port",

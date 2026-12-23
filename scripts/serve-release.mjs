@@ -51,7 +51,7 @@ if (chatEnabled && !env.CHAT_DATABASE_URL) {
 
 // Next.js rewrites are fixed at build time. Refuse mismatched routes.
 const manifest = JSON.parse(
-  await readFile("apps/web/.next/routes-manifest.json", "utf8"),
+  await readFile("frontend/.next/routes-manifest.json", "utf8"),
 );
 const rewrites = Array.isArray(manifest.rewrites)
   ? manifest.rewrites
@@ -119,8 +119,9 @@ function stop(code) {
   }, 8000);
   timer.unref();
 }
-function launch(name, args, environment) {
+function launch(name, args, environment, cwd) {
   const child = spawn(process.execPath, args, {
+    cwd,
     env: environment,
     stdio: "inherit",
   });
@@ -159,9 +160,9 @@ for (const name of Object.keys(apiEnv)) {
   if (name !== "DATABASE_URL" && name.endsWith("_DATABASE_URL"))
     delete apiEnv[name];
 }
-launch("Core", ["apps/api/dist/main.js"], apiEnv);
+launch("Core", ["backend/dist/main.js"], apiEnv);
 if (chatEnabled) {
-  launch("Chat", ["services/chat/server.mjs"], {
+  launch("Chat", ["backend/services/chat/server.mjs"], {
     PATH: env.PATH,
     NODE_ENV: "production",
     PUBLIC_ORIGIN: origin.origin,
@@ -181,13 +182,13 @@ if (!stopping && readiness.every(Boolean)) {
     [
       "node_modules/next/dist/bin/next",
       "start",
-      "apps/web",
       "-H",
       host,
       "-p",
       String(port),
     ],
     webEnv,
+    "frontend",
   );
 } else if (!stopping) {
   console.error("Release services failed readiness.");

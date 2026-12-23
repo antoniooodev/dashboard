@@ -186,7 +186,8 @@ for (const key of [
   if (value) attachmentSettings[key] = value;
   delete env[key];
 }
-const { startLocalDatabase } = await import("./local-database.mjs");
+const { startLocalDatabase } =
+  await import("../backend/scripts/local-database.mjs");
 const db = await startLocalDatabase(databaseDirectory, postgresPort, {
   enableMeetingFixtures,
   enableChat: true,
@@ -200,8 +201,9 @@ async function stop(code = 0) {
   await db.stop();
   process.exit(code);
 }
-function launch(args, environment = env, required = true) {
+function launch(args, environment = env, required = true, cwd = undefined) {
   const child = spawn(process.execPath, args, {
+    cwd,
     env: environment,
     stdio: "inherit",
   });
@@ -213,8 +215,9 @@ function launch(args, environment = env, required = true) {
 }
 process.on("SIGINT", () => void stop());
 process.on("SIGTERM", () => void stop());
-async function compile(args, environment) {
+async function compile(args, environment, cwd) {
   const child = spawn(process.execPath, args, {
+    cwd,
     env: environment,
     stdio: "inherit",
   });
@@ -225,15 +228,19 @@ async function compile(args, environment) {
   });
   if (code !== 0) await stop(1);
 }
-await compile(["node_modules/typescript/bin/tsc", "-p", "apps/api"], env);
+await compile(
+  ["backend/node_modules/typescript/bin/tsc", "-p", "backend"],
+  env,
+);
 const webEnv = productionWeb ? { ...env, NODE_ENV: "production" } : env;
 if (productionWeb) {
   await compile(
-    ["node_modules/next/dist/bin/next", "build", "apps/web", "--webpack"],
+    ["node_modules/next/dist/bin/next", "build", "--webpack"],
     webEnv,
+    "frontend",
   );
 }
-launch(["apps/api/dist/main.js"], {
+launch(["backend/dist/main.js"], {
   ...env,
   ...attachmentSettings,
   ...meetingSettings,
@@ -246,7 +253,7 @@ launch(["apps/api/dist/main.js"], {
   DATABASE_URL: db.url,
 });
 launch(
-  ["services/chat/server.mjs"],
+  ["backend/services/chat/server.mjs"],
   {
     PATH: process.env.PATH,
     NODE_ENV: "development",
@@ -259,7 +266,7 @@ launch(
 );
 if (enableMeetingFixtures) {
   launch(
-    ["services/meetings/worker.mjs"],
+    ["backend/services/meetings/worker.mjs"],
     {
       ...env,
       ...meetingSettings,
@@ -281,11 +288,11 @@ if (!ready) {
   console.error("Core API failed readiness.");
   await stop(1);
 }
+// Next.js resolves its packages and the meeting blur assets from its own folder.
 launch(
   [
     "node_modules/next/dist/bin/next",
     productionWeb ? "start" : "dev",
-    "apps/web",
     ...(productionWeb ? [] : ["--webpack"]),
     "-H",
     "127.0.0.1",
@@ -293,6 +300,8 @@ launch(
     String(port),
   ],
   webEnv,
+  true,
+  "frontend",
 );
 for (let attempt = 0; attempt < 100 && !stopping; attempt++) {
   if (await localApiReady(origin)) {

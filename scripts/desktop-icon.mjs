@@ -1,7 +1,9 @@
 import { createRequire } from "node:module";
 
 const requireNext = createRequire(
-  createRequire(import.meta.url).resolve("next/package.json"),
+  createRequire(new URL("../frontend/package.json", import.meta.url)).resolve(
+    "next/package.json",
+  ),
 );
 const sharp = requireNext("sharp");
 

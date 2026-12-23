@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: "24"
       - uses: pnpm/action-setup@v4
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install:all
       - run: pnpm lint
       - run: pnpm typecheck
       - name: Start private object storage and antivirus for synthetic attachments
