@@ -359,8 +359,9 @@ try {
     problems.filter(
       (problem) =>
         // Expected without a media server, without recording storage and for
-        // the chat of a room that has just closed.
-        !/\/media\/rtc\b|signal request|\/(?:recording|messages)$|status of 503|WebSocket|signal connection|room connection/i.test(
+        // the chat of a room that has just closed. LiveKit logs the end of a
+        // connection with the name of its room.
+        !/\/media\/rtc\b|signal request|\/(?:recording|messages)$|\{room: forma-|^(?:Forbidden|DataChannel error|publisher data channel) |status of 503|WebSocket|signal connection|room connection/i.test(
           problem,
         ),
     ),
