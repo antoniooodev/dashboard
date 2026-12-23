@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ApiError, displayDay, request } from "../model";
+import { ApiError, displayDay, request } from "../../model";
 
 type GuestProject = {
   workspace_id: string;

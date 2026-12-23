@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
-import { request, type Profile } from "../model";
-import { PlatformFrame } from "../platform-frame";
-import { WorkspaceScopedRoles } from "../workspace-scoped-roles";
+import { request, type Profile } from "../../model";
+import { PlatformFrame } from "../../platform-frame";
+import { WorkspaceScopedRoles } from "../../workspace-scoped-roles";
 
 export default function WorkspaceRolesPage() {
   const [workspaces, setWorkspaces] = useState<NonNullable<

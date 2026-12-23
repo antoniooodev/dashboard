@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ApiError, request } from "../model";
+import { ApiError, request } from "../../model";
 
 export default function InvitationEntry() {
   const [token, setToken] = useState<string | null>(null);

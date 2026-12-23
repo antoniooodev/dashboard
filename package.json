@@ -13,6 +13,7 @@
     "lint": "oxlint desktop scripts tests && pnpm -C backend lint && pnpm -C frontend lint",
     "test": "pnpm -C backend test && node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs",
+    "test:week": "node tests/week.mjs",
     "test:restore": "pnpm -C backend test:restore",
     "test:oidc": "pnpm -C backend build && node tests/keycloak.mjs",
     "start:release": "node scripts/serve-release.mjs",

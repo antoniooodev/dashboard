@@ -2,11 +2,11 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import { request } from "../model";
-import type { RoomGrant } from "../meeting-room";
+import { request } from "../../model";
+import type { RoomGrant } from "../../meeting-room";
 
 const MeetingRoom = dynamic(
-  () => import("../meeting-room").then((module) => module.MeetingRoom),
+  () => import("../../meeting-room").then((module) => module.MeetingRoom),
   { ssr: false },
 );
 

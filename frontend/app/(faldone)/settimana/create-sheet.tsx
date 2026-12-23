@@ -1,0 +1,187 @@
+"use client";
+
+import { Temporal } from "@js-temporal/polyfill";
+import { useState } from "react";
+import { request } from "../../model";
+import { Problem, Sheet } from "../sheet";
+import { fullDayLabel } from "../week";
+import {
+  previousScreen,
+  useAction,
+  useReceipt,
+  useWorkspace,
+} from "../workspace";
+
+/** Rejects local times that the clock change skips or repeats. */
+function instant(day: string, time: string, zone: string) {
+  try {
+    return Temporal.PlainDateTime.from(day + "T" + time)
+      .toZonedDateTime(zone, { disambiguation: "reject" })
+      .toInstant()
+      .toString();
+  } catch {
+    return null;
+  }
+}
+
+/** The project and the day come from the cell the reader picked. */
+export function CreateSheet({
+  project: projectId,
+  day,
+  created,
+}: {
+  project: string;
+  day: string;
+  created: (sheet: string) => void;
+}) {
+  const { id, overview, projects, zone, refresh } = useWorkspace();
+  const project = projects.get(projectId);
+  const kinds = [
+    ...(project && overview.modules.tasks
+      ? ([["task", "Attività"]] as const)
+      : []),
+    ...(overview.modules.calendar && (!project || project.can_manage)
+      ? ([["event", "Evento"]] as const)
+      : []),
+  ];
+  const [choice, setChoice] = useState<"task" | "event">();
+  const kind = choice ?? kinds[0]?.[0];
+  const [title, setTitle] = useState("");
+  const [start, setStart] = useState("09:00");
+  const [end, setEnd] = useState("10:00");
+  const [invalid, setInvalid] = useState("");
+  const { run, busy, problem } = useAction(refresh);
+  const receipt = useReceipt();
+
+  async function submit() {
+    const name = title.trim();
+    if (!name) return;
+    setInvalid("");
+    let route = "tasks";
+    let fields: object = {
+      title: name,
+      project_id: projectId,
+      due: day,
+      priority: "Media",
+    };
+    if (kind === "event") {
+      const [starts, ends] = [start, end].map((time) =>
+        instant(day, time, zone),
+      );
+      if (!starts || !ends)
+        return setInvalid(
+          "Quest’ora non esiste o si ripete per il cambio dell’ora. Scegline un’altra.",
+        );
+      if (ends <= starts) return setInvalid("La fine deve seguire l’inizio.");
+      route = "calendar/events";
+      fields = {
+        title: name,
+        kind: "timed",
+        starts_at: starts,
+        ends_at: ends,
+        time_zone: zone,
+        visibility: project ? "project" : "personal",
+        ...(project && { project_id: projectId }),
+      };
+    }
+    const body = JSON.stringify(fields);
+    const saved = await run(() =>
+      request<{ id: string }>(`workspaces/${id}/${route}`, {
+        method: "POST",
+        headers: receipt(body),
+        body,
+      }),
+    );
+    if (saved) created(kind + ":" + saved.value.id);
+  }
+
+  const place = project?.name ?? "Senza progetto";
+  return (
+    <Sheet title="Nuova voce" kind={place} color={project?.color ?? "none"}>
+      {!kind ? (
+        <p>Qui non puoi aggiungere voci con i tuoi permessi.</p>
+      ) : (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          {kinds.length > 1 && (
+            <div className="choices" role="group" aria-label="Tipo">
+              {kinds.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={kind === value}
+                  onClick={() => setChoice(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <label className="field">
+            Titolo
+            <input
+              className="input"
+              value={title}
+              maxLength={160}
+              required
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </label>
+          {kind === "event" && (
+            <div className="actions">
+              <label className="field">
+                Dalle
+                <input
+                  className="input"
+                  type="time"
+                  value={start}
+                  required
+                  onChange={(event) => setStart(event.target.value)}
+                />
+              </label>
+              <label className="field">
+                Alle
+                <input
+                  className="input"
+                  type="time"
+                  value={end}
+                  required
+                  onChange={(event) => setEnd(event.target.value)}
+                />
+              </label>
+            </div>
+          )}
+          <p className="quiet">
+            Progetto e giorno vengono dalla casella che hai scelto: {place},{" "}
+            {fullDayLabel(day)}.{" "}
+            {kind === "task"
+              ? "L’attività è assegnata a te."
+              : project
+                ? "Il gruppo del progetto riceve un invito."
+                : "Solo tu vedi questo evento."}
+          </p>
+          <Problem>{invalid || problem}</Problem>
+          <div className="actions">
+            <button className="button primary" disabled={busy || !title.trim()}>
+              Aggiungi alla settimana
+            </button>
+          </div>
+          {overview.canScheduleMeeting && (
+            <p>
+              <a
+                className="link"
+                href={previousScreen(id, { area: "riunioni" })}
+              >
+                Per una riunione con audio e video, vai a Riunioni
+              </a>
+            </p>
+          )}
+        </form>
+      )}
+    </Sheet>
+  );
+}

@@ -42,62 +42,62 @@ import {
   Users,
   Video,
   X,
-} from "./icons";
-import { MenuButton, MenuItem } from "./menu";
-import { ProjectSwitcher } from "./project-switcher";
-import { Brand } from "./logo";
-import { PropertyChip } from "./composer-ui";
+} from "../icons";
+import { MenuButton, MenuItem } from "../menu";
+import { ProjectSwitcher } from "../project-switcher";
+import { Brand } from "../logo";
+import { PropertyChip } from "../composer-ui";
 import {
   ComposerTabs,
   composerLabels,
   NoteComposer,
   type ComposerType,
-} from "./composer";
-import { parseQuickTask, type QuickTask } from "./quick-parse";
-import { WorkspaceTeams } from "./workspace-teams";
+} from "../composer";
+import { parseQuickTask, type QuickTask } from "../quick-parse";
+import { WorkspaceTeams } from "../workspace-teams";
 import {
   WorkspaceAdministration,
   type AdministrationEntry,
-} from "./workspace-administration";
-import { ProfileAvatar, ProfileForm } from "./profile-form";
-import { SecurityCenter, securityReturn } from "./security-center";
-import { CalendarCreateForm } from "./calendar-create-form";
-import { Meetings } from "./meetings";
-import { WorkspaceChat } from "./workspace-chat";
-import { CalendarEventDetail } from "./calendar-event-detail";
-import { Notifications } from "./notifications";
-import { EventReminders } from "./event-reminders";
-import { DeadlineCalendar } from "./deadline-calendar";
-import { TaskViews } from "./task-views";
-import { TaskWorkflowSettings } from "./task-workflow";
-import { ProjectTeam, FreshLogin } from "./project-team";
-import { TaskHistory } from "./task-history";
-import { TaskTabs } from "./task-tabs";
-import { TaskLinks } from "./task-links";
-import { TaskRelationships } from "./task-relationships";
-import { TaskWorkLogs } from "./task-work-logs";
+} from "../workspace-administration";
+import { ProfileAvatar, ProfileForm } from "../profile-form";
+import { SecurityCenter, securityReturn } from "../security-center";
+import { CalendarCreateForm } from "../calendar-create-form";
+import { Meetings } from "../meetings";
+import { WorkspaceChat } from "../workspace-chat";
+import { CalendarEventDetail } from "../calendar-event-detail";
+import { Notifications } from "../notifications";
+import { EventReminders } from "../event-reminders";
+import { DeadlineCalendar } from "../deadline-calendar";
+import { TaskViews } from "../task-views";
+import { TaskWorkflowSettings } from "../task-workflow";
+import { ProjectTeam, FreshLogin } from "../project-team";
+import { TaskHistory } from "../task-history";
+import { TaskTabs } from "../task-tabs";
+import { TaskLinks } from "../task-links";
+import { TaskRelationships } from "../task-relationships";
+import { TaskWorkLogs } from "../task-work-logs";
 import {
   TaskDetailsFields,
   TaskProjectField,
   TaskRecurrenceFields,
-} from "./task-details-fields";
-import { TaskConversation } from "./task-conversation";
-import { ProjectDetails, ProjectForm } from "./project-details";
-import { ProjectPortfolio } from "./project-portfolio";
-import { StorageLibrary } from "./storage-library";
-import { Expenses } from "./expenses";
-import { createNotePage, NotePages } from "./note-pages";
-import { WorkspaceSearch } from "./workspace-search";
-import { TaskNotes } from "./task-notes";
-import { ActivityPanel } from "./activity";
-import { DashboardMetrics } from "./dashboard-metrics";
-import { DashboardReports } from "./dashboard-reports";
-import { DashboardWidgets } from "./dashboard-widgets";
+} from "../task-details-fields";
+import { TaskConversation } from "../task-conversation";
+import { ProjectDetails, ProjectForm } from "../project-details";
+import { ProjectPortfolio } from "../project-portfolio";
+import { StorageLibrary } from "../storage-library";
+import { Expenses } from "../expenses";
+import { createNotePage, NotePages } from "../note-pages";
+import { WorkspaceSearch } from "../workspace-search";
+import { TaskNotes } from "../task-notes";
+import { ActivityPanel } from "../activity";
+import { DashboardMetrics } from "../dashboard-metrics";
+import { DashboardReports } from "../dashboard-reports";
+import { DashboardWidgets } from "../dashboard-widgets";
 import {
   DraftTemplates,
   type NoteTemplateFields,
   type TaskTemplateFields,
-} from "./draft-templates";
+} from "../draft-templates";
 import {
   ApiError,
   calendarAudience,
@@ -119,7 +119,7 @@ import {
   type TaskFilter,
   type TaskStatus,
   type ChecklistItem,
-} from "./model";
+} from "../model";
 
 const pages = [
   ["Panoramica", LayoutDashboard],
@@ -178,6 +178,17 @@ const navGroups: readonly (readonly [string | null, readonly Page[]])[] = [
   ["Collabora", ["Chat", "Note", "File"]],
   ["Amministrazione", ["Spese"]],
 ];
+/** Areas that the Settimana screen links to with the "area" parameter. */
+const linkedAreas = new Map<string | null, Page>([
+  ["progetti", "Progetti"],
+  ["agenda", "Agenda"],
+  ["note", "Note"],
+  ["file", "File"],
+  ["spese", "Spese"],
+  ["messaggi", "Chat"],
+  ["riunioni", "Riunioni"],
+]);
+const resourceId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 type Modal =
   | "notifications"
   | "memberDirectory"
@@ -444,6 +455,7 @@ export default function Dashboard() {
   const [requestedNote, setRequestedNote] = useState("");
   const [calendarDate, setCalendarDate] = useState("");
   const [editing, setEditing] = useState<Task | null>(null);
+  const [linkedTask, setLinkedTask] = useState("");
   const [taskDetails, setTaskDetails] = useState<TaskDetails | "failed" | null>(
     null,
   );
@@ -585,6 +597,12 @@ export default function Dashboard() {
     firstVisit.then(
       (p) => {
         if (!active) return;
+        const returning = sessionStorage.getItem("faldone-return");
+        sessionStorage.removeItem("faldone-return");
+        if (returning?.startsWith("/settimana")) {
+          location.replace(returning);
+          return;
+        }
         setProfile(p);
         const parameters = new URLSearchParams(location.search);
         const returnToNote = sessionStorage.getItem("note-return");
@@ -599,6 +617,7 @@ export default function Dashboard() {
         setWorkspace(availableWorkspace?.id || p.workspaces[0]?.id || "");
         if (availableWorkspace && destination.has("calendar_sync"))
           setPage("Agenda");
+        if (availableWorkspace) openLinkedScreen(destination);
         const room = destination.get("meeting_room");
         if (
           availableWorkspace &&
@@ -637,6 +656,16 @@ export default function Dashboard() {
       active = false;
     };
   }, []);
+  useEffect(() => {
+    if (!data || !linkedTask) return;
+    const task = data.tasks.find(({ id }) => id === linkedTask);
+    setLinkedTask("");
+    if (task) {
+      setEditing(task);
+      setTaskDetails(null);
+      setModal("edit");
+    } else setError("L’attività non è più presente tra le tue assegnazioni.");
+  }, [data, linkedTask]);
   useEffect(() => {
     if (dark === null) return;
     const root = document.documentElement;
@@ -727,6 +756,42 @@ export default function Dashboard() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [data, security, modal, profileOpen, nav]);
+  /** Opens the screen named by a link from Settimana, then clears the link. */
+  function openLinkedScreen(link: URLSearchParams) {
+    const id = (name: string) => {
+      const value = link.get(name) ?? "";
+      return resourceId.test(value) ? value : "";
+    };
+    const area = linkedAreas.get(link.get("area"));
+    if (area) setPage(area);
+    if (link.get("area") === "cerca") setModal("search");
+    if (id("project")) {
+      setPage("Le mie attività");
+      setProject(id("project"));
+    }
+    if (id("task")) {
+      setPage("Le mie attività");
+      setLinkedTask(id("task"));
+    }
+    if (id("event")) {
+      setPage("Agenda");
+      openEvent(id("event"));
+    }
+    if (id("meeting")) {
+      setPage("Riunioni");
+      setMeetingEntry(id("meeting"));
+    }
+    if (id("claim")) {
+      setPage("Spese");
+      setRequestedExpenseClaim({ id: id("claim") });
+    }
+    if (
+      ["area", "project", "task", "event", "meeting", "claim"].some((name) =>
+        link.has(name),
+      )
+    )
+      history.replaceState(null, "", "?w=" + link.get("w"));
+  }
   function navigate(next: Page, id = "") {
     overviewNoteRequest.current?.abort();
     setCreatingNote(false);
@@ -1421,6 +1486,12 @@ export default function Dashboard() {
         )}
         <nav aria-label="Navigazione principale" ref={navigation}>
           <span className="nav-indicator" aria-hidden="true" />
+          {workspace && (
+            <a href={"/settimana?w=" + workspace}>
+              <CalendarDays size={18} aria-hidden="true" />
+              <span className="nav-text">Settimana</span>
+            </a>
+          )}
           {navGroups.map(([group, titles]) => {
             const visible = titles.filter(pageAvailable);
             if (!visible.length) return null;

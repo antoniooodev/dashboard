@@ -1,5 +1,5 @@
-import { PlatformFrame } from "../platform-frame";
-import { PlatformLifecycleConsole } from "../platform-lifecycle-console";
+import { PlatformFrame } from "../../platform-frame";
+import { PlatformLifecycleConsole } from "../../platform-lifecycle-console";
 
 export default function HoldingsPage() {
   return (

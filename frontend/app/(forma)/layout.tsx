@@ -2,8 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import "@fontsource-variable/host-grotesk/wght.css";
 import "@fontsource/fragment-mono/400.css";
-import "./global.css";
-import { IslandProvider } from "./island";
+import "../global.css";
+import { IslandProvider } from "../island";
+import { themeScript } from "../theme";
 export const metadata: Metadata = {
   title: "Forma · Workspace",
   description: "Dashboard operativa del workspace",
@@ -14,9 +15,6 @@ export const viewport: Viewport = {
     { media: "(prefers-color-scheme: dark)", color: "#0d0d13" },
   ],
 };
-// Applies the stored or system theme before first paint. The dashboard
-// keeps the attribute in sync after hydration.
-const themeScript = `try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"}catch(e){}`;
 export default async function Layout({
   children,
 }: {

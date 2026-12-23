@@ -1,5 +1,5 @@
-import { PlatformFrame } from "../platform-frame";
-import { PlatformOwnershipConsole } from "../platform-ownership-console";
+import { PlatformFrame } from "../../platform-frame";
+import { PlatformOwnershipConsole } from "../../platform-ownership-console";
 
 export default function PlatformOwnershipPage() {
   return (
