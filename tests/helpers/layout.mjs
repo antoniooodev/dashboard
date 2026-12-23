@@ -1,0 +1,31 @@
+// Accessibility and overflow rules that every Faldone screen follows.
+// Set TEST_SCREENSHOTS to a folder to keep an image of each state.
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import AxeBuilder from "@axe-core/playwright";
+
+const images = process.env.TEST_SCREENSHOTS;
+
+export async function checkLayout(page, name) {
+  // Slides and color changes must finish first.
+  await page.waitForTimeout(500);
+  if (images) await page.screenshot({ path: join(images, name + ".png") });
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  assert.deepEqual(
+    violations.map(({ id, nodes }) => ({
+      id,
+      targets: nodes.map(({ target }) => target),
+    })),
+    [],
+    name,
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+    name + " must not scroll sideways.",
+  );
+}

@@ -1,15 +1,12 @@
 // Shared setup for the checks of the new interface against a local service.
-// Set TEST_SCREENSHOTS to a folder to keep an image of each state.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import AxeBuilder from "@axe-core/playwright";
 import pg from "pg";
 import { chromium, firefox, webkit } from "playwright";
+import { checkLayout } from "./layout.mjs";
 
 export const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:3100";
-const images = process.env.TEST_SCREENSHOTS;
 if (!(await fetch(origin + "/api/v1/auth/mode").then((r) => r.json())).local)
   throw new Error("This check requires the isolated development service.");
 
@@ -87,33 +84,13 @@ export async function signIn(options = {}) {
 }
 
 export async function check(page, name) {
-  // Slides and color changes must finish first.
-  await page.waitForTimeout(400);
-  if (images) await page.screenshot({ path: join(images, name + ".png") });
+  await checkLayout(page, name);
   assert.equal(
     await page.locator(".phone-nav").filter({ visible: true }).count(),
     page.viewportSize().width > 820
       ? 0
       : await page.locator(".phone-nav").count(),
     name + " must show the phone menu on phones only.",
-  );
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  assert.deepEqual(
-    violations.map(({ id, nodes }) => ({
-      id,
-      targets: nodes.map(({ target }) => target),
-    })),
-    [],
-    name,
-  );
-  assert.equal(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-    true,
-    name + " must not scroll sideways.",
   );
 }
 

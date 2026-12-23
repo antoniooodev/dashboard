@@ -20,6 +20,9 @@ const screens = {
   Riunioni: "/riunioni",
   Messaggi: "/messaggi",
 } as const;
+/** The vault runs on its own origin and shares nothing but this link. */
+const vaultScreen = (origin: string) => origin + "/en/dashboard/cassaforte";
+
 interface RailProps {
   profile: Profile;
   workspace: string;
@@ -185,7 +188,7 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
         {profile.personal_vault_preview_url && (
           <a
             className="square"
-            href={profile.personal_vault_preview_url}
+            href={vaultScreen(profile.personal_vault_preview_url)}
             rel="noreferrer"
             aria-label="Apri la cassaforte"
           >
@@ -223,7 +226,7 @@ export function Areas({ profile, workspace, overview, current }: RailProps) {
         {profile.personal_vault_preview_url && (
           <a
             className="menu-item"
-            href={profile.personal_vault_preview_url}
+            href={vaultScreen(profile.personal_vault_preview_url)}
             rel="noreferrer"
           >
             Cassaforte

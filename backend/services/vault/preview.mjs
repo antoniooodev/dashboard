@@ -363,6 +363,8 @@ try {
     SESSION_TOKEN_HMAC_KEY: config.session,
     REDIS_URL: "redis://127.0.0.1:55338",
     FORMA_VAULT_PREVIEW: "1",
+    // The way back to work from the Cassaforte screen.
+    FORMA_DASHBOARD_URL: "http://127.0.0.1:3100/settimana",
     FORMA_VAULT_OPEN_PREVIEW: requireLogin ? "0" : "1",
     ...(coreAccessUrl && {
       FORMA_VAULT_CORE_ACCESS_URL: coreAccessUrl,
