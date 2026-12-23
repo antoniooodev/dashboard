@@ -251,6 +251,7 @@ test("FILE-05/07 and AC-03 · library trash pages and restores files within curr
     ...visible,
     id,
     trashed_at: trashed_at.toISOString(),
+    version_number: null,
     file_revision: id === active ? 2 : 1,
     size_bytes: id === active ? 7 : 5,
     can_purge: false,

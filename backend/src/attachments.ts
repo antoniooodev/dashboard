@@ -1065,7 +1065,7 @@ export class FolderFilesController extends StoredFilesController {
         );
         // Keep the prior object recoverable under the workspace retention policy.
         await db.query(
-          `UPDATE note_attachments SET object_id=$4,digest=$5,size_bytes=$6,file_revision=file_revision+1,
+          `UPDATE note_attachments SET object_id=$4,digest=$5,size_bytes=$6,file_revision=file_revision+1,replaced_at=now(),
             search_document=to_tsvector('simple',$7::text) WHERE workspace_id=$1 AND folder_id=$2 AND id=$3`,
           [
             w,

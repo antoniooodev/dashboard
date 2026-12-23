@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace storage
-  version: 1.12.0
+  version: 1.13.0
   description: Workspace folders, scoped files, classification, quota and retention under FILE-01 through FILE-07, WS-05 and ADM-05/06.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
@@ -577,7 +577,14 @@ components:
             allOf:
               - $ref: "#/components/schemas/LibraryFile"
               - type: object
-                required: [file_revision, size_bytes, trashed_at, can_purge]
+                required:
+                  [
+                    file_revision,
+                    size_bytes,
+                    trashed_at,
+                    version_number,
+                    can_purge,
+                  ]
                 properties:
                   file_revision:
                     type: integer
@@ -585,6 +592,10 @@ components:
                     description: Stored file-record revision. Copies created by replacement start their own revision at 1.
                   size_bytes: { type: integer, minimum: 1, maximum: 2097152 }
                   trashed_at: { type: string, format: date-time }
+                  version_number:
+                    type: [integer, "null"]
+                    minimum: 1
+                    description: Number of a version superseded by a replacement, or null for a file moved to the trash. Restoring a superseded version creates a separate library file.
                   can_purge:
                     type: boolean
                     description: The current workspace policy permits permanent deletion under the folder class or inherited workspace period. A workspace deletion hold takes precedence. The delete command also checks the latest policy and recent authentication.

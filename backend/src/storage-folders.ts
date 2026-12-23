@@ -204,7 +204,7 @@ export class StorageUsageController {
       ? "a.trashed_at IS NOT NULL AND NOT a.purging AND can_access_folder(a.workspace_id,a.folder_id,true)"
       : "a.trashed_at IS NULL";
     const metadata = trash
-      ? `,a.file_revision,a.size_bytes,a.trashed_at,
+      ? `,a.file_revision,a.size_bytes,a.trashed_at,a.version_number,
          coalesce(a.trashed_at+storage_class_retention(p,f.classification)<=now(),false) AS can_purge`
       : "";
     const policy = trash
