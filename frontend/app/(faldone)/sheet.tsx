@@ -14,6 +14,12 @@ export interface SheetFrame {
 const Frame = createContext<SheetFrame | null>(null);
 export const SheetFrameProvider = Frame.Provider;
 
+export function useSheetFrame() {
+  const frame = useContext(Frame);
+  if (!frame) throw new Error("Sheet frame is missing.");
+  return frame;
+}
+
 /**
  * One sheet on the shelf. It takes focus when it opens, because it replaces
  * what other interfaces would show in a dialog.
@@ -32,10 +38,8 @@ export function Sheet({
   field?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const frame = useContext(Frame);
-  if (!frame) throw new Error("Sheet frame is missing.");
   const heading = useRef<HTMLHeadingElement>(null);
-  const { spine, leaving, reopen, close } = frame;
+  const { spine, leaving, reopen, close } = useSheetFrame();
   useEffect(() => {
     if (!spine) heading.current?.focus({ preventScroll: true });
   }, [spine]);

@@ -1,6 +1,7 @@
 "use client";
 
 import { ClaimSheet } from "./claim-sheet";
+import { EventEditSheet } from "./event-form";
 import { EventSheet } from "./event-sheet";
 import { FileSheet } from "./file-sheet";
 import { NoteSheet } from "./note-sheet";
@@ -18,6 +19,7 @@ export function ResourceSheet({
 }) {
   if (kind === "task") return <TaskSheet id={id} />;
   if (kind === "event") return <EventSheet id={id} />;
+  if (kind === "event-edit") return <EventEditSheet id={id} />;
   if (kind === "note") return <NoteSheet id={id} color={color} />;
   if (kind === "claim") return <ClaimSheet id={id} />;
   if (kind === "file") {

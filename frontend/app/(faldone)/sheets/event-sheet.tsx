@@ -1,22 +1,98 @@
 "use client";
 
-import { calendarAudience, request, type CalendarEvent } from "../../model";
+import { useState } from "react";
+import { calendarAudience, request } from "../../model";
 import { meetingScreen, ScreenLink } from "../screen-link";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { eventDays, fullDayLabel, sentence, timeLabel } from "../week";
-import {
-  previousScreen,
-  useAction,
-  useResource,
-  useWorkspace,
-} from "../workspace";
+import { useAction, useResource, useWorkspace } from "../workspace";
+import type { EventDetail } from "./event-form";
 
-type EventDetail = CalendarEvent & { can_manage_participants?: boolean };
 const answers = [
   ["accepted", "Partecipo"],
   ["tentative", "Forse"],
   ["declined", "Non partecipo"],
 ] as const;
+
+/** Cancelling reaches everyone invited, so it asks once more. */
+function Changes({ event }: { event: EventDetail }) {
+  const { id: workspace, open, refresh } = useWorkspace();
+  const [asked, setAsked] = useState(false);
+  const { run, busy, problem } = useAction(refresh);
+  const base = `workspaces/${workspace}/calendar/events/${event.id}`;
+  const cancel = (series: boolean) =>
+    run(() =>
+      request(base + (series ? "/series-cancellation" : ""), {
+        method: "PUT",
+        body: JSON.stringify({
+          version: event.event_version,
+          ...(!series && { cancelled: true }),
+        }),
+      }),
+    );
+  const following =
+    event.series_id && (event.series_ordinal ?? 0) < (event.series_size ?? 0);
+  return (
+    <div>
+      {asked ? (
+        <div role="group" aria-label="Annullare l’appuntamento?">
+          <p>
+            {event.visibility === "personal"
+              ? "Lo annulli? Non si può ripristinare."
+              : "Lo annulli? Chi è invitato riceve un avviso e non si può ripristinare."}
+          </p>
+          <div className="actions">
+            <button
+              type="button"
+              className="button primary"
+              disabled={busy}
+              onClick={() => void cancel(false)}
+            >
+              {following ? "Annulla solo questo" : "Annulla l’appuntamento"}
+            </button>
+            {following && (
+              <button
+                type="button"
+                className="button"
+                disabled={busy}
+                onClick={() => void cancel(true)}
+              >
+                Annulla questo e i successivi
+              </button>
+            )}
+            <button
+              type="button"
+              className="button"
+              disabled={busy}
+              onClick={() => setAsked(false)}
+            >
+              Lascialo in agenda
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="actions">
+          <button
+            type="button"
+            className="button"
+            data-opens={"event-edit:" + event.id}
+            onClick={() => open("event-edit:" + event.id)}
+          >
+            Modifica
+          </button>
+          <button
+            type="button"
+            className="button"
+            onClick={() => setAsked(true)}
+          >
+            Annulla appuntamento
+          </button>
+        </div>
+      )}
+      <Problem>{problem}</Problem>
+    </div>
+  );
+}
 
 export function EventSheet({ id }: { id: string }) {
   const workspace = useWorkspace();
@@ -32,10 +108,13 @@ export function EventSheet({ id }: { id: string }) {
   const roster = useResource<{
     participants: { id: string; name: string; invited: boolean }[];
   }>(
-    event?.can_manage_participants && event.visibility !== "personal"
+    event?.can_manage_participants &&
+      event.visibility !== "personal" &&
+      !event.cancelled
       ? base + id + "/participants"
       : null,
-    revision,
+    // The service refuses the list of a cancelled event, so wait for its state.
+    event?.event_version ?? 0,
   );
   const { run, busy, problem } = useAction(refresh);
 
@@ -86,6 +165,20 @@ export function EventSheet({ id }: { id: string }) {
                     ? invited.join(", ")
                     : calendarAudience(event, projects)}
             </dd>
+            {event.series_id && (
+              <>
+                <dt>Si ripete</dt>
+                <dd>
+                  {event.series_ordinal} di {event.series_size}
+                </dd>
+              </>
+            )}
+            {event.starts_at && event.time_zone && event.time_zone !== zone && (
+              <>
+                <dt>Fuso d’origine</dt>
+                <dd>{event.time_zone.replaceAll("_", " ")}</dd>
+              </>
+            )}
           </dl>
           {event.description && (
             <div>
@@ -122,15 +215,8 @@ export function EventSheet({ id }: { id: string }) {
               </ScreenLink>
             </div>
           )}
-          {!event.external_provider && (
-            <p>
-              <a
-                className="link"
-                href={previousScreen(workspace.id, { event: id })}
-              >
-                {event.can_edit ? "Modifica nell’agenda" : "Apri nell’agenda"}
-              </a>
-            </p>
+          {event.can_edit && !event.cancelled && !event.meeting_id && (
+            <Changes key={event.event_version} event={event} />
           )}
         </div>
       )}

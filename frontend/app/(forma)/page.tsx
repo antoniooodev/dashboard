@@ -601,9 +601,17 @@ export default function Dashboard() {
         sessionStorage.removeItem("faldone-return");
         if (
           returning &&
-          /^\/(?:settimana|messaggi|riunioni)(?:\?|$)/.test(returning)
+          /^\/(?:settimana|progetti|agenda|documenti|messaggi|riunioni)(?:\?|$)/.test(
+            returning,
+          )
         ) {
-          location.replace(returning);
+          const sync = new URLSearchParams(location.search).get(
+            "calendar_sync",
+          );
+          location.replace(
+            returning +
+              (sync ? "&calendar_sync=" + encodeURIComponent(sync) : ""),
+          );
           return;
         }
         setProfile(p);

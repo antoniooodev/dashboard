@@ -153,6 +153,23 @@ export function CreateSheet({
               Aggiungi
             </button>
           </div>
+          {kind === "event" && (
+            <p>
+              <ScreenLink
+                className="link"
+                href={
+                  "/agenda?" +
+                  new URLSearchParams({
+                    w: id,
+                    day,
+                    sheet: `appointment:${day}//${projectId}`,
+                  })
+                }
+              >
+                Ripetizioni, invitati e altri dettagli
+              </ScreenLink>
+            </p>
+          )}
           {overview.canScheduleMeeting && (
             <p>
               <ScreenLink
