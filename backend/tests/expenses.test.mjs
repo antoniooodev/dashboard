@@ -760,6 +760,14 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
         [first.id],
       );
       assert.deepEqual((await json(queue(alice))).items, []);
+      const waiting = async (actor = bob) =>
+        (await json(api(`workspaces/${workspace}/attention`, actor))).claims;
+      assert.deepEqual(
+        (await waiting()).items.map(({ id, status }) => ({ id, status })),
+        [{ id: first.id, status: "submitted" }],
+      );
+      for (const actor of [alice, peer])
+        assert.deepEqual(await waiting(actor), { total: 0, items: [] });
       assert.deepEqual((await json(claim(first.id, bob))).actions.sort(), [
         "approve",
         "reject",
@@ -788,6 +796,7 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
       assert.deepEqual(sameDecision, approved);
       assert.equal(approved.status, "approved");
       assert.equal(approved.revision, 2);
+      assert.equal((await waiting()).total, 0);
       assert.equal(
         (await change("approve", 1, { key: decisionKey, reason: "Different" }))
           .status,

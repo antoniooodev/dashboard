@@ -747,6 +747,21 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
         [submission.id],
       );
       assert.equal(review.entries[0].can_decide, true);
+      const waiting = async (actor) =>
+        (
+          await result(api(`workspaces/${author.workspace}/attention`, actor))
+        ).work_logs.items.filter(({ task_id }) => task_id === shared.id);
+      const [item, ...others] = await waiting(author);
+      assert.deepEqual(others, []);
+      assert.equal(item.id, submission.id);
+      assert.equal(item.minutes, 45);
+      assert.equal(item.task_title, "Synthetic task with work logs");
+      assert.deepEqual(await waiting(peer), []);
+      assert.equal(
+        (await api(`workspaces/${author.workspace}/attention`, outsider))
+          .status,
+        403,
+      );
       assert.equal((await decide(submission.id, "approved", peer)).status, 404);
       assert.equal((await decide(privateLog.id, "approved")).status, 404);
       assert.equal((await api(path, outsider)).status, 403);
@@ -755,6 +770,7 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
         [author.workspace, outsider.id],
       );
       assert.equal((await api(path, outsider)).status, 404);
+      assert.deepEqual(await waiting(outsider), []);
       await provisioning.query(
         "UPDATE sessions SET membership_mfa=false WHERE user_id=$1",
         [author.id],
@@ -776,6 +792,7 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
         ({ id }) => id === submission.id,
       );
       assert.equal(decided.status, decisions[0].ok ? "approved" : "rejected");
+      assert.deepEqual(await waiting(author), []);
       assert.equal((await decide(submission.id, decided.status)).status, 200);
       const leadTask = await create("Synthetic lead work log", {
         share_with_project: true,

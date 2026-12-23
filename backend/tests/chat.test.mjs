@@ -175,6 +175,7 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
     },
   );
   assert.match(incoming.headers.get("content-type"), /text\/event-stream/);
+  assert.match(incoming.headers.get("cache-control"), /no-transform/);
   const reader = incoming.body.pipeThrough(new TextDecoderStream()).getReader();
   assert.match((await reader.read()).value, /event: update/);
   const message = {
@@ -1154,6 +1155,265 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
     !(await (await api(inbox, uninvited)).json()).items.some(
       ({ kind }) => kind === "chat_mention",
     ),
+  );
+
+  await t.test(
+    "P1 Chat · message links resolve with each reader's own permissions",
+    async () => {
+      const tenant = "workspaces/" + w;
+      const project = overview.projects[0];
+      const made = async (response, status = 201) => {
+        assert.equal(response.status, status);
+        return response.status === 204 ? null : response.json();
+      };
+      const task = async (title, fields = {}, actor = owner, scope = null) =>
+        (
+          await made(
+            await api((scope?.path ?? tenant) + "/tasks", actor, "POST", {
+              title,
+              project_id: scope?.project ?? project.id,
+              due: "2027-02-03",
+              priority: "Media",
+              ...fields,
+            }),
+          )
+        ).id;
+      const note = async (title) =>
+        (
+          await made(
+            await api(tenant + "/notes", owner, "POST", {
+              title,
+              content: "Synthetic private body",
+            }),
+          )
+        ).id;
+      await admin.query(
+        "INSERT INTO project_members(workspace_id,project_id,user_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+        [w, project.id, peer.id],
+      );
+      const hidden = await task("Synthetic linked private task");
+      const assigned = await task("Synthetic linked shared task", {
+        share_with_project: true,
+      });
+      const assign = async (assignee, reader) => {
+        const { version } = (
+          await (await api(tenant + "/overview", reader)).json()
+        ).tasks.find(({ id }) => id === assigned);
+        await made(
+          await api(
+            `${tenant}/projects/${project.id}/assignments/${assigned}`,
+            owner,
+            "PUT",
+            { assignee_id: assignee.id, version },
+          ),
+          200,
+        );
+      };
+      await assign(peer, owner);
+      const privateNote = await note("Synthetic linked private note");
+      const sharedNote = await note("Synthetic linked open note");
+      await admin.query(
+        `INSERT INTO note_sharing(workspace_id,page_id,owner_id,scope,revision) VALUES($1,$2,$3,'workspace',1)
+         ON CONFLICT(workspace_id,page_id) DO UPDATE SET scope='workspace'`,
+        [w, sharedNote, owner.id],
+      );
+      const meeting = randomUUID();
+      await admin.query("BEGIN");
+      await admin.query(
+        "INSERT INTO workspace_modules VALUES($1,'meetings') ON CONFLICT DO NOTHING",
+        [w],
+      );
+      await admin.query(
+        "SELECT set_config('app.user_id',$1,true),set_config('app.workspace_id',$2,true)",
+        [owner.id, w],
+      );
+      await admin.query(
+        `SELECT save_meeting($1,$2,0,'Synthetic linked meeting','',$3,
+           now()+interval '1 day',now()+interval '1 day 1 hour','UTC',$4)`,
+        [w, meeting, project.id, [peer.id]],
+      );
+      await admin.query("COMMIT");
+
+      const { id: room } = await made(
+        await chat("/threads", owner, "POST", {
+          id: randomUUID(),
+          title: "Synthetic linked work",
+          members: [peer.id, uninvited.id],
+        }),
+      );
+      const path = "/threads/" + room;
+      const options = (actor) =>
+        chat(path + "/link-options?q=synthetic+linked", actor);
+      const ids = async (response) =>
+        (await response.json()).items.map(({ id }) => id).sort();
+      assert.deepEqual(
+        await ids(await options(owner)),
+        [hidden, assigned, privateNote, sharedNote, meeting].sort(),
+      );
+      assert.deepEqual(
+        await ids(await options(peer)),
+        [assigned, sharedNote, meeting].sort(),
+      );
+      assert.deepEqual(await ids(await options(uninvited)), [sharedNote]);
+      assert.equal((await options(otherTenant)).status, 403);
+      assert.equal((await chat(path + "/link-options?q=", owner)).status, 400);
+
+      const link = (kind, id) => ({ kind, id });
+      const everything = [
+        link("task", hidden),
+        link("task", assigned),
+        link("note", privateNote),
+        link("note", sharedNote),
+        link("meeting", meeting),
+      ];
+      const send = (actor, payload) =>
+        chat(path + "/messages", actor, "POST", {
+          id: randomUUID(),
+          body: "Synthetic links",
+          ...payload,
+        });
+      const foreign = (
+        await (
+          await api(
+            "workspaces/" + otherTenant.workspace + "/overview",
+            otherTenant,
+          )
+        ).json()
+      ).tasks[0].id;
+      for (const [links, status] of [
+        [[...everything, link("task", randomUUID())], 400],
+        [[link("project", project.id)], 400],
+        [[link("task", assigned), link("task", assigned)], 400],
+        [[link("note", assigned)], 404],
+        [[link("task", foreign)], 404],
+        [[null], 400],
+      ])
+        assert.equal((await send(owner, { links })).status, status);
+      assert.equal(
+        (await send(uninvited, { links: [link("task", hidden)] })).status,
+        404,
+      );
+      const payload = { id: randomUUID(), links: everything };
+      const sent = await Promise.all([
+        send(owner, payload),
+        send(owner, { ...payload, links: [...everything].reverse() }),
+      ]);
+      for (const response of sent)
+        assert.deepEqual(await made(response), { seq: 1 });
+      assert.equal(
+        (await send(owner, { ...payload, links: everything.slice(1) })).status,
+        409,
+      );
+      const links = async (actor, seq = 1) =>
+        (await (await chat(path, actor)).json()).messages.find(
+          (item) => item.seq === seq,
+        ).links;
+      const linkedIds = async (actor) =>
+        ((await links(actor)) ?? []).map(({ id }) => id).sort();
+      assert.deepEqual(
+        await linkedIds(owner),
+        everything.map(({ id }) => id).sort(),
+      );
+      assert.deepEqual(
+        await linkedIds(peer),
+        [assigned, sharedNote, meeting].sort(),
+      );
+      assert.deepEqual(await linkedIds(uninvited), [sharedNote]);
+      const summary = async (actor) =>
+        (await (await chat("/threads", actor)).json()).items.find(
+          ({ id }) => id === room,
+        );
+      const { last } = await summary(peer);
+      assert.equal(last.body, "Synthetic links");
+      assert.equal(last.own, false);
+      assert.equal((await summary(owner)).last.own, true);
+      const seen = await links(owner);
+      const entry = (id) => seen.find((item) => item.id === id);
+      assert.deepEqual(entry(hidden), {
+        kind: "task",
+        id: hidden,
+        title: "Synthetic linked private task",
+        project_id: project.id,
+        private: true,
+        due: "2027-02-03",
+        status: "todo",
+        removable: false,
+      });
+      assert.equal(entry(assigned).private, false);
+      assert.equal(entry(privateNote).private, true);
+      assert.equal(entry(sharedNote).private, false);
+      assert.equal(entry(meeting).state, "scheduled");
+      assert.doesNotMatch(JSON.stringify(seen), /Synthetic private body/);
+
+      // Anyone in the conversation can turn a message into their own work.
+      const mine = await task("Synthetic follow-up", {}, peer);
+      const target = (id, kind = "task", seq = 1) =>
+        `${path}/messages/${seq}/links/${kind}/${id}`;
+      assert.equal((await chat(target(mine), owner, "PUT")).status, 404);
+      assert.equal((await chat(target(mine), otherTenant, "PUT")).status, 403);
+      assert.equal(
+        (await chat(target(mine, "task", 9), peer, "PUT")).status,
+        404,
+      );
+      assert.equal((await chat(target(mine, "file"), peer, "PUT")).status, 400);
+      for (const response of await Promise.all([
+        chat(target(mine), peer, "PUT"),
+        chat(target(mine), peer, "PUT"),
+      ]))
+        assert.equal(response.status, 204);
+      const added = (await links(peer)).filter(({ id }) => id === mine);
+      assert.equal(added.length, 1);
+      assert.equal(added[0].removable, true);
+      assert.ok(!(await linkedIds(owner)).includes(mine));
+      const resources = async (actor) =>
+        (await (await chat(path + "/resources", actor)).json()).links
+          .map(({ id }) => id)
+          .sort();
+      assert.deepEqual(
+        await resources(peer),
+        [assigned, sharedNote, meeting, mine].sort(),
+      );
+      assert.deepEqual(await resources(uninvited), [sharedNote]);
+      assert.equal((await chat(path + "/resources", otherTenant)).status, 403);
+      assert.equal((await chat(target(mine), owner, "DELETE")).status, 204);
+      assert.ok((await linkedIds(peer)).includes(mine));
+      assert.equal((await chat(target(mine), peer, "DELETE")).status, 204);
+      assert.ok(!(await linkedIds(peer)).includes(mine));
+      assert.equal((await chat(target(assigned), owner, "DELETE")).status, 204);
+      assert.ok((await linkedIds(owner)).includes(assigned));
+      // The original request stays replayable after later changes.
+      assert.deepEqual(await made(await send(owner, payload)), { seq: 1 });
+
+      // Losing access to an item hides it from messages already sent.
+      await admin.query(
+        "UPDATE note_sharing SET scope='private' WHERE workspace_id=$1 AND page_id=$2",
+        [w, sharedNote],
+      );
+      assert.deepEqual(await linkedIds(uninvited), []);
+      await assign(owner, peer);
+      assert.deepEqual(await linkedIds(peer), [meeting]);
+      await admin.query(
+        "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='meetings'",
+        [w],
+      );
+      assert.deepEqual(await linkedIds(peer), []);
+      await admin.query(
+        "UPDATE chat_messages SET moderated_at=now(),moderated_by=$3 WHERE (workspace_id,thread_id,seq)=($1,$2,1)",
+        [w, room, owner.id],
+      );
+      assert.equal(await links(owner), undefined);
+      assert.deepEqual((await summary(peer)).last, { removed: true });
+      assert.deepEqual(await resources(owner), []);
+      assert.equal((await chat(target(hidden), owner, "PUT")).status, 404);
+      await assert.rejects(
+        chatLogin.query("SELECT * FROM chat_message_links"),
+        { code: "42501" },
+      );
+      await admin.query(
+        "DELETE FROM project_members WHERE (workspace_id,project_id,user_id)=($1,$2,$3)",
+        [w, project.id, peer.id],
+      );
+    },
   );
 
   await admin.query(

@@ -1,0 +1,81 @@
+openapi: 3.1.0
+info:
+  title: Forma workspace attention
+  version: 1.0.0
+  description: Items that wait for the caller's own decision, gathered from Calendar, Tasks (TASK-07) and Finance. Decisions use the operations of each module.
+servers: [{ url: /api/v1 }]
+security: [{ session: [] }]
+paths:
+  /workspaces/{workspace}/attention:
+    get:
+      operationId: readWorkspaceAttention
+      description: Returns pending calendar invitations, work entries submitted to projects that the caller currently manages, and expense claims assigned to the caller. A disabled module returns an empty group. The personal calendar notice preference hides invitations.
+      parameters:
+        - name: workspace
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Up to 50 items for each group. Totals count every waiting item.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, invitations, work_logs, claims]
+                properties:
+                  total: { type: integer, minimum: 0 }
+                  invitations:
+                    allOf:
+                      - $ref: "#/components/schemas/Group"
+                      - properties:
+                          items:
+                            items: { $ref: "#/components/schemas/Invitation" }
+                  work_logs:
+                    allOf:
+                      - $ref: "#/components/schemas/Group"
+                      - properties:
+                          items:
+                            items: { $ref: "#/components/schemas/WorkLog" }
+                  claims:
+                    description: Claims use the preview format of the Finance claim queue.
+                    allOf:
+                      - $ref: "#/components/schemas/Group"
+        "401": { description: Invalid session. }
+        "403": { description: Workspace unavailable. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  schemas:
+    Group:
+      type: object
+      required: [total, items]
+      properties:
+        total: { type: integer, minimum: 0 }
+        items: { type: array, maxItems: 50 }
+    Invitation:
+      type: object
+      required: [id, title, project_id, event_day, last_day, version]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        project_id: { type: [string, "null"], format: uuid }
+        event_day: { type: string, format: date }
+        last_day: { type: string, format: date }
+        starts_at: { type: [string, "null"], format: date-time }
+        ends_at: { type: [string, "null"], format: date-time }
+        time_zone: { type: [string, "null"] }
+        meeting_id: { type: [string, "null"], format: uuid }
+        version: { type: number, description: Version for the RSVP operation. }
+    WorkLog:
+      type: object
+      required:
+        [id, task_id, task_title, project_id, worked_on, minutes, author]
+      properties:
+        id: { type: string, format: uuid }
+        task_id: { type: string, format: uuid }
+        task_title: { type: string }
+        project_id: { type: string, format: uuid }
+        worked_on: { type: string, format: date }
+        minutes: { type: integer, minimum: 1, maximum: 1440 }
+        author: { type: [string, "null"] }

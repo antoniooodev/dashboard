@@ -45,6 +45,7 @@ import { CalendarPublisherAdministrationController } from "./calendar-publisher-
 import { TaskLinksController } from "./task-links.js";
 import { TaskRelationshipsController } from "./task-relationships.js";
 import { TaskWorkLogsController } from "./task-work-logs.js";
+import { AttentionController } from "./attention.js";
 import { DraftTemplatesController } from "./draft-templates.js";
 import { TaskWorkflowController } from "./task-workflows.js";
 import { NotificationDeliverySettingsController } from "./notification-delivery-settings.js";
@@ -117,6 +118,7 @@ import { pool } from "./database.js";
     TaskLinksController,
     TaskRelationshipsController,
     TaskWorkLogsController,
+    AttentionController,
     DraftTemplatesController,
     TaskWorkflowController,
     TaskCommentsController,

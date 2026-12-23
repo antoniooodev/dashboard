@@ -11,6 +11,7 @@ const protectedWorkspaceTables = [
   "chat_channels",
   "chat_contact_blocks",
   "chat_message_files",
+  "chat_message_links",
   "chat_messages",
   "chat_message_mentions",
   "chat_participants",

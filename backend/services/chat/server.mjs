@@ -49,14 +49,15 @@ async function checkDatabase() {
       AND NOT has_table_privilege(current_user,'public.chat_channels','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_channel_membership_events','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_message_files','SELECT,INSERT,UPDATE,DELETE')
+      AND NOT has_table_privilege(current_user,'public.chat_message_links','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_contact_blocks','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_direct_presence','SELECT,INSERT,UPDATE,DELETE')
       AND (NOT $1::boolean OR (
         has_function_privilege(current_user,'public.read_chat_direct_presence(uuid,text,uuid)','EXECUTE')
         AND has_function_privilege(current_user,'public.change_chat_direct_presence(uuid,text,uuid,uuid,text)','EXECUTE')
         AND has_function_privilege(current_user,'public.prune_chat_direct_presence()','EXECUTE')))
-      AND has_function_privilege(current_user,'public.list_chat_with_channels(uuid,text,uuid)','EXECUTE')
-      AND has_function_privilege(current_user,'public.read_chat_with_contact(uuid,text,uuid,integer)','EXECUTE')
+      AND has_function_privilege(current_user,'public.list_chat_with_previews(uuid,text,uuid)','EXECUTE')
+      AND has_function_privilege(current_user,'public.read_chat_with_links(uuid,text,uuid,integer)','EXECUTE')
       AND has_function_privilege(current_user,'public.change_chat_contact_block(uuid,text,uuid,boolean,integer)','EXECUTE')
       AND has_function_privilege(current_user,'public.create_chat_channel(uuid,text,uuid,text,uuid[])','EXECUTE')
       AND has_function_privilege(current_user,'public.read_chat_channel_roster(uuid,text,uuid)','EXECUTE')
@@ -66,7 +67,10 @@ async function checkDatabase() {
       AND has_function_privilege(current_user,'public.set_chat_reaction(uuid,text,uuid,integer,text,boolean)','EXECUTE')
       AND has_function_privilege(current_user,'public.search_chat_mentions(uuid,text,uuid,text)','EXECUTE')
       AND has_function_privilege(current_user,'public.chat_file_option(uuid,text,uuid,text)','EXECUTE')
-      AND has_function_privilege(current_user,'public.send_chat_message_with_files(uuid,text,uuid,uuid,text,uuid[],uuid[])','EXECUTE') AS allowed
+      AND has_function_privilege(current_user,'public.search_chat_links(uuid,text,uuid,text)','EXECUTE')
+      AND has_function_privilege(current_user,'public.read_chat_resources(uuid,text,uuid)','EXECUTE')
+      AND has_function_privilege(current_user,'public.set_chat_message_link(uuid,text,uuid,integer,text,uuid,boolean)','EXECUTE')
+      AND has_function_privilege(current_user,'public.send_chat_message_with_links(uuid,text,uuid,uuid,text,uuid[],uuid[],text[],uuid[])','EXECUTE') AS allowed
     FROM pg_roles WHERE rolname=current_user`,
     [presenceEnabled],
   );
@@ -152,7 +156,7 @@ app.get(prefix + "/threads", async (req, res) => {
   const rows = await chat(
     req,
     res,
-    "SELECT list_chat_with_channels($1,$2,$3) AS result",
+    "SELECT list_chat_with_previews($1,$2,$3) AS result",
     [before ?? null],
   );
   res.json({
@@ -221,7 +225,7 @@ app.get(prefix + "/threads/:thread", async (req, res) => {
   const { thread, messages } = await chat(
     req,
     res,
-    "SELECT read_chat_with_contact($1,$2,$3,$4) AS result",
+    "SELECT read_chat_with_links($1,$2,$3,$4) AS result",
     [req.params.thread, before ?? null],
   );
   res.json({
@@ -353,8 +357,34 @@ app.get(prefix + "/threads/:thread/file-options", async (req, res) => {
     ),
   });
 });
+app.get(prefix + "/threads/:thread/link-options", async (req, res) => {
+  const search = req.query.q;
+  if (
+    typeof search !== "string" ||
+    !search.trim() ||
+    search.length > 100 ||
+    search.includes("\0")
+  )
+    return res.sendStatus(400);
+  res.json({
+    items: await chat(
+      req,
+      res,
+      "SELECT search_chat_links($1,$2,$3,$4) AS result",
+      [req.params.thread, search.trim()],
+    ),
+  });
+});
+app.get(prefix + "/threads/:thread/resources", async (req, res) => {
+  res.json(
+    await chat(req, res, "SELECT read_chat_resources($1,$2,$3) AS result", [
+      req.params.thread,
+    ]),
+  );
+});
+const linkKinds = ["task", "note", "meeting"];
 app.post(prefix + "/threads/:thread/messages", async (req, res) => {
-  const { id, body, mentions = [], files = [] } = req.body ?? {};
+  const { id, body, mentions = [], files = [], links = [] } = req.body ?? {};
   if (
     typeof id !== "string" ||
     !uuid.test(id) ||
@@ -369,17 +399,54 @@ app.post(prefix + "/threads/:thread/messages", async (req, res) => {
     ) ||
     !Array.isArray(files) ||
     files.length > 5 ||
-    files.some((file) => typeof file !== "string" || !uuid.test(file))
+    files.some((file) => typeof file !== "string" || !uuid.test(file)) ||
+    !Array.isArray(links) ||
+    links.length > 5 ||
+    links.some(
+      (link) =>
+        !linkKinds.includes(link?.kind) ||
+        typeof link.id !== "string" ||
+        !uuid.test(link.id),
+    )
   )
     return res.sendStatus(400);
   const seq = await chat(
     req,
     res,
-    "SELECT send_chat_message_with_files($1,$2,$3,$4,$5,$6,$7) AS result",
-    [req.params.thread, id, body.trim(), mentions, files],
+    "SELECT send_chat_message_with_links($1,$2,$3,$4,$5,$6,$7,$8,$9) AS result",
+    [
+      req.params.thread,
+      id,
+      body.trim(),
+      mentions,
+      files,
+      links.map(({ kind }) => kind),
+      links.map((link) => link.id),
+    ],
   );
   res.status(201).json({ seq });
 });
+app.all(
+  prefix + "/threads/:thread/messages/:sequence/links/:kind/:resource",
+  async (req, res) => {
+    const { thread, sequence, kind, resource } = req.params;
+    if (!["PUT", "DELETE"].includes(req.method)) return res.sendStatus(405);
+    if (
+      !/^[1-9]\d{0,9}$/.test(sequence) ||
+      Number(sequence) > 2147483647 ||
+      !linkKinds.includes(kind) ||
+      !uuid.test(resource)
+    )
+      return res.sendStatus(400);
+    await chat(
+      req,
+      res,
+      "SELECT set_chat_message_link($1,$2,$3,$4,$5,$6,$7) AS result",
+      [thread, sequence, kind, resource, req.method === "PUT"],
+    );
+    res.status(204).end();
+  },
+);
 app.put(prefix + "/threads/:thread/read", async (req, res) => {
   const seq = req.body?.seq;
   if (!Number.isInteger(seq) || seq < 1 || seq > 2147483647)
@@ -445,7 +512,12 @@ app.get(prefix + "/events", async (req, res) => {
   try {
     let previous = await snapshot();
     if (signal.aborted) return;
-    res.set({ "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
+    res.set({
+      "Content-Type": "text/event-stream",
+      // The front end compresses proxied responses, which holds events back.
+      "Cache-Control": "private, no-store, no-transform",
+      "X-Accel-Buffering": "no",
+    });
     res.write("retry: 1500\nevent: update\ndata: {}\n\n");
     while (!signal.aborted) {
       await wait(1000, undefined, { signal });

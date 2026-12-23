@@ -507,7 +507,10 @@ export async function startLocalDatabase(
           read_chat_with_files(uuid,text,uuid,integer),chat_file_option(uuid,text,uuid,text),
           read_chat_with_contact(uuid,text,uuid,integer),change_chat_contact_block(uuid,text,uuid,boolean,integer),
           read_chat_direct_presence(uuid,text,uuid),change_chat_direct_presence(uuid,text,uuid,uuid,text),prune_chat_direct_presence(),
-          send_chat_message_with_files(uuid,text,uuid,uuid,text,uuid[],uuid[])
+          send_chat_message_with_files(uuid,text,uuid,uuid,text,uuid[],uuid[]),
+          list_chat_with_previews(uuid,text,uuid),search_chat_links(uuid,text,uuid,text),read_chat_with_links(uuid,text,uuid,integer),read_chat_resources(uuid,text,uuid),
+          send_chat_message_with_links(uuid,text,uuid,uuid,text,uuid[],uuid[],text[],uuid[]),
+          set_chat_message_link(uuid,text,uuid,integer,text,uuid,boolean)
           TO local_chat_service
       `);
       const { rowCount: provision } = await db.query(

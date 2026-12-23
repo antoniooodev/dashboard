@@ -415,6 +415,13 @@ test("CAL-01/02/03 · all-day invitations follow the roster at creation and indi
   });
   const futureId = (await future.json()).id;
   assert.ok((await inbox(tokenB)).some((event) => event.id === futureId));
+  const waiting = async (token) =>
+    (await (await api(base + "/attention", token)).json()).invitations.items;
+  // The queue carries the version that the RSVP operation expects.
+  assert.equal(
+    (await waiting(tokenB)).find((event) => event.id === futureId).version,
+    1,
+  );
   assert.equal(
     (
       await api(route + "/" + futureId + "/rsvp", tokenB, "PUT", {
@@ -425,6 +432,7 @@ test("CAL-01/02/03 · all-day invitations follow the roster at creation and indi
     200,
   );
   assert.ok(!(await inbox(tokenB)).some((event) => event.id === futureId));
+  assert.ok(!(await waiting(tokenB)).some((event) => event.id === futureId));
   assert.ok((await inbox(tokenA)).some((event) => event.id === futureId));
   const eventDay = (offset) =>
     new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
