@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { calendarDateLabel } from "../../model";
+import { fileSheet } from "../documenti/files";
 import { formatAmount } from "../sheets/claim-sheet";
 import { previousScreen, useWorkspace } from "../workspace";
 
@@ -40,32 +41,37 @@ function Group({ name, items }: { name: string; items: Item[] }) {
         <span>{items.length === pageLimit ? "20 o più" : items.length}</span>
       </h2>
       <ul>
-        {items.slice(0, all ? undefined : shown).map((item) => (
-          <li key={item.id}>
-            {item.downloadPath ? (
-              <a href={item.downloadPath} download={item.title}>
-                <strong>{item.title}</strong>
-                <span>Scarica</span>
-              </a>
-            ) : (
-              <button
-                type="button"
-                data-opens={kind + item.id}
-                onClick={() => open(kind + item.id)}
-              >
-                <strong>{item.title}</strong>
-                {item.day && (
-                  <span>
-                    {calendarDateLabel({
-                      event_day: item.day,
-                      last_day: item.day,
-                    })}
-                  </span>
-                )}
-              </button>
-            )}
-          </li>
-        ))}
+        {items.slice(0, all ? undefined : shown).map((item) => {
+          const sheet = item.downloadPath
+            ? fileSheet(item.downloadPath)
+            : kind + item.id;
+          return (
+            <li key={item.id}>
+              {!sheet ? (
+                <a href={item.downloadPath} download={item.title}>
+                  <strong>{item.title}</strong>
+                  <span>Scarica</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  data-opens={sheet}
+                  onClick={() => open(sheet)}
+                >
+                  <strong>{item.title}</strong>
+                  {item.day && (
+                    <span>
+                      {calendarDateLabel({
+                        event_day: item.day,
+                        last_day: item.day,
+                      })}
+                    </span>
+                  )}
+                </button>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {items.length > shown && !all && (
         <button type="button" className="link" onClick={() => setAll(true)}>

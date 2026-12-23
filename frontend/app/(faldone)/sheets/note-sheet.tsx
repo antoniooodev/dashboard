@@ -1,60 +1,599 @@
 "use client";
 
-import { DOMSerializer } from "prosemirror-model";
-import { useLayoutEffect, useRef } from "react";
-import { noteSchema } from "../../note-schema";
-import { Sheet, SheetStatus } from "../sheet";
-import { previousScreen, useResource, useWorkspace } from "../workspace";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { localEventDay, request } from "../../model";
+import { useNoteCollaboration } from "../../use-note-collaboration";
+import {
+  noteBlocks,
+  noteTitle,
+  noteTitleLimit,
+  type Note,
+} from "../note/model";
+import { NoteAudience } from "../note/note-audience";
+import { NoteBody } from "../note/note-body";
+import { NoteComments } from "../note/note-comments";
+import { NoteVersions, type RevisionContent } from "../note/note-versions";
+import { useNoteDraft, type DraftState } from "../note/use-note-draft";
+import { Problem, Sheet, SheetStatus } from "../sheet";
+import { fullDayLabel } from "../week";
+import {
+  previousScreen,
+  signIn,
+  useAction,
+  useReceipt,
+  useResource,
+  useWorkspace,
+} from "../workspace";
 
-interface Note {
-  id: string;
-  title: string;
-  content: string;
-  blocks: object | null;
-}
+const NoteEditor = dynamic(() => import("../note/note-editor"), {
+  ssr: false,
+  loading: () => <p role="status">Carico l’editor…</p>,
+});
 
-/** Renders through the note schema, which rejects unknown nodes and links. */
-function NoteBody({ note }: { note: Note }) {
-  const target = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = target.current!;
-    if (!note.blocks) {
-      element.textContent = note.content;
-      return;
+type Details = Partial<Pick<Note, "title" | "tags" | "favorite" | "archived">>;
+
+/** Changes the page around a body that other people may be editing. */
+async function changeDetails(path: string, details: Details) {
+  for (let attempt = 0; ; attempt++) {
+    const latest = await request<Note>(path);
+    try {
+      return await request<Note>(path, {
+        method: "PUT",
+        body: JSON.stringify({
+          title: latest.title,
+          ...(latest.blocks
+            ? { blocks: latest.blocks }
+            : { content: latest.content, blocks: null }),
+          tags: latest.tags,
+          favorite: latest.favorite,
+          archived: latest.archived,
+          ...details,
+          version: latest.version,
+        }),
+      });
+    } catch (reason) {
+      const stale =
+        reason instanceof Error && "status" in reason && reason.status === 409;
+      if (!stale || attempt === 2) throw reason;
     }
-    const document = noteSchema.nodeFromJSON(note.blocks);
-    element.replaceChildren(
-      DOMSerializer.fromSchema(noteSchema).serializeFragment(document.content),
-    );
-  }, [note]);
-  return <div className={note.blocks ? "note" : "note prose"} ref={target} />;
+  }
 }
 
-export function NoteSheet({ id, color }: { id: string; color: string }) {
-  const { id: workspace, revision } = useWorkspace();
-  const {
-    data: note,
-    error,
-    retry,
-  } = useResource<Note>(`workspaces/${workspace}/notes/${id}`, revision);
+function TitleField({
+  value,
+  change,
+  leave,
+}: {
+  value: string;
+  change: (title: string) => void;
+  leave?: () => void;
+}) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  // A new note starts from its title.
+  useEffect(() => {
+    if (field.current?.value === "Senza titolo") {
+      field.current.focus();
+      field.current.select();
+    }
+  }, []);
   return (
-    <Sheet title={note?.title ?? "Nota"} kind="Nota" color={color}>
-      {note ? (
-        <div>
-          {note.blocks || note.content ? (
-            <NoteBody note={note} />
-          ) : (
-            <p className="quiet">La nota è ancora vuota.</p>
-          )}
-          <p>
-            <a className="link" href={previousScreen(workspace, { note: id })}>
-              Modifica la nota
-            </a>
+    <textarea
+      ref={field}
+      className="title-field"
+      aria-label="Titolo della nota"
+      rows={1}
+      maxLength={noteTitleLimit}
+      value={value}
+      // A title has one line, even when it wraps.
+      onChange={(event) => change(event.target.value.replace(/\n/g, " "))}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.preventDefault();
+      }}
+      onBlur={leave}
+    />
+  );
+}
+
+function TagField({
+  tags,
+  change,
+}: {
+  tags: string[];
+  change: (tags: string[]) => void;
+}) {
+  const [text, setText] = useState(tags.join(", "));
+  const [problem, setProblem] = useState("");
+  const joined = tags.join(", ");
+  useEffect(() => setText(joined), [joined]);
+  return (
+    <>
+      <label className="field">
+        Etichette, separate da virgole
+        <input
+          className="input"
+          value={text}
+          maxLength={550}
+          onChange={(event) => setText(event.target.value)}
+          onBlur={() => {
+            const next = [
+              ...new Set(
+                text
+                  .split(",")
+                  .map((tag) => tag.trim())
+                  .filter(Boolean),
+              ),
+            ];
+            const valid =
+              next.length <= 12 && next.every((tag) => tag.length <= 40);
+            setProblem(
+              valid ? "" : "Usa al massimo 12 etichette di 40 caratteri.",
+            );
+            if (valid && next.join(", ") !== joined) change(next);
+          }}
+        />
+      </label>
+      <Problem>{problem}</Problem>
+    </>
+  );
+}
+
+const panels = {
+  comments: "Commenti",
+  audience: "Chi la vede",
+  versions: "Versioni",
+  more: "Altro",
+} as const;
+type Panel = keyof typeof panels;
+
+function Panels({
+  note,
+  path,
+  current,
+  restore,
+  settle,
+  tags,
+  setTags,
+}: {
+  note: Note;
+  path: string;
+  current: number;
+  restore?: (revision: RevisionContent) => void;
+  /** Saves pending changes before an action reads the note again. */
+  settle: () => Promise<void>;
+  tags: string[];
+  setTags: (tags: string[]) => void;
+}) {
+  const { id: workspace, refresh, open } = useWorkspace();
+  const [panel, setPanel] = useState<Panel>("comments");
+  const { run, busy, problem } = useAction(refresh);
+  const receipt = useReceipt();
+  const notes = `workspaces/${workspace}/notes`;
+  const shown = (Object.keys(panels) as Panel[]).filter(
+    (name) => note.owned || name === "comments" || name === "more",
+  );
+
+  async function create(body: object) {
+    const text = JSON.stringify(body);
+    const created = await run(() =>
+      request<Note>(notes, {
+        method: "POST",
+        headers: receipt(text),
+        body: text,
+      }),
+    );
+    if (!created) return;
+    // The same action again must make another note.
+    receipt("");
+    open("note:" + created.value.id);
+  }
+  async function copy() {
+    await settle();
+    const latest = await run(() => request<Note>(path));
+    if (!latest) return;
+    const { title, blocks, content, tags: labels } = latest.value;
+    await create({
+      parent_id: null,
+      title: noteTitle("Copia di " + title),
+      ...(blocks ? { blocks } : { content, blocks: null }),
+      tags: labels,
+    });
+  }
+  async function download() {
+    await settle();
+    const exported = await run(() =>
+      request<{ filename: string; markdown: string }>(path + "/export"),
+    );
+    if (!exported) return;
+    const url = URL.createObjectURL(
+      new Blob([exported.value.markdown], {
+        type: "text/markdown;charset=utf-8",
+      }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = exported.value.filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return (
+    <div className="note-panels">
+      <div className="choices" role="group" aria-label="Sulla nota">
+        {shown.map((name) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={panel === name}
+            onClick={() => setPanel(name)}
+          >
+            {panels[name]}
+          </button>
+        ))}
+      </div>
+      <section aria-label={panels[panel]}>
+        {panel === "comments" && <NoteComments path={path} />}
+        {panel === "audience" && <NoteAudience path={path} changed={refresh} />}
+        {panel === "versions" && (
+          <NoteVersions path={path} current={current} restore={restore} />
+        )}
+        {panel === "more" && (
+          <>
+            {note.owned && <TagField tags={tags} change={setTags} />}
+            <div className="actions">
+              <button
+                type="button"
+                className="button"
+                disabled={busy}
+                onClick={() => void copy()}
+              >
+                Duplica
+              </button>
+              {note.owned && (
+                <button
+                  type="button"
+                  className="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void create({
+                      parent_id: note.id,
+                      title: "Senza titolo",
+                      content: "",
+                      tags: [],
+                    })
+                  }
+                >
+                  Nuova sottopagina
+                </button>
+              )}
+              <button
+                type="button"
+                className="button"
+                disabled={busy}
+                onClick={() => void download()}
+              >
+                Scarica in Markdown
+              </button>
+              {note.owned && (
+                <button
+                  type="button"
+                  className="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void settle().then(() =>
+                      run(() => changeDetails(path, { archived: true })),
+                    )
+                  }
+                >
+                  Archivia
+                </button>
+              )}
+            </div>
+            <Problem>{problem}</Problem>
+            <p>
+              <a
+                className="link"
+                href={previousScreen(workspace, { note: note.id })}
+              >
+                Scheda completa: allegati, PDF, menzioni e confronto
+              </a>
+            </p>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function FavoriteButton({
+  active,
+  change,
+}: {
+  active: boolean;
+  change: (favorite: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="button"
+      aria-pressed={active}
+      onClick={() => change(!active)}
+    >
+      Preferita
+    </button>
+  );
+}
+
+const draftLabels: Record<DraftState, string> = {
+  saved: "Salvata",
+  waiting: "Salvo…",
+  offline: "Non riesco a salvare. Riprovo tra poco: tieni aperta la pagina.",
+  conflict: "",
+  rejected: "",
+  gone: "",
+};
+
+function OwnNote({
+  note,
+  path,
+  color,
+}: {
+  note: Note;
+  path: string;
+  color: string;
+}) {
+  const { refresh } = useWorkspace();
+  const work = useNoteDraft(path, note, refresh);
+  const { draft, state, edition, edit } = work;
+  const { run, busy, problem } = useAction(refresh);
+  const title = draft.title.trim() || "Senza titolo";
+  return (
+    <Sheet
+      title={title}
+      kind="Nota"
+      color={color}
+      field={
+        <TitleField
+          value={draft.title}
+          change={(next) => edit({ title: next })}
+        />
+      }
+    >
+      <div>
+        <div className="note-state">
+          <p role="status">
+            {state === "waiting" && !draft.title.trim()
+              ? "Scrivi un titolo per salvarla"
+              : draftLabels[state]}
           </p>
+          <FavoriteButton
+            active={draft.favorite}
+            change={(favorite) => edit({ favorite })}
+          />
         </div>
-      ) : (
-        <SheetStatus error={error} retry={retry} />
+        {state === "conflict" && (
+          <div className="problem" role="alert">
+            <p>
+              La nota è stata salvata altrove, forse da un’altra scheda. Se
+              tieni il tuo testo, l’altro resta tra le versioni.
+            </p>
+            <div className="actions">
+              <button
+                type="button"
+                className="button"
+                disabled={busy}
+                onClick={() => void run(work.keepMine)}
+              >
+                Tieni il mio
+              </button>
+              <button
+                type="button"
+                className="button"
+                disabled={busy}
+                onClick={() => void run(work.takeTheirs)}
+              >
+                Usa l’altro e perdi il mio
+              </button>
+            </div>
+          </div>
+        )}
+        {state === "rejected" && (
+          <Problem>
+            La nota è troppo lunga o contiene qualcosa che non si può salvare.
+            Accorciala per continuare.
+          </Problem>
+        )}
+        {state === "gone" && (
+          <Problem>
+            Non puoi più salvare questa nota. Copia il testo se ti serve.
+          </Problem>
+        )}
+        <Problem>{problem}</Problem>
+        <NoteEditor
+          key={edition}
+          document={noteBlocks(draft)}
+          edited={(blocks, content) => edit({ blocks, content })}
+        />
+      </div>
+      <Panels
+        note={note}
+        path={path}
+        current={work.version()}
+        restore={work.restore}
+        settle={work.settle}
+        tags={draft.tags}
+        setTags={(tags) => edit({ tags })}
+      />
+    </Sheet>
+  );
+}
+
+function SharedNote({
+  note,
+  path,
+  color,
+}: {
+  note: Note;
+  path: string;
+  color: string;
+}) {
+  const { refresh } = useWorkspace();
+  const shared = useNoteCollaboration(path + "/collaboration", signIn);
+  const { document, dirty, paused, conflict, invalid } = shared;
+  const { run, problem } = useAction(refresh);
+  const [title, setTitle] = useState(note.title);
+  useEffect(() => setTitle(note.title), [note.title]);
+  const change = (details: Details) =>
+    void run(() => changeDetails(path, details));
+  const settle = useCallback(async () => {
+    // The shared draft is sent about once a second.
+    if (dirty) await new Promise((resolve) => setTimeout(resolve, 1500));
+  }, [dirty]);
+  return (
+    <Sheet
+      title={note.title}
+      kind="Nota scritta insieme"
+      color={color}
+      field={
+        note.owned ? (
+          <TitleField
+            value={title}
+            change={setTitle}
+            leave={() => {
+              const next = title.trim();
+              if (!next) setTitle(note.title);
+              else if (next !== note.title) change({ title: next });
+            }}
+          />
+        ) : undefined
+      }
+    >
+      <div>
+        <div className="note-state">
+          <p role="status">
+            {paused
+              ? "Connessione interrotta. Riprovo tra poco."
+              : dirty
+                ? "Salvo…"
+                : document
+                  ? "Salvata. Le modifiche degli altri compaiono qui."
+                  : "Carico la nota…"}
+          </p>
+          {note.owned && (
+            <FavoriteButton
+              active={note.favorite}
+              change={(favorite) => change({ favorite })}
+            />
+          )}
+        </div>
+        {(conflict || invalid) && (
+          <div className="problem" role="alert">
+            <p>
+              {conflict
+                ? "Qualcuno ha cambiato lo stesso punto mentre scrivevi. Il tuo testo non è ancora salvato: copialo se ti serve, poi carica quello attuale."
+                : "Il testo è troppo lungo o contiene qualcosa che non si può salvare. Accorcialo per continuare."}
+            </p>
+            <div className="actions">
+              <button
+                type="button"
+                className="button"
+                onClick={shared.loadLatest}
+              >
+                Carica il testo attuale
+              </button>
+            </div>
+          </div>
+        )}
+        <Problem>{problem}</Problem>
+        {document && (
+          <NoteEditor
+            document={shared.current() ?? document}
+            incoming={document}
+            readOnly={paused}
+            edited={shared.edit}
+          />
+        )}
+      </div>
+      <Panels
+        note={note}
+        path={path}
+        current={note.version}
+        settle={settle}
+        tags={note.tags}
+        setTags={(tags) => change({ tags })}
+      />
+    </Sheet>
+  );
+}
+
+function ReadNote({
+  note,
+  path,
+  color,
+}: {
+  note: Note;
+  path: string;
+  color: string;
+}) {
+  const { zone, refresh } = useWorkspace();
+  const { run, busy, problem } = useAction(refresh);
+  return (
+    <Sheet
+      title={note.title}
+      kind={note.archived ? "Nota archiviata" : "Nota di un’altra persona"}
+      color={color}
+    >
+      <div>
+        <p className="quiet">
+          Ultima modifica {fullDayLabel(localEventDay(note.updated_at, zone))}
+        </p>
+        {note.archived && (
+          <div className="actions">
+            <button
+              type="button"
+              className="button"
+              disabled={busy}
+              onClick={() =>
+                void run(() => changeDetails(path, { archived: false }))
+              }
+            >
+              Rimetti tra le note
+            </button>
+          </div>
+        )}
+        <Problem>{problem}</Problem>
+        <NoteBody note={note} />
+      </div>
+      {!note.archived && (
+        <Panels
+          note={note}
+          path={path}
+          current={note.version}
+          settle={() => Promise.resolve()}
+          tags={note.tags}
+          setTags={() => undefined}
+        />
       )}
     </Sheet>
   );
+}
+
+/** Owners write here, invited people write together, and others read. */
+export function NoteSheet({ id, color }: { id: string; color: string }) {
+  const { id: workspace, revision } = useWorkspace();
+  const path = `workspaces/${workspace}/notes/${id}`;
+  const { data: note, error, retry } = useResource<Note>(path, revision);
+  if (!note)
+    return (
+      <Sheet title="Nota" kind="Nota" color={color}>
+        <SheetStatus error={error} retry={retry} />
+      </Sheet>
+    );
+  const View = note.archived
+    ? ReadNote
+    : note.can_collaborate
+      ? SharedNote
+      : note.owned
+        ? OwnNote
+        : ReadNote;
+  return <View note={note} path={path} color={color} />;
 }

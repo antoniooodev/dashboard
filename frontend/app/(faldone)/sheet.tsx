@@ -22,11 +22,14 @@ export function Sheet({
   title,
   kind,
   color,
+  field,
   children,
 }: {
   title: string;
   kind: string;
   color: string;
+  /** Edits the title in place. The heading stays for assistive technology. */
+  field?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const frame = useContext(Frame);
@@ -68,9 +71,14 @@ export function Sheet({
                 <Icon name="close" />
               </button>
             </div>
-            <h2 ref={heading} tabIndex={-1}>
+            <h2
+              ref={heading}
+              tabIndex={-1}
+              className={field ? "visually-hidden" : undefined}
+            >
               {title}
             </h2>
+            {field}
           </header>
           <div className="sheet-body">{children}</div>
         </div>

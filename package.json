@@ -17,6 +17,7 @@
     "test:messages": "node tests/messages.mjs",
     "test:meetings": "node tests/meetings.mjs",
     "test:project": "node tests/project.mjs",
+    "test:documents": "node tests/documents.mjs",
     "test:meeting-media": "node tests/meeting-media.mjs",
     "test:vault": "node tests/vault.mjs",
     "test:restore": "pnpm -C backend test:restore",

@@ -2,6 +2,7 @@
 
 import { ClaimSheet } from "./claim-sheet";
 import { EventSheet } from "./event-sheet";
+import { FileSheet } from "./file-sheet";
 import { NoteSheet } from "./note-sheet";
 import { TaskSheet } from "./task-sheet";
 
@@ -19,5 +20,9 @@ export function ResourceSheet({
   if (kind === "event") return <EventSheet id={id} />;
   if (kind === "note") return <NoteSheet id={id} color={color} />;
   if (kind === "claim") return <ClaimSheet id={id} />;
+  if (kind === "file") {
+    const [folder, file] = id.split("/");
+    return <FileSheet folder={folder} id={file ?? ""} />;
+  }
   return null;
 }

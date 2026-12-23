@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-const screens = /^\/(?:settimana|progetti|messaggi|riunioni)(?:\?|$)/;
+const screens = /^\/(?:settimana|progetti|documenti|messaggi|riunioni)(?:\?|$)/;
 
 /**
  * Moves between Faldone screens without loading the page again, which keeps

@@ -18,6 +18,7 @@ export function initials(name: string) {
 const screens = {
   Settimana: "/settimana",
   Progetti: "/progetti",
+  Documenti: "/documenti",
   Riunioni: "/riunioni",
   Messaggi: "/messaggi",
 } as const;
@@ -40,7 +41,7 @@ function areaLinks(workspace: string, { modules }: Overview) {
     ["Agenda", previous("agenda"), modules.calendar || modules.tasks],
     [
       "Documenti",
-      previous(modules.notes ? "note" : "file"),
+      screens.Documenti + "?w=" + workspace,
       modules.notes || modules.storage,
     ],
     ["Spese", previous("spese"), modules.finance],

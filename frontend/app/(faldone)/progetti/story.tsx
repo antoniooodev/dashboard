@@ -5,6 +5,7 @@ import {
   statusLabels,
   type TaskStatus,
 } from "../../model";
+import { fileSheet } from "../documenti/files";
 import { meetingScreen, ScreenLink } from "../screen-link";
 import { formatAmount } from "../sheets/claim-sheet";
 import { addDays, fullDayLabel, sentence, timeLabel } from "../week";
@@ -152,7 +153,8 @@ function Row({ entries, partial }: { entries: Entry[]; partial: boolean }) {
       </span>
     </>
   );
-  if (resource.kind === "file")
+  const file = fileSheet(resource.downloadPath);
+  if (resource.kind === "file" && !file)
     return (
       <a
         className="story-row"
@@ -181,7 +183,7 @@ function Row({ entries, partial }: { entries: Entry[]; partial: boolean }) {
         {text}
       </ScreenLink>
     );
-  const sheet = `${resource.kind}:${resource.id}`;
+  const sheet = file || `${resource.kind}:${resource.id}`;
   return (
     <button
       type="button"

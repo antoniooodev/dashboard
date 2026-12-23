@@ -266,24 +266,20 @@ export function TaskSheet({ id }: { id: string }) {
                       <span className="quiet">{label}</span>
                     </>
                   );
-                  const sheet = link.kind + ":" + link.resource_id;
+                  const sheet =
+                    link.kind +
+                    ":" +
+                    (link.kind === "file" ? link.folder_id + "/" : "") +
+                    link.resource_id;
                   return (
                     <li key={link.id}>
-                      {link.kind === "file" ? (
-                        <a
-                          href={previousScreen(workspace.id, { area: "file" })}
-                        >
-                          {content}
-                        </a>
-                      ) : (
-                        <button
-                          type="button"
-                          data-opens={sheet}
-                          onClick={() => open(sheet)}
-                        >
-                          {content}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        data-opens={sheet}
+                        onClick={() => open(sheet)}
+                      >
+                        {content}
+                      </button>
                     </li>
                   );
                 })}
