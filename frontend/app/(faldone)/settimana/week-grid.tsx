@@ -1,4 +1,5 @@
-import { useWorkspace, previousScreen } from "../workspace";
+import { projectScreen, ScreenLink } from "../screen-link";
+import { useWorkspace } from "../workspace";
 import {
   fullDayLabel,
   shortDayLabel,
@@ -125,12 +126,12 @@ export function WeekGrid({
             data-color={row.project?.color ?? "none"}
           >
             {row.project ? (
-              <a
+              <ScreenLink
                 className="week-project"
-                href={previousScreen(id, { project: row.id })}
+                href={projectScreen(id, row.id)}
               >
                 {head}
-              </a>
+              </ScreenLink>
             ) : (
               <div className="week-project">{head}</div>
             )}

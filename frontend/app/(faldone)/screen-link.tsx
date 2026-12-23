@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-const screens = /^\/(?:settimana|messaggi|riunioni)(?:\?|$)/;
+const screens = /^\/(?:settimana|progetti|messaggi|riunioni)(?:\?|$)/;
 
 /**
  * Moves between Faldone screens without loading the page again, which keeps
@@ -17,6 +17,10 @@ export function ScreenLink({
   );
 }
 export const isScreen = (path: string) => screens.test(path);
+
+export const projectScreen = (workspace: string, project?: string) =>
+  "/progetti?" +
+  new URLSearchParams({ w: workspace, ...(project && { project }) });
 
 export const meetingScreen = (
   workspace: string,

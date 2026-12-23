@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  localEventDay,
   priorities,
   request,
   statusLabels,
@@ -10,7 +11,7 @@ import {
   type TaskStatus,
 } from "../../model";
 import { Problem, Sheet, SheetStatus } from "../sheet";
-import { isDay } from "../week";
+import { fullDayLabel, isDay, sentence } from "../week";
 import {
   previousScreen,
   useAction,
@@ -29,11 +30,18 @@ interface TaskLink {
   folder_id: string | null;
   meeting_id?: string;
 }
+interface TaskComment {
+  id: string;
+  body: string;
+  author: string;
+  created_at: string;
+}
 const mainStatuses: TaskStatus[] = ["todo", "in_progress", "in_review", "done"];
 
 export function TaskSheet({ id }: { id: string }) {
   const workspace = useWorkspace();
-  const { overview, projects, revision, refresh, today, open } = workspace;
+  const { overview, projects, revision, refresh, today, zone, open } =
+    workspace;
   const base = `workspaces/${workspace.id}/tasks/${id}`;
   const {
     data: details,
@@ -42,6 +50,10 @@ export function TaskSheet({ id }: { id: string }) {
   } = useResource<TaskDetails>(base + "/details", revision);
   const links = useResource<{ entries: TaskLink[]; next: string | null }>(
     base + "/links",
+    revision,
+  );
+  const comments = useResource<{ items: TaskComment[]; next: string | null }>(
+    base + "/comments",
     revision,
   );
   const { run, busy, problem } = useAction(refresh);
@@ -186,9 +198,17 @@ export function TaskSheet({ id }: { id: string }) {
                 </select>
               </div>
             ) : (
-              <p className="quiet">
-                È assegnata a un’altra persona: puoi solo leggerla.
-              </p>
+              <>
+                <p className="quiet">
+                  È assegnata a un’altra persona: puoi solo leggerla.
+                </p>
+                <dl className="facts">
+                  <dt>Scadenza</dt>
+                  <dd>{sentence(fullDayLabel(current.due))}</dd>
+                  <dt>Priorità</dt>
+                  <dd>{current.priority}</dd>
+                </dl>
+              </>
             )}
             {current.description && (
               <p className="prose">{current.description}</p>
@@ -269,6 +289,24 @@ export function TaskSheet({ id }: { id: string }) {
                 })}
               </ul>
             </div>
+            {comments.data && comments.data.items.length > 0 && (
+              <div className="task-comments">
+                <h3 className="linked-title">
+                  {comments.data.next ? "Ultimi commenti" : "Commenti"}
+                </h3>
+                <ul>
+                  {comments.data.items.map((comment) => (
+                    <li key={comment.id}>
+                      <p className="quiet">
+                        {comment.author},{" "}
+                        {fullDayLabel(localEventDay(comment.created_at, zone))}
+                      </p>
+                      <p>{comment.body}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {own && (
               <p>
                 <a

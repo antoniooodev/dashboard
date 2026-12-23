@@ -43,6 +43,8 @@ export function weekLabel(monday: string) {
     ? dayNumber(monday) + "–" + monthDay.format(utc(sunday))
     : monthDay.format(utc(monday)) + " – " + monthDay.format(utc(sunday));
 }
+const dayMonth = format({ day: "numeric", month: "short" });
+export const dayMonthLabel = (day: string) => dayMonth.format(utc(day));
 export const shortDayLabel = (day: string) => shortDay.format(utc(day));
 export const fullDayLabel = (day: string) => fullDay.format(utc(day));
 /** Names today and tomorrow, and starts a sentence with a capital letter. */

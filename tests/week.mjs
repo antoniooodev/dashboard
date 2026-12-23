@@ -191,7 +191,7 @@ try {
   const form = sheet("Nuova voce");
   await form.getByLabel("Titolo").fill("Scrivere le risposte");
   await check(page, "create");
-  await form.getByRole("button", { name: "Aggiungi alla settimana" }).click();
+  await form.getByRole("button", { name: "Aggiungi", exact: true }).click();
   await sheet("Scrivere le risposte").waitFor();
   const { tasks } = await reader.call("GET", base + "/overview");
   const added = tasks.find(({ title }) => title === "Scrivere le risposte");
@@ -203,7 +203,7 @@ try {
     .nth(3)
     .click();
   await form.getByLabel("Titolo").fill("Colloquio fornitori");
-  await form.getByRole("button", { name: "Aggiungi alla settimana" }).click();
+  await form.getByRole("button", { name: "Aggiungi", exact: true }).click();
   await sheet("Colloquio fornitori").getByText("Solo tu").waitFor();
   await page.keyboard.press("Escape");
 

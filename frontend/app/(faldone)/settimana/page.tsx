@@ -35,7 +35,7 @@ import {
   WorkspaceProvider,
   type WorkspaceContext,
 } from "../workspace";
-import { CreateSheet } from "./create-sheet";
+import { CreateSheet } from "../sheets/create-sheet";
 import { Queue } from "./queue";
 import { WeekGrid } from "./week-grid";
 

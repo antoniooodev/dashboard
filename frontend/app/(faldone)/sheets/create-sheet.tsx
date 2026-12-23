@@ -150,7 +150,7 @@ export function CreateSheet({
           <Problem>{invalid || problem}</Problem>
           <div className="actions">
             <button className="button primary" disabled={busy || !title.trim()}>
-              Aggiungi alla settimana
+              Aggiungi
             </button>
           </div>
           {overview.canScheduleMeeting && (
