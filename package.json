@@ -15,6 +15,7 @@
     "test:browser": "node tests/browser.mjs",
     "test:week": "node tests/week.mjs",
     "test:messages": "node tests/messages.mjs",
+    "test:meetings": "node tests/meetings.mjs",
     "test:restore": "pnpm -C backend test:restore",
     "test:oidc": "pnpm -C backend build && node tests/keycloak.mjs",
     "start:release": "node scripts/serve-release.mjs",

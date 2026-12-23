@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import "@fontsource-variable/archivo/standard.css";
 import "./faldone.css";
 import { themeScript } from "../theme";
+import { CallProvider } from "./room/call";
 
 export const metadata: Metadata = {
   title: "Forma",
@@ -33,7 +34,9 @@ export default async function FaldoneLayout({
           dangerouslySetInnerHTML={{ __html: themeScript }}
         />
       </head>
-      <body>{children}</body>
+      <body>
+        <CallProvider>{children}</CallProvider>
+      </body>
     </html>
   );
 }

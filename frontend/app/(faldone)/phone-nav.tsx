@@ -1,5 +1,6 @@
 "use client";
 
+import { ScreenLink } from "./screen-link";
 import { previousScreen } from "./workspace";
 
 /** Main destinations on phones, where the rail has no room. */
@@ -37,7 +38,7 @@ export function PhoneNav({
           Oggi
         </button>
       ) : (
-        <a href={week}>Oggi</a>
+        <ScreenLink href={week}>Oggi</ScreenLink>
       )}
       <button
         type="button"
@@ -57,9 +58,9 @@ export function PhoneNav({
           {waiting}
         </button>
       ) : (
-        <a className="phone-queue" href={week + "&queue=1"}>
+        <ScreenLink className="phone-queue" href={week + "&queue=1"}>
           {waiting}
-        </a>
+        </ScreenLink>
       )}
     </nav>
   );

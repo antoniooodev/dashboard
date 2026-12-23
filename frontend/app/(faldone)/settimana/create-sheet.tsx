@@ -1,28 +1,11 @@
 "use client";
 
-import { Temporal } from "@js-temporal/polyfill";
 import { useState } from "react";
 import { request } from "../../model";
+import { meetingScreen, ScreenLink } from "../screen-link";
 import { Problem, Sheet } from "../sheet";
-import { fullDayLabel } from "../week";
-import {
-  previousScreen,
-  useAction,
-  useReceipt,
-  useWorkspace,
-} from "../workspace";
-
-/** Rejects local times that the clock change skips or repeats. */
-function instant(day: string, time: string, zone: string) {
-  try {
-    return Temporal.PlainDateTime.from(day + "T" + time)
-      .toZonedDateTime(zone, { disambiguation: "reject" })
-      .toInstant()
-      .toString();
-  } catch {
-    return null;
-  }
-}
+import { fullDayLabel, instant } from "../week";
+import { useAction, useReceipt, useWorkspace } from "../workspace";
 
 /** The project and the day come from the cell the reader picked. */
 export function CreateSheet({
@@ -172,12 +155,12 @@ export function CreateSheet({
           </div>
           {overview.canScheduleMeeting && (
             <p>
-              <a
+              <ScreenLink
                 className="link"
-                href={previousScreen(id, { area: "riunioni" })}
+                href={meetingScreen(id, { sheet: `new:${projectId}/${day}` })}
               >
                 Per una riunione con audio e video, vai a Riunioni
-              </a>
+              </ScreenLink>
             </p>
           )}
         </form>

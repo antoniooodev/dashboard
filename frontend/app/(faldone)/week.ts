@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import {
   localEventDay,
   type CalendarEvent,
@@ -76,6 +77,18 @@ export function eventDays(
   // An event that ends at midnight does not cover the following day.
   const end = new Date(new Date(event.ends_at).getTime() - 1).toISOString();
   return [localEventDay(event.starts_at, zone), localEventDay(end, zone)];
+}
+
+/** Rejects local times that the clock change skips or repeats. */
+export function instant(day: string, time: string, zone: string) {
+  try {
+    return Temporal.PlainDateTime.from(day + "T" + time)
+      .toZonedDateTime(zone, { disambiguation: "reject" })
+      .toInstant()
+      .toString({ smallestUnit: "millisecond" });
+  } catch {
+    return null;
+  }
 }
 
 export interface WeekEntry {

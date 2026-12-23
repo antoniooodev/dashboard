@@ -4,9 +4,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { localEventDay } from "../../model";
 import { useDirectPresence } from "../../use-direct-presence";
 import { Icon } from "../icons";
+import { meetingScreen, ScreenLink } from "../screen-link";
 import { Problem, SheetStatus } from "../sheet";
 import { nearDayLabel, timeLabel } from "../week";
-import { previousScreen, signIn, useAction, useWorkspace } from "../workspace";
+import { signIn, useAction, useWorkspace } from "../workspace";
 import {
   chatErrors,
   chatPrefix,
@@ -218,12 +219,14 @@ export function Conversation({
             </button>
           )}
           {overview.canScheduleMeeting && (
-            <a
+            <ScreenLink
               className="button desktop-only"
-              href={previousScreen(workspace, { area: "riunioni" })}
+              href={meetingScreen(workspace, {
+                sheet: "new:" + (thread.project_id ?? ""),
+              })}
             >
               Riunione
-            </a>
+            </ScreenLink>
           )}
           <button
             type="button"

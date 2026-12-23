@@ -1,6 +1,7 @@
 "use client";
 
 import { calendarAudience, request, type CalendarEvent } from "../../model";
+import { meetingScreen, ScreenLink } from "../screen-link";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { eventDays, fullDayLabel, sentence, timeLabel } from "../week";
 import {
@@ -111,14 +112,14 @@ export function EventSheet({ id }: { id: string }) {
           <Problem>{problem}</Problem>
           {event.meeting_id && overview.modules.meetings && (
             <div className="actions">
-              <a
+              <ScreenLink
                 className="button primary"
-                href={previousScreen(workspace.id, {
+                href={meetingScreen(workspace.id, {
                   meeting: event.meeting_id,
                 })}
               >
                 Vai alla riunione
-              </a>
+              </ScreenLink>
             </div>
           )}
           {!event.external_provider && (

@@ -599,7 +599,10 @@ export default function Dashboard() {
         if (!active) return;
         const returning = sessionStorage.getItem("faldone-return");
         sessionStorage.removeItem("faldone-return");
-        if (returning && /^\/(?:settimana|messaggi)(?:\?|$)/.test(returning)) {
+        if (
+          returning &&
+          /^\/(?:settimana|messaggi|riunioni)(?:\?|$)/.test(returning)
+        ) {
           location.replace(returning);
           return;
         }

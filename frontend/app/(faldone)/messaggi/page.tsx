@@ -7,13 +7,12 @@ import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { Areas, Rail } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
-import { SheetFrameProvider } from "../sheet";
+import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
   maximumSheets,
   splitSheet,
   useFocusReturn,
-  useShelf,
   useShelfKeys,
   useWide,
 } from "../shelf";
@@ -130,10 +129,9 @@ function Messages({
       : null,
     loaded,
   );
-  const shelf = useShelf(sheets);
-  const close = (index: number) => go({ sheets: sheets.slice(0, index) });
+  const keep = (count: number) => go({ sheets: sheets.slice(0, count) });
   useFocusReturn(sheets);
-  useShelfKeys(workspace, sheets, close);
+  useShelfKeys(workspace, sheets, keep);
 
   const projects = new Map(
     overview.projects.map((project) => [project.id, project]),
@@ -251,26 +249,7 @@ function Messages({
                 </p>
               )}
             </section>
-            {shelf.map((sheet, index) => {
-              const leaving = index >= sheets.length;
-              return (
-                <WorkspaceProvider
-                  key={index + sheet}
-                  value={{ ...context, open: (next) => open(next, index) }}
-                >
-                  <SheetFrameProvider
-                    value={{
-                      leaving,
-                      spine: !leaving && index < sheets.length - 1,
-                      reopen: () => go({ sheets: sheets.slice(0, index + 1) }),
-                      close: () => close(index),
-                    }}
-                  >
-                    {content(sheet, index)}
-                  </SheetFrameProvider>
-                </WorkspaceProvider>
-              );
-            })}
+            <SheetStack {...{ sheets, context, open, keep, content }} />
             {wide && thread && sheets.length === 0 && (
               <aside
                 className="panel gather"

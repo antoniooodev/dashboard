@@ -8,13 +8,12 @@ import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
 import { Areas, Rail } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
-import { SheetFrameProvider } from "../sheet";
+import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
   maximumSheets,
   splitSheet,
   useFocusReturn,
-  useShelf,
   useShelfKeys,
   useWide,
 } from "../shelf";
@@ -134,7 +133,6 @@ function Week({
     [overview.projects],
   );
 
-  const shelf = useShelf(sheets);
   // Narrow screens give the week all the room until the reader asks.
   const queueOpen = asked || (wide && sheets.length === 0);
   const panels = openPanels(sheets.length, queueOpen, wide);
@@ -144,10 +142,10 @@ function Week({
       sheets: [...sheets.slice(0, after + 1), sheet].slice(-maximumSheets),
       queue: false,
     });
-  const close = (index: number) => go({ sheets: sheets.slice(0, index) });
+  const keep = (count: number) => go({ sheets: sheets.slice(0, count) });
 
   useFocusReturn(sheets);
-  useShelfKeys(workspace, sheets, close);
+  useShelfKeys(workspace, sheets, keep);
 
   const context: WorkspaceContext = {
     id: workspace,
@@ -307,26 +305,10 @@ function Week({
                 </button>
               )}
             </section>
-            {shelf.map((sheet, index) => {
-              const leaving = index >= sheets.length;
-              return (
-                <WorkspaceProvider
-                  key={index + sheet}
-                  value={{ ...context, open: (next) => open(next, index) }}
-                >
-                  <SheetFrameProvider
-                    value={{
-                      leaving,
-                      spine: !leaving && index < panels.firstSheet,
-                      reopen: () => go({ sheets: sheets.slice(0, index + 1) }),
-                      close: () => close(index),
-                    }}
-                  >
-                    {content(sheet, index)}
-                  </SheetFrameProvider>
-                </WorkspaceProvider>
-              );
-            })}
+            <SheetStack
+              {...{ sheets, context, open, keep, content }}
+              firstOpen={panels.firstSheet}
+            />
             <Queue
               attention={attention.data}
               unavailable={attention.error !== undefined}

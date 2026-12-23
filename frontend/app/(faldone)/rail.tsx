@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { request, type Overview, type Profile } from "../model";
 import { Icon } from "./icons";
+import { ScreenLink } from "./screen-link";
 import { previousScreen } from "./workspace";
 
 export function initials(name: string) {
@@ -14,7 +15,11 @@ export function initials(name: string) {
     .slice(0, 2);
 }
 
-const screens = { Settimana: "/settimana", Messaggi: "/messaggi" } as const;
+const screens = {
+  Settimana: "/settimana",
+  Riunioni: "/riunioni",
+  Messaggi: "/messaggi",
+} as const;
 interface RailProps {
   profile: Profile;
   workspace: string;
@@ -35,6 +40,7 @@ function areaLinks(workspace: string, { modules }: Overview) {
       modules.notes || modules.storage,
     ],
     ["Spese", previous("spese"), modules.finance],
+    ["Riunioni", screens.Riunioni + "?w=" + workspace, modules.meetings],
     ["Messaggi", screens.Messaggi + "?w=" + workspace, modules.chat],
   ].filter(([, , available]) => available) as [string, string, true][];
 }
@@ -59,7 +65,7 @@ function WorkspaceItems({
   return (
     <>
       {profile.workspaces.map(({ id, name }) => (
-        <a
+        <ScreenLink
           key={id}
           className="menu-item"
           href={screens[current] + "?w=" + id}
@@ -67,7 +73,7 @@ function WorkspaceItems({
         >
           {name}
           {id === workspace && ", qui ora"}
-        </a>
+        </ScreenLink>
       ))}
       {platform && (
         <a className="menu-item divided" href={platform}>
@@ -158,13 +164,13 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
       </div>
       <nav aria-label="Aree">
         {areaLinks(workspace, overview).map(([label, href]) => (
-          <a
+          <ScreenLink
             key={label}
             href={href}
             aria-current={label === current ? "page" : undefined}
           >
             {label}
-          </a>
+          </ScreenLink>
         ))}
       </nav>
       <div className="rail-tools">
@@ -205,14 +211,14 @@ export function Areas({ profile, workspace, overview, current }: RailProps) {
       <h1>Aree</h1>
       <nav aria-label="Aree">
         {areaLinks(workspace, overview).map(([label, href]) => (
-          <a
+          <ScreenLink
             key={label}
             className="menu-item"
             href={href}
             aria-current={label === current ? "page" : undefined}
           >
             {label}
-          </a>
+          </ScreenLink>
         ))}
         {profile.personal_vault_preview_url && (
           <a
