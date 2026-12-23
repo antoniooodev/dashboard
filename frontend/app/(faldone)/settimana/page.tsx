@@ -1,24 +1,23 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
-import {
-  isOpenTask,
-  localEventDay,
-  type CalendarEvent,
-  type Overview,
-  type Profile,
-} from "../../model";
+import { useCallback, useMemo, useState } from "react";
+import { isOpenTask, localEventDay, type CalendarEvent } from "../../model";
+import { useAttention } from "../attention";
 import { Icon } from "../icons";
+import { PhoneNav } from "../phone-nav";
 import { Areas, Rail } from "../rail";
+import { WorkspaceSession, type Session } from "../session";
 import { SheetFrameProvider } from "../sheet";
+import { ResourceSheet } from "../sheets";
+import {
+  maximumSheets,
+  splitSheet,
+  useFocusReturn,
+  useShelf,
+  useShelfKeys,
+  useWide,
+} from "../shelf";
 import {
   addDays,
   dayNumber,
@@ -33,51 +32,13 @@ import {
   weekdayLabel,
 } from "../week";
 import {
-  previousScreen,
   useResource,
   WorkspaceProvider,
   type WorkspaceContext,
 } from "../workspace";
-import { ClaimSheet, type Claim } from "./claim-sheet";
 import { CreateSheet } from "./create-sheet";
-import { EventSheet } from "./event-sheet";
-import { NoteSheet } from "./note-sheet";
 import { Queue } from "./queue";
-import { TaskSheet } from "./task-sheet";
 import { WeekGrid } from "./week-grid";
-
-const maximumSheets = 8;
-const wideScreen = "(min-width: 1100px)";
-
-function useWide() {
-  return useSyncExternalStore(
-    (changed) => {
-      const query = matchMedia(wideScreen);
-      query.addEventListener("change", changed);
-      return () => query.removeEventListener("change", changed);
-    },
-    () => matchMedia(wideScreen).matches,
-    () => true,
-  );
-}
-
-/** Keeps a closed sheet on the shelf while it slides out. */
-function useShelf(sheets: string[]) {
-  const [shown, setShown] = useState(sheets);
-  const joined = sheets.join("\n");
-  useEffect(() => {
-    const target = joined ? joined.split("\n") : [];
-    setShown((previous) =>
-      previous.length > target.length &&
-      target.every((sheet, index) => sheet === previous[index])
-        ? previous
-        : target,
-    );
-    const timer = setTimeout(() => setShown(target), 320);
-    return () => clearTimeout(timer);
-  }, [joined]);
-  return shown;
-}
 
 /** The address holds the week and the open sheets, so Back closes a sheet. */
 function useWeekAddress() {
@@ -119,67 +80,16 @@ function useWeekAddress() {
 export default function WeekPage() {
   const { workspace: wanted, ...address } = useWeekAddress();
   const { go } = address;
-  const [revision, setRevision] = useState(0);
-  const refresh = useCallback(() => setRevision((count) => count + 1), []);
-  useEffect(() => {
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [refresh]);
-
-  const profile = useResource<Profile>("me", 0);
-  const workspaces = profile.data?.workspaces;
-  const workspace =
-    workspaces?.find(({ id }) => id === wanted)?.id ?? workspaces?.[0]?.id;
-  useEffect(() => {
-    if (workspace && workspace !== wanted)
-      go({ workspace, sheets: [], queue: false }, true);
-  }, [workspace, wanted, go]);
-  const overview = useResource<Overview>(
-    workspace ? `workspaces/${workspace}/overview` : null,
-    revision,
+  const choose = useCallback(
+    (workspace: string) => go({ workspace, sheets: [], queue: false }, true),
+    [go],
   );
-
-  if (profile.data && !workspace)
-    return (
-      <main className="notice-page">
-        <h1>Nessun workspace</h1>
-        <p>Non fai ancora parte di un workspace attivo.</p>
-        <a className="button" href="/">
-          Torna all’ingresso
-        </a>
-      </main>
-    );
-  if (profile.data && workspace && overview.data)
-    return (
-      <Week
-        key={workspace}
-        workspace={workspace}
-        profile={profile.data}
-        overview={overview.data}
-        stale={overview.error !== undefined}
-        revision={revision}
-        refresh={refresh}
-        address={address}
-      />
-    );
-  const failed = profile.error !== undefined ? profile : overview;
   return (
-    <main className="notice-page">
-      {failed.error === undefined ? (
-        <p role="status">Carico la settimana…</p>
-      ) : (
-        <>
-          <p role="alert">
-            {failed.error === 403 || failed.error === 404
-              ? "Questo workspace non è disponibile con i tuoi permessi."
-              : "Non riesco a caricare la settimana."}
-          </p>
-          <button type="button" className="button" onClick={failed.retry}>
-            Riprova
-          </button>
-        </>
+    <WorkspaceSession wanted={wanted} choose={choose} subject="la settimana">
+      {(session) => (
+        <Week key={session.workspace} {...session} address={address} />
       )}
-    </main>
+    </WorkspaceSession>
   );
 }
 
@@ -191,13 +101,7 @@ function Week({
   revision,
   refresh,
   address,
-}: {
-  workspace: string;
-  profile: Profile;
-  overview: Overview;
-  stale: boolean;
-  revision: number;
-  refresh: () => void;
+}: Session & {
   address: Omit<ReturnType<typeof useWeekAddress>, "workspace">;
 }) {
   const { sheets, asked, go } = address;
@@ -219,21 +123,7 @@ function Week({
       : null,
     revision,
   );
-  const options = useResource<{ enabled: boolean; can_review: boolean }>(
-    overview.modules.finance ? base + "/finance/expenses/claim-options" : null,
-    revision,
-  );
-  const queue = useResource<{ items: Claim[] }>(
-    options.data?.enabled && options.data.can_review
-      ? base + "/finance/expenses/claims"
-      : null,
-    revision,
-  );
-  const claims =
-    queue.data?.items.filter(({ status }) => status === "submitted") ?? [];
-  const claimsUnavailable = [options, queue].some(
-    ({ data, error }) => error !== undefined && data === undefined,
-  );
+  const attention = useAttention(workspace, revision);
   const events = useMemo(() => calendar.data ?? [], [calendar.data]);
   const rows = useMemo(
     () => weekRows(overview, events, days, today, zone),
@@ -244,8 +134,7 @@ function Week({
     [overview.projects],
   );
 
-  const shown = useShelf(sheets);
-  const shelf = shown.length > sheets.length ? shown : sheets;
+  const shelf = useShelf(sheets);
   // Narrow screens give the week all the room until the reader asks.
   const queueOpen = asked || (wide && sheets.length === 0);
   const panels = openPanels(sheets.length, queueOpen, wide);
@@ -257,33 +146,8 @@ function Week({
     });
   const close = (index: number) => go({ sheets: sheets.slice(0, index) });
 
-  // Return focus to the control that opened the sheet that just closed.
-  const previous = useRef(sheets);
-  useEffect(() => {
-    const closed = previous.current[sheets.length];
-    const shrunk = previous.current.length > sheets.length;
-    previous.current = sheets;
-    if (!shrunk || !closed) return;
-    [...document.querySelectorAll<HTMLElement>("[data-opens]")]
-      .find((control) => control.dataset.opens === closed)
-      ?.focus();
-  });
-  useEffect(() => {
-    function keys(event: KeyboardEvent) {
-      if (event.defaultPrevented) return;
-      if ((event.metaKey || event.ctrlKey) && event.key === "k") {
-        event.preventDefault();
-        location.assign(previousScreen(workspace, { area: "cerca" }));
-      } else if (
-        event.key === "Escape" &&
-        sheets.length &&
-        !document.querySelector(":popover-open")
-      )
-        go({ sheets: sheets.slice(0, -1) });
-    }
-    document.addEventListener("keydown", keys);
-    return () => document.removeEventListener("keydown", keys);
-  }, [workspace, sheets, go]);
+  useFocusReturn(sheets);
+  useShelfKeys(workspace, sheets, close);
 
   const context: WorkspaceContext = {
     id: workspace,
@@ -313,9 +177,8 @@ function Week({
     appointments === 1 ? "1 appuntamento" : appointments + " appuntamenti",
     ...(late ? [late + " in ritardo"] : []),
   ].join(", ");
-  const count = overview.invitations.length + claims.length;
   const parentColor = (index: number) => {
-    const [kind, id] = split(sheets[index - 1] ?? "");
+    const [kind, id] = splitSheet(sheets[index - 1] ?? "");
     const project =
       kind === "task"
         ? overview.tasks.find((task) => task.id === id)?.project_id
@@ -324,12 +187,7 @@ function Week({
   };
 
   function content(sheet: string, index: number) {
-    const [kind, id] = split(sheet);
-    if (kind === "task") return <TaskSheet id={id} />;
-    if (kind === "event") return <EventSheet id={id} />;
-    if (kind === "note")
-      return <NoteSheet id={id} color={parentColor(index)} />;
-    if (kind === "claim") return <ClaimSheet id={id} />;
+    const [kind, id] = splitSheet(sheet);
     const [project, day] = id.split("/");
     if (kind === "new" && isDay(day ?? null))
       return (
@@ -342,15 +200,15 @@ function Week({
           }
         />
       );
-    return null;
+    return <ResourceSheet kind={kind} id={id} color={parentColor(index)} />;
   }
 
   return (
     <WorkspaceProvider value={context}>
       <div className="shell">
-        <Rail profile={profile} workspace={workspace} overview={overview} />
+        <Rail {...{ profile, workspace, overview }} current="Settimana" />
         {areas ? (
-          <Areas profile={profile} workspace={workspace} overview={overview} />
+          <Areas {...{ profile, workspace, overview }} current="Settimana" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
             <section
@@ -470,8 +328,8 @@ function Week({
               );
             })}
             <Queue
-              claims={claims}
-              unavailable={claimsUnavailable}
+              attention={attention.data}
+              unavailable={attention.error !== undefined}
               spine={!queueOpen}
               asked={asked}
               // The queue stays beside the sheet when both fit.
@@ -481,46 +339,22 @@ function Week({
           </main>
         )}
         {(sheets.length === 0 || asked || areas) && (
-          <nav className="phone-nav" aria-label="Principale">
-            <button
-              type="button"
-              aria-current={!asked && !areas ? "page" : undefined}
-              onClick={() => {
-                setAreas(false);
-                go({ day: today, sheets: [], queue: false });
-              }}
-            >
-              Oggi
-            </button>
-            <button
-              type="button"
-              aria-current={areas ? "page" : undefined}
-              onClick={() => setAreas(true)}
-            >
-              Aree
-            </button>
-            <a href={previousScreen(workspace, { area: "cerca" })}>Cerca</a>
-            <button
-              type="button"
-              className="phone-queue"
-              aria-pressed={asked && !areas}
-              onClick={() => {
-                setAreas(false);
-                go({ sheets: [], queue: true });
-              }}
-            >
-              <span className="queue-count">{count}</span>
-              Tocca a te
-            </button>
-          </nav>
+          <PhoneNav
+            workspace={workspace}
+            count={attention.data?.total ?? 0}
+            current={areas ? "areas" : asked ? "queue" : "today"}
+            today={() => {
+              setAreas(false);
+              go({ day: today, sheets: [], queue: false });
+            }}
+            areas={() => setAreas(true)}
+            queue={() => {
+              setAreas(false);
+              go({ sheets: [], queue: true });
+            }}
+          />
         )}
       </div>
     </WorkspaceProvider>
   );
-}
-
-/** Splits a sheet key such as "task:<id>" at its first colon. */
-function split(sheet: string): [string, string] {
-  const at = sheet.indexOf(":");
-  return at < 0 ? ["", ""] : [sheet.slice(0, at), sheet.slice(at + 1)];
 }

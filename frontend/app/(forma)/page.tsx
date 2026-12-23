@@ -599,7 +599,7 @@ export default function Dashboard() {
         if (!active) return;
         const returning = sessionStorage.getItem("faldone-return");
         sessionStorage.removeItem("faldone-return");
-        if (returning?.startsWith("/settimana")) {
+        if (returning && /^\/(?:settimana|messaggi)(?:\?|$)/.test(returning)) {
           location.replace(returning);
           return;
         }
@@ -756,7 +756,7 @@ export default function Dashboard() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [data, security, modal, profileOpen, nav]);
-  /** Opens the screen named by a link from Settimana, then clears the link. */
+  /** Opens the screen named by a link from the new interface, then clears the link. */
   function openLinkedScreen(link: URLSearchParams) {
     const id = (name: string) => {
       const value = link.get(name) ?? "";
@@ -781,13 +781,17 @@ export default function Dashboard() {
       setPage("Riunioni");
       setMeetingEntry(id("meeting"));
     }
+    if (id("thread")) {
+      setPage("Chat");
+      setChatThread({ id: id("thread") });
+    }
     if (id("claim")) {
       setPage("Spese");
       setRequestedExpenseClaim({ id: id("claim") });
     }
     if (
-      ["area", "project", "task", "event", "meeting", "claim"].some((name) =>
-        link.has(name),
+      ["area", "project", "task", "event", "meeting", "thread", "claim"].some(
+        (name) => link.has(name),
       )
     )
       history.replaceState(null, "", "?w=" + link.get("w"));

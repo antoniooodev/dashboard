@@ -1,0 +1,432 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { localEventDay } from "../../model";
+import { useDirectPresence } from "../../use-direct-presence";
+import { Icon } from "../icons";
+import { Problem, SheetStatus } from "../sheet";
+import { nearDayLabel, timeLabel } from "../week";
+import { previousScreen, signIn, useAction, useWorkspace } from "../workspace";
+import {
+  chatErrors,
+  chatPrefix,
+  chatRequest,
+  reactionLabels,
+  useChat,
+  type Message,
+  type MessagePage,
+  type ReactionCode,
+} from "./chat";
+import { Composer } from "./composer";
+import { FileCard, LinkCard } from "./resources";
+
+const reactionCodes = Object.keys(reactionLabels) as ReactionCode[];
+
+export function Conversation({
+  thread: id,
+  anchor,
+  revision,
+  live,
+  refresh,
+  back,
+  latest: showLatest,
+}: {
+  thread: string;
+  /** Message to show first, when a link points to one. */
+  anchor: number | null;
+  revision: number;
+  live: boolean;
+  refresh: () => void;
+  back: () => void;
+  latest: () => void;
+}) {
+  const {
+    id: workspace,
+    projects,
+    overview,
+    today,
+    zone,
+    open,
+  } = useWorkspace();
+  const path = `workspaces/${workspace}/threads/${id}`;
+  const {
+    data: page,
+    error,
+    retry,
+  } = useChat<MessagePage>(
+    path + (anchor ? "?before=" + (anchor + 1) : ""),
+    revision,
+  );
+  const [older, setOlder] = useState<{
+    messages: Message[];
+    next: number | null;
+    moderation: number;
+  } | null>(null);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [following, setFollowing] = useState(true);
+  const { run, busy, problem } = useAction(refresh);
+  const paging = useAction(() => {});
+  const timeline = useRef<HTMLDivElement>(null);
+  const acknowledged = useRef(0);
+
+  const thread = page?.thread;
+  const contact = thread?.contact;
+  const canExchange = contact?.can_exchange !== false;
+  const presence = useDirectPresence(
+    thread?.presence_available && canExchange ? path : null,
+    chatPrefix,
+    signIn,
+  );
+  const project = projects.get(thread?.project_id ?? "");
+  const color = project?.color ?? "none";
+  const newest = page?.messages[0]?.seq;
+  const moderation = thread?.moderation_revision ?? 0;
+  // A removed message must not survive in pages read before its removal.
+  const kept = older?.moderation === moderation ? older : null;
+  const next = kept ? kept.next : page?.next;
+  const messages = [
+    ...new Map(
+      [...(kept?.messages ?? []), ...(page?.messages ?? [])].map((message) => [
+        message.seq,
+        message,
+      ]),
+    ).values(),
+  ].sort((first, second) => first.seq - second.seq);
+
+  // An open keyboard or link panel must not hide the latest message.
+  const pinned = useRef(following);
+  useEffect(() => {
+    pinned.current = following;
+  }, [following]);
+  const ready = page !== undefined;
+  useEffect(() => {
+    const node = timeline.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() => {
+      if (pinned.current) node.scrollTop = node.scrollHeight;
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [ready]);
+  useLayoutEffect(() => {
+    const node = timeline.current;
+    if (node && newest && (following || anchor))
+      node.scrollTop = node.scrollHeight;
+    // Scrolling follows new messages, not every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newest, anchor]);
+  useEffect(() => {
+    if (
+      anchor ||
+      !following ||
+      !newest ||
+      newest <= acknowledged.current ||
+      document.visibilityState !== "visible"
+    )
+      return;
+    const abort = new AbortController();
+    chatRequest(path + "/read", {
+      method: "PUT",
+      body: JSON.stringify({ seq: newest }),
+      signal: abort.signal,
+    }).then(
+      () => {
+        acknowledged.current = Math.max(acknowledged.current, newest);
+        refresh();
+      },
+      // The next signal tries again.
+      () => {},
+    );
+    return () => abort.abort();
+  }, [path, newest, following, anchor, revision, refresh]);
+
+  async function more() {
+    const node = timeline.current!;
+    const fromEnd = node.scrollHeight - node.scrollTop;
+    const result = await paging.run(() =>
+      chatRequest<MessagePage>(path + "?before=" + next),
+    );
+    if (!result) return;
+    setOlder({
+      messages: [...result.value.messages, ...(kept?.messages ?? [])],
+      next: result.value.next,
+      moderation: result.value.thread.moderation_revision ?? 0,
+    });
+    requestAnimationFrame(() => {
+      node.scrollTop = node.scrollHeight - fromEnd;
+    });
+  }
+  const react = (message: Message, code: ReactionCode) =>
+    run(
+      () =>
+        chatRequest(path + "/reactions", {
+          method: "PUT",
+          body: JSON.stringify({
+            seq: message.seq,
+            code,
+            enabled: !message.reactions?.some(
+              (reaction) => reaction.code === code && reaction.mine,
+            ),
+          }),
+        }),
+      chatErrors,
+    );
+
+  if (!page || !thread)
+    return (
+      <div className="chat-wait">
+        <button type="button" className="link phone-only" onClick={back}>
+          Torna alle conversazioni
+        </button>
+        <SheetStatus error={error} retry={retry} />
+      </div>
+    );
+  const shared = thread.is_group || thread.project_id;
+  let day = "";
+  let author = "";
+  return (
+    <>
+      <header className="chat-head" data-color={color}>
+        <button
+          type="button"
+          className="chat-back phone-only"
+          aria-label="Torna alle conversazioni"
+          onClick={back}
+        >
+          <Icon name="back" size={16} />
+        </button>
+        <div>
+          <h2>{thread.title}</h2>
+          <p>
+            {shared
+              ? thread.participants.join(", ")
+              : presence.visible
+                ? "È qui adesso"
+                : "Messaggio diretto"}
+          </p>
+        </div>
+        <div className="actions">
+          {thread.presence_available && canExchange && (
+            <button
+              type="button"
+              className="button"
+              aria-pressed={presence.sharing}
+              disabled={presence.starting}
+              onClick={() => void presence.toggle()}
+            >
+              Mostra che ci sono
+            </button>
+          )}
+          {overview.canScheduleMeeting && (
+            <a
+              className="button desktop-only"
+              href={previousScreen(workspace, { area: "riunioni" })}
+            >
+              Riunione
+            </a>
+          )}
+          <button
+            type="button"
+            className="button"
+            data-opens="about"
+            onClick={() => open("about")}
+          >
+            Dettagli
+          </button>
+        </div>
+      </header>
+      {!live && (
+        <p className="chat-notice" role="status">
+          Connessione persa. Riprovo da solo…
+        </p>
+      )}
+      {presence.issue && (
+        <p className="chat-notice" role="alert">
+          {presence.issue}
+        </p>
+      )}
+      {anchor && (
+        <p className="chat-notice">
+          Stai leggendo un punto della cronologia.{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setOlder(null);
+              setFollowing(true);
+              showLatest();
+            }}
+          >
+            Vai agli ultimi messaggi
+          </button>
+        </p>
+      )}
+      <div
+        className="timeline"
+        role="log"
+        aria-label={"Messaggi di " + thread.title}
+        tabIndex={0}
+        ref={timeline}
+        onScroll={({ currentTarget: node }) =>
+          setFollowing(
+            node.scrollHeight - node.clientHeight - node.scrollTop < 48,
+          )
+        }
+      >
+        <div className="timeline-start">
+          {next && (
+            <button
+              type="button"
+              className="button"
+              disabled={paging.busy}
+              onClick={() => void more()}
+            >
+              Messaggi precedenti
+            </button>
+          )}
+          <Problem>{paging.problem}</Problem>
+          {messages.length === 0 && (
+            <p className="quiet">Nessun messaggio. Scrivi il primo.</p>
+          )}
+        </div>
+        <ol data-color={color}>
+          {messages.map((message) => {
+            const sentDay = localEventDay(message.sent_at, zone);
+            const newDay = sentDay !== day;
+            const speaker = message.own ? "Tu" : message.author;
+            const first = newDay || speaker !== author;
+            day = sentDay;
+            author = speaker;
+            const actions = !message.removed && (canExchange || shared);
+            return (
+              <li
+                key={message.seq}
+                className="message"
+                data-own={message.own || undefined}
+                data-first={first || undefined}
+                data-chosen={chosen === message.seq || undefined}
+                data-anchor={message.seq === anchor || undefined}
+              >
+                {newDay && (
+                  <p className="message-day">{nearDayLabel(sentDay, today)}</p>
+                )}
+                <p className={first ? "message-author" : "visually-hidden"}>
+                  <strong>{speaker}</strong>{" "}
+                  <time dateTime={message.sent_at}>
+                    {timeLabel(message.sent_at, zone)}
+                  </time>
+                </p>
+                <div className="message-row">
+                  <p
+                    className="bubble"
+                    data-removed={message.removed || undefined}
+                  >
+                    {message.removed ? "Messaggio rimosso" : message.body}
+                  </p>
+                  {actions && (
+                    <button
+                      type="button"
+                      className="message-more"
+                      aria-expanded={chosen === message.seq}
+                      aria-label={"Azioni sul messaggio di " + speaker}
+                      onClick={() =>
+                        setChosen(chosen === message.seq ? null : message.seq)
+                      }
+                    >
+                      <span aria-hidden="true">⋯</span>
+                    </button>
+                  )}
+                </div>
+                {actions && (
+                  <div
+                    className="message-actions"
+                    role="group"
+                    aria-label={"Azioni sul messaggio di " + speaker}
+                  >
+                    {overview.modules.tasks && overview.projects.length > 0 && (
+                      <button
+                        type="button"
+                        data-opens={"from:" + message.seq}
+                        onClick={() => open("from:" + message.seq)}
+                      >
+                        Crea attività
+                      </button>
+                    )}
+                    {canExchange &&
+                      reactionCodes.map((code) => (
+                        <button
+                          key={code}
+                          type="button"
+                          disabled={busy}
+                          aria-pressed={
+                            message.reactions?.some(
+                              (reaction) =>
+                                reaction.code === code && reaction.mine,
+                            ) ?? false
+                          }
+                          onClick={() => {
+                            setChosen(null);
+                            void react(message, code);
+                          }}
+                        >
+                          {reactionLabels[code]}
+                        </button>
+                      ))}
+                  </div>
+                )}
+                {message.links?.map((item) => (
+                  <LinkCard key={item.kind + item.id} item={item} />
+                ))}
+                {overview.modules.storage &&
+                  message.files?.map((file) => (
+                    <FileCard
+                      key={file.id}
+                      file={file}
+                      thread={id}
+                      seq={message.seq}
+                    />
+                  ))}
+                {Boolean(message.reactions?.length) && (
+                  <div className="reactions">
+                    {message.reactions!.map((reaction) => (
+                      <button
+                        key={reaction.code}
+                        type="button"
+                        aria-pressed={reaction.mine}
+                        disabled={busy || !canExchange}
+                        onClick={() => void react(message, reaction.code)}
+                      >
+                        {reactionLabels[reaction.code]} {reaction.count}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      <Problem>{problem}</Problem>
+      {error !== undefined && (
+        <Problem>La conversazione potrebbe non essere aggiornata.</Problem>
+      )}
+      {canExchange ? (
+        <Composer
+          key={id}
+          thread={thread}
+          sent={() => {
+            setFollowing(true);
+            if (anchor) showLatest();
+            refresh();
+          }}
+        />
+      ) : (
+        <p className="chat-notice" role="status">
+          {contact?.blocked
+            ? "Hai bloccato questo contatto. Puoi ancora leggere la conversazione."
+            : "I messaggi diretti tra voi sono sospesi."}
+        </p>
+      )}
+    </>
+  );
+}

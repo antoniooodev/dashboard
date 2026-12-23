@@ -1,56 +1,74 @@
 "use client";
 
 import { useState } from "react";
-import { request, type CalendarEvent } from "../../model";
-import { Problem } from "../sheet";
-import { eventDays, nearDayLabel, timeLabel } from "../week";
+import { request } from "../../model";
+import {
+  durationLabel,
+  type Attention,
+  type Invitation,
+  type WorkLog,
+} from "../attention";
+import { FreshSignIn, Problem } from "../sheet";
+import { formatAmount } from "../sheets/claim-sheet";
+import { eventDays, nearDayLabel, sentence, timeLabel } from "../week";
 import { useAction, useWorkspace } from "../workspace";
-import { formatAmount, type Claim } from "./claim-sheet";
 
 /** Everything that waits for the reader's answer, in one place. */
 export function Queue({
-  claims,
+  attention,
   unavailable,
   spine,
   asked,
   openSheet: open,
   expand,
 }: {
-  claims: Claim[];
+  attention: Attention | undefined;
   unavailable: boolean;
   spine: boolean;
   asked: boolean;
   openSheet: (sheet: string) => void;
   expand: () => void;
 }) {
-  const { id, overview, events, projects, zone, today, refresh } =
-    useWorkspace();
-  const { run, busy, problem } = useAction(refresh);
+  const { id, projects, zone, today, refresh } = useWorkspace();
+  const { run, busy, problem, fresh, clear } = useAction(refresh);
   const [result, setResult] = useState("");
-  const { invitations } = overview;
-  const count = invitations.length + claims.length;
+  const claims = attention?.claims.items ?? [];
+  const logs = attention?.work_logs.items ?? [];
+  const invitations = attention?.invitations.items ?? [];
+  const count = attention?.total ?? 0;
+  const hidden = count - claims.length - logs.length - invitations.length;
 
   async function answer(
-    invitation: (typeof invitations)[number],
+    { id: event, title, version }: Invitation,
     response: "accepted" | "declined",
   ) {
     setResult("");
-    const path = `workspaces/${id}/calendar/events/${invitation.id}`;
-    const saved = await run(async () => {
-      // The overview omits the version needed to answer safely.
-      const { version } =
-        events.find((event) => event.id === invitation.id) ??
-        (await request<CalendarEvent>(path));
-      await request(path + "/rsvp", {
+    const saved = await run(() =>
+      request(`workspaces/${id}/calendar/events/${event}/rsvp`, {
         method: "PUT",
         body: JSON.stringify({ response, version }),
-      });
-    });
+      }),
+    );
     if (saved)
       setResult(
         (response === "accepted" ? "Parteciperai a " : "Hai rifiutato ") +
-          invitation.title +
+          title +
           ".",
+      );
+  }
+
+  async function review(log: WorkLog, decision: "approved" | "rejected") {
+    setResult("");
+    const saved = await run(() =>
+      request(
+        `workspaces/${id}/tasks/${log.task_id}/work-logs/${log.id}/decision`,
+        { method: "PUT", body: JSON.stringify({ decision }) },
+      ),
+    );
+    if (saved)
+      setResult(
+        `${sentence(durationLabel(log.minutes))} su ${log.task_title}: ` +
+          (decision === "approved" ? "approvate." : "rifiutate."),
       );
   }
 
@@ -77,8 +95,9 @@ export function Queue({
             </span>
           </div>
           <Problem>{problem}</Problem>
+          {fresh && <FreshSignIn confirmed={clear} />}
           {unavailable && (
-            <Problem>Le spese da approvare non sono disponibili ora.</Problem>
+            <Problem>L’elenco potrebbe non essere aggiornato.</Problem>
           )}
           <ul className="queue-list">
             {claims.map((claim) => (
@@ -106,6 +125,56 @@ export function Queue({
                 </div>
               </li>
             ))}
+            {logs.map((log) => {
+              const duration = durationLabel(log.minutes);
+              const subject = `${duration} su ${log.task_title}`;
+              return (
+                <li key={log.id}>
+                  <div>
+                    <h3>
+                      {sentence(duration)} su{" "}
+                      <button
+                        type="button"
+                        className="link"
+                        data-opens={"task:" + log.task_id}
+                        onClick={() => open("task:" + log.task_id)}
+                      >
+                        {log.task_title}
+                      </button>
+                    </h3>
+                    <p>
+                      {[
+                        log.author ?? "Ex membro",
+                        nearDayLabel(log.worked_on, today).toLowerCase(),
+                        projects.get(log.project_id)?.name,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </p>
+                  </div>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="button primary"
+                      disabled={busy}
+                      onClick={() => void review(log, "approved")}
+                      aria-label={"Approva " + subject}
+                    >
+                      Approva
+                    </button>
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={busy}
+                      onClick={() => void review(log, "rejected")}
+                      aria-label={"Rifiuta " + subject}
+                    >
+                      Rifiuta
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
             {invitations.map((invitation) => {
               const [day] = eventDays(invitation, zone);
               const project = projects.get(invitation.project_id ?? "");
@@ -153,10 +222,15 @@ export function Queue({
               );
             })}
           </ul>
-          {count === 0 && !unavailable && (
+          {attention && count === 0 && !unavailable && (
             <p className="queue-empty">
-              Niente in attesa. Nessun invito e nessuna spesa aspettano una tua
-              risposta.
+              Niente in attesa. Nessun invito, nessuna spesa e nessuna ora
+              aspettano una tua risposta.
+            </p>
+          )}
+          {hidden > 0 && (
+            <p>
+              Altre {hidden} compariranno qui quando avrai risposto a queste.
             </p>
           )}
           <p role="status" className="queue-result">

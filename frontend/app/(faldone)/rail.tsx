@@ -14,17 +14,19 @@ export function initials(name: string) {
     .slice(0, 2);
 }
 
+const screens = { Settimana: "/settimana", Messaggi: "/messaggi" } as const;
 interface RailProps {
   profile: Profile;
   workspace: string;
   overview: Overview;
+  current: keyof typeof screens;
 }
 
-/** Areas follow the enabled modules. Only the week uses the new interface. */
+/** Areas follow the enabled modules. Some still use the previous interface. */
 function areaLinks(workspace: string, { modules }: Overview) {
   const previous = (area: string) => previousScreen(workspace, { area });
   return [
-    ["Settimana", "/settimana?w=" + workspace, true],
+    ["Settimana", screens.Settimana + "?w=" + workspace, true],
     ["Progetti", previous("progetti"), modules.projects],
     ["Agenda", previous("agenda"), modules.calendar || modules.tasks],
     [
@@ -33,7 +35,7 @@ function areaLinks(workspace: string, { modules }: Overview) {
       modules.notes || modules.storage,
     ],
     ["Spese", previous("spese"), modules.finance],
-    ["Messaggi", previous("messaggi"), modules.chat],
+    ["Messaggi", screens.Messaggi + "?w=" + workspace, modules.chat],
   ].filter(([, , available]) => available) as [string, string, true][];
 }
 
@@ -48,7 +50,11 @@ function consoleLink(profile: Profile) {
   return null;
 }
 
-function WorkspaceItems({ profile, workspace }: Omit<RailProps, "overview">) {
+function WorkspaceItems({
+  profile,
+  workspace,
+  current,
+}: Omit<RailProps, "overview">) {
   const platform = consoleLink(profile);
   return (
     <>
@@ -56,7 +62,7 @@ function WorkspaceItems({ profile, workspace }: Omit<RailProps, "overview">) {
         <a
           key={id}
           className="menu-item"
-          href={"/settimana?w=" + id}
+          href={screens[current] + "?w=" + id}
           aria-current={id === workspace ? "true" : undefined}
         >
           {name}
@@ -127,7 +133,7 @@ function AccountItems({ workspace }: { workspace: string }) {
   );
 }
 
-export function Rail({ profile, workspace, overview }: RailProps) {
+export function Rail({ profile, workspace, overview, current }: RailProps) {
   const name =
     profile.workspaces.find(({ id }) => id === workspace)?.name ?? "Workspace";
   return (
@@ -144,14 +150,18 @@ export function Rail({ profile, workspace, overview }: RailProps) {
         <Icon name="chevronDown" size={12} />
       </button>
       <div id="workspace-menu" popover="auto" className="drawer">
-        <WorkspaceItems profile={profile} workspace={workspace} />
+        <WorkspaceItems
+          profile={profile}
+          workspace={workspace}
+          current={current}
+        />
       </div>
       <nav aria-label="Aree">
         {areaLinks(workspace, overview).map(([label, href]) => (
           <a
             key={label}
             href={href}
-            aria-current={label === "Settimana" ? "page" : undefined}
+            aria-current={label === current ? "page" : undefined}
           >
             {label}
           </a>
@@ -189,7 +199,7 @@ export function Rail({ profile, workspace, overview }: RailProps) {
 }
 
 /** Phone replacement for the rail: areas, workspaces and account. */
-export function Areas({ profile, workspace, overview }: RailProps) {
+export function Areas({ profile, workspace, overview, current }: RailProps) {
   return (
     <main className="areas">
       <h1>Aree</h1>
@@ -199,7 +209,7 @@ export function Areas({ profile, workspace, overview }: RailProps) {
             key={label}
             className="menu-item"
             href={href}
-            aria-current={label === "Settimana" ? "page" : undefined}
+            aria-current={label === current ? "page" : undefined}
           >
             {label}
           </a>
@@ -215,7 +225,11 @@ export function Areas({ profile, workspace, overview }: RailProps) {
         )}
       </nav>
       <h2>Workspace</h2>
-      <WorkspaceItems profile={profile} workspace={workspace} />
+      <WorkspaceItems
+        profile={profile}
+        workspace={workspace}
+        current={current}
+      />
       <h2>{profile.name}</h2>
       <AccountItems workspace={workspace} />
     </main>

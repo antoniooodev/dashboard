@@ -59,7 +59,11 @@ export function previousScreen(
  * Reads an API resource again when the revision changes. A failed refresh
  * keeps the last answer, unless access was removed.
  */
-export function useResource<T>(path: string | null, revision: number) {
+export function useResource<T>(
+  path: string | null,
+  revision: number,
+  prefix?: string,
+) {
   const [state, setState] = useState<{
     path: string;
     data?: T;
@@ -69,7 +73,7 @@ export function useResource<T>(path: string | null, revision: number) {
   useEffect(() => {
     if (!path) return;
     const abort = new AbortController();
-    request<T>(path, { signal: abort.signal }).then(
+    request<T>(path, { signal: abort.signal }, prefix).then(
       (data) => {
         if (!abort.signal.aborted) setState({ path, data });
       },
@@ -88,7 +92,7 @@ export function useResource<T>(path: string | null, revision: number) {
       },
     );
     return () => abort.abort();
-  }, [path, revision, attempt]);
+  }, [path, revision, attempt, prefix]);
   const current = state?.path === path ? state : null;
   return {
     data: current?.data,

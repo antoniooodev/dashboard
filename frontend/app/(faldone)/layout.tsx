@@ -5,8 +5,8 @@ import "./faldone.css";
 import { themeScript } from "../theme";
 
 export const metadata: Metadata = {
-  title: "Forma · Settimana",
-  description: "La settimana del workspace, divisa per progetto",
+  title: "Forma",
+  description: "Settimana, messaggi e lavoro del workspace",
 };
 export const viewport: Viewport = {
   themeColor: [

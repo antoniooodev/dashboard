@@ -1,0 +1,173 @@
+import { useEffect, useState } from "react";
+import { request, statusLabels, type TaskStatus } from "../../model";
+import { eventDays, nearDayLabel, timeLabel } from "../week";
+import { useResource } from "../workspace";
+
+export const chatPrefix = "/api/chat/v1/";
+
+export interface Person {
+  id: string;
+  name: string;
+}
+export interface Thread {
+  id: string;
+  title: string;
+  is_group: boolean;
+  is_channel?: true;
+  project_id: string | null;
+}
+export interface ThreadSummary extends Thread {
+  last_seq: number;
+  unread: number;
+  last?: { author?: string; own?: boolean; body?: string; removed?: true };
+}
+export interface ThreadDetail extends Thread {
+  participants: string[];
+  can_manage_channel?: boolean;
+  moderation_revision?: number;
+  contact?: { blocked: boolean; revision: number; can_exchange: boolean };
+  presence_available?: true;
+}
+export type LinkKind = "task" | "note" | "meeting";
+export interface LinkedItem {
+  kind: LinkKind;
+  id: string;
+  title: string;
+  project_id: string | null;
+  /** Only the reader can open the item. */
+  private: boolean;
+  due?: string;
+  status?: TaskStatus;
+  starts_at?: string;
+  ends_at?: string;
+  state?: string;
+  removable?: boolean;
+}
+export interface FileItem {
+  id: string;
+  name: string;
+}
+export const reactionLabels = {
+  like: "D’accordo",
+  heart: "Cuore",
+  celebrate: "Festeggia",
+};
+export type ReactionCode = keyof typeof reactionLabels;
+export interface Reaction {
+  code: ReactionCode;
+  count: number;
+  mine: boolean;
+}
+export interface Message {
+  seq: number;
+  author: string;
+  own: boolean;
+  body: string;
+  sent_at: string;
+  removed?: true;
+  reactions?: Reaction[];
+  files?: FileItem[];
+  links?: LinkedItem[];
+}
+export interface MessagePage {
+  thread: ThreadDetail;
+  messages: Message[];
+  next: number | null;
+}
+export interface Resources {
+  links: (LinkedItem & { seq: number })[];
+  files: (FileItem & { seq: number })[];
+}
+
+export const chatRequest = <T>(path: string, options?: RequestInit) =>
+  request<T>(path, options, chatPrefix);
+export const useChat = <T>(path: string | null, revision: number) =>
+  useResource<T>(path, revision, chatPrefix);
+
+/** Counts server signals, so that open data is read again after a change. */
+export function useChatSignals(workspace: string) {
+  const [state, setState] = useState({ revision: 0, live: true });
+  useEffect(() => {
+    const stream = new EventSource(
+      `${chatPrefix}workspaces/${workspace}/events`,
+    );
+    const update = () =>
+      setState(({ revision, live }) => ({ revision: revision + 1, live }));
+    stream.addEventListener("update", update);
+    stream.addEventListener("revoked", () => {
+      stream.close();
+      update();
+    });
+    stream.onopen = () => setState((state) => ({ ...state, live: true }));
+    stream.onerror = () => setState((state) => ({ ...state, live: false }));
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      stream.close();
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [workspace]);
+  return state;
+}
+
+export const linkLabels: Record<LinkKind, string> = {
+  task: "Attività",
+  note: "Nota",
+  meeting: "Riunione",
+};
+/** Sheet that shows a linked item. A meeting opens as its calendar event. */
+export const linkSheet = ({ kind, id }: LinkedItem) =>
+  (kind === "meeting" ? "event" : kind) + ":" + id;
+
+export function linkDetail(item: LinkedItem, today: string, zone: string) {
+  const parts: string[] = [];
+  if (item.status) parts.push(statusLabels[item.status]);
+  if (item.due) parts.push("scade " + near(item.due, today));
+  if (item.starts_at && item.ends_at) {
+    const [day] = eventDays(
+      {
+        event_day: "",
+        last_day: "",
+        starts_at: item.starts_at,
+        ends_at: item.ends_at,
+      },
+      zone,
+    );
+    parts.push(
+      item.state === "cancelled"
+        ? "Annullata"
+        : `${nearDayLabel(day, today)} alle ${timeLabel(item.starts_at, zone)}`,
+    );
+  }
+  if (item.private) parts.push(parts.length ? "solo tua" : "Solo tua");
+  return parts.join(", ");
+}
+const near = (day: string, today: string) =>
+  nearDayLabel(day, today).toLowerCase();
+
+export const fileAddress = (
+  workspace: string,
+  thread: string,
+  seq: number,
+  file: string,
+) =>
+  `/api/v1/workspaces/${workspace}/chat/threads/${thread}/messages/${seq}/files/${file}`;
+
+export const chatErrors = {
+  409: "Nella conversazione non c’è più nessuno che possa leggere, oppure qualcosa è cambiato. Controlla e riprova.",
+  423: "I messaggi diretti tra voi sono sospesi.",
+  429: "Hai inviato molti messaggi in poco tempo. Riprova tra 30 secondi.",
+};
+
+/** The first sentence of a message is a good first title for a task. */
+export function taskTitle(body: string) {
+  const [first] = body.trim().split(/(?<=[.!?])\s|\n/, 1);
+  const title = first.replace(/[.,;:]+$/, "");
+  return title.length > 120 ? title.slice(0, 119).trimEnd() + "…" : title;
+}
+
+/** Mention names are matched in the text, so deleting one removes it. */
+export const mentionedIn = (text: string, people: Person[]) =>
+  people.filter(({ name }) => text.includes("@" + name));
+/** Letters after the last "@" before the caret, or null. */
+export const mentionQuery = (beforeCaret: string) =>
+  /(?:^|\s)@([\p{L}'’-][\p{L}'’ -]{0,40})$/u.exec(beforeCaret)?.[1] ?? null;

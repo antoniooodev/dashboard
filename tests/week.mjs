@@ -1,90 +1,16 @@
 // Exercises the Settimana screen against a running local development service.
-// Set TEST_SCREENSHOTS to a folder to keep an image of each state.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import AxeBuilder from "@axe-core/playwright";
-import pg from "pg";
-import { chromium, firefox, webkit } from "playwright";
-
-const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:3100";
-const images = process.env.TEST_SCREENSHOTS;
-if (!(await fetch(origin + "/api/v1/auth/mode").then((r) => r.json())).local)
-  throw new Error("The week check requires the isolated development service.");
-
-const keys = JSON.parse(await readFile(".local/database.json", "utf8"));
-const owner = new pg.Client({
-  host: "127.0.0.1",
-  port: Number(process.env.PGPORT || 55431),
-  user: "local_owner",
-  password: keys.admin,
-  database: "postgres",
-});
-await owner.connect();
-const engines = { chromium, firefox, webkit };
-const browser = await engines[process.env.TEST_BROWSER || "chromium"].launch();
-const problems = [];
-
-const addDays = (day, count) =>
-  new Date(Date.parse(day) + count * 86400000).toISOString().slice(0, 10);
-
-async function signIn(options = {}) {
-  const context = await browser.newContext({
-    colorScheme: "light",
-    viewport: { width: 1440, height: 900 },
-    ...options,
-  });
-  context.setDefaultTimeout(10_000);
-  await context.request.post(origin + "/api/v1/auth/local", {
-    headers: { Origin: origin },
-  });
-  const token = (await context.cookies()).find(
-    ({ name }) => name === "forma_session",
-  ).value;
-  const {
-    rows: [session],
-  } = await owner.query("SELECT user_id FROM sessions WHERE digest=$1", [
-    createHash("sha256").update(token).digest("hex"),
-  ]);
-  const call = async (method, path, data, headers = {}) => {
-    const response = await context.request.fetch(origin + "/api/v1/" + path, {
-      method,
-      data,
-      headers: { Origin: origin, ...headers },
-    });
-    assert.ok(
-      response.ok(),
-      `${method} ${path}: ${response.status()} ${await response.text()}`,
-    );
-    return response.status() === 204 ? null : response.json();
-  };
-  const create = (path, data) =>
-    call("POST", path, data, { "Idempotency-Key": crypto.randomUUID() });
-  return { context, id: session.user_id, call, create };
-}
-
-async function check(page, name) {
-  if (images) await page.screenshot({ path: join(images, name + ".png") });
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  assert.deepEqual(
-    violations.map(({ id, nodes }) => ({
-      id,
-      targets: nodes.map(({ target }) => target),
-    })),
-    [],
-    name,
-  );
-  assert.equal(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-    true,
-    name + " must not scroll sideways.",
-  );
-}
+import {
+  addDays,
+  browser,
+  check,
+  finish,
+  origin,
+  owner,
+  problems,
+  signIn,
+  watch,
+} from "./helpers/faldone.mjs";
 
 try {
   const reader = await signIn();
@@ -186,18 +112,32 @@ try {
     resource_id: note.id,
   });
 
-  const page = await reader.context.newPage();
-  page.on("pageerror", (error) => problems.push(String(error)));
-  page.on("console", (message) => {
-    if (message.type() === "error") problems.push(message.text());
+  // The peer submits hours on a project that the reader leads.
+  await owner.query(
+    "INSERT INTO project_members(workspace_id,project_id,user_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+    [workspace, portal, peer.id],
+  );
+  const tested = await peer.create(base + "/tasks", {
+    title: "Provare i componenti",
+    project_id: portal,
+    due: today,
+    priority: "Media",
+    share_with_project: true,
   });
+  await peer.create(`${base}/tasks/${tested.id}/work-logs`, {
+    worked_on: today,
+    minutes: 150,
+    submit: true,
+  });
+
+  const page = await watch(reader.context);
   const week = page.getByRole("region", { name: "Settimana" });
   const queue = page.getByRole("complementary", { name: "Tocca a te" });
   const sheet = (name) => page.getByRole("region", { name, exact: true });
   const entry = (name) => week.getByRole("button", { name }).first();
 
   await page.goto(origin + "/settimana");
-  await queue.getByText("3 in attesa").waitFor();
+  await queue.getByText("4 in attesa").waitFor();
   await entry("Raccogliere i pareri, in ritardo").waitFor();
   await check(page, "week");
 
@@ -209,12 +149,10 @@ try {
   await taskSheet
     .getByRole("button", { name: "In corso", pressed: true })
     .waitFor();
-  await page.waitForTimeout(400);
   await check(page, "task");
   await taskSheet.getByRole("button", { name: "Decisioni sul login" }).click();
   await sheet("Decisioni sul login").getByText("Una sola pagina").waitFor();
   await page.getByRole("button", { name: "Torna a Settimana" }).waitFor();
-  await page.waitForTimeout(400);
   await check(page, "note");
   await page.goBack();
   await sheet("Decisioni sul login").waitFor({ state: "detached" });
@@ -252,7 +190,6 @@ try {
     .click();
   const form = sheet("Nuova voce");
   await form.getByLabel("Titolo").fill("Scrivere le risposte");
-  await page.waitForTimeout(400);
   await check(page, "create");
   await form.getByRole("button", { name: "Aggiungi alla settimana" }).click();
   await sheet("Scrivere le risposte").waitFor();
@@ -275,6 +212,22 @@ try {
     .getByRole("button", { name: "Partecipo a Prova dei componenti" })
     .click();
   await queue.getByText("Parteciperai a Prova dei componenti.").waitFor();
+  await queue.getByText("3 in attesa").waitFor();
+  const approveHours = queue.getByRole("button", {
+    name: "Approva 2 ore e 30 minuti su Provare i componenti",
+  });
+  const confirm = queue.getByRole("button", { name: "Conferma accesso" });
+  const approved = queue.getByText(
+    "2 ore e 30 minuti su Provare i componenti: approvate.",
+  );
+  await approveHours.click();
+  await confirm.or(approved).first().waitFor();
+  if (await confirm.isVisible()) {
+    await confirm.click();
+    await confirm.waitFor({ state: "detached" });
+    await approveHours.click();
+  }
+  await approved.waitFor();
   await queue.getByText("2 in attesa").waitFor();
   await queue.getByRole("button", { name: "Guarda e decidi" }).click();
   const claim = sheet("Treno Milano–Roma");
@@ -284,7 +237,6 @@ try {
     true,
   );
   await claim.getByLabel("Motivazione").fill("Trasferta prevista");
-  await page.waitForTimeout(400);
   await check(page, "claim");
   await claim.getByRole("button", { name: "Approva" }).click();
   await claim
@@ -356,9 +308,8 @@ try {
 
   assert.deepEqual(problems, []);
   console.log(
-    "PASS week grid, stacked sheets, task and calendar changes, invitations, expense approval, previous screens, sign-in return, phone layout and accessibility.",
+    "PASS week grid, stacked sheets, task and calendar changes, invitations, hours and expense approval, previous screens, sign-in return, phone layout and accessibility.",
   );
 } finally {
-  await browser.close();
-  await owner.end();
+  await finish();
 }
