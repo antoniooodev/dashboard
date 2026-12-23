@@ -23,8 +23,21 @@ export const owner = new pg.Client({
 });
 await owner.connect();
 const engines = { chromium, firefox, webkit };
-export const browser =
-  await engines[process.env.TEST_BROWSER || "chromium"].launch();
+const engine = process.env.TEST_BROWSER || "chromium";
+export const browser = await engines[engine].launch(
+  // By default Firefox refuses a media server on this computer.
+  engine === "firefox"
+    ? {
+        firefoxUserPrefs: {
+          "media.peerconnection.ice.loopback": true,
+          "media.peerconnection.ice.default_address_only": false,
+          "media.peerconnection.ice.obfuscate_host_addresses": false,
+          "media.peerconnection.ice.force_interface":
+            process.platform === "darwin" ? "lo0" : "lo",
+        },
+      }
+    : {},
+);
 export const problems = [];
 
 export const addDays = (day, count) =>
@@ -77,6 +90,13 @@ export async function check(page, name) {
   // Slides and color changes must finish first.
   await page.waitForTimeout(400);
   if (images) await page.screenshot({ path: join(images, name + ".png") });
+  assert.equal(
+    await page.locator(".phone-nav").filter({ visible: true }).count(),
+    page.viewportSize().width > 820
+      ? 0
+      : await page.locator(".phone-nav").count(),
+    name + " must show the phone menu on phones only.",
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();

@@ -1494,8 +1494,6 @@ legend {
 }
 
 /* Phone parts stay out of the way on wider screens. */
-.phone-nav,
-.phone-day,
 /* Meetings */
 .list-title {
   padding: 22px 24px 8px;
@@ -2037,6 +2035,8 @@ legend {
   font-weight: 650;
 }
 
+.phone-nav,
+.phone-day,
 .phone-only,
 .areas {
   display: none;
