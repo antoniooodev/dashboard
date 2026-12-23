@@ -51,7 +51,91 @@ export async function readProjectTaskPlan(
   };
 }
 
-type Modules = {
+const projectTaskLimit = 500;
+
+/**
+ * Tasks of one project that the caller can read, including those assigned to
+ * other people. Unfinished tasks come first, so the limit drops old ones.
+ */
+export async function readProjectTasks(
+  db: PoolClient,
+  workspace: string,
+  project: string,
+) {
+  const {
+    rows: [result],
+  } = await db.query<{ total: number; items: unknown[] }>(
+    `WITH visible AS (
+       SELECT t.id,t.title,t.starts_on,t.due,t.priority,t.shared,t.milestone,t.completed_at,i.name AS assignee,
+         coalesce(NOT t.shared OR t.assignee_id=app_user_id(),false) AS own,
+         CASE WHEN t.completed_at IS NOT NULL THEN 'done' ELSE t.uncompleted_status END AS status
+       FROM tasks t LEFT JOIN identities i ON i.id=t.assignee_id
+       WHERE t.workspace_id=$1 AND t.project_id=$2
+     ), page AS (
+       SELECT * FROM visible
+       ORDER BY completed_at DESC NULLS FIRST,due,title,id LIMIT $3
+     )
+     SELECT (SELECT count(*)::int FROM visible) AS total,
+       (SELECT coalesce(jsonb_agg(to_jsonb(p)-'completed_at' ORDER BY p.due,p.title,p.id),'[]') FROM page p) AS items
+     FROM projects WHERE workspace_id=$1 AND id=$2`,
+    [workspace, project, projectTaskLimit],
+  );
+  return result ?? null;
+}
+
+/**
+ * Project resources that the caller can see, shared by the overview and the
+ * timeline. Parameters: workspace, project, then the Tasks, Notes, Calendar
+ * and Storage modules.
+ */
+export const projectScope = `WITH selected_project AS (
+       SELECT workspace_id,id FROM projects WHERE workspace_id=$1 AND id=$2
+     ), scoped_tasks AS MATERIALIZED (
+       SELECT t.workspace_id,t.id,t.owner_id,t.title,t.completed_at,t.uncompleted_status,t.created_at,t.milestone,
+         t.description,t.starts_on,t.due,t.priority,t.estimated_minutes,
+         coalesce(NOT t.shared OR t.assignee_id=app_user_id(),false) AS editable
+       FROM selected_project p JOIN tasks t ON t.workspace_id=p.workspace_id AND t.project_id=p.id
+       WHERE $3::boolean
+     ), linked AS MATERIALIZED (
+       SELECT DISTINCT l.kind,l.resource_id
+       FROM scoped_tasks t JOIN task_links l ON l.workspace_id=t.workspace_id AND l.task_id=t.id
+     ), scoped_notes AS MATERIALIZED (
+       SELECT n.workspace_id,n.id,n.title,n.updated_at
+       FROM visible_note_pages n
+       WHERE $4::boolean AND n.workspace_id=$1 AND NOT n.archived AND (
+         EXISTS (SELECT 1 FROM visible_project_notes p
+           WHERE p.workspace_id=n.workspace_id AND p.project_id=$2 AND p.id=n.id)
+         OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='note' AND l.resource_id=n.id)
+       )
+     ), scoped_events AS MATERIALIZED (
+       SELECT e.id,e.title,e.event_day,e.changed_at,e.changed_by,e.cancelled,e.meeting_id
+       FROM calendar_entries e
+       WHERE $5::boolean AND e.workspace_id=$1 AND (
+         e.project_id=$2 OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='event' AND l.resource_id=e.id)
+       )
+     ), scoped_files AS (
+       SELECT a.workspace_id,a.id,a.owner_id,a.reserved_at,a.filename AS title,'/api/v1/workspaces/' || a.workspace_id ||
+         CASE WHEN a.task_id IS NOT NULL THEN '/tasks/' || a.task_id || '/attachments/'
+           WHEN a.folder_id IS NOT NULL THEN '/storage/folders/' || a.folder_id || '/files/'
+           ELSE '/notes/' || a.page_id || '/attachments/'
+         END || a.id AS "downloadPath"
+       FROM note_attachments a
+       WHERE $6::boolean AND a.workspace_id=$1 AND a.ready AND a.trashed_at IS NULL AND (
+         EXISTS (SELECT 1 FROM scoped_tasks t WHERE t.id=a.task_id)
+         OR EXISTS (SELECT 1 FROM storage_folders f
+           WHERE f.workspace_id=a.workspace_id AND f.id=a.folder_id AND (
+             (f.scope='project' AND f.project_id=$2)
+             OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='file' AND l.resource_id=a.id)
+           ))
+         OR EXISTS (SELECT 1 FROM visible_note_pages n
+           WHERE n.workspace_id=a.workspace_id AND n.id=a.page_id AND NOT n.archived AND (
+             EXISTS (SELECT 1 FROM scoped_notes p WHERE p.id=n.id)
+             OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='file' AND l.resource_id=a.id)
+           ))
+       )
+`;
+
+export type ProjectModules = {
   tasks: boolean;
   notes: boolean;
   calendar: boolean;
@@ -98,58 +182,13 @@ export async function readProjectOverview(
   db: PoolClient,
   workspace: string,
   project: string,
-  modules: Modules,
+  modules: ProjectModules,
   exporting = false,
 ) {
   const {
     rows: [result],
   } = await db.query(
-    `WITH selected_project AS (
-       SELECT workspace_id,id FROM projects WHERE workspace_id=$1 AND id=$2
-     ), scoped_tasks AS MATERIALIZED (
-       SELECT t.workspace_id,t.id,t.title,t.completed_at,t.uncompleted_status,t.created_at,t.milestone,
-         t.description,t.starts_on,t.due,t.priority,t.estimated_minutes,
-         coalesce(NOT t.shared OR t.assignee_id=app_user_id(),false) AS editable
-       FROM selected_project p JOIN tasks t ON t.workspace_id=p.workspace_id AND t.project_id=p.id
-       WHERE $3::boolean
-     ), linked AS MATERIALIZED (
-       SELECT DISTINCT l.kind,l.resource_id
-       FROM scoped_tasks t JOIN task_links l ON l.workspace_id=t.workspace_id AND l.task_id=t.id
-     ), scoped_notes AS MATERIALIZED (
-       SELECT n.workspace_id,n.id,n.title,n.updated_at
-       FROM visible_note_pages n
-       WHERE $4::boolean AND n.workspace_id=$1 AND NOT n.archived AND (
-         EXISTS (SELECT 1 FROM visible_project_notes p
-           WHERE p.workspace_id=n.workspace_id AND p.project_id=$2 AND p.id=n.id)
-         OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='note' AND l.resource_id=n.id)
-       )
-     ), scoped_events AS MATERIALIZED (
-       SELECT e.id,e.title,e.event_day,e.changed_at,e.cancelled,e.meeting_id
-       FROM calendar_entries e
-       WHERE $5::boolean AND e.workspace_id=$1 AND (
-         e.project_id=$2 OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='event' AND l.resource_id=e.id)
-       )
-     ), scoped_files AS (
-       SELECT a.id,a.filename AS title,'/api/v1/workspaces/' || a.workspace_id ||
-         CASE WHEN a.task_id IS NOT NULL THEN '/tasks/' || a.task_id || '/attachments/'
-           WHEN a.folder_id IS NOT NULL THEN '/storage/folders/' || a.folder_id || '/files/'
-           ELSE '/notes/' || a.page_id || '/attachments/'
-         END || a.id AS "downloadPath"
-       FROM note_attachments a
-       WHERE $6::boolean AND a.workspace_id=$1 AND a.ready AND a.trashed_at IS NULL AND (
-         EXISTS (SELECT 1 FROM scoped_tasks t WHERE t.id=a.task_id)
-         OR EXISTS (SELECT 1 FROM storage_folders f
-           WHERE f.workspace_id=a.workspace_id AND f.id=a.folder_id AND (
-             (f.scope='project' AND f.project_id=$2)
-             OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='file' AND l.resource_id=a.id)
-           ))
-         OR EXISTS (SELECT 1 FROM visible_note_pages n
-           WHERE n.workspace_id=a.workspace_id AND n.id=a.page_id AND NOT n.archived AND (
-             EXISTS (SELECT 1 FROM scoped_notes p WHERE p.id=n.id)
-             OR EXISTS (SELECT 1 FROM linked l WHERE l.kind='file' AND l.resource_id=a.id)
-           ))
-       )
-     ), resources AS MATERIALIZED (
+    `${projectScope}     ), resources AS MATERIALIZED (
        SELECT 'task'::text AS kind,id,title,NULL::date AS day,false AS cancelled,
          jsonb_build_object('kind','task','id',id,'title',title,'editable',editable)
          || CASE WHEN milestone THEN '{"milestone":true}'::jsonb ELSE '{}'::jsonb END AS item,

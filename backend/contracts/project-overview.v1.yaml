@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma project overview
-  version: 1.6.0
+  version: 1.7.0
   description: Authorized project reports, resources and progress under PROJ-03, PROJ-04, PROJ-06 and FIN-04.
 servers:
   - url: /api/v1
@@ -31,6 +31,74 @@ paths:
         "403": { description: Workspace, Projects or Tasks unavailable. }
         "404": { description: Project unavailable. }
         "413": { description: The visible task plan exceeds 10, 000 rows. }
+  /workspaces/{workspace}/projects/{id}/tasks:
+    parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema: { type: string, format: uuid }
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listProjectTasks
+      description: Lists the project tasks that the caller can read, including tasks assigned to other people. Requires Projects and Tasks.
+      responses:
+        "200":
+          description: Up to 500 tasks, unfinished first. The total counts every readable task.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, items]
+                properties:
+                  total: { type: integer, minimum: 0 }
+                  items:
+                    type: array
+                    maxItems: 500
+                    items:
+                      type: object
+                      required:
+                        [
+                          id,
+                          title,
+                          starts_on,
+                          due,
+                          priority,
+                          shared,
+                          milestone,
+                          assignee,
+                          own,
+                          status,
+                        ]
+                      properties:
+                        id: { type: string, format: uuid }
+                        title: { type: string }
+                        starts_on: { type: [string, "null"], format: date }
+                        due: { type: string, format: date }
+                        priority: { type: string }
+                        shared: { type: boolean }
+                        milestone: { type: boolean }
+                        assignee: { type: [string, "null"] }
+                        own:
+                          {
+                            type: boolean,
+                            description: Personal or assigned to the caller.,
+                          }
+                        status:
+                          enum:
+                            [
+                              backlog,
+                              todo,
+                              in_progress,
+                              in_review,
+                              done,
+                              cancelled,
+                            ]
+        "401": { description: Invalid session. }
+        "403": { description: Workspace, Projects or Tasks unavailable. }
+        "404": { description: Project unavailable. }
   /workspaces/{workspace}/projects/{id}/report.json:
     parameters:
       - in: path

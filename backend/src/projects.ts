@@ -20,7 +20,7 @@ import {
 import type { Request, Response } from "express";
 import type { PoolClient } from "pg";
 import { field, reserveCreation, uuid } from "./creation.js";
-import { inWorkspace } from "./database.js";
+import { digest, inWorkspace } from "./database.js";
 import { readProjectExpenseTotals } from "./expenses.js";
 import { session } from "./identity.js";
 import {
@@ -29,7 +29,9 @@ import {
   readProjectOverview,
   readProjectPrerequisites,
   readProjectTaskPlan,
+  readProjectTasks,
 } from "./project-overview.js";
+import { readProjectTimeline, timelineCursor } from "./project-timeline.js";
 
 const statuses = new Set([
   "planned",
@@ -357,6 +359,51 @@ export class ProjectsController {
           ? await readProjectExpenseTotals(db, workspace, id, user)
           : { expenseTotals: [], claimTotals: [] };
         return { ...result, ...totals };
+      },
+    );
+  }
+
+  @Get(":id/tasks") tasks(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return inWorkspace(
+      session(req),
+      workspace,
+      "projects",
+      async (db, _user, modules) => {
+        if (!modules.tasks) throw new ForbiddenException();
+        const result = await readProjectTasks(db, workspace, id);
+        if (!result) throw new NotFoundException();
+        return result;
+      },
+    );
+  }
+
+  @Get(":id/timeline") timeline(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Query("before") before?: unknown,
+  ) {
+    const cursor = timelineCursor(before);
+    const token = session(req);
+    return inWorkspace(
+      token,
+      workspace,
+      "projects",
+      async (db, _user, modules) => {
+        const result = await readProjectTimeline(
+          db,
+          workspace,
+          id,
+          modules,
+          digest(token),
+          cursor,
+        );
+        if (!result) throw new NotFoundException();
+        return result;
       },
     );
   }

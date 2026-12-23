@@ -1,0 +1,108 @@
+openapi: 3.1.0
+info:
+  title: Forma project timeline
+  version: 1.0.0
+  description: What happened in a project across Tasks, Notes, Calendar, Storage, Chat, Finance and Meetings (PROJ-03, PROJ-04).
+servers: [{ url: /api/v1 }]
+security: [{ session: [] }]
+paths:
+  /workspaces/{workspace}/projects/{id}/timeline:
+    get:
+      operationId: readProjectTimeline
+      description: >-
+        Lists entries from the newest. Every entry follows the access rule of its module, so two readers can receive
+        different entries. Messages come from the project conversation only. Claims are limited to the caller's own claims
+        and to those that the caller can currently review. Minutes require admission to the meeting. Disabled modules
+        contribute no entries.
+      parameters:
+        - {
+            name: workspace,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - name: before
+          in: query
+          description: The `next` value of the previous page.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Up to 40 entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 40
+                    items: { $ref: "#/components/schemas/Entry" }
+                  next: { type: [string, "null"] }
+        "400": { description: Invalid ID or position. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace or Projects unavailable. }
+        "404": { description: Project unavailable in the workspace. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  schemas:
+    Entry:
+      type: object
+      required: [id, kind, at, actor, resource, detail]
+      properties:
+        id: { type: string, description: Stable within the project. }
+        kind:
+          enum:
+            [
+              task_created,
+              task_status,
+              task_assignment,
+              task_comment,
+              note_updated,
+              event_created,
+              event_updated,
+              event_cancelled,
+              file_added,
+              file_version,
+              message,
+              claim,
+              meeting_minutes,
+            ]
+        at: { type: string, format: date-time }
+        actor:
+          {
+            type: [string, "null"],
+            description: Null when the module does not disclose who acted.,
+          }
+        resource:
+          type: object
+          required: [kind, id]
+          properties:
+            kind: { enum: [task, note, event, file, message, claim, meeting] }
+            id:
+              {
+                type: string,
+                format: uuid,
+                description: The conversation for a message.,
+              }
+            title: { type: string }
+            seq:
+              {
+                type: integer,
+                description: Position of a message in its conversation.,
+              }
+            meeting_id: { type: string, format: uuid }
+            downloadPath: { type: string }
+        detail:
+          type: object
+          description: >-
+            `from` and `to` for a status, `assignee` for an assignment, `excerpt` for a comment or message, `day` for an
+            event, `version` for a file, `status`, `amount` and `currency` for a claim, `decided` and `actions` for minutes.
+            A claim status is `advanced` when a first approval passes it to the next approver.
