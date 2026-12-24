@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { request, type Overview, type Profile } from "../model";
 import { Icon } from "./icons";
-import { ScreenLink } from "./screen-link";
+import { ScreenLink, SearchLink } from "./screen-link";
 import { previousScreen } from "./workspace";
 
 export function initials(name: string) {
@@ -23,6 +23,7 @@ const screens = {
   Spese: "/spese",
   Riunioni: "/riunioni",
   Messaggi: "/messaggi",
+  Cerca: "/cerca",
 } as const;
 /** The vault runs on its own origin and shares nothing but this link. */
 const vaultScreen = (origin: string) => origin + "/en/dashboard/cassaforte";
@@ -184,14 +185,11 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
         ))}
       </nav>
       <div className="rail-tools">
-        <a
-          className="rail-search"
-          href={previousScreen(workspace, { area: "cerca" })}
-        >
+        <SearchLink className="rail-search" workspace={workspace}>
           <Icon name="search" />
           <span>Cerca</span>
           <kbd aria-hidden="true">⌘K</kbd>
-        </a>
+        </SearchLink>
         {profile.personal_vault_preview_url && (
           <a
             className="square"

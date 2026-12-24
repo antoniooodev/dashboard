@@ -1,7 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { previousScreen } from "./workspace";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useRouter } from "next/navigation";
+import { rememberScreen, searchScreen } from "./screen-link";
 
 export const maximumSheets = 8;
 const wideScreen = "(min-width: 1100px)";
@@ -50,33 +57,42 @@ export function useFocusReturn(sheets: string[]) {
   });
 }
 
-/** Escape closes the last sheet, and Command or Control K opens the search. */
+/**
+ * Escape closes the last sheet, and Command or Control K opens the search.
+ * On the search itself the same keys select its field and leave it.
+ */
 export function useShelfKeys(
   workspace: string,
   sheets: string[],
   close: (index: number) => void,
+  search?: { focus: () => void; leave: () => void },
 ) {
-  const latest = useRef({ workspace, sheets, close });
-  useEffect(() => {
-    latest.current = { workspace, sheets, close };
+  const router = useRouter();
+  const latest = useRef({ workspace, sheets, close, search });
+  // Before the paint: Escape must close a sheet as soon as it is visible.
+  useLayoutEffect(() => {
+    latest.current = { workspace, sheets, close, search };
   });
   useEffect(() => {
     function keys(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
-      const { workspace, sheets, close } = latest.current;
+      const { workspace, sheets, close, search } = latest.current;
       if ((event.metaKey || event.ctrlKey) && event.key === "k") {
         event.preventDefault();
-        location.assign(previousScreen(workspace, { area: "cerca" }));
+        if (search) return search.focus();
+        rememberScreen();
+        router.push(searchScreen(workspace));
       } else if (
         event.key === "Escape" &&
-        sheets.length &&
         !document.querySelector(":popover-open")
-      )
-        close(sheets.length - 1);
+      ) {
+        if (sheets.length) close(sheets.length - 1);
+        else search?.leave();
+      }
     }
     document.addEventListener("keydown", keys);
     return () => document.removeEventListener("keydown", keys);
-  }, []);
+  }, [router]);
 }
 
 /** Splits a sheet key such as "task:<id>" at its first colon. */

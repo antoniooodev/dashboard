@@ -1,7 +1,6 @@
 "use client";
 
-import { ScreenLink } from "./screen-link";
-import { previousScreen } from "./workspace";
+import { ScreenLink, SearchLink } from "./screen-link";
 
 /** Main destinations on phones, where the rail has no room. */
 export function PhoneNav({
@@ -11,14 +10,17 @@ export function PhoneNav({
   today,
   areas,
   queue,
+  search,
 }: {
   workspace: string;
   count: number;
-  current: "today" | "areas" | "queue" | null;
+  current: "today" | "areas" | "queue" | "search" | null;
   /** Screens other than the week omit these handlers and use links. */
   today?: () => void;
   areas: () => void;
   queue?: () => void;
+  /** Only the search itself has it. Other screens use a link. */
+  search?: () => void;
 }) {
   const week = "/settimana?w=" + workspace;
   const waiting = (
@@ -47,7 +49,17 @@ export function PhoneNav({
       >
         Aree
       </button>
-      <a href={previousScreen(workspace, { area: "cerca" })}>Cerca</a>
+      {search ? (
+        <button
+          type="button"
+          aria-current={current === "search" ? "page" : undefined}
+          onClick={search}
+        >
+          Cerca
+        </button>
+      ) : (
+        <SearchLink workspace={workspace}>Cerca</SearchLink>
+      )}
       {queue ? (
         <button
           type="button"

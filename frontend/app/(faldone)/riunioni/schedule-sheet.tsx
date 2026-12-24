@@ -14,11 +14,13 @@ export function ScheduleSheet({
   edit,
   project,
   day,
+  title,
   saved,
 }: {
   edit?: string;
   project?: string;
   day?: string;
+  title?: string;
   saved: (meeting: Meeting) => void;
 }) {
   const { id } = useWorkspace();
@@ -32,20 +34,20 @@ export function ScheduleSheet({
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
-  return (
-    <ScheduleForm meeting={data} project={project} day={day} saved={saved} />
-  );
+  return <ScheduleForm meeting={data} {...{ project, day, title, saved }} />;
 }
 
 function ScheduleForm({
   meeting,
   project: suggested,
   day: suggestedDay,
+  title: suggestedTitle = "",
   saved,
 }: {
   meeting: Meeting | undefined;
   project?: string;
   day?: string;
+  title?: string;
   saved: (meeting: Meeting) => void;
 }) {
   const { id, overview, projects, zone, today, refresh } = useWorkspace();
@@ -69,7 +71,7 @@ function ScheduleForm({
       ends: meeting?.ends_at ?? new Date(start + 3_600_000).toISOString(),
     };
   });
-  const [title, setTitle] = useState(meeting?.title ?? "");
+  const [title, setTitle] = useState(meeting?.title ?? suggestedTitle);
   const [agenda, setAgenda] = useState(meeting?.agenda ?? "");
   const [day, setDay] = useState(
     initial.day ?? localEventDay(initial.starts, zone),

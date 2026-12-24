@@ -55,14 +55,16 @@ export function AppointmentSheet({
   day,
   time,
   project,
+  title,
   created,
 }: {
   day: string;
   time?: string;
   project?: string;
+  title?: string;
   created: (sheet: string) => void;
 }) {
-  return <EventForm {...{ day, time, project }} saved={created} />;
+  return <EventForm {...{ day, time, project, title }} saved={created} />;
 }
 
 /** Loads the current revision, then changes that event only. */
@@ -102,6 +104,7 @@ function EventForm({
   day: pickedDay,
   time,
   project: pickedProject,
+  title: suggested = "",
   saved,
 }: {
   event?: EventDetail;
@@ -109,12 +112,13 @@ function EventForm({
   day?: string;
   time?: string;
   project?: string;
+  title?: string;
   saved: (sheet: string) => void;
 }) {
   const { id, overview, projects, zone, today, refresh } = useWorkspace();
   const calendar = `workspaces/${id}/calendar`;
   const managed = overview.projects.filter(({ can_manage }) => can_manage);
-  const [title, setTitle] = useState(event?.title ?? "");
+  const [title, setTitle] = useState(event?.title ?? suggested);
   const [description, setDescription] = useState(event?.description ?? "");
   // "personal", "workspace" or a project ID.
   const [audience, setAudience] = useState(

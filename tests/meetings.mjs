@@ -213,6 +213,13 @@ try {
     .click();
   await page.waitForURL(/\/messaggi/);
   await page.getByRole("heading", { name: "Messaggi" }).waitFor();
+  // The search opens over the screen and closes without cutting the call.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.waitForURL(/\/cerca/);
+  await page.getByRole("searchbox", { name: "Cerca o crea" }).waitFor();
+  await strip.waitFor();
+  await page.keyboard.press("Escape");
+  await page.waitForURL(/\/messaggi/);
   assert.equal(await page.evaluate(() => window.sameDocument), true);
   await strip.getByRole("button", { name: "Torna nella sala" }).click();
   await stage.getByRole("heading", { name: title }).waitFor();

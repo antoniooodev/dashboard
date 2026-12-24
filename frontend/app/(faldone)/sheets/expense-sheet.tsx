@@ -26,16 +26,18 @@ import { ClaimSheet } from "./claim-sheet";
 export function NewExpenseSheet({
   project,
   day,
+  description = "",
   created,
 }: {
   project: string;
   day: string;
+  description?: string;
   created: (sheet: string) => void;
 }) {
   const { projects, today, refresh } = useWorkspace();
   const path = useExpensePath();
   const [text, setText] = useState({
-    description: "",
+    description,
     spent_on: isDay(day) ? day : today,
     amount: "",
     currency: "EUR",

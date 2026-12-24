@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 const screens =
-  /^\/(?:settimana|progetti|agenda|documenti|spese|messaggi|riunioni)(?:\?|$)/;
+  /^\/(?:settimana|progetti|agenda|documenti|spese|messaggi|riunioni|cerca)(?:\?|$)/;
 
 /**
  * Moves between Faldone screens without loading the page again, which keeps
@@ -18,6 +18,32 @@ export function ScreenLink({
   );
 }
 export const isScreen = (path: string) => screens.test(path);
+
+const searchOrigin = "search-origin";
+export const searchScreen = (workspace: string) => "/cerca?w=" + workspace;
+/** Remembers the screen that the search covers, so that closing returns there. */
+export function rememberScreen() {
+  const { pathname, search } = location;
+  if (pathname !== "/cerca" && isScreen(pathname))
+    sessionStorage.setItem(searchOrigin, pathname + search);
+}
+export function screenBeforeSearch(workspace: string) {
+  const path = sessionStorage.getItem(searchOrigin) ?? "";
+  return isScreen(path) ? path : "/settimana?w=" + workspace;
+}
+/** Every link to the search. It keeps the way back. */
+export function SearchLink({
+  workspace,
+  ...rest
+}: React.ComponentProps<"a"> & { workspace: string }) {
+  return (
+    <ScreenLink
+      href={searchScreen(workspace)}
+      onClick={rememberScreen}
+      {...rest}
+    />
+  );
+}
 
 export const projectScreen = (workspace: string, project?: string) =>
   "/progetti?" +
