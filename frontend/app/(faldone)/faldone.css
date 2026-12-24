@@ -2286,6 +2286,11 @@ legend {
   background: var(--color);
   color: var(--on);
 }
+/* Without a project color the current place would look like a hovered one. */
+.places li[data-color="none"] button[aria-current] {
+  background: var(--ink);
+  color: var(--paper);
+}
 .places li button:focus-visible {
   outline-offset: -4px;
 }
@@ -2462,6 +2467,125 @@ section > h3 + .file-versions {
     order: 1;
     flex: 1 1 100%;
   }
+}
+
+/* Administration: settings and their confirmation share one row. */
+.library-main > .places-choice {
+  order: -1;
+}
+/* An empty announcement takes no room between the others. */
+.library-main > [role="status"]:empty {
+  position: absolute;
+}
+.library-main > section {
+  display: grid;
+  gap: 10px;
+}
+.library-main > section > h2 {
+  font-size: 20px;
+}
+.library-main > section + section,
+.library-main > .settings-list + section {
+  margin-top: 14px;
+}
+.access[data-state="suspended"] {
+  padding: 4px 9px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 650;
+}
+.access[data-state="revoked"] {
+  color: var(--muted);
+}
+.settings-list {
+  border-top: 2px solid var(--ink);
+}
+.settings-list li {
+  /* Keeps hidden words inside, or they widen the page. */
+  position: relative;
+  padding: 12px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.settings-list li > :is(.confirm, .problem, [role="alert"], ul) {
+  grid-column: 1 / -1;
+}
+.settings-list :is(div, .settings-open) > :is(strong, span) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.settings-list strong {
+  font-size: 17px;
+}
+.settings-list :is(div, .settings-open) > span {
+  color: var(--muted);
+}
+.settings-open {
+  min-height: 44px;
+  padding: 0;
+  text-align: left;
+}
+.settings-open:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.settings-list .settings-list {
+  margin-left: 28px;
+  border-top: 1px solid var(--line);
+}
+.settings-list .settings-list li:last-child {
+  border-bottom: 0;
+}
+.confirm {
+  padding: 14px 16px;
+  display: grid;
+  gap: 12px;
+  background: var(--ground);
+}
+.confirm .button:not(.quiet-button) {
+  background: var(--ink);
+  color: var(--paper);
+}
+.invite-form,
+.zone-form {
+  max-width: 620px;
+}
+.zone-form {
+  display: grid;
+  gap: 16px;
+}
+.invite-form > [role="status"] {
+  grid-column: 1 / -1;
+}
+.picks {
+  max-height: 340px;
+  overflow-y: auto;
+}
+.picks li {
+  position: relative;
+}
+.register-day {
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--ink);
+}
+.register-day::first-letter {
+  text-transform: uppercase;
+}
+.register li {
+  padding: 10px 0;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.register time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Agenda: hours, month or list. Filled entries take time, outlined ones are due. */

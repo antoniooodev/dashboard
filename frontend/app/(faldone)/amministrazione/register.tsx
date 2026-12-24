@@ -1,0 +1,270 @@
+import {
+  localEventDay,
+  workspaceModuleLabels,
+  type MembershipStatus,
+  type WorkspaceModule,
+} from "../../model";
+import { usePages } from "../pages";
+import { fullDayLabel, timeLabel } from "../week";
+import { useWorkspace } from "../workspace";
+import {
+  handoverList,
+  nobody,
+  SectionStatus,
+  type HandoverCounts,
+} from "./parts";
+
+interface Entry {
+  at: string;
+  text: string;
+  detail?: string;
+}
+interface EventPage<T> {
+  events: T[];
+  next: string | null;
+}
+
+/** One log, newest first and grouped by day. */
+function Register<T>({
+  title,
+  path,
+  filter,
+  choices,
+  value,
+  change,
+  describe,
+}: {
+  title: string;
+  path: string;
+  filter: string;
+  choices: Record<string, string>;
+  value: string;
+  change: (value: string) => void;
+  describe: (event: T) => Entry;
+}) {
+  const { zone } = useWorkspace();
+  const chosen = value in choices ? value : "all";
+  const { data, items, pager, error, retry } = usePages<EventPage<T>, T>(
+    `${path}?${filter}=${chosen}`,
+    ({ events }) => events,
+    "before",
+    "Mostra le voci precedenti",
+  );
+  const days = new Map<string, Entry[]>();
+  for (const event of items) {
+    const entry = describe(event);
+    const day = localEventDay(entry.at, zone);
+    days.set(day, [...(days.get(day) ?? []), entry]);
+  }
+  return (
+    <>
+      <h1>{title}</h1>
+      <div className="library-filters">
+        <label>
+          <span className="visually-hidden">Tipo di voce</span>
+          <select
+            className="input"
+            value={chosen}
+            onChange={({ target }) =>
+              change(target.value === "all" ? "" : target.value)
+            }
+          >
+            {Object.entries(choices).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {!data || error === 428 ? (
+        <SectionStatus error={error} retry={retry} />
+      ) : days.size ? (
+        <>
+          {[...days].map(([day, entries]) => (
+            <section key={day}>
+              <h2 className="register-day">{fullDayLabel(day)}</h2>
+              <ol className="register">
+                {entries.map(({ at, text, detail }, index) => (
+                  <li key={at + index}>
+                    <time dateTime={at}>{timeLabel(at, zone)}</time>
+                    <div>
+                      <p>{text}</p>
+                      {detail && <p className="quiet">{detail}</p>}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ))}
+          {pager}
+        </>
+      ) : (
+        <p role="status">Nessuna voce di questo tipo.</p>
+      )}
+    </>
+  );
+}
+
+interface AccessEvent {
+  member_name: string | null;
+  actor_name: string | null;
+  status: MembershipStatus;
+  occurred_at: string;
+  offboarding?: HandoverCounts;
+}
+const accessVerbs = {
+  active: "ha riattivato",
+  suspended: "ha sospeso",
+  revoked: "ha revocato l’accesso di",
+};
+interface Choice {
+  value: string;
+  change: (value: string) => void;
+}
+
+export function AccessRegister(choice: Choice) {
+  const { id } = useWorkspace();
+  return (
+    <Register<AccessEvent>
+      title="Registro degli accessi"
+      path={`workspaces/${id}/admin/audit`}
+      filter="status"
+      choices={{
+        all: "Tutte le voci",
+        suspended: "Sospensioni",
+        active: "Riattivazioni",
+        revoked: "Revoche",
+      }}
+      {...choice}
+      describe={(event) => ({
+        at: event.occurred_at,
+        text: `${event.actor_name ?? nobody} ${accessVerbs[event.status]} ${event.member_name ?? "una persona non più disponibile"}`,
+        detail:
+          event.offboarding &&
+          "Consegne passate: " +
+            (handoverList(event.offboarding).join(", ") || "nessuna"),
+      })}
+    />
+  );
+}
+
+type SettingsEvent = {
+  actor_name: string | null;
+  target_name: string | null;
+  occurred_at: string;
+} & (
+  | { source: "module"; change: { module: WorkspaceModule; enabled: boolean } }
+  | { source: "calendar_publisher"; change: { enabled: boolean } }
+  | {
+      source: "storage_quota";
+      change: { previousQuotaBytes: string; quotaBytes: string };
+    }
+  | {
+      source: "timezone";
+      change: { previousTimezone: string; timezone: string };
+    }
+  | { source: "invitation_security"; change: { reason: string } }
+  | {
+      source: "team";
+      change: {
+        teamName: string;
+        previousTeamName: string | null;
+        created: boolean;
+        memberCount: number;
+        addedMemberCount: number | null;
+        removedMemberCount: number | null;
+        departmentChange?: { previousName: string | null; name: string | null };
+      };
+    }
+);
+const size = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 });
+const megabytes = (bytes: string) =>
+  size.format(Number(bytes) / 1048576) + " MB";
+const people = (count: number) =>
+  count + (count === 1 ? " persona" : " persone");
+
+function describeSetting(event: SettingsEvent): Entry {
+  const who = event.actor_name ?? nobody;
+  const at = event.occurred_at;
+  switch (event.source) {
+    case "module":
+      return {
+        at,
+        text: `${who} ha ${event.change.enabled ? "attivato" : "disattivato"} ${workspaceModuleLabels[event.change.module]}`,
+      };
+    case "calendar_publisher": {
+      const whom = event.target_name ?? "una persona non più disponibile";
+      return {
+        at,
+        text: event.change.enabled
+          ? `${who} ha permesso a ${whom} di pubblicare eventi per tutti`
+          : `${who} ha tolto a ${whom} il permesso di pubblicare eventi per tutti`,
+      };
+    }
+    case "storage_quota":
+      return {
+        at,
+        text: `${who} ha cambiato lo spazio per i file`,
+        detail: `Da ${megabytes(event.change.previousQuotaBytes)} a ${megabytes(event.change.quotaBytes)}`,
+      };
+    case "timezone":
+      return {
+        at,
+        text: `${who} ha cambiato il fuso orario`,
+        detail: `Da ${event.change.previousTimezone} a ${event.change.timezone}`,
+      };
+    case "invitation_security":
+      return {
+        at,
+        text: "Un invito è stato rifiutato",
+        detail:
+          "Chi l’ha aperto aveva un indirizzo diverso da quello invitato.",
+      };
+    case "team": {
+      const { change } = event;
+      const renamed =
+        change.previousTeamName && change.previousTeamName !== change.teamName;
+      return {
+        at,
+        text: `${who} ha ${change.created ? "creato" : "cambiato"} il team ${change.teamName}`,
+        detail: [
+          renamed && `Prima si chiamava ${change.previousTeamName}`,
+          change.created && people(change.memberCount),
+          !change.created &&
+            change.addedMemberCount &&
+            `${people(change.addedMemberCount)} in più`,
+          !change.created &&
+            change.removedMemberCount &&
+            `${people(change.removedMemberCount)} in meno`,
+          change.departmentChange &&
+            `Reparto: da ${change.departmentChange.previousName ?? "nessuno"} a ${change.departmentChange.name ?? "nessuno"}`,
+        ]
+          .filter(Boolean)
+          .join(". "),
+      };
+    }
+  }
+}
+
+export function SettingsRegister(choice: Choice) {
+  const { id } = useWorkspace();
+  return (
+    <Register<SettingsEvent>
+      title="Registro delle impostazioni"
+      path={`workspaces/${id}/admin/settings-audit`}
+      filter="source"
+      choices={{
+        all: "Tutte le voci",
+        module: "Moduli",
+        team: "Team",
+        calendar_publisher: "Eventi per tutti",
+        timezone: "Fuso orario",
+        storage_quota: "Spazio per i file",
+        invitation_security: "Sicurezza degli inviti",
+      }}
+      {...choice}
+      describe={describeSetting}
+    />
+  );
+}

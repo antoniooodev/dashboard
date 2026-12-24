@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
-import { request } from "../../model";
 import type { Claim } from "../sheets/claim-sheet";
 import { dayMonthLabel } from "../week";
-import { useResource, useWorkspace } from "../workspace";
+import { usePages } from "../pages";
+import { useWorkspace } from "../workspace";
 import {
   formatAmount,
   groupLabels,
@@ -19,57 +18,6 @@ interface Page<T> {
 interface Total {
   currency: string;
   amount: string;
-}
-
-/** First page from the server, plus the pages that the reader asked for. */
-function usePages<T, P extends Page<T>>(path: string) {
-  const { revision } = useWorkspace();
-  const first = useResource<P>(path, revision);
-  // Later pages belong to one first page and leave with it.
-  const [more, setMore] = useState<Page<T> | null>(null);
-  const [state, setState] = useState<"" | "busy" | "failed">("");
-  useEffect(() => {
-    setMore(null);
-    setState("");
-  }, [first.data]);
-  const next = more ? more.next : first.data?.next;
-  async function load() {
-    if (!next) return;
-    setState("busy");
-    try {
-      const page = await request<Page<T>>(
-        path + (path.includes("?") ? "&" : "?") + "before=" + next,
-      );
-      setMore((previous) => ({
-        items: [...(previous?.items ?? []), ...page.items],
-        next: page.next,
-      }));
-      setState("");
-    } catch {
-      setState("failed");
-    }
-  }
-  return {
-    ...first,
-    items: [...(first.data?.items ?? []), ...(more?.items ?? [])],
-    pager: (next || state === "failed") && (
-      <div className="actions">
-        <button
-          type="button"
-          className="button"
-          disabled={state === "busy"}
-          onClick={() => void load()}
-        >
-          {state === "busy" ? "Carico…" : "Mostra altre"}
-        </button>
-        {state === "failed" && (
-          <p className="problem" role="alert">
-            Non riesco a caricare le altre. Riprova.
-          </p>
-        )}
-      </div>
-    ),
-  };
 }
 
 function ListStatus({
@@ -166,9 +114,9 @@ export function OwnExpenses({
   const { projects } = useWorkspace();
   const query = new URLSearchParams(filters).toString();
   const { data, error, retry, items, pager } = usePages<
-    Expense,
-    Page<Expense> & { totals: Total[] }
-  >(useExpensePath() + (query && "?" + query));
+    Page<Expense> & { totals: Total[] },
+    Expense
+  >(useExpensePath() + (query && "?" + query), ({ items }) => items, "before");
   // New expenses start in euro, so euro totals lead.
   const totals = (data?.totals ?? []).toSorted(
     (a, b) => Number(b.currency === "EUR") - Number(a.currency === "EUR"),
@@ -236,8 +184,10 @@ export function OwnExpenses({
 }
 
 export function AssignedClaims() {
-  const { data, error, retry, items, pager } = usePages<Claim, Page<Claim>>(
+  const { data, error, retry, items, pager } = usePages<Page<Claim>, Claim>(
     useExpensePath() + "/claims",
+    ({ items }) => items,
+    "before",
   );
   if (!data) return <ListStatus error={error} retry={retry} />;
   if (!items.length)

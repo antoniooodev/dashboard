@@ -22,6 +22,7 @@
     "test:expenses": "node tests/expenses.mjs",
     "test:project-edit": "node tests/project-edit.mjs",
     "test:search": "node tests/search.mjs",
+    "test:administration": "node tests/administration.mjs",
     "test:meeting-media": "node tests/meeting-media.mjs",
     "test:vault": "node tests/vault.mjs",
     "test:restore": "pnpm -C backend test:restore",

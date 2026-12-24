@@ -24,6 +24,7 @@ const screens = {
   Riunioni: "/riunioni",
   Messaggi: "/messaggi",
   Cerca: "/cerca",
+  Amministrazione: "/amministrazione",
 } as const;
 /** The vault runs on its own origin and shares nothing but this link. */
 const vaultScreen = (origin: string) => origin + "/en/dashboard/cassaforte";
@@ -56,6 +57,17 @@ function areaLinks(workspace: string, { modules }: Overview) {
   ].filter(([, , available]) => available) as [string, string, true][];
 }
 
+/** One delegation is enough. The screen shows only the matching sections. */
+const administers = (overview: Overview) =>
+  overview.canReadMemberDirectory ||
+  overview.canManageInvitations ||
+  overview.canManageWorkspaceTeams ||
+  overview.canManageWorkspaceModules ||
+  overview.canManageCalendarPublishers ||
+  overview.canManageWorkspaceTimezone ||
+  overview.canReadMembershipAudit ||
+  overview.canReadWorkspaceSettingsAudit;
+
 function consoleLink(profile: Profile) {
   if (profile.platform_ownership_role === "owner")
     return "/panoramica-piattaforma";
@@ -67,11 +79,7 @@ function consoleLink(profile: Profile) {
   return null;
 }
 
-function WorkspaceItems({
-  profile,
-  workspace,
-  current,
-}: Omit<RailProps, "overview">) {
+function WorkspaceItems({ profile, workspace, overview, current }: RailProps) {
   const platform = consoleLink(profile);
   return (
     <>
@@ -86,6 +94,15 @@ function WorkspaceItems({
           {id === workspace && ", qui ora"}
         </ScreenLink>
       ))}
+      {administers(overview) && (
+        <ScreenLink
+          className="menu-item divided"
+          href={screens.Amministrazione + "?w=" + workspace}
+          aria-current={current === "Amministrazione" ? "page" : undefined}
+        >
+          Amministrazione
+        </ScreenLink>
+      )}
       {platform && (
         <a className="menu-item divided" href={platform}>
           Console della piattaforma
@@ -170,6 +187,7 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
         <WorkspaceItems
           profile={profile}
           workspace={workspace}
+          overview={overview}
           current={current}
         />
       </div>
@@ -242,6 +260,7 @@ export function Areas({ profile, workspace, overview, current }: RailProps) {
       <WorkspaceItems
         profile={profile}
         workspace={workspace}
+        overview={overview}
         current={current}
       />
       <h2>{profile.name}</h2>
