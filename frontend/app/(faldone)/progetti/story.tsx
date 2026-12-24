@@ -7,7 +7,7 @@ import {
 } from "../../model";
 import { fileSheet } from "../documenti/files";
 import { meetingScreen, ScreenLink } from "../screen-link";
-import { formatAmount } from "../sheets/claim-sheet";
+import { formatAmount } from "../spese/model";
 import { addDays, fullDayLabel, sentence, timeLabel } from "../week";
 import { useResource, useWorkspace } from "../workspace";
 

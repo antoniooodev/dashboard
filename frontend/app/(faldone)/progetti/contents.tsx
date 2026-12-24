@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { calendarDateLabel } from "../../model";
 import { fileSheet } from "../documenti/files";
-import { formatAmount } from "../sheets/claim-sheet";
-import { previousScreen, useWorkspace } from "../workspace";
+import { formatAmount, groupLabels, type ExpenseState } from "../spese/model";
+import { expenseScreen, ScreenLink } from "../screen-link";
+import { useWorkspace } from "../workspace";
 
 interface Item {
   id: string;
@@ -21,14 +22,6 @@ export interface ProjectOverview {
 /** The API returns at most this many items for each kind. */
 const pageLimit = 20;
 const shown = 4;
-const claimNames: Record<string, string> = {
-  submitted: "In attesa",
-  approved: "Approvate",
-  rejected: "Rifiutate",
-  cancelled: "Annullate",
-  reimbursed: "Rimborsate",
-};
-
 function Group({ name, items }: { name: string; items: Item[] }) {
   const { open } = useWorkspace();
   const [all, setAll] = useState(false);
@@ -84,8 +77,10 @@ function Group({ name, items }: { name: string; items: Item[] }) {
 
 /** What the folder holds now, beside the story of how it got there. */
 export function Contents({
+  project,
   contents: { data, error, retry },
 }: {
+  project: string;
   contents: { data?: ProjectOverview; error?: number; retry: () => void };
 }) {
   const { id, today } = useWorkspace();
@@ -126,10 +121,18 @@ export function Contents({
           <ul>
             {totals.map(({ currency, amount, status }) => (
               <li key={currency + status}>
-                <a href={previousScreen(id, { area: "spese" })}>
-                  <strong>{status ? claimNames[status] : "Bozze"}</strong>
+                <ScreenLink
+                  href={expenseScreen(id, {
+                    month: "all",
+                    project,
+                    state: status ?? "draft",
+                  })}
+                >
+                  <strong>
+                    {groupLabels[(status ?? "draft") as ExpenseState]}
+                  </strong>
                   <span>{formatAmount(amount, currency)}</span>
-                </a>
+                </ScreenLink>
               </li>
             ))}
           </ul>

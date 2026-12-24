@@ -9,7 +9,7 @@ import {
   type WorkLog,
 } from "../attention";
 import { FreshSignIn, Problem } from "../sheet";
-import { formatAmount } from "../sheets/claim-sheet";
+import { formatAmount } from "../spese/model";
 import { eventDays, nearDayLabel, sentence, timeLabel } from "../week";
 import { useAction, useWorkspace } from "../workspace";
 

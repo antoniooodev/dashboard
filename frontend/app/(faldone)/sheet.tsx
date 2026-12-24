@@ -130,7 +130,13 @@ export function Problem({ children }: { children: string }) {
  * Asks for a recent multifactor sign-in. The provider opens in a new tab and
  * refreshes this session, so the open sheet keeps its text.
  */
-export function FreshSignIn({ confirmed }: { confirmed: () => void }) {
+export function FreshSignIn({
+  confirmed,
+  reason = "Per decidere serve un accesso recente con doppia verifica. Conferma, poi ripeti la scelta.",
+}: {
+  confirmed: () => void;
+  reason?: string;
+}) {
   const [local, setLocal] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -145,10 +151,7 @@ export function FreshSignIn({ confirmed }: { confirmed: () => void }) {
   }, []);
   return (
     <div role="alert">
-      <p>
-        Per decidere serve un accesso recente con doppia verifica. Conferma, poi
-        ripeti la scelta.
-      </p>
+      <p>{reason}</p>
       {failed ? (
         <p>La conferma non è disponibile. Riprova tra poco.</p>
       ) : local === null ? null : local ? (
@@ -165,14 +168,19 @@ export function FreshSignIn({ confirmed }: { confirmed: () => void }) {
           Conferma accesso
         </button>
       ) : (
-        <a
-          className="button"
-          href="/api/v1/auth/login?fresh=1&membership=1&bind=1"
-          target="_blank"
-          rel="noopener"
-        >
-          Conferma accesso in una nuova scheda
-        </a>
+        <div className="actions">
+          <a
+            className="button"
+            href="/api/v1/auth/login?fresh=1&membership=1&bind=1"
+            target="_blank"
+            rel="noopener"
+          >
+            Conferma accesso in una nuova scheda
+          </a>
+          <button type="button" className="button" onClick={confirmed}>
+            Ho confermato
+          </button>
+        </div>
       )}
     </div>
   );

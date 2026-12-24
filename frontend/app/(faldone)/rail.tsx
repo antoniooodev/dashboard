@@ -20,6 +20,7 @@ const screens = {
   Progetti: "/progetti",
   Agenda: "/agenda",
   Documenti: "/documenti",
+  Spese: "/spese",
   Riunioni: "/riunioni",
   Messaggi: "/messaggi",
 } as const;
@@ -33,9 +34,8 @@ interface RailProps {
   current: keyof typeof screens;
 }
 
-/** Areas follow the enabled modules. Some still use the previous interface. */
+/** Areas follow the enabled modules. */
 function areaLinks(workspace: string, { modules }: Overview) {
-  const previous = (area: string) => previousScreen(workspace, { area });
   return [
     ["Settimana", screens.Settimana + "?w=" + workspace, true],
     ["Progetti", screens.Progetti + "?w=" + workspace, modules.projects],
@@ -49,7 +49,7 @@ function areaLinks(workspace: string, { modules }: Overview) {
       screens.Documenti + "?w=" + workspace,
       modules.notes || modules.storage,
     ],
-    ["Spese", previous("spese"), modules.finance],
+    ["Spese", screens.Spese + "?w=" + workspace, modules.finance],
     ["Riunioni", screens.Riunioni + "?w=" + workspace, modules.meetings],
     ["Messaggi", screens.Messaggi + "?w=" + workspace, modules.chat],
   ].filter(([, , available]) => available) as [string, string, true][];

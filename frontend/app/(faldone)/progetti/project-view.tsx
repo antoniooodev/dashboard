@@ -187,7 +187,7 @@ export function ProjectView({
             </p>
           )}
         </section>
-        <Contents contents={contents} />
+        <Contents project={project.id} contents={contents} />
       </div>
     </div>
   );

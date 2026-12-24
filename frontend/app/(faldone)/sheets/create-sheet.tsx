@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { request } from "../../model";
-import { meetingScreen, ScreenLink } from "../screen-link";
+import { expenseScreen, meetingScreen, ScreenLink } from "../screen-link";
 import { Problem, Sheet } from "../sheet";
 import { fullDayLabel, instant } from "../week";
 import { useAction, useReceipt, useWorkspace } from "../workspace";
@@ -167,6 +167,18 @@ export function CreateSheet({
                 }
               >
                 Ripetizioni, invitati e altri dettagli
+              </ScreenLink>
+            </p>
+          )}
+          {overview.modules.finance && (
+            <p>
+              <ScreenLink
+                className="link"
+                href={expenseScreen(id, {
+                  sheet: `expense-new:${projectId}/${day}`,
+                })}
+              >
+                Per una spesa, vai a Spese
               </ScreenLink>
             </p>
           )}
