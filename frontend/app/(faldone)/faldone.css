@@ -3380,6 +3380,80 @@ li:not([data-color="none"]) .expense-place {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.project-actions button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+  font-weight: 650;
+}
+.project-actions button:hover {
+  background: var(--on);
+  color: var(--color);
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.swatches button {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 4px;
+  background: var(--color);
+  color: var(--on);
+  font-weight: 650;
+  text-align: left;
+}
+/* The gap keeps the frame visible on every color. */
+.swatches button[aria-pressed="true"] {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.swatches button:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* An empty status waits for its text without taking a row. */
+.sheet-body section [role="status"]:empty {
+  position: absolute;
+}
+/* People, time and prerequisites: a name, its facts, then what can change. */
+.roster > li {
+  padding: 12px 0;
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.roster > li[data-color] {
+  padding-left: 14px;
+  border-left: 8px solid var(--edge);
+}
+.roster > li > div:first-child {
+  display: grid;
+}
+.roster .actions {
+  gap: 0 20px;
+}
+.roster .actions .button {
+  margin-right: -12px;
+}
+.roster .link {
+  min-height: 36px;
+}
+.with-button {
+  grid-template-columns: minmax(0, 1fr) auto;
+  display: grid;
+  align-items: end;
+  gap: 8px;
+}
 .project-progress {
   flex: 0 1 400px;
   display: grid;

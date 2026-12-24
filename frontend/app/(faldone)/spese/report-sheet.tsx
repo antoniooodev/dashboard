@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ApiError, request } from "../../model";
+import { request } from "../../model";
+import { download } from "../download";
 import { FreshSignIn, Problem, Sheet } from "../sheet";
 import { sentence } from "../week";
 import { useAction, useResource, useWorkspace } from "../workspace";
@@ -89,20 +90,15 @@ export function ReportSheet() {
     }, messages);
     if (loaded) setReport(loaded.value);
   }
-  async function download(format: "csv" | "xlsx") {
-    await run(async () => {
-      const response = await fetch(
-        `/api/v1/${path}/monthly-report?${report!.query}&format=${format}`,
-        { cache: "no-store" },
-      );
-      if (!response.ok) throw new ApiError(response.status);
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `rimborsi-${from}-${to}.${format}`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }, messages);
+  async function save(format: "csv" | "xlsx") {
+    await run(
+      () =>
+        download(
+          `${path}/monthly-report?${report!.query}&format=${format}`,
+          `rimborsi-${from}-${to}.${format}`,
+        ),
+      messages,
+    );
   }
   const months = [...new Set(report?.months.map(({ month }) => month))];
   return (
@@ -204,7 +200,7 @@ export function ReportSheet() {
                   type="button"
                   className="button"
                   disabled={busy}
-                  onClick={() => void download(format)}
+                  onClick={() => void save(format)}
                 >
                   Scarica i mesi in {format.toUpperCase()}
                 </button>

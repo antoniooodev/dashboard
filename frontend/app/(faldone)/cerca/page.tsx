@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { localEventDay, request } from "../../model";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
+import { NewProjectSheet } from "../progetti/project-form";
 import { Stale } from "../progetti/stale";
 import { Areas } from "../rail";
 import { ScheduleSheet } from "../riunioni/schedule-sheet";
@@ -188,6 +189,13 @@ function Search({
     const created = (next: string) =>
       go({ sheets: [...sheets.slice(0, index), next] }, true);
     const title = text.trim();
+    if (type === "project-new")
+      return (
+        <NewProjectSheet
+          title={title}
+          created={(project) => router.push(projectScreen(workspace, project))}
+        />
+      );
     if (type === "task-new")
       return <NewTaskSheet title={title} created={created} />;
     if (type === "appointment")
@@ -488,6 +496,7 @@ function Create({ title }: { title: string }) {
     open("note:" + created.value.id);
   }
   const forms = [
+    ["Progetto", "project-new:", overview.canCreateProject],
     ["Attività", "task-new:", modules.tasks && modules.projects],
     ["Appuntamento", "appointment:", modules.calendar],
     ["Riunione", "meeting-new:", overview.canScheduleMeeting],

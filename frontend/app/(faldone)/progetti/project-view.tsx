@@ -6,7 +6,7 @@ import {
 } from "../../model";
 import { Icon } from "../icons";
 import { fullDayLabel } from "../week";
-import { previousScreen, useResource, useWorkspace } from "../workspace";
+import { useResource, useWorkspace } from "../workspace";
 import { Contents, type ProjectOverview } from "./contents";
 import { projectCode } from "./project-list";
 import { Schedule } from "./schedule";
@@ -38,6 +38,21 @@ function period({ starts_on: from, ends_on: to }: ProjectDetails) {
   if (from && to) return `dal ${fullDayLabel(from)} al ${fullDayLabel(to)}`;
   if (from) return "dal " + fullDayLabel(from);
   return to ? "fino al " + fullDayLabel(to) : "";
+}
+
+function SheetButton({
+  sheet,
+  children,
+}: {
+  sheet: string;
+  children: React.ReactNode;
+}) {
+  const { open } = useWorkspace();
+  return (
+    <button type="button" data-opens={sheet} onClick={() => open(sheet)}>
+      {children}
+    </button>
+  );
 }
 
 export function ProjectView({
@@ -100,15 +115,18 @@ export function ProjectView({
               {facts.lead_name
                 ? `Responsabile ${facts.lead_name}.`
                 : "Senza responsabile."}
-              {facts.workspace_team && ` Team ${facts.workspace_team.name}.`}{" "}
-              <a
-                className="link"
-                href={previousScreen(workspace, { project: project.id })}
-              >
-                Dettagli, persone e piano
-              </a>
+              {facts.workspace_team && ` Team ${facts.workspace_team.name}.`}
             </p>
           )}
+          <div className="project-actions">
+            {facts?.can_edit && (
+              <SheetButton sheet="project-edit:">Modifica</SheetButton>
+            )}
+            {project.can_manage && (
+              <SheetButton sheet="project-people:">Persone</SheetButton>
+            )}
+            <SheetButton sheet="project-plan:">Piano</SheetButton>
+          </div>
         </div>
         {hasTasks && progress.total > 0 && (
           <div className="project-progress">

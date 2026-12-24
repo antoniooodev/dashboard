@@ -19,8 +19,12 @@ import {
 } from "../shelf";
 import { isDay } from "../week";
 import { WorkspaceProvider, type WorkspaceContext } from "../workspace";
+import { PeopleSheet } from "./people-sheet";
+import { PlanSheet } from "./plan-sheet";
+import { EditProjectSheet, NewProjectSheet } from "./project-form";
 import { ProjectList } from "./project-list";
 import { isView, ProjectView, type View } from "./project-view";
+import { Stale } from "./stale";
 
 /** The address holds the project, its view and the open sheets. */
 function useProjectAddress() {
@@ -90,6 +94,8 @@ function Projects({
   const { project: chosen, view, sheets, go } = address;
   const wide = useWide();
   const [areas, setAreas] = useState(false);
+  // A project just created is not in the loaded list yet.
+  const [awaited, setAwaited] = useState("");
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
@@ -131,6 +137,22 @@ function Projects({
           }
         />
       );
+    if (kind === "project-new")
+      return (
+        <NewProjectSheet
+          created={(project) => {
+            setAwaited(project);
+            go({ project, view: "story", sheets: [] }, true);
+          }}
+        />
+      );
+    // These sheets belong to the project behind them.
+    if (kind.startsWith("project-")) {
+      if (!project) return null;
+      if (kind === "project-edit") return <EditProjectSheet id={project.id} />;
+      if (kind === "project-people") return <PeopleSheet id={project.id} />;
+      if (kind === "project-plan") return <PlanSheet project={project} />;
+    }
     return (
       <ResourceSheet kind={kind} id={id} color={project?.color ?? "none"} />
     );
@@ -163,6 +185,14 @@ function Projects({
                 <p className="project-wait">
                   I progetti non sono attivi in questo workspace.
                 </p>
+              ) : chosen && !project && chosen === awaited ? (
+                <div className="project-wait">
+                  {stale ? (
+                    <Stale retry={refresh} />
+                  ) : (
+                    <p role="status">Apro il progetto…</p>
+                  )}
+                </div>
               ) : chosen && !project ? (
                 <div className="project-wait">
                   <p role="alert">

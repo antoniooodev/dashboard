@@ -1,6 +1,6 @@
 import { projectStatusLabels, type Project } from "../../model";
 import { projectScreen, ScreenLink } from "../screen-link";
-import { previousScreen, useWorkspace } from "../workspace";
+import { useWorkspace } from "../workspace";
 import { Stale } from "./stale";
 
 /** Codes that the service generated identify nothing for a reader. */
@@ -15,7 +15,7 @@ const closed = new Set<Project["status"]>([
 
 /** Every project as the spine of a folder, with closed ones at the end. */
 export function ProjectList({ stale }: { stale: boolean }) {
-  const { id, overview, refresh } = useWorkspace();
+  const { id, overview, refresh, open } = useWorkspace();
   const groups = [
     ["In corso", overview.projects.filter(({ status }) => !closed.has(status))],
     ["Chiusi", overview.projects.filter(({ status }) => closed.has(status))],
@@ -25,9 +25,14 @@ export function ProjectList({ stale }: { stale: boolean }) {
       <header className="project-list-head">
         <h1>Progetti</h1>
         {overview.canCreateProject && (
-          <a className="button" href={previousScreen(id, { area: "progetti" })}>
+          <button
+            type="button"
+            className="button primary"
+            data-opens="project-new:"
+            onClick={() => open("project-new:")}
+          >
             Nuovo progetto
-          </a>
+          </button>
         )}
       </header>
       {stale && <Stale retry={refresh} />}
