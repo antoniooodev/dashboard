@@ -17,7 +17,7 @@ import {
   useShelfKeys,
   useWide,
 } from "../shelf";
-import { WorkspaceProvider, type WorkspaceContext } from "../workspace";
+import { ScreenProvider, type WorkspaceContext } from "../workspace";
 import { HandoverSheet } from "./handover-sheet";
 import { Invitations } from "./invitations";
 import { MemberSheet } from "./member-sheet";
@@ -197,7 +197,7 @@ function Administration({
   };
   const spine = sheets.length > (wide ? 1 : 0);
   return (
-    <WorkspaceProvider value={context}>
+    <ScreenProvider value={context}>
       <div className="shell">
         <Rail {...{ profile, workspace, overview }} current="Amministrazione" />
         {areas ? (
@@ -302,6 +302,6 @@ function Administration({
           />
         )}
       </div>
-    </WorkspaceProvider>
+    </ScreenProvider>
   );
 }

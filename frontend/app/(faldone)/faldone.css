@@ -2474,7 +2474,7 @@ section > h3 + .file-versions {
   order: -1;
 }
 /* An empty announcement takes no room between the others. */
-.library-main > [role="status"]:empty {
+:is(.library-main, .sheet-body, form, section, li) > [role="status"]:empty {
   position: absolute;
 }
 .library-main > section {
@@ -2586,6 +2586,249 @@ section > h3 + .file-versions {
 .register time {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* Platform console: a black rail, so nobody takes it for everyday work. */
+.console-rail {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  min-height: 66px;
+  padding: 0 24px;
+  background: #151515;
+  color: #fff;
+  border-bottom: 2px solid #151515;
+}
+:root[data-theme="dark"] .console-rail {
+  background: #000;
+  border-color: #595959;
+}
+.console-name {
+  align-self: center;
+  font-size: 20px;
+  font-stretch: 112%;
+  font-weight: 750;
+}
+.console-rail nav {
+  flex: 1;
+  display: flex;
+  overflow-x: auto;
+}
+.console-rail nav button {
+  flex: none;
+  padding: 6px 14px 0;
+  border-bottom: 6px solid transparent;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 500;
+}
+.console-rail nav button:hover {
+  border-color: #595959;
+}
+.console-rail nav button[aria-current] {
+  border-color: #fff;
+  font-weight: 700;
+}
+.console-rail :is(button, a):focus-visible {
+  outline-color: #fff;
+  outline-offset: -4px;
+}
+.console-exit {
+  flex: none;
+  align-self: center;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: inherit;
+  font-weight: 650;
+}
+.console-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.console-body > .library-main {
+  flex: 1;
+}
+.places-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.places-table th {
+  text-align: left;
+  font-weight: 650;
+}
+.places-table thead th {
+  padding: 8px 12px 8px 0;
+  border-bottom: 2px solid var(--ink);
+  font-size: 14px;
+  vertical-align: bottom;
+}
+.places-table tbody :is(th, td) {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.places-table tbody button {
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  text-align: left;
+}
+.places-table tbody button > * {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.places-table tbody button:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.places-table strong {
+  font-size: 17px;
+}
+.places-table tbody button > span {
+  color: var(--muted);
+  font-weight: 500;
+}
+.places-table .place-module {
+  position: relative;
+  text-align: center;
+}
+.places-table [data-on] {
+  font-weight: 800;
+}
+.places-table td.place-module span:not([data-on]) {
+  color: var(--muted);
+}
+.place-state {
+  display: inline-block;
+  padding: 3px 9px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.place-state[data-state="suspended"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.place-state[data-state="draft"] {
+  border-style: dashed;
+}
+.place-state[data-state="archived"] {
+  border-color: var(--ground);
+  background: var(--ground);
+}
+.signatures {
+  --ink: #151515;
+  --paper: #fff;
+  --line: #151515;
+  --ground: #fff;
+  --muted: #151515;
+  flex: 0 0 300px;
+  overflow-y: auto;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--yellow);
+  color: var(--ink);
+  color-scheme: light;
+}
+/* Somebody who only signs sees nothing else. */
+.console-body > .library-main[hidden] {
+  display: none;
+}
+[data-alone] > .signatures {
+  flex: 1;
+}
+[data-alone] > .signatures > * {
+  width: 100%;
+  max-width: 620px;
+}
+.signatures-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.signatures-head h2 {
+  font-size: 26px;
+  line-height: 1.1;
+}
+.signatures-head .queue-count {
+  font-size: 64px;
+}
+.signatures li {
+  padding: 14px 0;
+  display: grid;
+  gap: 10px;
+  border-top: 2px solid var(--ink);
+}
+.signatures strong {
+  font-size: 17px;
+}
+.signatures-note {
+  font-size: 14px;
+}
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 36px;
+}
+.figures > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.figures dt {
+  color: var(--muted);
+}
+.figures dd {
+  font-size: 30px;
+  font-stretch: 112%;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.settings-list li > div > span[data-bad] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.scope-field,
+.person-field {
+  display: grid;
+  gap: 14px;
+}
+.person-field .link {
+  justify-self: start;
+  min-height: 44px;
+}
+.dns-record code {
+  overflow-wrap: anywhere;
+}
+.period {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@container (max-width: 1080px) {
+  .console-body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .console-body > .library-main {
+    flex: none;
+    overflow: visible;
+  }
+  .signatures {
+    order: -1;
+    flex: none;
+    overflow: visible;
+  }
+}
+@container (max-width: 900px) {
+  .places-table .place-module {
+    display: none;
+  }
 }
 
 /* Agenda: hours, month or list. Filled entries take time, outlined ones are due. */
@@ -3876,6 +4119,25 @@ li:not([data-color="none"]) .expense-place {
   }
 }
 @media (max-width: 820px) {
+  .console-rail {
+    flex-wrap: wrap;
+    gap: 0;
+    padding: 0 20px;
+  }
+  .console-name {
+    flex: 1;
+  }
+  .console-rail nav {
+    order: 1;
+    flex: 1 0 100%;
+    min-height: 48px;
+    margin: 0 -20px;
+    padding: 0 6px;
+  }
+  .panel.library:not([data-spine]) .console-body > .library-main {
+    padding: 20px;
+  }
+
   .search-head {
     padding: 12px 20px;
   }

@@ -32,7 +32,7 @@ import {
   useReceipt,
   useResource,
   useWorkspace,
-  WorkspaceProvider,
+  ScreenProvider,
   type WorkspaceContext,
 } from "../workspace";
 import { kinds, target, type Groups, type Kind } from "./matches";
@@ -250,7 +250,7 @@ function Search({
 
   const spine = sheets.length > (wide ? 1 : 0);
   return (
-    <WorkspaceProvider value={context}>
+    <ScreenProvider value={context}>
       <div
         className="shell"
         data-sheet={sheets.length > 0 || undefined}
@@ -392,7 +392,7 @@ function Search({
           />
         )}
       </div>
-    </WorkspaceProvider>
+    </ScreenProvider>
   );
 }
 

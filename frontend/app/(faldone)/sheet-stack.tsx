@@ -2,7 +2,7 @@
 
 import { SheetFrameProvider } from "./sheet";
 import { useShelf } from "./shelf";
-import { WorkspaceProvider, type WorkspaceContext } from "./workspace";
+import { ScreenProvider, type ScreenContext } from "./workspace";
 
 /** Shows the open sheets side by side, after the ones that became spines. */
 export function SheetStack({
@@ -16,7 +16,7 @@ export function SheetStack({
   sheets: string[];
   /** Earlier sheets show as spines. Only the last one is open by default. */
   firstOpen?: number;
-  context: WorkspaceContext;
+  context: ScreenContext;
   /** Opens a sheet after the one at the given index. */
   open: (sheet: string, after: number) => void;
   /** Keeps only the first sheets. */
@@ -27,7 +27,7 @@ export function SheetStack({
   return shelf.map((sheet, index) => {
     const leaving = index >= sheets.length;
     return (
-      <WorkspaceProvider
+      <ScreenProvider
         key={index + sheet}
         value={{ ...context, open: (next) => open(next, index) }}
       >
@@ -41,7 +41,7 @@ export function SheetStack({
         >
           {content(sheet, index)}
         </SheetFrameProvider>
-      </WorkspaceProvider>
+      </ScreenProvider>
     );
   });
 }

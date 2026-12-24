@@ -245,7 +245,7 @@ try {
   await booking.waitFor({ state: "detached" });
 
   // Calendar files go out and come back once.
-  await agenda.getByRole("button", { name: "Calendari" }).click();
+  await agenda.getByRole("button", { name: "Calendari", exact: true }).click();
   const calendars = sheet("Calendari collegati");
   const [download] = await Promise.all([
     page.waitForEvent("download"),

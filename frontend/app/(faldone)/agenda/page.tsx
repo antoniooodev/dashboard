@@ -22,7 +22,7 @@ import {
 import { dayNumber, isDay, weekdayLabel } from "../week";
 import {
   useResource,
-  WorkspaceProvider,
+  ScreenProvider,
   type WorkspaceContext,
 } from "../workspace";
 import { CalendarsSheet } from "./calendars-sheet";
@@ -194,7 +194,7 @@ function Agenda({
   const filter = projects.get(show);
   const create = `appointment:${days.includes(today) && view !== "day" ? today : day}//${filter?.can_manage ? show : ""}`;
   return (
-    <WorkspaceProvider value={context}>
+    <ScreenProvider value={context}>
       <div className="shell">
         <Rail {...{ profile, workspace, overview }} current="Agenda" />
         {areas ? (
@@ -373,6 +373,6 @@ function Agenda({
           />
         )}
       </div>
-    </WorkspaceProvider>
+    </ScreenProvider>
   );
 }

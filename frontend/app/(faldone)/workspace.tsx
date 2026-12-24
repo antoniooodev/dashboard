@@ -17,12 +17,9 @@ import {
   type Project,
 } from "../model";
 
-export interface WorkspaceContext {
-  id: string;
+/** What every screen provides, inside a workspace or not. */
+export interface ScreenContext {
   profile: Profile;
-  overview: Overview;
-  projects: Map<string, Project>;
-  events: CalendarEvent[];
   zone: string;
   today: string;
   /** Changes whenever loaded data must be read again. */
@@ -30,13 +27,24 @@ export interface WorkspaceContext {
   refresh: () => void;
   open: (sheet: string) => void;
 }
-const Context = createContext<WorkspaceContext | null>(null);
-export const WorkspaceProvider = Context.Provider;
+export interface WorkspaceContext extends ScreenContext {
+  id: string;
+  overview: Overview;
+  projects: Map<string, Project>;
+  events: CalendarEvent[];
+}
+const Context = createContext<ScreenContext | WorkspaceContext | null>(null);
+export const ScreenProvider = Context.Provider;
 
-export function useWorkspace() {
+export function useScreen(): ScreenContext {
   const value = useContext(Context);
-  if (!value) throw new Error("Workspace context is missing.");
+  if (!value) throw new Error("Screen context is missing.");
   return value;
+}
+export function useWorkspace(): WorkspaceContext {
+  const value = useScreen();
+  if (!("overview" in value)) throw new Error("Workspace context is missing.");
+  return value as WorkspaceContext;
 }
 
 /** Session key read by the sign-in page to come back to a Faldone screen. */

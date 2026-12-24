@@ -18,7 +18,7 @@ import {
   useWide,
 } from "../shelf";
 import { isDay } from "../week";
-import { WorkspaceProvider, type WorkspaceContext } from "../workspace";
+import { ScreenProvider, type WorkspaceContext } from "../workspace";
 import { PeopleSheet } from "./people-sheet";
 import { PlanSheet } from "./plan-sheet";
 import { EditProjectSheet, NewProjectSheet } from "./project-form";
@@ -161,7 +161,7 @@ function Projects({
   const spine = sheets.length > (wide ? 1 : 0);
 
   return (
-    <WorkspaceProvider value={context}>
+    <ScreenProvider value={context}>
       <div className="shell">
         <Rail {...{ profile, workspace, overview }} current="Progetti" />
         {areas ? (
@@ -232,6 +232,6 @@ function Projects({
           />
         )}
       </div>
-    </WorkspaceProvider>
+    </ScreenProvider>
   );
 }

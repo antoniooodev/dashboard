@@ -68,19 +68,17 @@ const administers = (overview: Overview) =>
   overview.canReadMembershipAudit ||
   overview.canReadWorkspaceSettingsAudit;
 
-function consoleLink(profile: Profile) {
-  if (profile.platform_ownership_role === "owner")
-    return "/panoramica-piattaforma";
-  if (profile.platform_ownership_role) return "/ruoli-piattaforma";
-  if (profile.can_manage_platform_workspaces) return "/gestione-workspace";
-  if (profile.can_manage_platform_holdings) return "/gestione-holding";
-  if (profile.can_read_platform_audit) return "/audit-piattaforma";
-  if (profile.can_read_platform_recovery) return "/backup-e-ripristino";
-  return null;
-}
+/** One grant is enough. The console shows only the matching sections. */
+const governs = (profile: Profile) =>
+  profile.platform_ownership_role ||
+  profile.delegated_workspaces?.length ||
+  profile.can_manage_platform_workspaces ||
+  profile.can_manage_platform_holdings ||
+  profile.can_read_platform_audit ||
+  profile.can_read_platform_recovery ||
+  profile.can_review_platform_operations;
 
 function WorkspaceItems({ profile, workspace, overview, current }: RailProps) {
-  const platform = consoleLink(profile);
   return (
     <>
       {profile.workspaces.map(({ id, name }) => (
@@ -103,10 +101,10 @@ function WorkspaceItems({ profile, workspace, overview, current }: RailProps) {
           Amministrazione
         </ScreenLink>
       )}
-      {platform && (
-        <a className="menu-item divided" href={platform}>
+      {governs(profile) && (
+        <ScreenLink className="menu-item divided" href="/piattaforma">
           Console della piattaforma
-        </a>
+        </ScreenLink>
       )}
     </>
   );

@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, request } from "../model";
-import { useResource, useWorkspace } from "./workspace";
+import { useResource, useScreen } from "./workspace";
 
 /** First page from the server, plus the pages that the reader asked for. */
 export function usePages<P extends { next: string | null }, T>(
-  path: string,
+  path: string | null,
   list: (page: P) => T[],
   cursor: "after" | "before",
   more = "Mostra altre",
 ) {
-  const { revision } = useWorkspace();
+  const { revision } = useScreen();
   const first = useResource<P>(path, revision);
   // Later pages belong to one first page and leave with it.
   const [later, setLater] = useState<P[]>([]);
@@ -23,7 +23,7 @@ export function usePages<P extends { next: string | null }, T>(
   const pages = first.data ? [first.data, ...later] : [];
   const next = pages.at(-1)?.next;
   async function load() {
-    if (!next) return;
+    if (!path || !next) return;
     const origin = first.data;
     setState("busy");
     try {

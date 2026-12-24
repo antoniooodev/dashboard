@@ -18,7 +18,7 @@ import {
 } from "../shelf";
 import {
   useResource,
-  WorkspaceProvider,
+  ScreenProvider,
   type WorkspaceContext,
 } from "../workspace";
 import { AboutSheet } from "./about-sheet";
@@ -195,7 +195,7 @@ function Messages({
   }
 
   return (
-    <WorkspaceProvider value={context}>
+    <ScreenProvider value={context}>
       <div className="shell">
         <Rail {...{ profile, workspace, overview }} current="Messaggi" />
         {areas ? (
@@ -270,6 +270,6 @@ function Messages({
           />
         )}
       </div>
-    </WorkspaceProvider>
+    </ScreenProvider>
   );
 }

@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { request } from "../../model";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import { useAction, useResource, useWorkspace } from "../workspace";
+import { Outdated, useDraft } from "../draft";
 import { freshReason, SectionStatus } from "./parts";
 
 interface Team {
@@ -151,30 +152,6 @@ function Branch({
     </ul>
   );
 }
-
-/** Typed text is never replaced without asking when the server has news. */
-function useDraft<T extends { revision: number }>(latest: T) {
-  const [base, setBase] = useState(latest);
-  const [draft, setDraft] = useState(latest);
-  const dirty =
-    JSON.stringify({ ...draft, revision: 0 }) !==
-    JSON.stringify({ ...base, revision: 0 });
-  const outdated = latest.revision > base.revision;
-  function adopt(next: T = latest) {
-    setBase(next);
-    setDraft(next);
-  }
-  if (outdated && !dirty) adopt();
-  return { draft, setDraft, base, dirty, outdated, adopt };
-}
-
-const Outdated = ({ adopt }: { adopt: () => void }) => (
-  <p>
-    <button type="button" className="link" onClick={adopt}>
-      Carica la versione aggiornata e lascia le mie modifiche
-    </button>
-  </p>
-);
 
 export function TeamSheet({
   id,

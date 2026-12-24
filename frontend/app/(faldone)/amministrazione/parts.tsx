@@ -1,8 +1,8 @@
 import { FreshSignIn } from "../sheet";
-import { useWorkspace } from "../workspace";
+import { useScreen } from "../workspace";
 
 export const freshReason =
-  "Per amministrare il workspace serve un accesso recente con doppia verifica. Conferma, poi continua.";
+  "Per amministrare serve un accesso recente con doppia verifica. Conferma, poi continua.";
 export const stateLabels = {
   active: "Attivo",
   suspended: "Sospeso",
@@ -36,7 +36,7 @@ export function SectionStatus({
   error: number | undefined;
   retry: () => void;
 }) {
-  const { refresh } = useWorkspace();
+  const { refresh } = useScreen();
   if (error === undefined) return <p role="status">Carico…</p>;
   if (error === 428)
     return <FreshSignIn reason={freshReason} confirmed={refresh} />;

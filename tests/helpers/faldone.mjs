@@ -97,11 +97,13 @@ export async function check(page, name) {
 /** Opens a page whose errors fail the check at the end. */
 export async function watch(context) {
   const page = await context.newPage();
-  page.on("pageerror", (error) => problems.push(String(error)));
+  // WebKit reports same-origin requests cut by a page change in this way.
+  const cut = (text) => text.endsWith("due to access control checks.");
+  page.on("pageerror", (error) => {
+    if (!cut(String(error))) problems.push(String(error));
+  });
   page.on("console", (message) => {
-    // WebKit reports same-origin requests cut by a page change in this way.
-    if (message.text().endsWith("due to access control checks.")) return;
-    if (message.type() === "error")
+    if (message.type() === "error" && !cut(message.text()))
       problems.push(message.text() + " " + message.location().url);
   });
   return page;

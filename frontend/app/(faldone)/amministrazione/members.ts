@@ -20,7 +20,7 @@ export interface MemberPage {
 export const roleLabels = { user: "Utente", admin: "Admin" };
 
 /** The identity that sorts just before this one. */
-function previousId(id: string) {
+export function previousId(id: string) {
   const digits = id.replaceAll("-", "");
   if (!/^[0-9a-f]{32}$/i.test(digits) || /^0+$/.test(digits)) return null;
   return (BigInt("0x" + digits) - BigInt(1))

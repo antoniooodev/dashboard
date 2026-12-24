@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { request, type MembershipStatus } from "../../model";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
-import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
+import {
+  useAction,
+  useReceipt,
+  useResource,
+  useScreen,
+  useWorkspace,
+} from "../workspace";
 import { roleLabels, useMember, type Member } from "./members";
 import { Confirm, freshReason, stateLabels } from "./parts";
 import type { TeamDirectory } from "./teams";
@@ -163,7 +169,13 @@ function Access({
             </p>
           )}
       </section>
-      {member.canResetCredentials && <PasswordReset member={member} />}
+      {member.canResetCredentials && (
+        <PasswordReset
+          id={id}
+          name={name}
+          path={`workspaces/${workspace}/admin/members/${id}/credential-reset`}
+        />
+      )}
     </>
   );
 }
@@ -177,8 +189,16 @@ const outcomes = {
 };
 
 /** The identity provider sends the link. Nobody here sees a password. */
-function PasswordReset({ member: { id, name } }: { member: Member }) {
-  const { id: workspace, refresh } = useWorkspace();
+export function PasswordReset({
+  id,
+  name,
+  path,
+}: {
+  id: string;
+  name: string;
+  path: string;
+}) {
+  const { refresh } = useScreen();
   const { run, busy, problem, fresh, clear } = useAction(refresh);
   const receipt = useReceipt();
   const [asking, setAsking] = useState(false);
@@ -187,10 +207,10 @@ function PasswordReset({ member: { id, name } }: { member: Member }) {
     // The same key reads the outcome again and never sends a second link.
     const sent = await run(
       () =>
-        request<{ status: keyof typeof outcomes }>(
-          `workspaces/${workspace}/admin/members/${id}/credential-reset`,
-          { method: "POST", headers: receipt(id) },
-        ),
+        request<{ status: keyof typeof outcomes }>(path, {
+          method: "POST",
+          headers: receipt(id),
+        }),
       {
         409: "C’è già una richiesta recente per questa persona. Aspetta prima di farne un’altra.",
       },

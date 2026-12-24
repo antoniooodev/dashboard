@@ -6,7 +6,7 @@ import {
 } from "../../model";
 import { usePages } from "../pages";
 import { fullDayLabel, timeLabel } from "../week";
-import { useWorkspace } from "../workspace";
+import { useScreen, useWorkspace } from "../workspace";
 import {
   handoverList,
   nobody,
@@ -14,7 +14,7 @@ import {
   type HandoverCounts,
 } from "./parts";
 
-interface Entry {
+export interface Entry {
   at: string;
   text: string;
   detail?: string;
@@ -24,7 +24,33 @@ interface EventPage<T> {
   next: string | null;
 }
 
-/** One log, newest first and grouped by day. */
+/** Entries grouped by day, in the order received. */
+export function RegisterDays({ entries }: { entries: Entry[] }) {
+  const { zone } = useScreen();
+  const days = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    const day = localEventDay(entry.at, zone);
+    days.set(day, [...(days.get(day) ?? []), entry]);
+  }
+  return [...days].map(([day, listed]) => (
+    <section key={day}>
+      <h2 className="register-day">{fullDayLabel(day)}</h2>
+      <ol className="register">
+        {listed.map(({ at, text, detail }, index) => (
+          <li key={at + index}>
+            <time dateTime={at}>{timeLabel(at, zone)}</time>
+            <div>
+              <p>{text}</p>
+              {detail && <p className="quiet">{detail}</p>}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  ));
+}
+
+/** One log with a choice of entries, newest first. */
 function Register<T>({
   title,
   path,
@@ -42,7 +68,6 @@ function Register<T>({
   change: (value: string) => void;
   describe: (event: T) => Entry;
 }) {
-  const { zone } = useWorkspace();
   const chosen = value in choices ? value : "all";
   const { data, items, pager, error, retry } = usePages<EventPage<T>, T>(
     `${path}?${filter}=${chosen}`,
@@ -50,12 +75,6 @@ function Register<T>({
     "before",
     "Mostra le voci precedenti",
   );
-  const days = new Map<string, Entry[]>();
-  for (const event of items) {
-    const entry = describe(event);
-    const day = localEventDay(entry.at, zone);
-    days.set(day, [...(days.get(day) ?? []), entry]);
-  }
   return (
     <>
       <h1>{title}</h1>
@@ -79,24 +98,9 @@ function Register<T>({
       </div>
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
-      ) : days.size ? (
+      ) : items.length ? (
         <>
-          {[...days].map(([day, entries]) => (
-            <section key={day}>
-              <h2 className="register-day">{fullDayLabel(day)}</h2>
-              <ol className="register">
-                {entries.map(({ at, text, detail }, index) => (
-                  <li key={at + index}>
-                    <time dateTime={at}>{timeLabel(at, zone)}</time>
-                    <div>
-                      <p>{text}</p>
-                      {detail && <p className="quiet">{detail}</p>}
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ))}
+          <RegisterDays entries={items.map(describe)} />
           {pager}
         </>
       ) : (

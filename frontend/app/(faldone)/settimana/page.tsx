@@ -32,7 +32,7 @@ import {
 } from "../week";
 import {
   useResource,
-  WorkspaceProvider,
+  ScreenProvider,
   type WorkspaceContext,
 } from "../workspace";
 import { CreateSheet } from "../sheets/create-sheet";
@@ -202,7 +202,7 @@ function Week({
   }
 
   return (
-    <WorkspaceProvider value={context}>
+    <ScreenProvider value={context}>
       <div className="shell">
         <Rail {...{ profile, workspace, overview }} current="Settimana" />
         {areas ? (
@@ -337,6 +337,6 @@ function Week({
           />
         )}
       </div>
-    </WorkspaceProvider>
+    </ScreenProvider>
   );
 }

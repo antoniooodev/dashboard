@@ -21,7 +21,7 @@ import {
   useAction,
   useReceipt,
   useResource,
-  WorkspaceProvider,
+  ScreenProvider,
   type WorkspaceContext,
 } from "../workspace";
 import type { Directory } from "./files";
@@ -193,7 +193,7 @@ function Documents({
   }
   const spine = sheets.length > (wide ? 1 : 0);
   return (
-    <WorkspaceProvider value={context}>
+    <ScreenProvider value={context}>
       <div className="shell">
         <Rail {...{ profile, workspace, overview }} current="Documenti" />
         {areas ? (
@@ -250,6 +250,6 @@ function Documents({
           />
         )}
       </div>
-    </WorkspaceProvider>
+    </ScreenProvider>
   );
 }

@@ -20,7 +20,7 @@ import {
 import { isDay } from "../week";
 import {
   useResource,
-  WorkspaceProvider,
+  ScreenProvider,
   type WorkspaceContext,
 } from "../workspace";
 import { groupMeetings, MeetingList, type MeetingPage } from "./meeting-list";
@@ -170,7 +170,7 @@ function Meetings({
   const back = () => go({ meeting: null, sheets: [] });
 
   return (
-    <WorkspaceProvider value={context}>
+    <ScreenProvider value={context}>
       <div className="shell">
         <Rail {...{ profile, workspace, overview }} current="Riunioni" />
         {areas ? (
@@ -239,6 +239,6 @@ function Meetings({
           />
         )}
       </div>
-    </WorkspaceProvider>
+    </ScreenProvider>
   );
 }

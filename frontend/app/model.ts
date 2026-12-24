@@ -311,6 +311,7 @@ export interface Profile {
   can_manage_platform_holdings?: true;
   can_read_platform_audit?: true;
   can_read_platform_recovery?: true;
+  can_review_platform_operations?: true;
   platform_ownership_role?: "owner" | "nominee";
 }
 export class ApiError extends Error {

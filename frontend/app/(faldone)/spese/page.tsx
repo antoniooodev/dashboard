@@ -22,7 +22,7 @@ import {
 import {
   useResource,
   useWorkspace,
-  WorkspaceProvider,
+  ScreenProvider,
   type WorkspaceContext,
 } from "../workspace";
 import { BudgetPanel } from "./budget-panel";
@@ -193,7 +193,7 @@ function Expenses({
   }
   const spine = sheets.length > (wide ? 1 : 0);
   return (
-    <WorkspaceProvider value={context}>
+    <ScreenProvider value={context}>
       <div className="shell">
         <Rail {...{ profile, workspace, overview }} current="Spese" />
         {areas ? (
@@ -235,7 +235,7 @@ function Expenses({
           />
         )}
       </div>
-    </WorkspaceProvider>
+    </ScreenProvider>
   );
 }
 
