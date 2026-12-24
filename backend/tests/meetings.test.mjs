@@ -248,10 +248,19 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
   await result(send(event, peer), 404);
   await result(send(path, peer), 404);
   await result(send(path, outsider), 403);
-  const match = { kind: "meeting", id: created.id, title: body.title };
-  assert.deepEqual((await result(search(host, "riunione"))).items, [match]);
+  const match = {
+    kind: "meeting",
+    id: created.id,
+    title: body.title,
+    project_id: null,
+    excerpt: null,
+  };
+  const [found, ...others] = (await result(search(host, "riunione"))).items;
+  assert.equal(Date.parse(found.starts_at), Date.parse(body.starts_at));
+  match.starts_at = found.starts_at;
+  assert.deepEqual([found, ...others], [match]);
   assert.deepEqual((await result(search(guest, "verifica invito"))).items, [
-    match,
+    { ...match, excerpt: body.agenda },
   ]);
   assert.deepEqual((await result(search(peer, "verifica invito"))).items, []);
   await result(search(outsider, "verifica invito"), 403);

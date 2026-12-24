@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace search
-  version: 1.4.0
+  version: 1.5.0
   description: Workspace-scoped text search for SRS §5.11 and FILE-07.
 servers:
   - url: /api/v1
@@ -19,15 +19,26 @@ paths:
           schema: { type: string, format: uuid }
         - in: query
           name: q
-          description: Case-insensitive literal substring for project, task, note and file metadata, note text, meeting titles and agendas, and chat message text. A published indexed TXT, Markdown or PDF library file also matches if all query terms occur in its indexed content.
+          description: Case-insensitive literal substring for project, task, note and file metadata, note text, meeting titles and agendas, chat message text, and event titles and descriptions. A published indexed TXT, Markdown or PDF library file also matches if all query terms occur in its indexed content.
           schema: { type: string, maxLength: 160, default: "" }
         - in: query
           name: type
           schema:
             {
               type: string,
-              enum: [all, projects, tasks, notes, files, meetings, messages],
+              enum:
+                [
+                  all,
+                  projects,
+                  tasks,
+                  notes,
+                  files,
+                  meetings,
+                  messages,
+                  events,
+                ],
               default: all,
+              description: Events are returned only when requested by type. The value all keeps the kinds of version 1.4.,
             }
         - in: query
           name: after
@@ -53,8 +64,62 @@ paths:
                         - $ref: "#/components/schemas/File"
                         - $ref: "#/components/schemas/Meeting"
                         - $ref: "#/components/schemas/Message"
+                        - $ref: "#/components/schemas/Event"
                   next: { type: [string, "null"] }
         "400": { description: Invalid workspace, text, type or cursor. }
+        "401": { description: Active session required. }
+        "403":
+          {
+            description: Active membership in the requested workspace required.,
+          }
+  /workspaces/{workspace}/search/groups:
+    get:
+      operationId: searchWorkspaceGroups
+      description: Returns the first page of every enabled resource type, read in one snapshot. The access rules of searchWorkspace apply. Later pages come from searchWorkspace with the type and cursor of the group. A meeting appears once, among the meetings when a meeting service is configured and otherwise among the events. Vault content is never searched.
+      parameters:
+        - in: path
+          name: workspace
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: q
+          required: true
+          description: Same matching rules as searchWorkspace. Blank text is refused.
+          schema: { type: string, minLength: 1, maxLength: 160 }
+      responses:
+        "200":
+          description: One group for each enabled type, also when it has no matches. The response is private and cannot be cached.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups:
+                    type: array
+                    items:
+                      type: object
+                      required: [type, items, next]
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                            [
+                              projects,
+                              tasks,
+                              notes,
+                              files,
+                              meetings,
+                              messages,
+                              events,
+                            ]
+                        items:
+                          type: array
+                          maxItems: 30
+                          description: Same items as searchWorkspace for this type.
+                          items: { $ref: "#/components/schemas/Match" }
+                        next: { type: [string, "null"] }
+        "400": { description: Invalid workspace or text. }
         "401": { description: Active session required. }
         "403":
           {
@@ -71,6 +136,13 @@ components:
         kind: { type: string }
         id: { type: string, format: uuid }
         title: { type: string }
+        project_id:
+          type: [string, "null"]
+          format: uuid
+          description: Project of a task, note, file, meeting, message or event.
+        excerpt:
+          type: [string, "null"]
+          description: Plain text around the first match in the description or note text. Absent for files and messages.
     Project:
       allOf:
         - $ref: "#/components/schemas/Match"
@@ -107,10 +179,13 @@ components:
     File:
       allOf:
         - $ref: "#/components/schemas/Match"
-        - required: [folder, downloadPath]
+        - required: [folder, parent, downloadPath]
           properties:
             kind: { const: file }
             folder: { type: [string, "null"] }
+            parent:
+              type: [string, "null"]
+              description: Title of the task or note that holds an attachment.
             downloadPath:
               type: string
               format: uri-reference
@@ -118,12 +193,26 @@ components:
     Meeting:
       allOf:
         - $ref: "#/components/schemas/Match"
-        - properties:
+        - required: [starts_at]
+          properties:
             kind: { const: meeting }
+            starts_at: { type: string, format: date-time }
+    Event:
+      allOf:
+        - $ref: "#/components/schemas/Match"
+        - required: [event_day, last_day, starts_at]
+          properties:
+            kind: { const: event }
+            event_day: { type: string, format: date }
+            last_day: { type: string, format: date }
+            starts_at:
+              type: [string, "null"]
+              format: date-time
+              description: Null for an all-day event.
     Message:
       allOf:
         - $ref: "#/components/schemas/Match"
-        - required: [thread_id, sequence, thread_title]
+        - required: [thread_id, sequence, thread_title, sent_at, author]
           properties:
             kind: { const: message }
             title:
@@ -133,3 +222,5 @@ components:
             thread_id: { type: string, format: uuid }
             sequence: { type: integer, minimum: 1, maximum: 2147483647 }
             thread_title: { type: string }
+            sent_at: { type: string, format: date-time }
+            author: { type: string }
