@@ -11,7 +11,10 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 import { uuid } from "./creation.js";
-import { inWorkspaceGovernance } from "./platform-workspaces.js";
+import {
+  governanceNames,
+  inWorkspaceGovernance,
+} from "./platform-workspaces.js";
 
 const grantKinds = new Map([
   ["workspace_provisioner", "platform"],
@@ -69,8 +72,16 @@ export class PlatformDelegationsController {
         [token, kind, scope, after ?? null],
       );
       const items = rows.slice(0, pageSize);
+      const names = await governanceNames(
+        db,
+        token,
+        items.map(({ account_id }) => account_id),
+      );
       return {
-        items,
+        items: items.map((grant) => ({
+          ...grant,
+          account_name: names.account(grant.account_id),
+        })),
         next:
           rows.length > pageSize ? (items.at(-1)?.account_id ?? null) : null,
       };

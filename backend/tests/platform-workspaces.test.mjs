@@ -131,7 +131,15 @@ test("WS-01, OWN-01 and AUTH-08 · scoped workspace lifecycle preserves independ
     undefined,
   );
   assert.deepEqual(page, {
-    items: [{ id: target.id, name: target.name, state: "active", revision: 1 }],
+    items: [
+      {
+        id: target.id,
+        name: target.name,
+        state: "active",
+        revision: 1,
+        holding: null,
+      },
+    ],
     next: null,
     can_create: false,
   });

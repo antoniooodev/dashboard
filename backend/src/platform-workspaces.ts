@@ -51,6 +51,36 @@ const commands = {
 };
 type Resource = keyof typeof commands;
 
+/** Adds the current names to records that only the platform Owner reads. */
+export async function governanceNames(
+  db: PoolClient,
+  token: string,
+  accounts: (string | null | undefined)[],
+  scopes: (string | null | undefined)[] = [],
+) {
+  const { rows } = await db.query<{
+    names: Record<"accounts" | "scopes", Record<string, string>>;
+  }>("SELECT name_governance_records($1,$2,$3) AS names", [
+    token,
+    accounts.filter(Boolean),
+    scopes.filter(Boolean),
+  ]);
+  const { names } = rows[0];
+  return {
+    account: (id: string | null | undefined) =>
+      (id && names.accounts[id]) || null,
+    scope: (id: string | null | undefined) => (id && names.scopes[id]) || null,
+  };
+}
+
+interface WorkspaceDescription {
+  id: string;
+  holding: { name: string | null } | null;
+  members: number | null;
+  member_limit: number | null;
+  modules: string[] | null;
+}
+
 interface AuditScope {
   kind: Resource;
   id: string;
@@ -306,6 +336,15 @@ export class PlatformWorkspacesController {
         [token],
       );
       const owner = rows[0].allowed;
+      const details = new Map<string, Partial<WorkspaceDescription>>();
+      if (resource === "workspace" && items.length) {
+        const described = await db.query<WorkspaceDescription>(
+          "SELECT * FROM describe_platform_workspaces($1,$2)",
+          [token, items.map(({ id }) => id)],
+        );
+        for (const { id, holding, ...counts } of described.rows)
+          details.set(id, { holding, ...(owner && counts) });
+      }
       return {
         can_create: page.can_create,
         ...(owner && resource === "holding" && { can_report: true }),
@@ -314,7 +353,7 @@ export class PlatformWorkspacesController {
         ...(owner &&
           resource === "workspace" &&
           page.can_create && { can_clone: true }),
-        items,
+        items: items.map((item) => ({ ...item, ...details.get(item.id) })),
         next: page.items.length > pageSize ? items.at(-1)!.id : null,
       };
     });

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Scoped governance and workspace operations
-  version: 1.0.0
+  version: 1.1.0
   description: SRS §§2.3 and 3.3, WS-07, WS-09, ADM-09, OWN-06 through OWN-09.
 servers:
   - url: /api/v1
@@ -272,6 +272,42 @@ paths:
             description: Workspace identifier for a verified hostname and active workspace.,
           }
         "404": { description: Routing disabled or hostname unavailable. }
+  /platform/operations/awaiting:
+    get:
+      operationId: listAwaitingWorkspaceOperations
+      description: Requests from other accounts that the reader can still decide, oldest first. Requires a live review grant and recent MFA.
+      responses:
+        "200":
+          description: Up to 50 requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      required:
+                        [
+                          workspace_id,
+                          workspace_name,
+                          operation_id,
+                          kind,
+                          occurred_at,
+                          requested_by_name,
+                        ]
+                      properties:
+                        workspace_id: { type: string, format: uuid }
+                        workspace_name: { type: string }
+                        operation_id: { type: string, format: uuid }
+                        kind: { enum: [export, restore, decommission] }
+                        occurred_at: { type: string, format: date-time }
+                        requested_by_name: { type: string }
+        "403": { $ref: "#/components/responses/Denied" }
+        "428": { $ref: "#/components/responses/StepUp" }
   /platform/workspaces/{workspace}/operations:
     parameters: [{ $ref: "#/components/parameters/Workspace" }]
     get:
@@ -279,7 +315,7 @@ paths:
       responses:
         "200":
           {
-            description: Latest operation states and local request and review permissions.,
+            description: "Latest operation states and local request and review permissions. A reader who can request also receives restore_evidence, the latest restore check that a request can cite.",
           }
         "403": { $ref: "#/components/responses/Denied" }
         "428": { $ref: "#/components/responses/StepUp" }

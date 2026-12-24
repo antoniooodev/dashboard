@@ -287,7 +287,7 @@ test("OWN-02 and AC-04 · the current Owner manages only explicit expiring platf
   assert.deepEqual(
     await result(list("workspace_operator", workspace.id, owner)),
     {
-      items: [first],
+      items: [{ ...first, account_name: "Studio" }],
       next: null,
     },
   );
@@ -351,7 +351,7 @@ test("OWN-02 and AC-04 · the current Owner manages only explicit expiring platf
   const revoked = { account_id: delegate.id, expires_at: null, revision: 2 };
   assert.deepEqual(
     (await result(list("workspace_operator", workspace.id, owner))).items,
-    [revoked],
+    [{ ...revoked, account_name: "Studio" }],
   );
   assert.deepEqual(
     await result(
@@ -386,7 +386,9 @@ test("OWN-02 and AC-04 · the current Owner manages only explicit expiring platf
       }),
     );
     assert.equal((await api(route, delegate)).status, 200, kind);
-    assert.deepEqual((await result(list(kind, scope, owner))).items, [current]);
+    assert.deepEqual((await result(list(kind, scope, owner))).items, [
+      { ...current, account_name: "Studio" },
+    ]);
     await result(
       change(kind, delegate.id, owner, {
         scope_id: scope,
@@ -522,6 +524,6 @@ test("OWN-02 and AC-04 · the current Owner manages only explicit expiring platf
   );
   assert.deepEqual(
     (await result(list("workspace_operator", workspace.id, peer))).items,
-    [{ ...revoked, revision: 3 }],
+    [{ ...revoked, revision: 3, account_name: "Studio" }],
   );
 });

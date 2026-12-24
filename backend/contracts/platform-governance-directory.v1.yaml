@@ -129,6 +129,10 @@ components:
         actor_id: { type: [string, "null"], format: uuid }
         account_id: { type: [string, "null"], format: uuid }
         scope_id: { type: [string, "null"], format: uuid }
+        actor_name: { type: [string, "null"] }
+        account_name: { type: [string, "null"] }
+        scope_name: { type: [string, "null"] }
+        offboarding_member_name: { type: [string, "null"] }
         delegation_kind: { type: [string, "null"] }
         offboarding_member_id:
           type: string

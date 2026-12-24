@@ -11,6 +11,19 @@ import {
 import type { Request } from "express";
 import { inWorkspaceGovernance } from "./platform-workspaces.js";
 
+@Controller("platform/operations")
+export class AwaitingOperationsController {
+  @Get("awaiting") list(@Req() req: Request) {
+    return inWorkspaceGovernance(req, async (db, token) => {
+      const { rows } = await db.query(
+        "SELECT list_awaiting_workspace_operations($1) AS items",
+        [token],
+      );
+      return { items: rows[0].items };
+    });
+  }
+}
+
 @Controller("platform/workspaces/:workspace/operations")
 export class WorkspaceOperationsController {
   @Get() list(
@@ -22,7 +35,13 @@ export class WorkspaceOperationsController {
         "SELECT list_workspace_operations($1,$2) AS result",
         [workspace, token],
       );
-      return rows[0].result;
+      const { result } = rows[0];
+      if (!result.can_request) return result;
+      const evidence = await db.query(
+        "SELECT read_workspace_restore_evidence($1,$2) AS evidence",
+        [workspace, token],
+      );
+      return { ...result, restore_evidence: evidence.rows[0].evidence };
     });
   }
 

@@ -151,6 +151,9 @@ components:
         account_id:
           type: string
           format: uuid
+        account_name:
+          type: [string, "null"]
+          description: Present in lists.
         expires_at:
           $ref: "#/components/schemas/Expiry"
         revision:

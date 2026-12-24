@@ -570,6 +570,7 @@ export class IdentityController {
               holdings: boolean;
               audit: boolean;
               recovery: boolean;
+              reviews: boolean;
               ownership: "owner" | "nominee" | null;
               delegated: { id: string; name: string }[];
             }>(
@@ -577,6 +578,7 @@ export class IdentityController {
                  has_platform_holding_grant($1) AS holdings,
                  has_platform_audit_grant($1) AS audit,
                  has_platform_recovery_grant($1) AS recovery,
+                 has_workspace_operation_review_grant($1) AS reviews,
                  platform_ownership_access($1) AS ownership, list_my_super_admin_workspaces() AS delegated`,
               [digest(token)],
             )
@@ -613,6 +615,7 @@ export class IdentityController {
         ...(platform?.holdings && { can_manage_platform_holdings: true }),
         ...(platform?.audit && { can_read_platform_audit: true }),
         ...(platform?.recovery && { can_read_platform_recovery: true }),
+        ...(platform?.reviews && { can_review_platform_operations: true }),
         ...(platform?.delegated.length && {
           delegated_workspaces: platform.delegated,
         }),

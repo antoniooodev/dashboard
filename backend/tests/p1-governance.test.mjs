@@ -504,14 +504,33 @@ test("P1 governance through pooled runtime and independently scoped operators", 
           .status,
         403,
       );
+      const awaiting = "platform/operations/awaiting";
+      assert.equal((await api(awaiting, reviewer)).status, 403);
+      assert.equal(
+        (await result(api("me", reviewer))).can_review_platform_operations,
+        undefined,
+      );
       await db.query(
         "INSERT INTO workspace_operation_reviewers(workspace_id,reader_id,expires_at) VALUES($1,$2,now()+interval '1 hour'),($1,$3,now()+interval '1 hour')",
         [target.id, reviewer.id, owner.id],
       );
+      assert.equal(
+        (await result(api("me", reviewer))).can_review_platform_operations,
+        true,
+      );
+      const [request] = (await result(api(awaiting, reviewer))).items;
+      assert.deepEqual(
+        [request.workspace_id, request.operation_id, request.kind],
+        [target.id, id, "export"],
+      );
+      assert.equal(request.workspace_name, target.name);
+      assert.ok(request.requested_by_name);
+      assert.deepEqual((await result(api(awaiting, owner))).items, []);
       await result(
         api(operation + "/review", reviewer, "POST", { approved: true }),
         201,
       );
+      assert.deepEqual((await result(api(awaiting, reviewer))).items, []);
       await assert.rejects(execute(second.id, id, "a".repeat(64)), {
         code: "42501",
       });
@@ -549,6 +568,11 @@ test("P1 governance through pooled runtime and independently scoped operators", 
       const evidence = randomUUID();
       const status = await result(api(platform + "/operations", reviewer));
       assert.equal(status.can_review, true);
+      assert.equal("restore_evidence" in status, false);
+      assert.equal(
+        (await result(api(platform + "/operations", owner))).restore_evidence,
+        null,
+      );
       await result(
         api(platform, owner, "PUT", {
           name: target.name,
@@ -568,6 +592,11 @@ test("P1 governance through pooled runtime and independently scoped operators", 
       await worker.query(
         "SELECT register_workspace_restore_evidence($1,$2,'passed',clock_timestamp(),NULL,true,$3)",
         [target.id, evidence, "b".repeat(64)],
+      );
+      assert.equal(
+        (await result(api(platform + "/operations", owner))).restore_evidence
+          .id,
+        evidence,
       );
       await result(
         api(restoreRoute, owner, "POST", {

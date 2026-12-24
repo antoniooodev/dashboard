@@ -153,6 +153,26 @@ test("OWN-02/05 · current Owner discovers delegation scopes and reads minimized
   const grant = await result(
     delegate(new Date(Date.now() + 3_600_000).toISOString(), 0, null),
   );
+  const listed = await result(
+    request(
+      "platform/delegations/workspace_operator?scope_id=" + workspace.id,
+      current.cookie,
+    ),
+  );
+  assert.equal(listed.items[0].account_name, operator.profile.name);
+  // An operator who is not the Owner sees neither the modules nor the seats.
+  const [operated] = (
+    await result(request("platform/workspaces", operator.cookie))
+  ).items;
+  assert.deepEqual(
+    [
+      operated.id,
+      operated.holding,
+      "modules" in operated,
+      "members" in operated,
+    ],
+    [workspace.id, null, false, false],
+  );
   await result(
     request("platform/workspaces/" + workspace.id, operator.cookie, "PUT", {
       name: "Synthetic renamed studio",
@@ -212,6 +232,9 @@ test("OWN-02/05 · current Owner discovers delegation scopes and reads minimized
   assert.equal(audited.items[2].scope_id, workspace.id);
   assert.equal(audited.items[2].account_id, operator.profile.account_id);
   assert.equal(audited.items[2].next_role, "admin");
+  assert.equal(audited.items[2].actor_name, current.profile.name);
+  assert.equal(audited.items[2].account_name, operator.profile.name);
+  assert.equal(audited.items[2].scope_name, "Synthetic renamed studio");
   assert.equal(audited.items[4].next_state, "active");
   assert.equal(audited.items[4].account_id, null);
   assert.equal(

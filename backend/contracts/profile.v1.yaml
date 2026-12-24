@@ -126,6 +126,9 @@ components:
             can_read_platform_recovery:
               const: true
               description: Present when the account has a current workspace recovery reader grant. The platform recovery API requires recent MFA on each request.
+            can_review_platform_operations:
+              const: true
+              description: Present when the account has a current workspace operation review grant. Each decision requires recent MFA.
             workspaces:
               type: array
               items:

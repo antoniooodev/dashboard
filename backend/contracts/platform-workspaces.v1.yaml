@@ -661,3 +661,23 @@ components:
         name: { $ref: "#/components/schemas/Name" }
         state: { $ref: "#/components/schemas/State" }
         revision: { $ref: "#/components/schemas/Revision" }
+        holding:
+          description: Present in workspace lists. The name is null when the reader does not operate the linked holding.
+          type: [object, "null"]
+          required: [name]
+          properties:
+            name: { type: [string, "null"] }
+        members:
+          {
+            type: integer,
+            description: Occupied seats. Workspace lists include it for the current Owner.,
+          }
+        member_limit:
+          {
+            type: [integer, "null"],
+            description: Workspace lists include it for the current Owner.,
+          }
+        modules:
+          type: array
+          description: Enabled modules. Workspace lists include them for the current Owner.
+          items: { type: string }

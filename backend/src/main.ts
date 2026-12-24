@@ -66,7 +66,10 @@ import { PlatformOwnershipController } from "./platform-ownership.js";
 import { PlatformDelegationsController } from "./platform-delegations.js";
 import { PlatformOverviewController } from "./platform-overview.js";
 import { PlatformGovernanceDirectoryController } from "./platform-governance-directory.js";
-import { WorkspaceOperationsController } from "./workspace-operations.js";
+import {
+  AwaitingOperationsController,
+  WorkspaceOperationsController,
+} from "./workspace-operations.js";
 import { TenantPresentationController } from "./tenant-presentation.js";
 import { ProjectGuestsController } from "./project-guests.js";
 import { WorkspaceScopedRolesController } from "./workspace-scoped-roles.js";
@@ -107,6 +110,7 @@ import { pool } from "./database.js";
     WorkspaceScopedRolesController,
     ProjectGuestsController,
     TenantPresentationController,
+    AwaitingOperationsController,
     WorkspaceOperationsController,
     PlatformWorkspaceDefaultsController,
     PlatformCredentialResetsController,

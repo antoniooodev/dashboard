@@ -9,7 +9,10 @@ import {
   Req,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { inWorkspaceGovernance } from "./platform-workspaces.js";
+import {
+  governanceNames,
+  inWorkspaceGovernance,
+} from "./platform-workspaces.js";
 import { isWorkspaceModule } from "./database.js";
 
 export function expectedRevision(value: unknown): number {
@@ -35,6 +38,12 @@ export function roleExpiry(value: unknown): string | null {
   return value;
 }
 
+interface ScopedRoles {
+  owner: boolean;
+  super_admins: { account_id: string }[];
+  grants: { account_id: string }[];
+}
+
 @Controller("platform/workspaces/:workspace/scoped-roles")
 export class WorkspaceScopedRolesController {
   @Get() read(
@@ -42,11 +51,29 @@ export class WorkspaceScopedRolesController {
     @Param("workspace", ParseUUIDPipe) workspace: string,
   ) {
     return inWorkspaceGovernance(req, async (db, token) => {
-      const { rows } = await db.query(
+      const { rows } = await db.query<{ result: ScopedRoles }>(
         "SELECT read_scoped_workspace_roles($1,$2) AS result",
         [workspace, token],
       );
-      return rows[0].result;
+      const { result } = rows[0];
+      if (!result.owner) return result;
+      // A grant can belong to an account outside the listed members.
+      const names = await governanceNames(
+        db,
+        token,
+        [...result.super_admins, ...result.grants].map(
+          ({ account_id }) => account_id,
+        ),
+      );
+      const named = (grant: { account_id: string }) => ({
+        ...grant,
+        account_name: names.account(grant.account_id),
+      });
+      return {
+        ...result,
+        super_admins: result.super_admins.map(named),
+        grants: result.grants.map(named),
+      };
     });
   }
 
