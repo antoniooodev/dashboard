@@ -70,7 +70,8 @@ test("local startup identifies a running Forma instance and reports other listen
   const { stdout, stderr } = await start();
   assert.equal(
     stdout.trim(),
-    "Dashboard already running: http://127.0.0.1:" + PORT,
+    `Dashboard already running: http://127.0.0.1:${PORT}
+To load updated server code, stop it with Ctrl+C in its window, then start it again.`,
   );
   assert.equal(stderr, "");
 });

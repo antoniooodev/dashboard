@@ -91,6 +91,9 @@ if (
   ]);
   if (webReady && apiReady) {
     console.log("Dashboard already running: " + origin);
+    console.log(
+      "To load updated server code, stop it with Ctrl+C in its window, then start it again.",
+    );
     process.exit(0);
   }
 }
