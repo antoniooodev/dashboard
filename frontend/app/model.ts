@@ -1,11 +1,3 @@
-export const accountEventLabels = {
-  signed_in: "Accesso effettuato",
-  signed_out: "Disconnessione",
-  session_revoked: "Sessione revocata",
-  new_browser: "Accesso da un nuovo tipo di browser",
-  sign_in_burst: "Più accessi in un breve intervallo",
-};
-
 export interface Project {
   has_lead: boolean;
   can_manage: boolean;
@@ -67,7 +59,6 @@ export function taskTransitionAllowed(
 ) {
   return !workflow?.blocked_transitions.includes(from + ":" + to);
 }
-export type TaskFilter = "Aperte" | "Completate" | "In scadenza" | "Tutte";
 export const priorities = ["Urgente", "Alta", "Media", "Bassa"] as const;
 export interface Task {
   shared: boolean;
@@ -110,32 +101,10 @@ export interface TaskDetails extends Pick<
   series_ordinal?: number;
   series_size?: number;
 }
-export interface EventTiming {
+interface EventTiming {
   starts_at: string | null;
   ends_at: string | null;
   time_zone: string | null;
-}
-export function scheduleLabel(event: EventTiming, zone: string) {
-  if (!event.starts_at || !event.ends_at) return "";
-  const format = new Intl.DateTimeFormat("it-IT", {
-    year: "numeric",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: [event.starts_at, event.ends_at].some(
-      (instant) => new Date(instant).getUTCSeconds() !== 0,
-    )
-      ? "2-digit"
-      : undefined,
-    timeZone: zone,
-    timeZoneName: "shortOffset",
-  });
-  return (
-    format.format(new Date(event.starts_at)) +
-    " – " +
-    format.format(new Date(event.ends_at))
-  );
 }
 export function localEventDay(instant: string, zone: string) {
   return new Intl.DateTimeFormat("sv-SE", {
@@ -211,23 +180,13 @@ export const workspaceModuleLabels = {
 };
 export type WorkspaceModule = keyof typeof workspaceModuleLabels;
 
-export const dashboardWidgetLabels = {
-  activity: "Andamento attività",
-  events: "Prossimi eventi",
-  tasks: "Le mie attività",
-  deadlines: "In agenda",
-  projects: "Progetti",
-};
-export type DashboardWidget = keyof typeof dashboardWidgetLabels;
-export type DashboardLayout = { widgets: DashboardWidget[]; revision: number };
-export type WorkspaceBranding = {
-  palette: "iris" | "blue" | "teal" | null;
+type WorkspaceBranding = {
+  palette: string | null;
   monogram: string | null;
   logo_revision?: number;
 };
 
 export interface Overview {
-  layout: DashboardLayout;
   branding?: WorkspaceBranding;
   taskWorkflow?: TaskWorkflow;
   meetingsAvailable?: true;

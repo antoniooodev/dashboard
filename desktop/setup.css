@@ -1,72 +1,168 @@
+/* The setup window opens before any server, so it carries its own styles. */
 @font-face {
-  font-family: "Host Grotesk Variable";
-  src: url("/host-grotesk.woff2") format("woff2");
+  font-family: "Archivo Variable";
+  src: url("/archivo.woff2") format("woff2");
   font-style: normal;
   font-weight: 100 900;
+  font-stretch: 62% 125%;
   font-display: swap;
 }
+:root {
+  --paper: #fff;
+  --ground: #efefef;
+  --ink: #151515;
+  --muted: #595959;
+  --line: #d4d4d4;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --paper: #1a1a1a;
+  --ground: #262626;
+  --ink: #f4f4f4;
+  --muted: #ababab;
+  --line: #3b3b3b;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+[hidden] {
+  display: none !important;
+}
 body {
+  min-height: 100vh;
+  margin: 0;
+  padding: 32px;
   display: grid;
   place-items: center;
-  padding: var(--space-8);
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    15px/1.4 "Archivo Variable",
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
-.setup {
-  width: min(100%, var(--dialog-w));
+main {
+  width: min(100%, 520px);
   display: grid;
-  gap: var(--space-6);
+  gap: 24px;
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-tighter);
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 700;
 }
 .brand img {
-  width: var(--icon-btn);
-  height: var(--icon-btn);
+  width: 28px;
+  height: 28px;
+}
+h1 {
+  margin: 0;
+  font-size: 42px;
+  font-stretch: 112%;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.08;
+  text-wrap: balance;
 }
 form,
 fieldset,
 #shared {
   display: grid;
-  gap: var(--space-4);
+  gap: 16px;
 }
 fieldset {
+  margin: 0;
   padding: 0;
   border: 0;
+  gap: 8px;
 }
 legend {
-  font-weight: var(--weight-medium);
-  margin-bottom: var(--space-3);
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 650;
+}
+input,
+button {
+  font: inherit;
+  color: inherit;
 }
 .option {
+  padding: 14px;
   display: flex;
   align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  gap: 12px;
+  border: 2px solid var(--line);
+  border-radius: 4px;
   cursor: pointer;
 }
 .option:has(input:checked) {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft);
+  border-color: var(--ink);
+  background: var(--ground);
+}
+.option input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  flex: none;
+  accent-color: var(--ink);
 }
 .option small {
   display: block;
-  color: var(--color-text-secondary);
-  margin-top: var(--space-1);
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 14px;
 }
 #shared label {
   display: grid;
-  gap: var(--space-1);
-  font-weight: var(--weight-medium);
+  gap: 6px;
+  font-weight: 650;
 }
-[hidden] {
-  display: none;
+#shared input {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 2px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  font-weight: 500;
+}
+#shared input:focus {
+  border-color: var(--ink);
+  outline: 0;
 }
 #status {
-  color: var(--color-text-secondary);
+  margin: 0;
+}
+#status:not(:empty) {
+  padding: 8px 12px;
+  border-left: 6px solid var(--ink);
+  font-weight: 600;
+}
+button {
+  min-height: 44px;
+  padding: 0 18px;
+  justify-self: start;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 650;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  opacity: 0.86;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
 }

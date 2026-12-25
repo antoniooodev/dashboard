@@ -7,7 +7,8 @@ import { useChange } from "./parts";
 import { SubjectSheet } from "./subject-sheet";
 
 interface Look {
-  palette: "iris" | "blue" | "teal" | null;
+  /** Saved back unchanged: on screen a color always means a project. */
+  palette: string | null;
   monogram: string | null;
   revision: number;
 }
@@ -71,28 +72,6 @@ function LookForm({ path, look }: { path: string; look: Look }) {
       </label>
       <p className="quiet" id="monogram-help">
         Fino a tre lettere o cifre. Senza sigla si usano le iniziali del nome.
-      </p>
-      <label className="field">
-        Colore
-        <select
-          className="input"
-          aria-describedby="palette-help"
-          value={draft.palette ?? ""}
-          onChange={({ target }) =>
-            setDraft({
-              ...draft,
-              palette: (target.value || null) as Look["palette"],
-            })
-          }
-        >
-          <option value="">Predefinito</option>
-          <option value="iris">Iris</option>
-          <option value="blue">Blu</option>
-          <option value="teal">Verde petrolio</option>
-        </select>
-      </label>
-      <p className="quiet" id="palette-help">
-        Vale solo nell’interfaccia precedente: qui il colore indica i progetti.
       </p>
       {change.feedback}
       {outdated && <Outdated adopt={() => adopt()} />}

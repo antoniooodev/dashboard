@@ -59,13 +59,18 @@ jobs:
           echo "dd124787283918bc597628887168333465ee2a811a389e0003569e52be7e487f  $archive" | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP"
           KEYCLOAK_HOME="$RUNNER_TEMP/keycloak-26.8.2" TEST_OIDC_BROWSER=1 pnpm test:oidc
-      - name: Verify browser workflows
+      - name: Verify the interface
+        env:
+          # No media server answers here: the checks cover everything around calls.
+          MEETINGS_SFU_URL: http://127.0.0.1:7999
+          MEETINGS_API_KEY: synthetic
+          MEETINGS_API_SECRET: synthetic-secret-synthetic-secret-00
         run: |
-          pnpm dev > "$RUNNER_TEMP/dashboard.log" 2>&1 &
+          pnpm preview:local > "$RUNNER_TEMP/dashboard.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
-          curl --fail --silent --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3100/api/v1/auth/mode
-          pnpm test:browser
+          curl --fail --silent --retry 180 --retry-connrefused --retry-delay 1 http://127.0.0.1:3100/api/v1/auth/mode
+          pnpm test:interface
 
   release-image:
     runs-on: ubuntu-latest

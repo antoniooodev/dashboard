@@ -112,7 +112,7 @@ function createWindow(preferences = {}) {
     show: false,
     title: "Forma",
     icon: path.join(__dirname, "icon.png"),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#0d0d13" : "#f2f2f7",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#1a1a1a" : "#ffffff",
     webPreferences: { ...secured, ...preferences },
   });
 }
@@ -499,11 +499,8 @@ app.whenReady().then(async () => {
     "/": ["setup.html", "text/html"],
     "/setup.js": ["setup.js", "text/javascript"],
     "/setup.css": ["setup.css", "text/css"],
-    "/tokens.css": ["tokens.css", "text/css"],
-    "/base.css": ["base.css", "text/css"],
-    "/components.css": ["components.css", "text/css"],
     "/icon.svg": ["icon.svg", "image/svg+xml"],
-    "/host-grotesk.woff2": ["host-grotesk.woff2", "font/woff2"],
+    "/archivo.woff2": ["archivo.woff2", "font/woff2"],
   };
   session
     .fromPartition("forma-setup")

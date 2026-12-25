@@ -16,10 +16,6 @@ export const viewport: Viewport = {
   ],
 };
 
-/**
- * Root layout of the Faldone screens. It is separate from the (forma) layout
- * so the two style sheets never load on the same page.
- */
 export default async function FaldoneLayout({
   children,
 }: {

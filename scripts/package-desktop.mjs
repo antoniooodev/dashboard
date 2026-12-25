@@ -99,20 +99,15 @@ await writeFile(
     private: true,
   }),
 );
-for (const name of ["tokens", "base", "components"])
-  await cp(
-    path.join(root, `frontend/app/styles/${name}.css`),
-    path.join(appDir, `${name}.css`),
-  );
 const mark = path.join(root, "frontend/app/icon.svg");
 await cp(mark, path.join(appDir, "icon.svg"));
 await writeFile(path.join(appDir, "icon.png"), await createDesktopIcon(mark));
 await cp(
   path.join(
     root,
-    "frontend/node_modules/@fontsource-variable/host-grotesk/files/host-grotesk-latin-wght-normal.woff2",
+    "frontend/node_modules/@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2",
   ),
-  path.join(appDir, "host-grotesk.woff2"),
+  path.join(appDir, "archivo.woff2"),
 );
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {

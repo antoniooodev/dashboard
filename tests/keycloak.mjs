@@ -545,18 +545,18 @@ async function verifyAssistedCredentialReset(ownerConfig, operator) {
           },
         ]);
         const page = await context.newPage();
-        await page.goto(origin + "/ruoli-piattaforma");
-        const reset = page.getByRole("region", {
-          name: "Reset password assistito",
-          exact: true,
-        });
-        await reset.getByLabel("ID account per il reset").fill(accounts.shared);
+        await page.goto(origin + "/piattaforma?section=passwords");
+        const reset = page.getByRole("main");
         await reset
-          .getByRole("button", { name: "Prepara reset", exact: true })
+          .getByRole("button", { name: "Usa il codice dell’account" })
+          .press("Enter");
+        await reset.getByLabel(/codice dell’account/).fill(accounts.shared);
+        await reset
+          .getByRole("button", { name: "Invia un link per la password" })
           .press("Enter");
         assert.ok(
           await reset
-            .getByRole("button", { name: "Indietro", exact: true })
+            .getByRole("button", { name: "Annulla", exact: true })
             .evaluate((button) => button === document.activeElement),
         );
         const { default: AxeBuilder } = await import("@axe-core/playwright");
@@ -572,12 +572,12 @@ async function verifyAssistedCredentialReset(ownerConfig, operator) {
           390,
         );
         await reset
-          .getByRole("button", { name: "Invia link di reset", exact: true })
+          .getByRole("button", { name: "Invia il link", exact: true })
           .press("Enter");
         await reset
           .getByRole("status")
           .filter({
-            hasText: "Il provider ha accettato l’invio del link di reset.",
+            hasText: "Il link è partito verso l’indirizzo verificato",
           })
           .waitFor();
         console.log(
@@ -2032,7 +2032,7 @@ try {
         },
       );
       await passkeyPage
-        .getByRole("button", { name: "Registra passkey" })
+        .getByRole("button", { name: "Aggiungi una passkey" })
         .press("Enter");
       await passkeyPage.waitForURL(
         (url) => url.origin === new URL(issuer).origin,
@@ -2087,7 +2087,7 @@ try {
         { method: "PUT", headers: await fixtureRealmHeaders() },
       );
       assert.equal(enabled.status, 204);
-      await passkeyPage.waitForURL(origin + "/precedente");
+      await passkeyPage.waitForURL(/\/profilo\?.*section=access/);
       await passkeyContext.clearCookies();
       assert.equal(
         (await passkeyContext.request.get(origin + "/api/v1/me")).status(),

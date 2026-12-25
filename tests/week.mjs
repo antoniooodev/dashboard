@@ -266,15 +266,7 @@ try {
   await check(page, "week-dark");
   await entry("Preparare la revisione accessi").click();
   await taskSheet.getByRole("button", { name: "Commenti" }).waitFor();
-  // The previous interface stays one click away, and leads back here.
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Profilo di" }).click();
-  await page.getByRole("link", { name: "Interfaccia precedente" }).click();
-  await page.waitForURL(/\/precedente\?w=/);
-  await page
-    .getByRole("navigation", { name: "Navigazione principale" })
-    .getByRole("link", { name: "Settimana" })
-    .click();
   await queue.getByText("1 in attesa").waitFor();
 
   // Phones show one day, one sheet or the queue at a time.
@@ -301,7 +293,7 @@ try {
 
   assert.deepEqual(problems, []);
   console.log(
-    "PASS week grid, stacked sheets, task and calendar changes, invitations, hours and expense approval, previous screens, sign-in return, phone layout and accessibility.",
+    "PASS week grid, stacked sheets, task and calendar changes, invitations, hours and expense approval, sign-in return, phone layout and accessibility.",
   );
 } finally {
   await finish();

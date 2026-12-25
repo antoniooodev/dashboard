@@ -7,6 +7,17 @@ const canonicalHostname =
 const canonicalHost = canonicalHostname
   ? { has: [{ type: "host", value: canonicalHostname }] }
   : {};
+// Addresses of the pages that Faldone replaced. Saved links still open.
+const replaced = {
+  "/precedente": "/",
+  "/panoramica-piattaforma": "/piattaforma?section=health",
+  "/gestione-workspace": "/piattaforma?section=workspaces",
+  "/gestione-holding": "/piattaforma?section=holdings",
+  "/ruoli-piattaforma": "/piattaforma?section=ownership",
+  "/ruoli-workspace": "/piattaforma?section=roles",
+  "/audit-piattaforma": "/piattaforma?section=logs",
+  "/backup-e-ripristino": "/piattaforma?section=backups",
+};
 export default {
   agentRules: false,
   devIndicators: false,
@@ -28,6 +39,13 @@ export default {
           ]
         : []),
     ];
+  },
+  async redirects() {
+    return Object.entries(replaced).map(([source, destination]) => ({
+      source,
+      destination,
+      permanent: false,
+    }));
   },
   async headers() {
     return [

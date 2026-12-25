@@ -35,7 +35,7 @@ const attributes = (readOnly: boolean) => ({
   "aria-readonly": String(readOnly),
 });
 
-/** Editing behavior of note documents, shared by both interfaces. */
+/** Editing behavior of note documents. */
 export function createNoteEditor(
   host: HTMLElement,
   options: {

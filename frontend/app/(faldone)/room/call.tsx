@@ -77,8 +77,8 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!call) return;
-    // Screens of the previous interface replace the page, so they open beside
-    // the call. Reloading asks first.
+    // Pages outside the application shell replace the page, so they open
+    // beside the call. Reloading asks first.
     function keep(event: MouseEvent) {
       const link =
         event.target instanceof Element && event.target.closest("a[href]");

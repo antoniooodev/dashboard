@@ -21,7 +21,6 @@ type Entry = { path: string } | { mode: Mode } | "failed";
 
 const isUnsigned = (reason: unknown) =>
   reason instanceof ApiError && reason.status === 401;
-const isPrevious = (path: string) => /^\/precedente(?:\?|$)/.test(path);
 
 /** Where this person goes, or how to sign in. */
 async function enter(): Promise<Entry> {
@@ -44,7 +43,7 @@ async function enter(): Promise<Entry> {
     }
     allowSignIn();
     const saved = takeReturn();
-    const returning = isScreen(saved) || isPrevious(saved) ? saved : "";
+    const returning = isScreen(saved) ? saved : "";
     const sync = address.get("calendar_sync");
     if (returning && sync)
       return {
@@ -81,10 +80,8 @@ export default function EntryPage() {
     visit ??= enter();
     void visit.then((next) => {
       if (!active) return;
-      if (typeof next === "object" && "path" in next) {
-        if (isPrevious(next.path)) location.replace(next.path);
-        else router.replace(next.path);
-      } else setEntry(next);
+      if (typeof next === "object" && "path" in next) router.replace(next.path);
+      else setEntry(next);
     });
     return () => {
       active = false;

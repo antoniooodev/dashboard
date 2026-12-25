@@ -1,4 +1,4 @@
-// Shared setup for the checks of the new interface against a local service.
+// Shared setup for the interface checks against a local service.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
