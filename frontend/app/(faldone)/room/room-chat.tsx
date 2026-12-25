@@ -2,16 +2,24 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { request } from "../../model";
+import { Emoji } from "../emoji";
+import { Face, personSheet } from "../person";
 import { Problem } from "../sheet";
 import { useAction } from "../workspace";
+import type { RoomPerson } from "./meeting";
 import { addToMinutes } from "./minutes";
 
-const reactionLabels = { like: "Mi piace", clap: "Applauso", heart: "Cuore" };
-type Reaction = keyof typeof reactionLabels;
+const reactions = {
+  like: ["👍", "Mi piace"],
+  clap: ["👏", "Applauso"],
+  heart: ["❤️", "Cuore"],
+} as const;
+type Reaction = keyof typeof reactions;
 export interface RoomMessage {
   id: string;
   body: string;
   author: string;
+  author_id: string;
   reactions: { reaction: Reaction; count: number; mine: boolean }[];
 }
 export interface RoomMessages {
@@ -23,10 +31,17 @@ export function RoomChat({
   path,
   room,
   refresh,
+  workspace,
+  people,
+  open,
 }: {
   path: string;
   room: RoomMessages | undefined;
   refresh: () => void;
+  workspace: string;
+  people: RoomPerson[] | undefined;
+  /** Opens a sheet beside the room, which shrinks. */
+  open: (sheet: string) => void;
 }) {
   const [body, setBody] = useState("");
   const [moved, setMoved] = useState<string[]>([]);
@@ -71,11 +86,25 @@ export function RoomChat({
         {room?.items.map((message) => (
           <li key={message.id}>
             <p className="message-author">
-              <strong>{message.author}</strong>
+              <button
+                type="button"
+                className="person-name"
+                onClick={() => open(personSheet(message.author_id))}
+              >
+                <Face
+                  person={
+                    people?.find(({ id }) => id === message.author_id) ?? {
+                      name: message.author,
+                    }
+                  }
+                  workspace={workspace}
+                />
+                {message.author}
+              </button>
             </p>
             <p className="bubble">{message.body}</p>
             <div className="reactions">
-              {(Object.keys(reactionLabels) as Reaction[]).map((kind) => {
+              {(Object.keys(reactions) as Reaction[]).map((kind) => {
                 const reaction = message.reactions.find(
                   (entry) => entry.reaction === kind,
                 );
@@ -85,6 +114,7 @@ export function RoomChat({
                     type="button"
                     disabled={busy}
                     aria-pressed={reaction?.mine ?? false}
+                    title={reactions[kind][1]}
                     onClick={() =>
                       void run(() =>
                         request(
@@ -97,7 +127,7 @@ export function RoomChat({
                       )
                     }
                   >
-                    {reactionLabels[kind]}
+                    <Emoji reaction={reactions[kind]} />
                     {reaction ? " " + reaction.count : ""}
                   </button>
                 );

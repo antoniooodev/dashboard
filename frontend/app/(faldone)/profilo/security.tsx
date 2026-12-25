@@ -74,7 +74,12 @@ export function Credentials() {
     passkey: data?.canEnrollPasskey,
     "recovery-email": data?.canChangeRecoveryEmail,
   };
-  const listed = credentials.filter(([action]) => available[action]);
+  const some = credentials.some(([action]) => available[action]);
+  // Local sessions enter without any credential.
+  const local = useResource<{ local: boolean }>(
+    data && !some ? "auth/mode" : null,
+    0,
+  ).data?.local;
   async function start(action: Credential) {
     const started = await run(
       () =>
@@ -93,36 +98,38 @@ export function Credentials() {
       <h1>Accesso</h1>
       {!data ? (
         <SectionStatus error={error} retry={retry} />
-      ) : listed.length ? (
+      ) : (
         <>
-          <p className="quiet">
-            Queste modifiche si fanno nella pagina di accesso. Ti chiederà di
-            entrare di nuovo, poi torni qui.
+          <p className={some ? "quiet" : undefined}>
+            {some
+              ? "Queste modifiche si fanno nella pagina di accesso. Ti chiederà di entrare di nuovo, poi torni qui."
+              : local
+                ? "Questa è una copia di prova: si entra senza password, quindi password, doppia verifica e passkey non esistono ancora. Compaiono quando Forma usa il servizio di accesso."
+                : "In questa installazione non si cambiano da qui. Rivolgiti a chi gestisce gli accessi."}
           </p>
           <ul className="settings-list" aria-label="Modi per entrare">
-            {listed.map(([action, name, detail, label]) => (
+            {credentials.map(([action, name, detail, label]) => (
               <li key={action}>
                 <div>
                   <strong>{name}</strong>
                   <span>{detail}</span>
                 </div>
-                <button
-                  type="button"
-                  className="button"
-                  disabled={busy}
-                  onClick={() => void start(action)}
-                >
-                  {label}
-                </button>
+                {available[action] ? (
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={busy}
+                    onClick={() => void start(action)}
+                  >
+                    {label}
+                  </button>
+                ) : (
+                  <span className="quiet">Non attiva qui</span>
+                )}
               </li>
             ))}
           </ul>
         </>
-      ) : (
-        <p>
-          In questa installazione password e doppia verifica non si cambiano da
-          qui. Rivolgiti a chi gestisce gli accessi.
-        </p>
       )}
       <Problem>{problem}</Problem>
     </>

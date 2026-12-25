@@ -2,6 +2,7 @@
 
 import type { Overview, Profile } from "../model";
 import { Icon } from "./icons";
+import { Face } from "./person";
 import { Reminders } from "./reminders";
 import { profileScreen, ScreenLink, SearchLink } from "./screen-link";
 import { SignOut } from "./sign-out";
@@ -195,7 +196,14 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
             </a>
           )}
           <button type="button" className="avatar" popoverTarget="account-menu">
-            <span aria-hidden="true">{initials(profile.name)}</span>
+            <Face
+              person={{
+                id: profile.account_id,
+                name: profile.name,
+                photo: profile.photo,
+              }}
+              workspace={workspace}
+            />
             <span className="visually-hidden">Profilo di {profile.name}</span>
           </button>
           <div id="account-menu" popover="auto" className="drawer right">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PersonRow } from "../person";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { useAction, useWorkspace } from "../workspace";
 import { ChannelPeople } from "./channel-people";
@@ -19,7 +20,7 @@ export function AboutSheet({
   refresh: () => void;
   left: () => void;
 }) {
-  const { id: workspace, projects } = useWorkspace();
+  const { id: workspace, projects, open } = useWorkspace();
   const path = `workspaces/${workspace}/threads/${id}`;
   const { data, error, retry } = useChat<MessagePage>(path, revision);
   const resources = useChat<Resources>(path + "/resources", revision);
@@ -62,13 +63,16 @@ export function AboutSheet({
               {thread.can_manage_channel ? (
                 <ChannelPeople
                   thread={id}
+                  people={thread.people}
                   revision={revision}
                   refresh={refresh}
                 />
               ) : (
                 <ul className="names">
-                  {thread.participants.map((name, index) => (
-                    <li key={name + index}>{name}</li>
+                  {thread.people.map((person) => (
+                    <li key={person.id}>
+                      <PersonRow {...{ person, workspace, open }} />
+                    </li>
                   ))}
                 </ul>
               )}

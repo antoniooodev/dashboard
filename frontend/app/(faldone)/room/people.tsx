@@ -2,10 +2,16 @@
 
 import { useState } from "react";
 import { localEventDay, request } from "../../model";
+import { PersonRow } from "../person";
 import { FreshSignIn, Problem } from "../sheet";
 import { nearDayLabel, timeLabel } from "../week";
 import { useAction, useResource } from "../workspace";
-import { mediaErrors, type Access, type Meeting } from "./meeting";
+import {
+  mediaErrors,
+  type Access,
+  type Meeting,
+  type RoomPerson,
+} from "./meeting";
 
 const accessLabels: Record<Access, string> = {
   invited: "Non è ancora in sala",
@@ -65,21 +71,40 @@ export function useModeration(
 type Moderation = ReturnType<typeof useModeration>;
 
 export function PeopleList({
+  workspace,
   meeting,
   live,
   moderation,
+  people = [],
   present,
+  open,
 }: {
+  workspace: string;
   meeting: Meeting;
   live: boolean;
   moderation: Moderation;
-  /** Names connected to the room, for people who cannot read the roster. */
+  /** Titles and photos, for readers admitted to the room. */
+  people?: RoomPerson[];
+  /** Names connected to the room, including guests without a profile. */
   present?: string[];
+  open: (sheet: string) => void;
 }) {
-  if (!meeting.participants)
+  const organizer = people.find((person) => person.host);
+  if (!meeting.participants) {
+    const known = new Set(people.map(({ name }) => name));
+    const others = [...new Set([meeting.host_name, ...(present ?? [])])].filter(
+      (name) => !known.has(name),
+    );
     return (
       <ul className="roster">
-        {[...new Set([meeting.host_name, ...(present ?? [])])].map((name) => (
+        {people.map((person) => (
+          <li key={person.id}>
+            <PersonRow {...{ person, workspace, open }}>
+              {person.host ? <span>Organizza</span> : undefined}
+            </PersonRow>
+          </li>
+        ))}
+        {others.map((name) => (
           <li key={name}>
             <strong>{name}</strong>
             {name === meeting.host_name && <span>Organizza</span>}
@@ -87,16 +112,29 @@ export function PeopleList({
         ))}
       </ul>
     );
+  }
   return (
     <ul className="roster">
       <li>
-        <strong>{meeting.host_name}</strong>
-        <span>Organizzi tu</span>
+        {organizer ? (
+          <PersonRow person={organizer} {...{ workspace, open }}>
+            <span>Organizzi tu</span>
+          </PersonRow>
+        ) : (
+          <>
+            <strong>{meeting.host_name}</strong>
+            <span>Organizzi tu</span>
+          </>
+        )}
       </li>
       {meeting.participants.map(({ id, name, access }) => (
         <li key={id}>
-          <strong>{name}</strong>
-          {live && <span>{accessLabels[access]}</span>}
+          <PersonRow
+            person={people.find((person) => person.id === id) ?? { id, name }}
+            {...{ workspace, open }}
+          >
+            {live ? <span>{accessLabels[access]}</span> : undefined}
+          </PersonRow>
           {live && (access === "waiting" || access === "admitted") && (
             <div className="actions">
               {access === "waiting" && (

@@ -7,6 +7,7 @@ import { EventSheet } from "./event-sheet";
 import { ExpenseSheet } from "./expense-sheet";
 import { FileSheet } from "./file-sheet";
 import { NoteSheet } from "./note-sheet";
+import { PersonSheet } from "./person-sheet";
 import { TaskEditSheet } from "./task-form";
 import { TaskSheet } from "./task-sheet";
 
@@ -31,6 +32,7 @@ export function ResourceSheet({
   if (kind === "note") return <NoteSheet id={id} color={color} />;
   if (kind === "claim") return <ClaimSheet id={id} />;
   if (kind === "expense") return <ExpenseSheet id={id} />;
+  if (kind === "person") return <PersonSheet id={id} />;
   if (kind === "file") {
     const [folder, file] = id.split("/");
     return <FileSheet folder={folder} id={file ?? ""} />;

@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
 import { request, statusLabels, type TaskStatus } from "../../model";
 import { eventDays, nearDayLabel, timeLabel } from "../week";
+import type { PersonSummary } from "../person";
 import { useResource } from "../workspace";
 
 export const chatPrefix = "/api/chat/v1/";
 
-export interface Person {
-  id: string;
-  name: string;
-}
+export type Person = PersonSummary;
 export interface Thread {
   id: string;
   title: string;
@@ -20,9 +18,12 @@ export interface ThreadSummary extends Thread {
   last_seq: number;
   unread: number;
   last?: { author?: string; own?: boolean; body?: string; removed?: true };
+  /** The other person in a direct conversation. */
+  person?: Person;
 }
 export interface ThreadDetail extends Thread {
   participants: string[];
+  people: Person[];
   can_manage_channel?: boolean;
   moderation_revision?: number;
   contact?: { blocked: boolean; revision: number; can_exchange: boolean };
@@ -47,12 +48,13 @@ export interface FileItem {
   id: string;
   name: string;
 }
-export const reactionLabels = {
-  like: "D’accordo",
-  heart: "Cuore",
-  celebrate: "Festeggia",
-};
-export type ReactionCode = keyof typeof reactionLabels;
+/** Emoji on screen, name for assistive technology and tooltips. */
+export const reactions = {
+  like: ["👍", "D’accordo"],
+  heart: ["❤️", "Cuore"],
+  celebrate: ["🎉", "Festeggia"],
+} as const;
+export type ReactionCode = keyof typeof reactions;
 export interface Reaction {
   code: ReactionCode;
   count: number;
@@ -61,6 +63,7 @@ export interface Reaction {
 export interface Message {
   seq: number;
   author: string;
+  author_id: string;
   own: boolean;
   body: string;
   sent_at: string;

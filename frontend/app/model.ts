@@ -250,6 +250,8 @@ export interface Overview {
 }
 export interface Profile {
   account_id: string;
+  /** Revision of the photo, when there is one. */
+  photo?: number;
   language: "it" | "en";
   avatar_color: "violet" | "blue" | "teal" | "amber";
   event_reminders: boolean;

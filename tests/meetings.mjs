@@ -105,7 +105,9 @@ try {
   await room.getByRole("button", { name: "Avvia ed entra" }).click();
   await page.waitForTimeout(1500);
   if ((await host.call("GET", path)).state === "scheduled") {
-    await room.getByText("Il servizio audio e video non risponde").waitFor();
+    await room
+      .getByText("Il server delle chiamate è spento o non risponde")
+      .waitFor();
     await owner.query(
       "UPDATE meetings SET state='live',started_at=now() WHERE id=$1",
       [meeting],
@@ -173,6 +175,7 @@ try {
   await panel.getByRole("button", { name: "Nel verbale" }).waitFor();
   await check(page, "meetings-chat");
   await panel.getByRole("button", { name: "Persone" }).click();
+  await panel.locator(".roster .person").first().waitFor();
   await check(page, "meetings-people");
 
   // Someone without an account asks to enter from a personal link.

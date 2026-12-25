@@ -16,6 +16,7 @@ import {
   type Answer,
   type Meeting,
   type PermanentRoom,
+  type RoomPerson,
 } from "../room/meeting";
 import { Agenda, MinutesPanel } from "../room/minutes";
 import {
@@ -59,6 +60,10 @@ export function MeetingView({
   const live = phase === "live";
   const host = meeting?.host ?? false;
   const plain = meeting !== undefined && !meeting.e2ee;
+  const people = useResource<{ items: RoomPerson[] }>(
+    meeting && (meeting.host || admittedTo(meeting)) ? path + "/people" : null,
+    meeting?.revision ?? 0,
+  );
   const guests = useResource<Guests>(
     host && plain && (live || phase === "scheduled") ? path + "/guests" : null,
     pulse,
@@ -326,7 +331,11 @@ export function MeetingView({
         <div className="lobby-side">
           <section className="gathered">
             <h3>Persone</h3>
-            <PeopleList meeting={meeting} live={live} moderation={moderation} />
+            <PeopleList
+              workspace={workspace.id}
+              people={people.data?.items}
+              {...{ meeting, live, moderation, open }}
+            />
           </section>
           {guests.data && (
             <GuestList

@@ -1318,6 +1318,123 @@ a.week-project:focus-visible {
   background: var(--color);
   color: var(--on);
 }
+.face {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 750;
+  font-stretch: 108%;
+}
+.face img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.thread[aria-current] .face {
+  background: var(--paper);
+  color: var(--ink);
+}
+.message-author > .face {
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
+}
+.chat-head .face {
+  background: var(--paper);
+  color: var(--ink);
+}
+.steps .face + span > .quiet {
+  display: block;
+  font-size: 14px;
+}
+.steps .face {
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
+}
+.avatar {
+  padding: 0;
+}
+.avatar .face {
+  width: 100%;
+  height: 100%;
+}
+/* A person in a list, then a name inside a line of text. */
+.person,
+.gathered li > .person {
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 0;
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+.person > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.person > span:last-child > * {
+  display: block;
+}
+.person strong + span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.person:hover strong,
+.person-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.person-name {
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+}
+.message-author .person-name .face {
+  width: 28px;
+  height: 28px;
+  margin-right: 8px;
+  display: inline-grid;
+  vertical-align: middle;
+  font-size: 12px;
+}
+.sheet-body > .person-card,
+.library-main > .person-photo {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 18px;
+}
+.person-card .face,
+.person-photo .face {
+  width: 96px;
+  height: 96px;
+  font-size: 32px;
+}
+.person-card > div,
+.person-photo > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.person-about {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .thread-text {
   flex: 1;
 }
@@ -1446,6 +1563,20 @@ a.week-project:focus-visible {
 .message[data-own] {
   align-items: flex-end;
 }
+.message:not([data-own]) {
+  padding-left: 48px;
+}
+.message:not([data-own]) > .message-day {
+  margin-left: -48px;
+}
+.message-author {
+  position: relative;
+}
+.message-author > .face {
+  position: absolute;
+  top: 0;
+  left: -48px;
+}
 .message-day {
   align-self: center;
   padding: 6px 0 4px;
@@ -1459,6 +1590,7 @@ a.week-project:focus-visible {
   color: var(--muted);
 }
 .message-row {
+  position: relative;
   max-width: min(560px, 92%);
   display: flex;
   align-items: center;
@@ -1466,6 +1598,9 @@ a.week-project:focus-visible {
 }
 .message[data-own] .message-row {
   flex-direction: row-reverse;
+}
+.message-row .bubble {
+  max-width: 560px;
 }
 .bubble {
   padding: 11px 15px;
@@ -1514,38 +1649,58 @@ a.week-project:focus-visible {
   font-size: 14px;
   font-weight: 650;
 }
+.message-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
 .message-actions button:hover,
 .message-actions button[aria-pressed="true"] {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.emoji {
+  font-size: 17px;
+  line-height: 1;
 }
 .message-actions button:focus-visible {
   outline-color: var(--paper);
   outline-offset: -4px;
 }
-@media (hover: hover) {
+/* The actions keep their own place beside the bubble, so they never cover text. */
+@media (hover: hover) and (min-width: 821px) {
+  .message-row {
+    max-width: 100%;
+  }
   .message-actions {
-    position: absolute;
-    z-index: 1;
-    top: -10px;
-    right: 0;
+    flex: none;
     opacity: 0;
     pointer-events: none;
   }
-  .message[data-own] .message-actions {
-    right: auto;
-    left: 0;
+  .message-actions button {
+    min-width: 36px;
+    padding: 0 9px;
   }
-  /* The author line leaves room, and the previous message stays readable. */
-  .message[data-first] .message-actions {
-    top: 12px;
+  .message-actions button > span:not(.emoji) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .message:is(:hover, :focus-within) .message-actions {
     opacity: 1;
     pointer-events: auto;
   }
 }
-@media (hover: none) {
+@media (hover: none), (max-width: 820px) {
+  .message-row {
+    flex-wrap: wrap;
+  }
+  .message-row .bubble {
+    max-width: calc(100% - 48px);
+  }
   .message-more {
     display: block;
   }
@@ -1556,6 +1711,7 @@ a.week-project:focus-visible {
     flex-wrap: wrap;
   }
   .message-actions button {
+    min-width: 48px;
     min-height: 44px;
   }
 }
@@ -1604,6 +1760,9 @@ a.week-project:focus-visible {
   gap: 5px;
 }
 .reactions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   min-height: 32px;
   padding: 0 11px;
   border-radius: 16px;
@@ -1920,6 +2079,9 @@ legend {
   padding: 10px 0;
   border-top: 1px solid var(--line);
 }
+.roster li > .person {
+  padding: 0;
+}
 .roster li > :is(strong, span) {
   display: block;
   overflow-wrap: anywhere;
@@ -2031,8 +2193,10 @@ legend {
 .room-chat {
   gap: 16px;
 }
-.room-chat .bubble {
-  display: inline-block;
+.room-chat li:not(.quiet) {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
 }
 
 /* The room is dark in both themes, so video stands out. */
@@ -2178,10 +2342,21 @@ legend {
 .tile.shared video {
   object-fit: contain;
 }
-.tile > span {
+.tile > .face {
+  width: min(128px, 40%);
+  height: auto;
+  aspect-ratio: 1;
+  background: #151515;
+  color: #fff;
   font-size: 44px;
-  font-stretch: 112%;
-  font-weight: 700;
+}
+.stage-tiles[data-screen] .tile > .face {
+  font-size: 20px;
+}
+.tile figcaption > span {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
 }
 .tile figcaption {
   position: absolute;

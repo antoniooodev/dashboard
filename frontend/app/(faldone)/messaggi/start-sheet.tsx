@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Face } from "../person";
 import { FreshSignIn, Problem, Sheet } from "../sheet";
 import { useAction, useReceipt, useWorkspace } from "../workspace";
 import { chatRequest, useChat, type Person } from "./chat";
@@ -85,7 +86,13 @@ export function StartSheet({ started }: { started: (thread: string) => void }) {
                       )
                     }
                   />
-                  <span>{person.name}</span>
+                  <Face person={person} workspace={id} />
+                  <span>
+                    {person.name}{" "}
+                    {person.title && (
+                      <span className="quiet">{person.title}</span>
+                    )}
+                  </span>
                 </label>
               </li>
             );

@@ -4,13 +4,20 @@ import { useEffect, useRef, useState } from "react";
 import { Media, useMeetingMedia, type Tile } from "../../meeting-media";
 import { localEventDay, request } from "../../model";
 import { Icon } from "../icons";
+import { Face } from "../person";
 import { initials } from "../rail";
 import { Problem } from "../sheet";
 import { useWide } from "../shelf";
 import { timeLabel } from "../week";
 import { useAction, useResource } from "../workspace";
 import type { Call } from "./call";
-import { mediaErrors, meetingPhase, usePulse, type Meeting } from "./meeting";
+import {
+  mediaErrors,
+  meetingPhase,
+  usePulse,
+  type Meeting,
+  type RoomPerson,
+} from "./meeting";
 import { MinutesPanel } from "./minutes";
 import {
   GuestList,
@@ -146,6 +153,11 @@ function Room({
     e2ee ? null : path + "/messages",
     pulse,
   );
+  // Titles and photos change rarely: read them again when someone comes or goes.
+  const people = useResource<{ items: RoomPerson[] }>(
+    path + "/people",
+    tiles.length + (meeting.participants?.length ?? 0),
+  ).data?.items;
   const capture = useCapture(e2ee ? null : path, pulse);
   const refresh = () => {
     latest.retry();
@@ -347,7 +359,7 @@ function Room({
               moderation.problem ||
               ending.problem}
           </Problem>
-          <RoomTiles media={media} />
+          <RoomTiles media={media} {...{ people, workspace }} />
           {menu === "options" && <Options media={media} />}
           {menu === "leave" && (
             <div className="stage-menu" role="group" aria-label="Uscita">
@@ -455,14 +467,23 @@ function Room({
               />
             )}
             {panel === "chat" && !e2ee && (
-              <RoomChat path={path} room={chat.data} refresh={chat.retry} />
+              <RoomChat
+                path={path}
+                room={chat.data}
+                refresh={chat.retry}
+                {...{ workspace, people }}
+                open={work}
+              />
             )}
             {panel === "people" && (
               <div className="minutes-body">
                 <PeopleList
+                  workspace={workspace}
                   meeting={meeting}
                   live
                   moderation={moderation}
+                  people={people}
+                  open={work}
                   present={faces.map(({ name }) => name)}
                 />
                 {guests.data && (
@@ -530,7 +551,16 @@ function DeviceButton({
 }
 
 /** Shared screens above the people in the room. */
-export function RoomTiles({ media }: { media: RoomMedia }) {
+export function RoomTiles({
+  media,
+  people,
+  workspace,
+}: {
+  media: RoomMedia;
+  /** Guests join without a workspace, so they see initials only. */
+  people?: RoomPerson[];
+  workspace?: string;
+}) {
   const screens = media.tiles.filter((tile) => tile.screen);
   const faces = media.tiles.filter((tile) => !tile.screen);
   return (
@@ -555,6 +585,8 @@ export function RoomTiles({ media }: { media: RoomMedia }) {
               key={tile.id}
               tile={tile}
               mirrored={media.mirrorPreview && tile.local}
+              person={people?.find((person) => person.media === tile.id)}
+              workspace={workspace}
             />
           ))}
         </div>
@@ -607,7 +639,17 @@ export function MediaTools({
   );
 }
 
-function VideoTile({ tile, mirrored }: { tile: Tile; mirrored: boolean }) {
+function VideoTile({
+  tile,
+  mirrored,
+  person,
+  workspace,
+}: {
+  tile: Tile;
+  mirrored: boolean;
+  person?: RoomPerson;
+  workspace?: string;
+}) {
   return (
     <figure
       className={tile.screen ? "tile shared" : "tile"}
@@ -616,11 +658,15 @@ function VideoTile({ tile, mirrored }: { tile: Tile; mirrored: boolean }) {
       {tile.track ? (
         <Media track={tile.track} local={tile.local} mirrored={mirrored} />
       ) : (
-        <span aria-hidden="true">{initials(tile.name)}</span>
+        <Face
+          person={person ?? { name: tile.name }}
+          workspace={workspace ?? ""}
+        />
       )}
       <figcaption>
         {tile.label}
         {tile.silent && ", microfono spento"}
+        {person?.title && <span>{person.title}</span>}
       </figcaption>
     </figure>
   );

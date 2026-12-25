@@ -24,13 +24,20 @@ import {
   type ScreenContext,
   type WorkspaceContext,
 } from "../workspace";
+import { CardSection } from "./card";
 import { Inbox } from "./inbox";
 import { Personal } from "./personal";
 import { DeliveryChoices, NoticeChoices } from "./preferences";
 import { AccountActivity, Credentials, Devices } from "./security";
 
 const groups = [
-  ["Tu", [["personal", "Dati personali"]]],
+  [
+    "Tu",
+    [
+      ["personal", "Dati personali"],
+      ["card", "Il tuo profilo"],
+    ],
+  ],
   [
     "Avvisi",
     [
@@ -187,7 +194,10 @@ function ProfileScreen({
   const zone = profile.timezone;
   const available = groups.map(
     ([title, list]) =>
-      [title, list.filter(([id]) => id !== "delivery" || place)] as const,
+      [
+        title,
+        list.filter(([id]) => place || !["delivery", "card"].includes(id)),
+      ] as const,
   );
   const section: Section =
     available
@@ -312,6 +322,7 @@ function ProfileScreen({
                     </label>
                     {stale && <Stale retry={refresh} />}
                     {section === "personal" && <Personal />}
+                    {section === "card" && <CardSection />}
                     {section === "inbox" && (
                       <Inbox
                         workspace={place?.workspace}

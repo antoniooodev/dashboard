@@ -180,12 +180,30 @@ try {
 
   // Reactions, live messages and mentions.
   await request.hover();
+  // The actions sit beside the bubble, on its line and without covering it.
+  const beside = async (message, own) => {
+    await message.hover();
+    const [text, bar] = await Promise.all([
+      message.locator(".bubble").boundingBox(),
+      message.getByRole("group").boundingBox(),
+    ]);
+    const gap = own
+      ? text.x - (bar.x + bar.width)
+      : bar.x - (text.x + text.width);
+    assert.ok(gap >= 0 && gap < 16, "Gap beside the bubble: " + gap);
+    assert.ok(bar.y < text.y + text.height && text.y < bar.y + bar.height);
+  };
+  await beside(request, false);
+  await beside(mine, true);
+  await request.hover();
+  await check(page, "messages-actions");
   await request
     .getByRole("group")
     .getByRole("button", { name: "D’accordo" })
     .click();
   await request
     .getByRole("button", { name: "D’accordo 1", pressed: true })
+    .getByText("👍")
     .waitFor();
   // Confirming the sign-in above replaced the session: messages still arrive.
   await say(peer, room, "Grazie, ti scrivo quando ho finito.");
@@ -210,11 +228,34 @@ try {
   await sheet("Decisioni sul modulo").getByText("Una sola pagina").waitFor();
   await page.keyboard.press("Escape");
 
+  // The name of the author opens the card of the person.
+  const saved = await peer.call("PUT", "me/card", {
+    title: "Designer",
+    about: "Interfacce e prototipi.",
+    version: 0,
+  });
+  assert.equal(saved.title, "Designer");
+  await talk.getByRole("button", { name: peerName }).first().click();
+  const card = sheet(peerName);
+  await card.getByText("Interfacce e prototipi.").waitFor();
+  await card.getByRole("link", { name: "Portale clienti" }).waitFor();
+  await check(page, "messages-person");
+  await card.getByRole("button", { name: "Scrivi un messaggio" }).click();
+  await page.waitForURL(({ searchParams }) => {
+    const thread = searchParams.get("thread");
+    return Boolean(thread) && thread !== room && !searchParams.has("sheet");
+  });
+  await talk.getByRole("heading", { name: peerName }).waitFor();
+  await talk.getByText("Designer").waitFor();
+  await check(page, "messages-direct");
+  await list.getByRole("button", { name: /Portale clienti/ }).click();
+  await bubble("Perfetto @" + peerName).waitFor();
+
   // A new conversation starts from the list.
   await list.getByRole("button", { name: "Nuova conversazione" }).click();
   const start = sheet("Nuova conversazione");
   await start.getByLabel("Con chi").fill(peerName);
-  await start.getByLabel(peerName, { exact: true }).check();
+  await start.getByLabel(peerName + " Designer").check();
   await check(page, "messages-start");
   await start.getByRole("button", { name: "Apri la conversazione" }).click();
   await start.waitFor({ state: "detached" });

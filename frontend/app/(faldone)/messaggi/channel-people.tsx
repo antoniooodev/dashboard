@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Confirm } from "../amministrazione/parts";
+import { PersonRow } from "../person";
 import { FreshSignIn, Problem, SheetStatus } from "../sheet";
 import { useAction, useWorkspace } from "../workspace";
 import { chatRequest, useChat, type Person } from "./chat";
@@ -13,14 +14,17 @@ interface Roster {
 /** Lets the creator of a private channel decide who takes part. */
 export function ChannelPeople({
   thread,
+  people,
   revision,
   refresh,
 }: {
   thread: string;
+  /** The same people with their title and photo. */
+  people: Person[];
   revision: number;
   refresh: () => void;
 }) {
-  const { id: workspace } = useWorkspace();
+  const { id: workspace, open } = useWorkspace();
   const base = `workspaces/${workspace}`;
   const path = `${base}/threads/${thread}/channel-members`;
   const [changes, setChanges] = useState(0);
@@ -76,9 +80,10 @@ export function ChannelPeople({
         </li>
         {items.map((person) => (
           <li key={person.id}>
-            <div>
-              <strong>{person.name}</strong>
-            </div>
+            <PersonRow
+              person={people.find(({ id }) => id === person.id) ?? person}
+              {...{ workspace, open }}
+            />
             {removing === person.id ? (
               <Confirm
                 label={`Togliere ${person.name} dal canale?`}
@@ -133,9 +138,7 @@ export function ChannelPeople({
             <ul className="settings-list" aria-label="Persone trovate">
               {others.map((person) => (
                 <li key={person.id}>
-                  <div>
-                    <strong>{person.name}</strong>
-                  </div>
+                  <PersonRow {...{ person, workspace, open }} />
                   <button
                     type="button"
                     className="button"

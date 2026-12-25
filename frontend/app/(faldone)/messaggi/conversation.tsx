@@ -5,6 +5,8 @@ import { localEventDay } from "../../model";
 import { useDirectPresence } from "../../use-direct-presence";
 import { Confirm } from "../amministrazione/parts";
 import { Icon } from "../icons";
+import { Emoji } from "../emoji";
+import { Face, personSheet } from "../person";
 import { meetingScreen, ScreenLink } from "../screen-link";
 import { FreshSignIn, Problem, SheetStatus } from "../sheet";
 import { nearDayLabel, timeLabel } from "../week";
@@ -14,7 +16,7 @@ import {
   chatErrors,
   chatPrefix,
   chatRequest,
-  reactionLabels,
+  reactions,
   useChat,
   type Message,
   type MessagePage,
@@ -23,7 +25,7 @@ import {
 import { Composer } from "./composer";
 import { FileCard, LinkCard } from "./resources";
 
-const reactionCodes = Object.keys(reactionLabels) as ReactionCode[];
+const reactionCodes = Object.keys(reactions) as ReactionCode[];
 
 export function Conversation({
   thread: id,
@@ -45,6 +47,7 @@ export function Conversation({
 }) {
   const {
     id: workspace,
+    profile,
     projects,
     overview,
     today,
@@ -195,6 +198,10 @@ export function Conversation({
       </div>
     );
   const shared = thread.is_group || thread.project_id;
+  const people = new Map(thread.people.map((person) => [person.id, person]));
+  const peer = shared
+    ? undefined
+    : thread.people.find((person) => person.id !== profile.account_id);
   let day = "";
   let author = "";
   return (
@@ -208,14 +215,28 @@ export function Conversation({
         >
           <Icon name="back" size={16} />
         </button>
+        {peer && <Face person={peer} workspace={workspace} />}
         <div>
-          <h2>{thread.title}</h2>
+          <h2>
+            {peer ? (
+              <button
+                type="button"
+                className="person-name"
+                data-opens={personSheet(peer.id)}
+                onClick={() => open(personSheet(peer.id))}
+              >
+                {thread.title}
+              </button>
+            ) : (
+              thread.title
+            )}
+          </h2>
           <p>
             {shared
               ? thread.participants.join(", ")
               : presence.visible
                 ? "È qui adesso"
-                : "Messaggio diretto"}
+                : (peer?.title ?? "Messaggio diretto")}
           </p>
         </div>
         <div className="actions">
@@ -326,7 +347,28 @@ export function Conversation({
                   <p className="message-day">{nearDayLabel(sentDay, today)}</p>
                 )}
                 <p className={first ? "message-author" : "visually-hidden"}>
-                  <strong>{speaker}</strong>{" "}
+                  {first && !message.own && (
+                    <Face
+                      person={
+                        people.get(message.author_id) ?? {
+                          name: message.author,
+                        }
+                      }
+                      workspace={workspace}
+                    />
+                  )}
+                  {first && !message.own && people.has(message.author_id) ? (
+                    <button
+                      type="button"
+                      className="person-name"
+                      data-opens={personSheet(message.author_id)}
+                      onClick={() => open(personSheet(message.author_id))}
+                    >
+                      {speaker}
+                    </button>
+                  ) : (
+                    <strong>{speaker}</strong>
+                  )}{" "}
                   <time dateTime={message.sent_at}>
                     {timeLabel(message.sent_at, zone)}
                   </time>
@@ -351,56 +393,62 @@ export function Conversation({
                       <span aria-hidden="true">⋯</span>
                     </button>
                   )}
-                </div>
-                {actions && (
-                  <div
-                    className="message-actions"
-                    role="group"
-                    aria-label={"Azioni sul messaggio di " + speaker}
-                  >
-                    {overview.modules.tasks && overview.projects.length > 0 && (
-                      <button
-                        type="button"
-                        data-opens={"from:" + message.seq}
-                        onClick={() => open("from:" + message.seq)}
-                      >
-                        Crea attività
-                      </button>
-                    )}
-                    {canExchange &&
-                      reactionCodes.map((code) => (
+                  {actions && (
+                    <div
+                      className="message-actions"
+                      role="group"
+                      aria-label={"Azioni sul messaggio di " + speaker}
+                    >
+                      {overview.modules.tasks &&
+                        overview.projects.length > 0 && (
+                          <button
+                            type="button"
+                            title="Crea attività"
+                            data-opens={"from:" + message.seq}
+                            onClick={() => open("from:" + message.seq)}
+                          >
+                            <Icon name="task" />
+                            <span>Crea attività</span>
+                          </button>
+                        )}
+                      {canExchange &&
+                        reactionCodes.map((code) => (
+                          <button
+                            key={code}
+                            type="button"
+                            title={reactions[code][1]}
+                            disabled={busy}
+                            aria-pressed={
+                              message.reactions?.some(
+                                (reaction) =>
+                                  reaction.code === code && reaction.mine,
+                              ) ?? false
+                            }
+                            onClick={() => {
+                              setChosen(null);
+                              void react(message, code);
+                            }}
+                          >
+                            <Emoji reaction={reactions[code]} />
+                          </button>
+                        ))}
+                      {thread.can_manage_channel && (
                         <button
-                          key={code}
                           type="button"
-                          disabled={busy}
-                          aria-pressed={
-                            message.reactions?.some(
-                              (reaction) =>
-                                reaction.code === code && reaction.mine,
-                            ) ?? false
-                          }
+                          title="Rimuovi"
                           onClick={() => {
                             setChosen(null);
-                            void react(message, code);
+                            removal.clear();
+                            setRemoving(message.seq);
                           }}
                         >
-                          {reactionLabels[code]}
+                          <Icon name="remove" />
+                          <span>Rimuovi</span>
                         </button>
-                      ))}
-                    {thread.can_manage_channel && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setChosen(null);
-                          removal.clear();
-                          setRemoving(message.seq);
-                        }}
-                      >
-                        Rimuovi
-                      </button>
-                    )}
-                  </div>
-                )}
+                      )}
+                    </div>
+                  )}
+                </div>
                 {removing === message.seq && !message.removed && (
                   <div className="message-removal">
                     <Confirm
@@ -441,11 +489,13 @@ export function Conversation({
                       <button
                         key={reaction.code}
                         type="button"
+                        title={reactions[reaction.code][1]}
                         aria-pressed={reaction.mine}
                         disabled={busy || !canExchange}
                         onClick={() => void react(message, reaction.code)}
                       >
-                        {reactionLabels[reaction.code]} {reaction.count}
+                        <Emoji reaction={reactions[reaction.code]} />{" "}
+                        {reaction.count}
                       </button>
                     ))}
                   </div>

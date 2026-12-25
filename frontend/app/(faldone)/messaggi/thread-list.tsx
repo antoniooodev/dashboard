@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Face } from "../person";
 import { initials } from "../rail";
 import { Problem } from "../sheet";
 import { useAction, useWorkspace } from "../workspace";
@@ -98,13 +99,17 @@ export function ThreadList({
               aria-current={thread.id === selected ? "true" : undefined}
               onClick={() => choose(thread.id)}
             >
-              <span
-                className="thread-mark"
-                data-project={thread.project_id ? true : undefined}
-                aria-hidden="true"
-              >
-                {initials(thread.title)}
-              </span>
+              {thread.person ? (
+                <Face person={thread.person} workspace={id} />
+              ) : (
+                <span
+                  className="thread-mark"
+                  data-project={thread.project_id ? true : undefined}
+                  aria-hidden="true"
+                >
+                  {initials(thread.title)}
+                </span>
+              )}
               <span className="thread-text">
                 <strong>{thread.title}</strong>
                 <span>{preview(thread)}</span>

@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import { localEventDay } from "../../model";
+import type { PersonSummary } from "../person";
 import { nearDayLabel, sentence, timeLabel } from "../week";
 
-export interface Person {
-  id: string;
-  name: string;
+export type Person = PersonSummary;
+/** Someone the reader can see in the room. */
+export interface RoomPerson extends PersonSummary {
+  host: boolean;
+  /** Participant of the media service, while connected. */
+  media?: string;
 }
 export type Access = "invited" | "waiting" | "admitted" | "removed";
 export type Answer = "accepted" | "tentative" | "declined";
@@ -84,5 +88,5 @@ export function usePulse(milliseconds: number, active = true) {
 export const mediaErrors = {
   400: "Controlla orari, progetto e invitati.",
   409: "La riunione è cambiata nel frattempo. Ho ricaricato i dati: controlla e riprova.",
-  503: "Il servizio audio e video non risponde. Riprova tra poco.",
+  503: "Il server delle chiamate è spento o non risponde, quindi la sala non si apre. Riprova tra poco o avvisa chi gestisce Forma.",
 };

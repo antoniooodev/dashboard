@@ -23,6 +23,8 @@ const shapes = {
   ],
   screen: ["0 0 24 20", "M1.500 1.500h21v13h-21zM7 18.500h10"],
   options: ["0 0 20 16", "M0 4h11M17 4h3M0 12h3M9 12h11M14 1v6M6 9v6"],
+  task: ["0 0 18 18", "M1.500 1.500h15v15h-15zM5 9l3 3 5-6"],
+  remove: ["0 0 18 20", "M1 4.500h16M6 4V1.500h6V4M3 4.500l1 14h10l1-14"],
 } as const;
 
 export function Icon({

@@ -230,9 +230,53 @@ try {
   await said("Notifiche disattivate in questo browser.");
   await button(profile, "Attiva le notifiche del browser").waitFor();
 
+  // The card that colleagues read, with a photo cropped in the browser.
+  await section("Il tuo profilo");
+  await profile.getByLabel("Di che cosa ti occupi").fill("Responsabile");
+  const picture = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 900;
+    canvas.height = 600;
+    const paint = canvas.getContext("2d");
+    const fade = paint.createLinearGradient(0, 0, 900, 600);
+    fade.addColorStop(0, "#2350f0");
+    fade.addColorStop(1, "#ff7a2f");
+    paint.fillStyle = fade;
+    paint.fillRect(0, 0, 900, 600);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await profile.getByLabel("Foto del profilo").setInputFiles({
+    name: "ritratto.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(picture, "base64"),
+  });
+  await said("Foto aggiornata.");
+  // The new photo must not discard the text being typed.
+  assert.equal(
+    await profile.getByLabel("Di che cosa ti occupi").inputValue(),
+    "Responsabile",
+  );
+  await profile.getByLabel("Qualcosa su di te").fill("Scrivimi al mattino.");
+  await button(profile, "Salva il profilo").click();
+  await said("Salvato.");
+  const mine = await lead.call("GET", "me/card");
+  assert.deepEqual(
+    [mine.title, mine.about, mine.photo],
+    ["Responsabile", "Scrivimi al mattino.", 1],
+  );
+  await check(page, "profile-card");
+  await button(profile, "Togli la foto").click();
+  await said("Foto tolta.");
+
   // Credentials belong to the provider, which comes back to this section.
   await section("Accesso");
-  await profile.getByText("non si cambiano da qui").waitFor();
+  // Without a provider the screen names every way to sign in and says why.
+  await profile.getByText("Questa è una copia di prova").waitFor();
+  await profile
+    .getByRole("listitem")
+    .filter({ hasText: "Passkey" })
+    .getByText("Non attiva qui")
+    .waitFor();
   await page.route("**/api/v1/me/security", async (route) => {
     const response = await route.fetch();
     await route.fulfill({
