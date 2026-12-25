@@ -189,6 +189,56 @@ try {
   await page.getByText("La riunione è finita.").waitFor();
   assert.equal(await page.locator("audio").count(), 0);
 
+  // Someone without an account enters from a personal link.
+  await owner.query(
+    "INSERT INTO workspace_meeting_guest_access VALUES($1) ON CONFLICT DO NOTHING",
+    [workspace],
+  );
+  const open = await schedule("Chiamata con ospite", false);
+  await page.goto(`${origin}/riunioni?w=${workspace}&meeting=${open.id}`);
+  await page.getByRole("button", { name: "Video spento" }).click();
+  await page.getByRole("button", { name: "Avvia ed entra" }).click();
+  await showsVideo(tile(page, "(tu)"));
+  const { path } = await host.call(
+    "POST",
+    `${base}/meetings/${open.id}/guests`,
+    {
+      label: "Giorgia Neri",
+      minutes: 60,
+    },
+  );
+  const outside = await call.newContext({
+    viewport: { width: 1440, height: 900 },
+    permissions: ["microphone", "camera"],
+  });
+  outside.setDefaultTimeout(10_000);
+  const visitor = await watch(outside);
+  await visitor.goto(origin + path);
+  await page.getByRole("button", { name: "Fai entrare Giorgia Neri" }).click();
+  await visitor.getByRole("button", { name: "Microfono spento" }).click();
+  await visitor.getByRole("button", { name: "Video spento" }).click();
+  await visitor.getByRole("button", { name: "Entra nella sala" }).click();
+  await showsVideo(tile(visitor, hostName));
+  await showsVideo(tile(page, "Giorgia Neri"));
+  await hearsSound(page);
+  await check(visitor, "call-guest");
+  await visitor.setViewportSize({ width: 390, height: 844 });
+  await check(visitor, "call-guest-phone");
+  // The guest leaves, comes back and stays until the meeting ends.
+  await visitor.getByRole("button", { name: "Esci dalla sala" }).click();
+  await visitor
+    .getByRole("heading", { name: "Hai lasciato la sala" })
+    .waitFor();
+  await tile(page, "Giorgia Neri").waitFor({ state: "detached" });
+  await visitor.getByRole("button", { name: "Torna alla porta" }).click();
+  await visitor.getByRole("button", { name: "Entra nella sala" }).click();
+  await showsVideo(tile(visitor, hostName));
+  await page.getByRole("button", { name: "Esci", exact: true }).click();
+  await page.getByRole("button", { name: "Termina per tutti" }).click();
+  await stageOf(visitor).getByRole("button", { name: "Riprova" }).click();
+  await visitor.getByText(/L’invito è scaduto/).waitFor();
+  await outside.close();
+
   // An encrypted call works only with the same key.
   await visit(await schedule("Chiamata cifrata", true));
   await page.getByRole("button", { name: "Video spento" }).click();
@@ -214,7 +264,7 @@ try {
       // their chat, minutes and connection. LiveKit first tries a newer
       // signaling address, and logs lost connections with the room name.
       (problem) =>
-        !/\/(?:recording|messages|minutes)$|\/media\/rtc\b|\{room: forma-/.test(
+        !/\/(?:recording|messages|minutes|meeting-guest)$|\/media\/rtc\b|\{room: forma-/.test(
           problem,
         ),
     ),

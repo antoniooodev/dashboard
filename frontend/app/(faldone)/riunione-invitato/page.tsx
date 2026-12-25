@@ -1,0 +1,179 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { RoomGrant } from "../../meeting-media";
+import { ApiError, request } from "../../model";
+import { Icon } from "../icons";
+import { useLinkSecret } from "../link-secret";
+
+const GuestRoom = dynamic(
+  () => import("../room/guest-room").then((module) => module.GuestRoom),
+  { ssr: false },
+);
+
+const invitation = /^[0-9a-f]{64}$/;
+type Access = RoomGrant | { status: "waiting" };
+type Step =
+  "checking" | "waiting" | "ready" | "left" | "unknown" | "gone" | "offline";
+
+const refused = (reason: unknown) =>
+  reason instanceof ApiError && reason.status >= 400 && reason.status < 500;
+/** Without the cookie of a used link the service answers 403. */
+const failure = (reason: unknown): Step =>
+  !refused(reason)
+    ? "offline"
+    : (reason as ApiError).status === 403
+      ? "unknown"
+      : "gone";
+
+/** The door of a meeting for someone without an account. */
+export default function GuestMeetingPage() {
+  const secret = useLinkSecret(invitation);
+  const [step, setStep] = useState<Step>("checking");
+  const [attempt, setAttempt] = useState(0);
+  const [grant, setGrant] = useState<RoomGrant | null>(null);
+  const [start, setStart] = useState({ microphone: false, camera: false });
+  const [busy, setBusy] = useState(false);
+  // The link works once. After that a cookie recognizes the guest.
+  const redemption = useRef<{ secret: string; done: Promise<void> }>(null);
+
+  useEffect(() => {
+    if (secret === undefined) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function check(asked: boolean) {
+      let next: Step;
+      try {
+        const access = await request<Access>("meeting-guest");
+        next = access.status === "admitted" ? "ready" : "waiting";
+      } catch (reason) {
+        // A short interruption must not end the wait.
+        next = asked && !refused(reason) ? "waiting" : failure(reason);
+      }
+      if (disposed) return;
+      setStep(next);
+      if (next === "waiting") timer = setTimeout(() => void check(true), 2500);
+    }
+    void (async () => {
+      if (secret) {
+        if (redemption.current?.secret !== secret)
+          redemption.current = {
+            secret,
+            done: request<void>("meeting-guest/redeem", {
+              method: "POST",
+              body: JSON.stringify({ token: secret }),
+            }),
+          };
+        try {
+          await redemption.current.done;
+        } catch (reason) {
+          if (!refused(reason)) redemption.current = null;
+          if (!disposed) setStep(refused(reason) ? "gone" : "offline");
+          return;
+        }
+      }
+      if (!disposed) await check(false);
+    })();
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [secret, attempt]);
+
+  const again = () => {
+    setStep("checking");
+    setAttempt((count) => count + 1);
+  };
+  /** Every entrance needs a new, short-lived grant. */
+  const enter = useCallback(async () => {
+    setBusy(true);
+    try {
+      const access = await request<Access>("meeting-guest");
+      if (access.status === "admitted") setGrant(access);
+      else {
+        setGrant(null);
+        setStep("checking");
+        setAttempt((count) => count + 1);
+      }
+    } catch (reason) {
+      setStep(failure(reason));
+      if (refused(reason)) setGrant(null);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  if (grant)
+    return (
+      <GuestRoom
+        key={grant.token}
+        {...{ grant, start, busy }}
+        reconnect={() => void enter()}
+        leave={() => {
+          setGrant(null);
+          setStep("left");
+        }}
+      />
+    );
+  return (
+    <main className="notice-page">
+      <h1>
+        {step === "left" ? "Hai lasciato la sala" : "Ti aspettano in riunione"}
+      </h1>
+      {step === "checking" && <p role="status">Controllo l’invito…</p>}
+      {step === "waiting" && (
+        <p role="status" className="lobby-wait">
+          Chi organizza sa che ci sei. Entri appena ti apre.
+        </p>
+      )}
+      {step === "ready" && (
+        <>
+          <p role="status">La sala è aperta per te.</p>
+          <div className="actions">
+            <button
+              type="button"
+              className="button primary large"
+              disabled={busy}
+              onClick={() => void enter()}
+            >
+              Entra nella sala
+            </button>
+            {(["microphone", "camera"] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                className="button toggle"
+                aria-pressed={start[kind]}
+                onClick={() => setStart({ ...start, [kind]: !start[kind] })}
+              >
+                <Icon name={start[kind] ? kind : `${kind}Off`} size={18} />
+                {kind === "microphone" ? "Microfono" : "Video"}
+                {start[kind] ? " acceso" : " spento"}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {step === "unknown" && (
+        <p role="alert">
+          Apri il link completo che hai ricevuto da chi organizza.
+        </p>
+      )}
+      {step === "gone" && (
+        <p role="alert">
+          L’invito è scaduto o non è più disponibile. Chiedine un altro a chi
+          organizza.
+        </p>
+      )}
+      {step === "offline" && (
+        <p role="alert">Non riesco a raggiungere la sala.</p>
+      )}
+      {(step === "offline" || step === "left") && (
+        <button type="button" className="button" onClick={again}>
+          {step === "left" ? "Torna alla porta" : "Riprova"}
+        </button>
+      )}
+    </main>
+  );
+}

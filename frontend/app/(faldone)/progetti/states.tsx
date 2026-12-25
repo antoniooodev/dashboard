@@ -26,14 +26,14 @@ export function States({ tasks }: { tasks: ProjectTask[] }) {
         ([name, items, look]) =>
           // An empty column of late tasks is good news and needs no room.
           (look !== "late" || items.length > 0) && (
-            <section key={name}>
+            <section key={name} aria-label={name}>
               <h2>
                 {name}{" "}
                 <span>{look === "done" ? done.length : items.length}</span>
               </h2>
               <ul>
                 {items.map((task) => (
-                  <li key={task.id}>
+                  <li key={task.id} data-color={task.color}>
                     <button
                       type="button"
                       className="state-card"
@@ -46,6 +46,7 @@ export function States({ tasks }: { tasks: ProjectTask[] }) {
                         {sentence(shortDayLabel(task.due))}
                         {look === "late" && `, ${statusLabels[task.status]}`}
                         {task.assignee && `, ${task.assignee}`}
+                        {task.place && `, ${task.place}`}
                       </span>
                     </button>
                   </li>

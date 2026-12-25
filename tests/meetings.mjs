@@ -188,9 +188,7 @@ try {
   await check(page, "meetings-guest");
   await stage.getByRole("button", { name: "Fai entrare Giorgia Neri" }).click();
   await visit.getByRole("button", { name: "Entra nella sala" }).click();
-  await visit
-    .getByRole("button", { name: /Torna ai dettagli|Esci dalla sala/ })
-    .waitFor();
+  await visit.getByRole("button", { name: "Esci dalla sala" }).waitFor();
   await panel.getByRole("button", { name: /Revoca l’invito/ }).click();
   await panel.getByText("Invito revocato").waitFor();
   await visitor.close();

@@ -214,12 +214,14 @@ export function NewTaskSheet({
   title = "",
   project: picked,
   day,
+  priority = "Media",
   detailed = false,
   created,
 }: {
   title?: string;
   project?: string;
   day?: string;
+  priority?: string;
   detailed?: boolean;
   created: (sheet: string) => void;
 }) {
@@ -234,7 +236,7 @@ export function NewTaskSheet({
     project: picked && projects.has(picked) ? picked : (choices[0]?.id ?? ""),
     due: day ?? addDays(today, 1),
     starts: "",
-    priority: "Media",
+    priority,
     description: "",
     tags: "",
     steps: [],

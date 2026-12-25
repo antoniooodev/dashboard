@@ -32,6 +32,9 @@ export interface ProjectTask {
   assignee: string | null;
   own: boolean;
   status: TaskStatus;
+  /** Set where tasks of several projects share one view. */
+  color?: string;
+  place?: string;
 }
 
 function period({ starts_on: from, ends_on: to }: ProjectDetails) {

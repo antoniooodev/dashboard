@@ -18,6 +18,7 @@ export function initials(name: string) {
 
 const screens = {
   Settimana: "/settimana",
+  Attività: "/attivita",
   Progetti: "/progetti",
   Agenda: "/agenda",
   Documenti: "/documenti",
@@ -42,6 +43,7 @@ interface RailProps {
 function areaLinks(workspace: string, { modules }: Overview) {
   return [
     ["Settimana", screens.Settimana + "?w=" + workspace, true],
+    ["Attività", screens.Attività + "?w=" + workspace, modules.tasks],
     ["Progetti", screens.Progetti + "?w=" + workspace, modules.projects],
     [
       "Agenda",

@@ -99,7 +99,7 @@ export function Schedule({ tasks }: { tasks: ProjectTask[] }) {
           const isLate = late(task, today);
           const state = isLate ? "In ritardo" : statusLabels[task.status];
           return (
-            <li key={task.id}>
+            <li key={task.id} data-color={task.color}>
               <button
                 type="button"
                 className="plan-row"
@@ -114,6 +114,7 @@ export function Schedule({ tasks }: { tasks: ProjectTask[] }) {
                   {state}, {from !== task.due && `dal ${fullDayLabel(from)} `}
                   {from !== task.due ? "al " : ""}
                   {fullDayLabel(task.due)}
+                  {task.place && `, ${task.place}`}
                 </span>
                 <span className="plan-track" aria-hidden="true">
                   <span

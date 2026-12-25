@@ -133,7 +133,7 @@ function Room({
   const { workspace, project, zone, tasks, grant, start } = call;
   const path = `workspaces/${workspace}/meetings/${call.meeting.id}`;
   const media = useMeetingMedia({ grant, roomKey, start });
-  const { phase, tiles, controls } = media;
+  const { phase, tiles } = media;
   const pulse = usePulse(2500);
   const latest = useResource<Meeting>(path, pulse);
   const meeting = latest.data ?? call.meeting;
@@ -259,7 +259,6 @@ function Room({
       </>
     );
 
-  const screens = tiles.filter((tile) => tile.screen);
   const faces = tiles.filter((tile) => !tile.screen);
   return (
     <>
@@ -348,35 +347,7 @@ function Room({
               moderation.problem ||
               ending.problem}
           </Problem>
-          <div
-            className="stage-tiles"
-            data-screen={screens.length > 0 || undefined}
-          >
-            {screens.map((tile) => (
-              <VideoTile key={tile.id} tile={tile} mirrored={false} />
-            ))}
-            <div
-              className="faces"
-              style={
-                {
-                  "--across": Math.ceil(Math.sqrt(faces.length || 1)),
-                } as React.CSSProperties
-              }
-            >
-              {faces.map((tile) => (
-                <VideoTile
-                  key={tile.id}
-                  tile={tile}
-                  mirrored={media.mirrorPreview && tile.local}
-                />
-              ))}
-            </div>
-          </div>
-          {!media.audioReady && phase === "connected" && (
-            <button type="button" className="button" onClick={media.startAudio}>
-              Attiva l’audio della sala
-            </button>
-          )}
+          <RoomTiles media={media} />
           {menu === "options" && <Options media={media} />}
           {menu === "leave" && (
             <div className="stage-menu" role="group" aria-label="Uscita">
@@ -410,29 +381,13 @@ function Room({
             </div>
           )}
           <footer className="stage-tools">
-            <DeviceButton kind="microphone" media={media} />
-            <DeviceButton kind="camera" media={media} />
-            <button
-              type="button"
-              className="tool"
-              disabled={phase !== "connected" || media.changingMedia}
-              aria-pressed={controls.screen}
-              aria-label="Condividi lo schermo"
-              onClick={() => void media.toggle("screen")}
-            >
-              <Icon name="screen" size={22} />
-              <span>Schermo</span>
-            </button>
-            <button
-              type="button"
-              className="tool"
-              aria-expanded={menu === "options"}
-              aria-label="Opzioni audio e video"
-              onClick={() => setMenu(menu === "options" ? null : "options")}
-            >
-              <Icon name="options" size={20} />
-              <span>Opzioni</span>
-            </button>
+            <MediaTools
+              media={media}
+              options={menu === "options"}
+              toggleOptions={() =>
+                setMenu(menu === "options" ? null : "options")
+              }
+            />
             <button
               type="button"
               className="tool"
@@ -532,7 +487,7 @@ function Room({
 }
 
 /** Time since this person entered. */
-function Elapsed({ since }: { since: number }) {
+export function Elapsed({ since }: { since: number }) {
   usePulse(1000);
   const seconds = Math.floor((Date.now() - since) / 1000);
   return (
@@ -574,6 +529,84 @@ function DeviceButton({
   );
 }
 
+/** Shared screens above the people in the room. */
+export function RoomTiles({ media }: { media: RoomMedia }) {
+  const screens = media.tiles.filter((tile) => tile.screen);
+  const faces = media.tiles.filter((tile) => !tile.screen);
+  return (
+    <>
+      <div
+        className="stage-tiles"
+        data-screen={screens.length > 0 || undefined}
+      >
+        {screens.map((tile) => (
+          <VideoTile key={tile.id} tile={tile} mirrored={false} />
+        ))}
+        <div
+          className="faces"
+          style={
+            {
+              "--across": Math.ceil(Math.sqrt(faces.length || 1)),
+            } as React.CSSProperties
+          }
+        >
+          {faces.map((tile) => (
+            <VideoTile
+              key={tile.id}
+              tile={tile}
+              mirrored={media.mirrorPreview && tile.local}
+            />
+          ))}
+        </div>
+      </div>
+      {!media.audioReady && media.phase === "connected" && (
+        <button type="button" className="button" onClick={media.startAudio}>
+          Attiva l’audio della sala
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Devices, screen sharing and their options. */
+export function MediaTools({
+  media,
+  options,
+  toggleOptions,
+}: {
+  media: RoomMedia;
+  options: boolean;
+  toggleOptions: () => void;
+}) {
+  return (
+    <>
+      <DeviceButton kind="microphone" media={media} />
+      <DeviceButton kind="camera" media={media} />
+      <button
+        type="button"
+        className="tool"
+        disabled={media.phase !== "connected" || media.changingMedia}
+        aria-pressed={media.controls.screen}
+        aria-label="Condividi lo schermo"
+        onClick={() => void media.toggle("screen")}
+      >
+        <Icon name="screen" size={22} />
+        <span>Schermo</span>
+      </button>
+      <button
+        type="button"
+        className="tool"
+        aria-expanded={options}
+        aria-label="Opzioni audio e video"
+        onClick={toggleOptions}
+      >
+        <Icon name="options" size={20} />
+        <span>Opzioni</span>
+      </button>
+    </>
+  );
+}
+
 function VideoTile({ tile, mirrored }: { tile: Tile; mirrored: boolean }) {
   return (
     <figure
@@ -593,7 +626,7 @@ function VideoTile({ tile, mirrored }: { tile: Tile; mirrored: boolean }) {
   );
 }
 
-function Options({ media }: { media: RoomMedia }) {
+export function Options({ media }: { media: RoomMedia }) {
   const { controls, devices } = media;
   return (
     <div className="stage-menu" role="group" aria-label="Opzioni audio e video">

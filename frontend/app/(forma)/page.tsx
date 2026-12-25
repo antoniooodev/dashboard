@@ -601,7 +601,7 @@ export default function Dashboard() {
         sessionStorage.removeItem("faldone-return");
         if (
           returning &&
-          /^\/(?:settimana|progetti|agenda|documenti|spese|messaggi|riunioni|cerca|amministrazione|piattaforma|profilo)(?:\?|$)/.test(
+          /^\/(?:settimana|attivita|progetti|agenda|documenti|spese|messaggi|riunioni|cerca|amministrazione|piattaforma|profilo|accessi-ospite)(?:\?|$)/.test(
             returning,
           )
         ) {
