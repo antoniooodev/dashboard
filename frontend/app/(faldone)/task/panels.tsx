@@ -34,6 +34,7 @@ export function TaskPanels({
   status,
   busy,
   move,
+  onShared,
 }: {
   task: TaskDetails;
   path: string;
@@ -42,6 +43,8 @@ export function TaskPanels({
   status?: TaskStatus;
   busy: boolean;
   move: (status: TaskStatus) => void;
+  /** Receives the version that sharing gave to the task. */
+  onShared: (version: number) => void;
 }) {
   const { overview } = useWorkspace();
   const own = status !== undefined;
@@ -97,6 +100,7 @@ export function TaskPanels({
                 status={status}
                 busy={busy}
                 move={move}
+                onShared={onShared}
               />
             )}
             <TaskHistory path={path} />
@@ -132,12 +136,15 @@ function Actions({
   status,
   busy,
   move,
+  onShared,
 }: {
   task: TaskDetails;
   path: string;
   status: TaskStatus;
   busy: boolean;
   move: (status: TaskStatus) => void;
+  /** Receives the version that sharing gave to the task. */
+  onShared: (version: number) => void;
 }) {
   const { overview, projects, refresh } = useWorkspace();
   const sharing = useAction(refresh);
@@ -183,12 +190,14 @@ function Actions({
           action="Condividi"
           busy={sharing.busy}
           confirm={() =>
-            void sharing.run(() =>
-              request(path + "/share", {
-                method: "PUT",
-                body: JSON.stringify({ version: task.version }),
-              }),
-            )
+            void sharing
+              .run(() =>
+                request<{ version: number }>(path + "/share", {
+                  method: "PUT",
+                  body: JSON.stringify({ version: task.version }),
+                }),
+              )
+              .then((result) => result && onShared(result.value.version))
           }
           cancel={() => {
             sharing.clear();
