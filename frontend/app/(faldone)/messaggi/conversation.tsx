@@ -3,9 +3,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { localEventDay } from "../../model";
 import { useDirectPresence } from "../../use-direct-presence";
+import { Confirm } from "../amministrazione/parts";
 import { Icon } from "../icons";
 import { meetingScreen, ScreenLink } from "../screen-link";
-import { Problem, SheetStatus } from "../sheet";
+import { FreshSignIn, Problem, SheetStatus } from "../sheet";
 import { nearDayLabel, timeLabel } from "../week";
 import { signIn, useAction, useWorkspace } from "../workspace";
 import {
@@ -67,6 +68,8 @@ export function Conversation({
   const [following, setFollowing] = useState(true);
   const { run, busy, problem } = useAction(refresh);
   const paging = useAction(() => {});
+  const [removing, setRemoving] = useState<number | null>(null);
+  const removal = useAction(refresh);
   const timeline = useRef<HTMLDivElement>(null);
   const acknowledged = useRef(0);
 
@@ -156,6 +159,14 @@ export function Conversation({
     requestAnimationFrame(() => {
       node.scrollTop = node.scrollHeight - fromEnd;
     });
+  }
+  async function remove(seq: number) {
+    const removed = await removal.run(() =>
+      chatRequest(`${path}/messages/${seq}/moderation`, { method: "PUT" }),
+    );
+    if (!removed) return;
+    setRemoving(null);
+    timeline.current?.focus({ preventScroll: true });
   }
   const react = (message: Message, code: ReactionCode) =>
     run(
@@ -375,6 +386,40 @@ export function Conversation({
                           {reactionLabels[code]}
                         </button>
                       ))}
+                    {thread.can_manage_channel && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChosen(null);
+                          removal.clear();
+                          setRemoving(message.seq);
+                        }}
+                      >
+                        Rimuovi
+                      </button>
+                    )}
+                  </div>
+                )}
+                {removing === message.seq && !message.removed && (
+                  <div className="message-removal">
+                    <Confirm
+                      label={"Rimuovere il messaggio di " + speaker + "?"}
+                      effect="Il testo sparisce per tutti da canale, ricerca e avvisi. Resta scritto che un messaggio è stato rimosso."
+                      action="Rimuovi per tutti"
+                      busy={removal.busy}
+                      confirm={() => void remove(message.seq)}
+                      cancel={() => {
+                        removal.clear();
+                        setRemoving(null);
+                      }}
+                    />
+                    {removal.fresh && (
+                      <FreshSignIn
+                        reason="Per rimuovere un messaggio serve un accesso recente con doppia verifica. Conferma, poi ripeti."
+                        confirmed={removal.clear}
+                      />
+                    )}
+                    <Problem>{removal.problem}</Problem>
                   </div>
                 )}
                 {message.links?.map((item) => (

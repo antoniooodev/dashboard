@@ -13,12 +13,8 @@ import {
 } from "../documenti/files";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { fullDayLabel } from "../week";
-import {
-  previousScreen,
-  useAction,
-  useResource,
-  useWorkspace,
-} from "../workspace";
+import { useAction, useResource, useWorkspace } from "../workspace";
+import { FileLinks } from "./file-links";
 import { FilePreview } from "./file-preview";
 
 function Versions({
@@ -261,14 +257,10 @@ export function FileSheet({
               />
             )}
             {folder.owned && folder.scope !== "personal" && (
-              <p>
-                <a
-                  className="link"
-                  href={previousScreen(workspace, { area: "file" })}
-                >
-                  Link per persone esterne
-                </a>
-              </p>
+              <FileLinks
+                path={path + "/external-links"}
+                revision={file.file_revision}
+              />
             )}
           </div>
         </>

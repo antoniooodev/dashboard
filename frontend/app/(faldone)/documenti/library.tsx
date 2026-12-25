@@ -9,6 +9,7 @@ import { useWorkspace } from "../workspace";
 import { DocumentList, NoteArchive } from "./document-list";
 import type { Directory, Folder } from "./files";
 import type { Address, Kind } from "./page";
+import { Space } from "./space";
 import { Trash } from "./trash";
 
 const kinds: [Kind, string][] = [
@@ -93,6 +94,9 @@ export function Library({
       [
         ...(notes ? [entry("archive", "Note archiviate")] : []),
         ...(storage ? [entry("trash", "Cestino dei file")] : []),
+        ...(directory.data?.canViewUsage || directory.data?.canManageQuota
+          ? [entry("space", "Spazio per i file")]
+          : []),
       ],
     ],
   ];
@@ -100,9 +104,14 @@ export function Library({
     .flatMap(([, places]) => places)
     .find(([value]) => value === place)?.[1];
   const missing =
-    !name && !(placeKind === "folder" && !directory.data && storage);
+    !name &&
+    !(
+      (placeKind === "folder" || place === "space") &&
+      !directory.data &&
+      storage
+    );
   const choose = (next: string) => go({ place: next });
-  const aside = place === "archive" || place === "trash";
+  const aside = ["archive", "trash", "space"].includes(place);
   const upload = "upload:" + (folder?.writable ? folder.id : "");
 
   async function pick(file: File) {
@@ -212,37 +221,39 @@ export function Library({
             )}
           </div>
         </header>
-        <div className="library-filters">
-          <label className="library-search">
-            <Icon name="search" size={16} />
-            <input
-              type="search"
-              aria-label="Cerca nei documenti"
-              placeholder={
-                place === "trash"
-                  ? "Cerca nel cestino"
-                  : "Cerca nei titoli e nel testo"
-              }
-              maxLength={160}
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-            />
-          </label>
-          {notes && storage && !aside && place !== "favorites" && !folder && (
-            <div className="choices" role="group" aria-label="Tipo">
-              {kinds.map(([value, label]) => (
-                <button
-                  key={label}
-                  type="button"
-                  aria-pressed={kind === value}
-                  onClick={() => go({ kind: value }, true)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {place !== "space" && (
+          <div className="library-filters">
+            <label className="library-search">
+              <Icon name="search" size={16} />
+              <input
+                type="search"
+                aria-label="Cerca nei documenti"
+                placeholder={
+                  place === "trash"
+                    ? "Cerca nel cestino"
+                    : "Cerca nei titoli e nel testo"
+                }
+                maxLength={160}
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+              />
+            </label>
+            {notes && storage && !aside && place !== "favorites" && !folder && (
+              <div className="choices" role="group" aria-label="Tipo">
+                {kinds.map(([value, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={kind === value}
+                    onClick={() => go({ kind: value }, true)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {stale && <Stale retry={refresh} />}
         <Problem>{refused || problem}</Problem>
         {directory.error !== undefined && (
@@ -262,6 +273,8 @@ export function Library({
           <NoteArchive query={query} />
         ) : place === "trash" ? (
           <Trash query={query} />
+        ) : place === "space" ? (
+          directory.data && <Space directory={directory.data} />
         ) : (
           <DocumentList
             filters={{

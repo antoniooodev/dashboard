@@ -236,6 +236,96 @@ try {
     .getByRole("button", { name: /Lancio di primavera/ })
     .waitFor({ state: "detached" });
 
+  // The creator of a private channel decides who takes part and what stays.
+  const third = await signIn();
+  await owner.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [workspace, third.id],
+  );
+  await owner.query("UPDATE identities SET name='Ugo Sintetico' WHERE id=$1", [
+    third.id,
+  ]);
+  const { id: channel } = await reader.chat("POST", base + "/threads", {
+    id: crypto.randomUUID(),
+    title: "Canale riservato",
+    members: [peer.id],
+    is_channel: true,
+  });
+  await say(peer, channel, "Password del cantiere: finta-123");
+  await say(reader, channel, "Meglio non scriverla qui");
+  await page.goto(`${origin}/messaggi?w=${workspace}&thread=${channel}`);
+  await bubble("finta-123").waitFor();
+  await owner.query(
+    "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE user_id=$1",
+    [reader.id],
+  );
+  const confirmAccess = async (area) => {
+    const button = area.getByRole("button", { name: "Conferma accesso" });
+    await button.click();
+    await button.waitFor({ state: "detached" });
+  };
+  await bubble("finta-123").hover();
+  await bubble("finta-123")
+    .getByRole("button", { name: "Rimuovi", exact: true })
+    .click();
+  const removal = talk.getByRole("group", {
+    name: "Rimuovere il messaggio di Elena Riva?",
+  });
+  await check(page, "messages-remove");
+  await removal.getByRole("button", { name: "Rimuovi per tutti" }).click();
+  await confirmAccess(talk);
+  await removal.getByRole("button", { name: "Rimuovi per tutti" }).click();
+  await bubble("Messaggio rimosso").waitFor();
+  assert.equal(await talk.getByText("finta-123").count(), 0);
+  await bubble("Meglio non scriverla").waitFor();
+
+  await talk.getByRole("button", { name: "Dettagli" }).click();
+  const closed = sheet("Canale riservato");
+  await closed.getByLabel("Aggiungi una persona").fill("Ugo");
+  await closed.getByRole("button", { name: "Aggiungi Ugo Sintetico" }).click();
+  await closed.getByText("Ugo Sintetico fa parte del canale.").waitFor();
+  const { thread: joined } = await third.chat(
+    "GET",
+    `${base}/threads/${channel}`,
+  );
+  assert.equal(joined.can_manage_channel, false);
+  await closed.getByRole("button", { name: "Togli Elena Riva" }).click();
+  await check(page, "messages-channel");
+  await closed.getByRole("button", { name: "Togli dal canale" }).click();
+  await closed.getByText("Elena Riva non fa più parte").waitFor();
+  const status = async (person, method, path, data) =>
+    (
+      await person.context.request.fetch(
+        `${origin}/api/chat/v1/${base}/threads/${channel}${path}`,
+        { method, data, headers: { Origin: origin } },
+      )
+    ).status();
+  assert.equal(await status(peer, "GET", ""), 404);
+  // Taking part does not allow managing, and another workspace sees nothing.
+  const stranger = await signIn();
+  for (const person of [third, stranger]) {
+    const refused = [
+      await status(person, "GET", "/channel-members"),
+      await status(person, "PUT", "/messages/2/moderation"),
+    ];
+    assert.ok(
+      refused.every((code) => code === 403 || code === 404),
+      String(refused),
+    );
+  }
+  const member = await watch(third.context);
+  await member.goto(
+    `${origin}/messaggi?w=${workspace}&thread=${channel}&sheet=about`,
+  );
+  await member.getByRole("button", { name: "Esci dal canale" }).waitFor();
+  assert.equal(await member.getByLabel("Aggiungi una persona").count(), 0);
+  assert.equal(await member.getByText("finta-123").count(), 0);
+  assert.equal(
+    await member.getByRole("button", { name: "Rimuovi", exact: true }).count(),
+    0,
+  );
+  await member.close();
+
   // A link can point to one message, and the dark theme stays readable.
   await page.goto(`${origin}/messaggi?w=${workspace}&thread=${room}&message=1`);
   await talk.getByText("Stai leggendo un punto della cronologia").waitFor();
@@ -288,9 +378,13 @@ try {
     .waitFor();
   assert.equal(await outside.getByText("Safari").count(), 0);
 
-  assert.deepEqual(problems, []);
+  // One old sign-in asks for a confirmation on purpose.
+  assert.deepEqual(
+    problems.filter((problem) => !/status of 428/.test(problem)),
+    [],
+  );
   console.log(
-    "PASS conversations, linked work, tasks from messages, reactions, live updates, mentions, blocking, leaving, message links, phone layout and accessibility.",
+    "PASS conversations, linked work, tasks from messages, reactions, live updates, mentions, blocking, leaving, channel people, removed messages, message links, phone layout and accessibility.",
   );
 } finally {
   await finish();

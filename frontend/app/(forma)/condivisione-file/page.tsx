@@ -13,7 +13,10 @@ function filename(disposition: string) {
       return "file";
     }
   }
-  return /filename="([^"]+)"/i.exec(disposition)?.[1] ?? "file";
+  // Simple names arrive without quotes.
+  const [, quoted, simple] =
+    /filename=(?:"([^"]+)"|([^;\s]+))/i.exec(disposition) ?? [];
+  return quoted ?? simple ?? "file";
 }
 
 export default function SharedFile() {

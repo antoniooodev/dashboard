@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { localEventDay, request } from "../../model";
 import { usePages } from "../pages";
+import { LinkBox } from "../link-box";
 import { FreshSignIn, Problem } from "../sheet";
 import { fullDayLabel, timeLabel } from "../week";
 import { useAction, useWorkspace } from "../workspace";
@@ -136,7 +137,7 @@ export function Invitations({
               </p>
             )}
           </div>
-          {issued && <IssuedLink key={issued.id} url={issued.url} />}
+          {issued && <LinkBox key={issued.id} url={issued.url} />}
           <Problem>{problem}</Problem>
           {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
           <div className="library-filters">
@@ -224,36 +225,6 @@ function InvitationText({
           ` ${until}`}
         {delivery && `, ${deliveries[delivery]}`}
       </span>
-    </div>
-  );
-}
-
-function IssuedLink({ url }: { url: string }) {
-  const [copied, setCopied] = useState("");
-  return (
-    <div className="with-button invite-form">
-      <label className="field">
-        Link da mandare
-        <input
-          className="input"
-          readOnly
-          value={url}
-          onFocus={({ target }) => target.select()}
-        />
-      </label>
-      <button
-        type="button"
-        className="button"
-        onClick={() =>
-          void navigator.clipboard.writeText(url).then(
-            () => setCopied("Link copiato."),
-            () => setCopied("Seleziona il link e copialo."),
-          )
-        }
-      >
-        Copia il link
-      </button>
-      <p role="status">{copied}</p>
     </div>
   );
 }

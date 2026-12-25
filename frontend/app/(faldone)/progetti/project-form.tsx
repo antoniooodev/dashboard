@@ -6,7 +6,7 @@ import {
   type ProjectDetails,
 } from "../../model";
 import { Problem, Sheet, SheetStatus } from "../sheet";
-import { TemplateChoice } from "../templates";
+import { TemplateChoice, TemplateManager } from "../templates";
 import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
 import { projectCode } from "./project-list";
 
@@ -181,7 +181,7 @@ export function EditProjectSheet({ id }: { id: string }) {
 }
 
 function EditForm({ path, latest }: { path: string; latest: ProjectDetails }) {
-  const { refresh } = useWorkspace();
+  const { overview, refresh } = useWorkspace();
   const [base, setBase] = useState(() => ({
     version: latest.version,
     fields: fieldsOf(latest),
@@ -261,6 +261,16 @@ function EditForm({ path, latest }: { path: string; latest: ProjectDetails }) {
           </button>
         </div>
       </form>
+      {overview.canCreateProject && (
+        <TemplateManager
+          kind="project"
+          name={latest.name}
+          fields={(): TemplateFields => {
+            const { name, category, color, description } = tidy(text);
+            return { name, category, color, description };
+          }}
+        />
+      )}
     </Sheet>
   );
 }

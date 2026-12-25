@@ -12,6 +12,9 @@ export interface Folder {
 export interface Directory {
   folders: Folder[];
   projects: { id: string; name: string }[];
+  /** The reader looks after the space that files take. */
+  canViewUsage: boolean;
+  canManageQuota: boolean;
 }
 export interface StoredFile {
   id: string;

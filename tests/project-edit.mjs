@@ -87,6 +87,21 @@ try {
   await status("Dettagli del progetto", "Salvato.");
   await project.getByText(/FARO-1, attivo, dal/).waitFor();
   await check(page, "project-edit");
+  // The project becomes a template for the next ones, and can be removed.
+  await edit.getByLabel("Nome del modello").fill("Fari");
+  await edit.getByRole("button", { name: "Salva come modello" }).click();
+  await edit.getByText("Modello salvato.").waitFor();
+  const saved = (await lead.call("GET", base + "/templates/project")).find(
+    ({ name }) => name === "Fari",
+  );
+  assert.deepEqual(
+    [saved.fields.name, saved.fields.color],
+    ["Faro nuovo", "teal"],
+  );
+  await edit.getByRole("button", { name: "Elimina Lancio" }).click();
+  await check(page, "project-templates");
+  await edit.getByRole("button", { name: "Elimina modello" }).click();
+  await edit.getByText("Modello eliminato.").waitFor();
   await edit.getByLabel("A che cosa serve").fill("Testo mio");
   const details = await lead.call("GET", path + "/details");
   await lead.call("PUT", path + "/details", {

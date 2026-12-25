@@ -3,6 +3,7 @@
 // tests/helpers/storage-double.mjs.
 import assert from "node:assert/strict";
 import {
+  browser,
   check,
   finish,
   origin,
@@ -433,12 +434,117 @@ try {
     .click();
   await file.getByText("Prima stesura").waitFor();
 
+  // A temporary link opens one file without an account, where it is allowed.
+  await page.goto(address("place=project:" + portal));
+  await library
+    .getByRole("button", { name: "Materiali del portale", exact: true })
+    .click();
+  await row(/^TXT requisiti\.txt/).click();
+  await file.getByRole("button", { name: "Sostituisci" }).waitFor();
+  const links = file.getByRole("heading", { name: "Link per persone esterne" });
+  assert.equal(await links.count(), 0);
+  const shares =
+    "INSERT INTO workspace_external_storage(workspace_id) VALUES($1)";
+  await owner.query(shares, [workspace]);
+  await page.reload();
+  await links.waitFor();
+  await owner.query(
+    "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE user_id=$1",
+    [reader.id],
+  );
+  await file.getByLabel("Vale per").selectOption("30 minuti");
+  await file.getByRole("button", { name: "Crea un link" }).click();
+  await file.getByRole("button", { name: "Conferma accesso" }).click();
+  await file
+    .getByRole("button", { name: "Conferma accesso" })
+    .waitFor({ state: "detached" });
+  await file.getByRole("button", { name: "Crea un link" }).click();
+  const link = await file.getByLabel("Link da mandare").inputValue();
+  await file.getByText("Appena creato").waitFor();
+  await check(page, "documents-links");
+  assert.ok(!page.url().includes(link.split("#")[1]));
+  const [linkWorkspace, linkToken] = link.split("#")[1].split(".");
+  const outside = await browser.newContext();
+  const fetchShared = () =>
+    outside.request.post(origin + "/api/v1/storage/shared-download", {
+      headers: { Origin: origin },
+      data: { workspace: linkWorkspace, token: linkToken },
+    });
+  assert.equal(await (await fetchShared()).text(), "Prima stesura");
+  const visitorPage = await outside.newPage();
+  await visitorPage.goto(link);
+  const download = visitorPage.waitForEvent("download");
+  await visitorPage.getByRole("button", { name: "Scarica file" }).click();
+  assert.equal((await download).suggestedFilename(), "requisiti.txt");
+  // Neither a colleague outside the project nor another workspace has links.
+  const filePath = new URL(page.url()).searchParams
+    .getAll("sheet")
+    .at(-1)
+    .slice("file:".length)
+    .replace("/", "/files/");
+  const stranger = await signIn();
+  for (const person of [peer, stranger])
+    for (const method of ["GET", "PUT"]) {
+      const suffix = method === "PUT" ? "/" + crypto.randomUUID() : "";
+      const refused = await person.context.request.fetch(
+        `${origin}/api/v1/${base}/storage/folders/${filePath}/external-links${suffix}`,
+        {
+          method,
+          headers: { Origin: origin },
+          ...(method === "PUT" && { data: { minutes: 30 } }),
+        },
+      );
+      assert.ok([403, 404].includes(refused.status()), method);
+    }
+  await file.getByRole("button", { name: /^Revoca il link che scade/ }).click();
+  await file.getByLabel("Link da mandare").waitFor({ state: "detached" });
+  assert.equal((await fetchShared()).status(), 404);
+  await outside.close();
+
+  // Deleted contents leave for good only after the workspace retention.
+  await page.goto(address("place=trash"));
+  const purge = library.getByRole("button", {
+    name: "Elimina per sempre la versione 1 di requisiti.txt",
+  });
+  await library.getByText("per un periodo minimo").waitFor();
+  assert.equal(await purge.count(), 0);
+  await owner.query(
+    "UPDATE workspace_storage_policies SET retention_days=0 WHERE workspace_id=$1",
+    [workspace],
+  );
+  await page.reload();
+  await purge.click();
+  await library.getByRole("button", { name: "Annulla" }).click();
+  await purge.click();
+  await check(page, "documents-purge");
+  await library
+    .getByRole("button", { name: "Elimina per sempre", exact: true })
+    .click();
+  await purge.waitFor({ state: "detached" });
+  await library
+    .getByRole("button", { name: /^Elimina per sempre la versione 2/ })
+    .waitFor();
+
+  // The people who look after the space see what fills it and change the limit.
+  await library.getByRole("button", { name: "Spazio per i file" }).click();
+  await library.getByText("File nelle cartelle").waitFor();
+  const limit = library.getByLabel("Limite in GB");
+  await limit.fill("5000000");
+  await library.getByRole("button", { name: "Salva il limite" }).click();
+  await library.getByRole("alert").getByText("Il limite deve stare").waitFor();
+  await limit.fill("0.05");
+  await library.getByRole("button", { name: "Salva il limite" }).click();
+  await library.getByRole("status").getByText("Limite salvato.").waitFor();
+  await library.getByText("51,2 MB").first().waitFor();
+  await check(page, "documents-space");
+
   // Another member without the project sees neither the folder nor the file.
   await other.goto(address());
   await other
     .getByRole("button", { name: /^Nota Decisioni sul login/ })
     .waitFor();
   assert.equal(await other.getByText("requisiti.txt").count(), 0);
+  assert.equal(await other.getByText("Spazio per i file").count(), 0);
   assert.equal(await other.getByText("Materiali del portale").count(), 0);
 
   // Dark theme and phones.
@@ -465,6 +571,14 @@ try {
   await row(/^TXT requisiti\.txt/).click();
   await file.getByText("Prima stesura").waitFor();
   await check(page, "phone-documents-file");
+  await page.goto(address("place=space"));
+  await library.getByText("File nelle cartelle").waitFor();
+  await check(page, "phone-documents-space");
+  await page.goto(address("place=trash"));
+  await library
+    .getByRole("button", { name: /^Elimina per sempre la versione 2/ })
+    .click();
+  await check(page, "phone-documents-purge");
 
   // Withdrawn access closes the shared note for the invited person.
   const { access } = await reader.call("GET", `${base}/notes/${login}/sharing`);
@@ -483,10 +597,13 @@ try {
 
   // The deliberate conflict and the rejected file answer with an error status,
   // and live editing may ask once more while its note goes to the archive.
+  // External links answer 404 until the workspace allows them.
   assert.deepEqual(
     problems.filter(
       (problem) =>
-        !/status of (400|409)|status of 404 .*\/collaboration/.test(problem),
+        !/status of (400|409|422|428)|status of 404 .*\/(collaboration|external-links)/.test(
+          problem,
+        ),
     ),
     [],
   );

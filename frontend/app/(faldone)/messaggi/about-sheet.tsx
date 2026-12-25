@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Problem, Sheet, SheetStatus } from "../sheet";
-import { previousScreen, useAction, useWorkspace } from "../workspace";
+import { useAction, useWorkspace } from "../workspace";
+import { ChannelPeople } from "./channel-people";
 import { chatRequest, useChat, type MessagePage, type Resources } from "./chat";
 import { ResourceList } from "./resources";
 
@@ -50,33 +51,32 @@ export function AboutSheet({
       ) : (
         <>
           <div>
-            <section className="gathered">
+            <section
+              className={
+                thread.can_manage_channel ? "sheet-section" : "gathered"
+              }
+            >
               <h3>
                 Persone <span>{thread.participants.length}</span>
               </h3>
-              <ul className="names">
-                {thread.participants.map((name, index) => (
-                  <li key={name + index}>{name}</li>
-                ))}
-              </ul>
+              {thread.can_manage_channel ? (
+                <ChannelPeople
+                  thread={id}
+                  revision={revision}
+                  refresh={refresh}
+                />
+              ) : (
+                <ul className="names">
+                  {thread.participants.map((name, index) => (
+                    <li key={name + index}>{name}</li>
+                  ))}
+                </ul>
+              )}
             </section>
             {project && (
               <p className="quiet">
                 Partecipa chi fa parte del progetto. Le persone si gestiscono
                 dal progetto.
-              </p>
-            )}
-            {thread.can_manage_channel && (
-              <p>
-                <a
-                  className="link"
-                  href={previousScreen(workspace, {
-                    area: "messaggi",
-                    thread: id,
-                  })}
-                >
-                  Gestisci persone e messaggi del canale
-                </a>
               </p>
             )}
             {contact && (
