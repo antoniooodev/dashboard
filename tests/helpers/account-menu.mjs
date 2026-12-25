@@ -14,13 +14,11 @@ export async function accountItem(
 ) {
   const item = page.getByRole(role, { name, ...options });
   if ((page.viewportSize()?.width ?? 1280) <= 840) return item;
-  if (
-    (await item.count()) > 0 &&
-    (await item
-      .first()
-      .evaluate((element) => !element.closest("#account-panel")))
-  )
-    return item;
+  // Reads once without waiting, because a closing panel can remove the entry.
+  const outside = await item.evaluateAll(
+    ([element]) => element !== undefined && !element.closest("#account-panel"),
+  );
+  if (outside) return item;
   const trigger = page.getByRole("button", { name: "Account e impostazioni" });
   await trigger.waitFor();
   for (let attempt = 0; attempt < 20; attempt += 1) {
