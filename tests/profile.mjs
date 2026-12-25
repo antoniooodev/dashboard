@@ -265,6 +265,10 @@ try {
     ["Responsabile", "Scrivimi al mattino.", 1],
   );
   await check(page, "profile-card");
+  // A photo still loading when it is removed would answer 404.
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll(".face img")].every((img) => img.complete),
+  );
   await button(profile, "Togli la foto").click();
   await said("Foto tolta.");
 
