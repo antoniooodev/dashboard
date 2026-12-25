@@ -60,6 +60,8 @@ process.umask(0o077);
 
 function launch(command, args, { cwd, environment = env, quiet = false } = {}) {
   const child = spawn(command, args, {
+    // Its own group lets stop() reach what a wrapper script starts.
+    detached: true,
     cwd,
     env: environment,
     stdio: quiet ? ["ignore", "pipe", "ignore"] : "inherit",
@@ -104,7 +106,11 @@ async function stop() {
     (child) =>
       new Promise((resolve) => {
         child.once("close", resolve);
-        child.kill();
+        try {
+          process.kill(-child.pid);
+        } catch {
+          resolve();
+        }
       }),
   );
   await Promise.race([Promise.all(exits), wait(4_000)]);
@@ -364,7 +370,8 @@ try {
     REDIS_URL: "redis://127.0.0.1:55338",
     FORMA_VAULT_PREVIEW: "1",
     // The way back to work from the Cassaforte screen.
-    FORMA_DASHBOARD_URL: "http://127.0.0.1:3100/settimana",
+    FORMA_DASHBOARD_URL:
+      (process.env.PUBLIC_ORIGIN ?? "http://127.0.0.1:3100") + "/settimana",
     FORMA_VAULT_OPEN_PREVIEW: requireLogin ? "0" : "1",
     ...(coreAccessUrl && {
       FORMA_VAULT_CORE_ACCESS_URL: coreAccessUrl,
