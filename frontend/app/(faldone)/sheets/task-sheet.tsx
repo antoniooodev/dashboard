@@ -15,7 +15,10 @@ import { durationLabel } from "../task/duration";
 import { TaskPanels } from "../task/panels";
 import { useAction, useResource, useWorkspace } from "../workspace";
 
-type Editable = Pick<TaskDetails, "due" | "priority" | "checklist"> & {
+type Editable = Pick<
+  TaskDetails,
+  "due" | "priority" | "checklist" | "shared"
+> & {
   status?: TaskStatus;
 };
 const mainStatuses: TaskStatus[] = ["todo", "in_progress", "in_review", "done"];
@@ -272,6 +275,9 @@ export function TaskSheet({
             status={own?.status}
             busy={busy}
             move={(status) => void save({ status })}
+            onShared={(version) =>
+              setSaved({ ...recent, shared: true, version })
+            }
           />
         </>
       )}

@@ -380,6 +380,8 @@ try {
   assert.equal(await button(admin, "Mostra altre persone").count(), 0);
   await admin.getByLabel("Cerca una persona").fill("persona 6");
   await rows.nth(2).waitFor({ state: "detached" });
+  // The list is empty for a moment while the filtered page loads.
+  await rows.nth(1).waitFor();
   assert.equal(await rows.count(), 2);
 
   // One delegation opens one section. No delegation opens none.

@@ -39,7 +39,10 @@ export function MoneyFields({
   value: Money;
   change: (next: Partial<Money>) => void;
 }) {
-  const policy = useCategories().data?.categories ?? [];
+  const { data, error } = useCategories();
+  const policy = data?.categories ?? [];
+  // Until the policy arrives the field takes no text, which a list would hide.
+  const waiting = !data && error === undefined;
   // A saved category stays visible even when the policy no longer lists it.
   const [first] = useState(value.category);
   const listed = [
@@ -77,18 +80,20 @@ export function MoneyFields({
       </div>
       <label className="field">
         Categoria
-        {policy.length ? (
+        {waiting || policy.length ? (
           <select
             className="input"
             required
             value={value.category}
             onChange={({ target }) => change({ category: target.value })}
           >
-            {!value.category && <option value="">Scegli</option>}
+            {!value.category && (
+              <option value="">{waiting ? "Carico…" : "Scegli"}</option>
+            )}
             {listed.map((name) => (
               <option key={name} value={name}>
                 {name}
-                {!policy.includes(name) && ", non più ammessa"}
+                {!waiting && !policy.includes(name) && ", non più ammessa"}
               </option>
             ))}
           </select>
