@@ -2,9 +2,8 @@
 // It proves nothing about the real services, which the CI workflow exercises.
 import { createServer } from "node:http";
 import { createServer as createSocketServer } from "node:net";
+import { rejectedText } from "./rejected-text.mjs";
 
-/** The scanner double rejects any content with this text. */
-export const rejectedText = "SYNTHETIC-REJECTED-CONTENT";
 const [objectPort = 4392, scannerPort = 4393] = process.argv
   .slice(2)
   .map(Number);

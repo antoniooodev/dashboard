@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { ApiError, localEventDay, request } from "../../model";
 import { rememberReturn } from "../../sign-in";
-import { Problem, Sheet } from "../sheet";
+import { FreshSignIn, Problem, Sheet } from "../sheet";
 import { addDays, fullDayLabel, isDay, timeLabel } from "../week";
 import { useAction, useResource, useWorkspace } from "../workspace";
 
@@ -317,7 +317,7 @@ function Sharing() {
     path + "/workspace/availability-sharing",
     revision,
   );
-  const { run, busy, problem } = useAction(refresh);
+  const { run, busy, problem, fresh, clear } = useAction(refresh);
   const scopes = company.data &&
     projects.data && [
       {
@@ -363,6 +363,12 @@ function Sharing() {
             ? "Carico…"
             : "Queste scelte non sono disponibili ora."}
         </p>
+      )}
+      {fresh && (
+        <FreshSignIn
+          reason="Per cambiare questa scelta serve un accesso recente con doppia verifica. Conferma, poi ripetila."
+          confirmed={clear}
+        />
       )}
       <Problem>{problem}</Problem>
     </section>

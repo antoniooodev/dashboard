@@ -120,9 +120,10 @@ export function useAction(refresh: () => void) {
       const changed = [403, 404, 409].includes(status);
       setState({
         busy: false,
-        fresh: status === 428,
+        // A caller that gives 428 a message uses it for another refusal.
+        fresh: status === 428 && !messages[428],
         problem:
-          status === 428 || status === 401
+          status === 401 || (status === 428 && !messages[428])
             ? ""
             : (messages[status] ??
               (status === 409

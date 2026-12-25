@@ -434,10 +434,14 @@ function SharedNote({
 }) {
   const { refresh } = useWorkspace();
   const shared = useNoteCollaboration(path + "/collaboration", signIn);
-  const { document, dirty, paused, conflict, invalid } = shared;
+  const { document, dirty, paused, conflict, invalid, gone } = shared;
   const { run, problem } = useAction(refresh);
   const [title, setTitle] = useState(note.title);
   useEffect(() => setTitle(note.title), [note.title]);
+  // Without unsaved words, the sheet shows what this person can still see.
+  useEffect(() => {
+    if (gone && !dirty) refresh();
+  }, [gone, dirty, refresh]);
   const change = (details: Details) =>
     void run(() => changeDetails(path, details));
   const settle = useCallback(async () => {
@@ -468,11 +472,13 @@ function SharedNote({
           <p role="status">
             {paused
               ? "Connessione interrotta. Riprovo tra poco."
-              : dirty
-                ? "Salvo…"
-                : document
-                  ? "Salvata. Le modifiche degli altri compaiono qui."
-                  : "Carico la nota…"}
+              : gone && dirty
+                ? "Non salvata"
+                : dirty
+                  ? "Salvo…"
+                  : document
+                    ? "Salvata. Le modifiche degli altri compaiono qui."
+                    : "Carico la nota…"}
           </p>
           {note.owned && (
             <FavoriteButton
@@ -481,6 +487,12 @@ function SharedNote({
             />
           )}
         </div>
+        {gone && dirty && (
+          <Problem>
+            Non puoi più modificare questa nota. Copia le ultime parole, se ti
+            servono.
+          </Problem>
+        )}
         {(conflict || invalid) && (
           <div className="problem" role="alert">
             <p>
@@ -504,7 +516,7 @@ function SharedNote({
           <NoteEditor
             document={shared.current() ?? document}
             incoming={document}
-            readOnly={paused}
+            readOnly={paused || gone}
             edited={shared.edit}
           />
         )}

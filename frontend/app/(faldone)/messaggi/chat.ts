@@ -88,20 +88,29 @@ export const useChat = <T>(path: string | null, revision: number) =>
 export function useChatSignals(workspace: string) {
   const [state, setState] = useState({ revision: 0, live: true });
   useEffect(() => {
-    const stream = new EventSource(
-      `${chatPrefix}workspaces/${workspace}/events`,
-    );
+    let stream: EventSource;
+    let timer: ReturnType<typeof setTimeout>;
     const update = () =>
       setState(({ revision, live }) => ({ revision: revision + 1, live }));
-    stream.addEventListener("update", update);
-    stream.addEventListener("revoked", () => {
-      stream.close();
-      update();
-    });
-    stream.onopen = () => setState((state) => ({ ...state, live: true }));
-    stream.onerror = () => setState((state) => ({ ...state, live: false }));
+    function listen() {
+      stream = new EventSource(`${chatPrefix}workspaces/${workspace}/events`);
+      stream.addEventListener("update", update);
+      // A confirmed sign-in replaces the session and ends its stream. The new
+      // session opens another one, which the service refuses without access.
+      stream.addEventListener("revoked", () => {
+        stream.close();
+        timer = setTimeout(() => {
+          update();
+          listen();
+        }, 1500);
+      });
+      stream.onopen = () => setState((state) => ({ ...state, live: true }));
+      stream.onerror = () => setState((state) => ({ ...state, live: false }));
+    }
+    listen();
     document.addEventListener("visibilitychange", update);
     return () => {
+      clearTimeout(timer);
       stream.close();
       document.removeEventListener("visibilitychange", update);
     };

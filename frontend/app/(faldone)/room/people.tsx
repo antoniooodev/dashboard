@@ -321,7 +321,10 @@ export function Recording({
             transcription: action === "start" && transcribe,
           }),
         }),
-      { 409: "Serve il consenso di tutte le persone in sala." },
+      {
+        409: "Lo stato della registrazione è cambiato. Riprova.",
+        428: "Serve il consenso di tutte le persone in sala.",
+      },
     );
   return (
     <section className="gathered">

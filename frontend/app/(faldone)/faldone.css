@@ -548,6 +548,21 @@ button:disabled {
   min-height: 66px;
   border-bottom: 2px solid var(--ink);
 }
+.reminder {
+  padding: 8px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  border-bottom: 2px solid var(--ink);
+  background: var(--ground);
+}
+.reminder p {
+  overflow-wrap: anywhere;
+}
+.reminder .link {
+  min-height: 24px;
+}
 .rail-workspace {
   display: flex;
   align-items: center;
@@ -1002,10 +1017,6 @@ a.week-project:focus-visible {
 .linked-title {
   margin-bottom: 6px;
 }
-.task-comments {
-  margin-top: 24px;
-}
-.task-comments li,
 .remarks li {
   padding: 10px 0;
   border-top: 1px solid var(--line);

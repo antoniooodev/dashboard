@@ -233,6 +233,15 @@ try {
   ]);
   assert.equal(file.suggestedFilename(), "attivita-faro-1.csv");
   assert.match(await readFile(await file.path(), "utf8"), /Accendere il faro/);
+  const [whole] = await Promise.all([
+    page.waitForEvent("download"),
+    plan.getByRole("button", { name: "Tutto il progetto in JSON" }).click(),
+  ]);
+  assert.equal(whole.suggestedFilename(), "progetto-faro-1.json");
+  assert.match(
+    JSON.stringify(JSON.parse(await readFile(await whole.path(), "utf8"))),
+    /Accendere il faro/,
+  );
   await plan.getByRole("button", { name: "Non aspettarlo più" }).click();
   await plan.getByText("non ne aspetta altri").waitFor();
 

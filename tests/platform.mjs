@@ -236,7 +236,14 @@ try {
   const keys = await sheet("keys", "Credenziali di servizio");
   await keys.getByLabel("A cosa serve").fill("Controllo sintetico");
   await button(keys, "Crea la credenziale").click();
-  assert.ok((await keys.getByLabel("Codice").inputValue()).length > 20);
+  const code = await keys.getByLabel("Codice").inputValue();
+  const service = async () =>
+    (
+      await fetch(`${origin}/api/v1/service/workspaces/${workspace}/status`, {
+        headers: { Authorization: "Bearer " + code },
+      })
+    ).status;
+  assert.equal(await service(), 200);
   assert.equal(
     await keys.getByLabel("Codice").getAttribute("type"),
     "password",
@@ -248,6 +255,7 @@ try {
   await button(keys, "Revoca Controllo sintetico").click();
   await button(keys, "Revoca").click();
   await said(keys, "Credenziale revocata.");
+  assert.equal(await service(), 401);
   const copy = await sheet("copy", "Duplica la configurazione");
   await copy
     .getByLabel("Salva queste scelte come modello")
@@ -259,6 +267,23 @@ try {
   await check(page, "platform-copy");
   await button(copy, "Crea la copia").click();
   await region("Studio Copia").getByText("Bozza").first().waitFor();
+  await sheet("copy", "Duplica la configurazione");
+  await copy.getByLabel("Parti da").selectOption("Modello: Base sintetica");
+  await button(copy, "Archivia questo modello").click();
+  await button(copy, "Archivia il modello").click();
+  await said(copy, "Modello archiviato.");
+  assert.equal(
+    await copy.getByRole("option", { name: "Modello: Base sintetica" }).count(),
+    0,
+  );
+  await close();
+
+  // A workspace can also start empty.
+  await go("Workspace", "Workspace");
+  await button(main, "Nuovo workspace").click();
+  await region("Nuovo workspace").getByRole("textbox").fill("Studio Vuoto");
+  await button(region("Nuovo workspace"), "Crea la bozza").click();
+  await region("Studio Vuoto").getByText("Bozza").first().waitFor();
 
   // An operation needs the signature of somebody else.
   const operations = await sheet(
@@ -356,6 +381,23 @@ try {
     .selectOption("Bea Sintetica");
   await main.getByText("non ha una delega per Bea").waitFor();
   await check(page, "platform-handover");
+  // The receiver must already administer this person.
+  await button(main, "Assegna la delega").click();
+  await main.getByText("deve già poter amministrare le persone").waitFor();
+  await owner.query(
+    "INSERT INTO workspace_membership_lifecycle_grants(workspace_id,operator_id,member_id,expires_at) VALUES($1,$2,$3,now()+interval '30 days')",
+    [workspace, ada.id, bea.id],
+  );
+  await owner.query(
+    "INSERT INTO workspace_member_directory_readers(workspace_id,user_id,expires_at) VALUES($1,$2,now()+interval '30 days')",
+    [workspace, ada.id],
+  );
+  await button(main, "Assegna la delega").click();
+  await said(main, "Delega assegnata.");
+  await main.getByText(/può passare le consegne di Bea Sintetica/).waitFor();
+  await button(main, "Revoca").click();
+  await button(main, "Revoca la delega").click();
+  await said(main, "Delega revocata.");
 
   // The platform keeps these values between runs, so the size changes.
   const size = 1.5 + (Math.floor(Date.now() / 1000) % 5000);
@@ -380,6 +422,18 @@ try {
   await check(page, "platform-health");
   await go("Salute e ripristini", "Backup e verifiche");
   await main.getByText("Nessun backup registrato").waitFor();
+  await owner.query(
+    `INSERT INTO platform_recovery_events(workspace_id,id,reporter_role,kind,outcome,occurred_at,backup_point_at,objects_checked)
+     VALUES($1,gen_random_uuid(),'local_recovery_fixture','backup_finished','passed',now()-interval '2 minutes',now()-interval '3 minutes',NULL),
+       ($1,gen_random_uuid(),'local_recovery_fixture','backup_finished','failed',now()-interval '1 minute',NULL,NULL),
+       ($1,gen_random_uuid(),'local_recovery_fixture','restore_preflight','passed',now(),now()-interval '3 minutes',true)`,
+    [workspace],
+  );
+  await page.reload();
+  await main.getByText(/^Backup non riuscito il/).waitFor();
+  await main.getByText(/^Ultima copia buona:/).waitFor();
+  await main.getByText(/^Verifica superata il .*database e file$/).waitFor();
+  await check(page, "platform-backups");
 
   // The log names people and places.
   await button(menu, "Registro").click();
@@ -392,6 +446,29 @@ try {
     .first()
     .waitFor();
   await check(page, "platform-log");
+
+  // The registers of single places open only for their readers.
+  const holdings = await lead.call("GET", "platform/holdings");
+  const north = holdings.items.find(({ name }) => name === "Gruppo Nord");
+  await grant("platform_workspace_audit_readers", {
+    workspace_id: workspace,
+    reader_id: lead.id,
+  });
+  await grant("platform_holding_audit_readers", {
+    holding_id: north.id,
+    reader_id: lead.id,
+  });
+  await page.reload();
+  await go("Registro", "Affidati a te", "Registri affidati a te");
+  await main.getByRole("button", { name: /^Gruppo Nord/ }).click();
+  const register = region("Registro");
+  await register.getByText("Creazione di Gruppo Nord").waitFor();
+  await close();
+  await main.getByRole("button", { name: new RegExp("^" + atlante) }).click();
+  await register.getByText("Nuovo nome: " + atlante).waitFor();
+  await register.getByText("Collegato a una holding").waitFor();
+  await check(page, "platform-register");
+  await close();
 
   // Dark theme and phone.
   await page.evaluate(() => {
@@ -416,12 +493,22 @@ try {
   const empty = await watch(plain.context);
   await empty.goto(origin + "/piattaforma");
   await empty.getByText("Non hai deleghe sulla piattaforma.").waitFor();
+  for (const path of ["workspaces", "holdings", "recovery", "audit"])
+    assert.equal(
+      (
+        await plain.context.request.get(`${origin}/api/v1/platform/${path}`)
+      ).status(),
+      403,
+      path + " must stay closed.",
+    );
   // The old sign-ins and the low seat limit are part of this check.
   assert.deepEqual(
     problems.filter(
       (problem) =>
         !/status of 428/.test(problem) &&
-        !/status of 422 .*\/member-limit$/.test(problem),
+        !/status of 422 .*\/(member-limit|offboarding-delegations\/.*)$/.test(
+          problem,
+        ),
     ),
     [],
   );

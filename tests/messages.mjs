@@ -153,6 +153,15 @@ try {
   await form.getByRole("button", { name: peerName, exact: true }).click();
   await form.getByRole("button", { name: "Domani" }).click();
   await check(page, "messages-create");
+  await owner.query(
+    "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE user_id=$1",
+    [reader.id],
+  );
+  await form.getByRole("button", { name: /Crea e collega/ }).click();
+  await form.getByRole("button", { name: "Conferma accesso" }).click();
+  await form
+    .getByRole("button", { name: "Conferma accesso" })
+    .waitFor({ state: "detached" });
   await form.getByRole("button", { name: /Crea e collega/ }).click();
   await sheet("Correggere l’accesso su Safari").waitFor();
   await request
@@ -178,6 +187,7 @@ try {
   await request
     .getByRole("button", { name: "D’accordo 1", pressed: true })
     .waitFor();
+  // Confirming the sign-in above replaced the session: messages still arrive.
   await say(peer, room, "Grazie, ti scrivo quando ho finito.");
   await bubble("ti scrivo quando ho finito").waitFor();
   await field.pressSequentially("Perfetto @" + peerName.slice(0, 4));

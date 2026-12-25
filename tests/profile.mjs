@@ -152,6 +152,17 @@ try {
   assert.equal(await notices.getByRole("listitem").count(), 1);
   await profile.getByLabel("Argomento").selectOption("security");
   await notices.getByText("Accesso", { exact: true }).first().waitFor();
+  const unread = await notices.getByRole("listitem").count();
+  await notices
+    .getByRole("button", { name: /^Segna come letto/ })
+    .first()
+    .click();
+  await said("Segnato come letto.");
+  await page.waitForFunction(
+    (count) =>
+      document.querySelectorAll('ul[aria-label="Avvisi"] > li').length < count,
+    unread,
+  );
   const others = await ada.call(
     "GET",
     `me/notifications?workspace=${workspace}&source=calendar`,

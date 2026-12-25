@@ -70,7 +70,8 @@ export function ActivityChart({ items }: { items: Column[] }) {
             <li
               key={item.first}
               data-chosen={index === chosen || undefined}
-              onPointerEnter={() => setChosen(index)}
+              // After a reload Firefox may report the movement but not the entry.
+              onPointerMove={() => setChosen(index)}
               onPointerDown={() => setChosen(index)}
             >
               <div>

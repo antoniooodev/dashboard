@@ -110,6 +110,7 @@ export function FileSheet({
   const picker = useRef<HTMLInputElement>(null);
   const { run, busy, problem } = useAction(refresh);
   const [refused, setRefused] = useState("");
+  const [indexing, setIndexing] = useState("");
   // A repeated upload of the same bytes must not make a second copy.
   const attempt = useRef({ key: "", id: "" });
   const folder = directory.data?.folders.find((item) => item.id === folderId);
@@ -141,6 +142,18 @@ export function FileSheet({
         }),
       uploadMessages,
     );
+  }
+  async function index() {
+    setIndexing("");
+    const done = await run(() =>
+      request<{ indexed: boolean }>(path + "/search-index", { method: "PUT" }),
+    );
+    if (done)
+      setIndexing(
+        done.value.indexed
+          ? "La ricerca ora trova anche il testo di questo file."
+          : "Questo file non contiene testo da cercare.",
+      );
   }
   if (!file || !folder)
     return (
@@ -246,7 +259,26 @@ export function FileSheet({
                 </>
               )}
             </div>
-            {busy && <p role="status">Un momento…</p>}
+            {folder.writable &&
+              folder.classification !== "restricted" &&
+              file.indexed === false &&
+              !indexing &&
+              /\.(txt|md|pdf)$/i.test(file.filename) && (
+                <p className="quiet">
+                  La ricerca trova questo file solo dal nome.{" "}
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={busy}
+                    onClick={() => void index()}
+                  >
+                    Cerca anche nel testo
+                  </button>
+                </p>
+              )}
+            {(busy || indexing) && (
+              <p role="status">{busy ? "Un momento…" : indexing}</p>
+            )}
             <Problem>{refused || problem}</Problem>
             {folder.writable && (
               <Versions

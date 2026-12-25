@@ -425,6 +425,51 @@ try {
   await page.keyboard.press("Escape");
   await report.waitFor({ state: "detached" });
 
+  // A strict budget refuses what does not fit, and says why.
+  await ledger.getByRole("button", { name: "Regole" }).click();
+  await rules.getByLabel("Centro di costo").selectOption("PROD");
+  await rules.getByLabel("Budget", { exact: true }).fill("200");
+  await rules.getByLabel(/^Valuta(?! della)/).selectOption("EUR");
+  await rules.getByRole("button", { name: "Salva il budget" }).click();
+  await rules.getByText("Budget salvato.").waitFor();
+  await owner.query(
+    "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE user_id=$1",
+    [reader.id],
+  );
+  const strict = rules.getByRole("checkbox", {
+    name: "Blocca le richieste che superano il budget",
+  });
+  await strict.click();
+  const confirm = rules.getByRole("button", { name: "Conferma accesso" });
+  await confirm.click();
+  await confirm.waitFor({ state: "detached" });
+  await strict.click();
+  await page.waitForFunction(
+    (element) => element.checked && !element.disabled,
+    await strict.elementHandle(),
+  );
+  forgive(428);
+  const { id: large } = await draft(reader, {
+    description: "Monitor nuovo",
+    amount: "279",
+  });
+  await page.goto(`${origin}/spese?w=${workspace}&sheet=expense:${large}`);
+  const screen = sheet("Monitor nuovo");
+  await screen.getByLabel("Giustificativo da allegare").setInputFiles({
+    name: "monitor.txt",
+    mimeType: "text/plain",
+    buffer: text,
+  });
+  await screen.getByRole("link", { name: "monitor.txt" }).waitFor();
+  await screen
+    .getByLabel("Chi approva")
+    .selectOption({ label: "Ada Sintetica" });
+  await screen.getByLabel("Centro di costo").selectOption("PROD");
+  await screen.getByRole("button", { name: "Invia la richiesta" }).click();
+  await screen.getByText(/Controlla limite, budget/).waitFor();
+  forgive(422);
+  await page.goto(`${origin}/spese?w=${workspace}`);
+
   // Someone without a delegation sees neither rules nor other people's money.
   const colleague = await signIn();
   await owner.query(

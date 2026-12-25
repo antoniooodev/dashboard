@@ -2,6 +2,7 @@
 // File steps need object storage and an antivirus service, or the double in
 // tests/helpers/storage-double.mjs.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import {
   browser,
   check,
@@ -12,6 +13,7 @@ import {
   signIn,
   watch,
 } from "./helpers/faldone.mjs";
+import { rejectedText } from "./helpers/rejected-text.mjs";
 
 const text = (value) => ({ type: "text", text: value });
 const paragraph = (value) => ({ type: "paragraph", content: [text(value)] });
@@ -231,6 +233,75 @@ try {
   await theirs.getByText(/Scrive Ada\..*Risponde\./).waitFor();
   assert.equal(await other.getByLabel("Titolo della nota").count(), 0);
   await check(page, "documents-together");
+  const live = `${origin}/api/v1/${base}/notes/${login}/collaboration`;
+  /** Lets two people save at the same moment, each from an older text. */
+  async function saveAtOnce(write) {
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    let writing = 0;
+    const hold = async (route) => {
+      if (route.request().method() === "PUT" && ++writing <= 2) {
+        if (writing === 2) release();
+        await gate;
+      }
+      await route.continue();
+    };
+    for (const tab of [page, other]) await tab.route(live, hold);
+    const answers = Promise.all(
+      [page, other].map((tab) =>
+        tab.waitForResponse(
+          (response) =>
+            response.url() === live && response.request().method() === "PUT",
+        ),
+      ),
+    );
+    await write();
+    assert.deepEqual(
+      (await answers).map((response) => response.status()).sort(),
+      [200, 409],
+    );
+    for (const tab of [page, other]) await tab.unroute(live, hold);
+  }
+  const append = async (tab, paragraph, words) => {
+    await paragraph.click();
+    await paragraph.evaluate((element) =>
+      getSelection().collapse(element, element.childNodes.length),
+    );
+    if (words) await tab.keyboard.insertText(words);
+  };
+  // Different paragraphs merge, even when both people save at once.
+  await append(page, editor.locator("p").last(), "");
+  await page.keyboard.press("Enter");
+  await page.keyboard.insertText("Seconda riga.");
+  await theirs.getByText("Seconda riga.").waitFor();
+  await saveAtOnce(async () => {
+    await append(page, editor.locator("p").first(), " Alto.");
+    await append(other, theirs.locator("p").last(), " Basso.");
+  });
+  for (const where of [editor, theirs]) {
+    await where.getByText(/Alto\./).waitFor();
+    await where.getByText(/Basso\./).waitFor();
+  }
+  // Two people change the same words at once: one text waits for its author.
+  await saveAtOnce(async () => {
+    await append(page, editor.locator("p").first(), " Uno.");
+    await append(other, theirs.locator("p").first(), " Due.");
+  });
+  const overlap = "Qualcuno ha cambiato lo stesso punto mentre scrivevi";
+  const refused = await Promise.any(
+    [page, other].map(async (tab) => {
+      await tab.getByText(overlap).waitFor();
+      return tab;
+    }),
+  );
+  await refused
+    .getByRole("button", { name: "Carica il testo attuale" })
+    .click();
+  await refused.getByText(overlap).waitFor({ state: "detached" });
+  await until(
+    async () => (await editor.innerText()) === (await theirs.innerText()),
+    "Both people must read the same text again.",
+  );
   // A name after @ notifies a person who can read the note.
   await panel("Commenti").click();
   await view.getByLabel("Scrivi un commento").fill("Che ne pensi ");
@@ -363,7 +434,7 @@ try {
   await files.setInputFiles({
     name: "bloccato.txt",
     mimeType: "text/plain",
-    buffer: Buffer.from("SYNTHETIC-REJECTED-CONTENT"),
+    buffer: Buffer.from(rejectedText),
   });
   await page.getByText("File rifiutato").waitFor();
   await check(page, "documents-upload");
@@ -476,6 +547,31 @@ try {
   const download = visitorPage.waitForEvent("download");
   await visitorPage.getByRole("button", { name: "Scarica file" }).click();
   assert.equal((await download).suggestedFilename(), "requisiti.txt");
+  // A message carries the same file to the people of the conversation.
+  const talks = await watch(reader.context);
+  await talks.goto(`${origin}/messaggi?w=${workspace}`);
+  await talks
+    .getByRole("region", { name: "Conversazioni" })
+    .getByRole("button", { name: /Portale clienti/ })
+    .first()
+    .click();
+  await talks.getByRole("button", { name: "Collega", exact: true }).click();
+  await talks
+    .getByLabel("Cerca attività, note, riunioni e file")
+    .fill("requisiti");
+  await talks.getByRole("button", { name: /^File\s*requisiti\.txt/ }).click();
+  await talks.getByLabel("Scrivi un messaggio").fill("Ecco i requisiti");
+  await talks.getByRole("button", { name: "Invia" }).click();
+  const [carried] = await Promise.all([
+    talks.waitForEvent("download"),
+    talks
+      .getByRole("listitem")
+      .filter({ hasText: "Ecco i requisiti" })
+      .getByRole("link", { name: /requisiti\.txt/ })
+      .click(),
+  ]);
+  assert.equal(await readFile(await carried.path(), "utf8"), "Prima stesura");
+  await talks.close();
   // Neither a colleague outside the project nor another workspace has links.
   const filePath = new URL(page.url()).searchParams
     .getAll("sheet")
@@ -500,6 +596,31 @@ try {
   await file.getByLabel("Link da mandare").waitFor({ state: "detached" });
   assert.equal((await fetchShared()).status(), 404);
   await outside.close();
+  // A confidential folder offers no links, even where they are allowed.
+  const [folder] = filePath.split("/files/");
+  await owner.query(
+    "UPDATE storage_folders SET classification='confidential' WHERE id=$1",
+    [folder],
+  );
+  await page.reload();
+  await file.getByRole("button", { name: "Sostituisci" }).waitFor();
+  await links.waitFor({ state: "detached" });
+  await owner.query(
+    "UPDATE storage_folders SET classification='internal' WHERE id=$1",
+    [folder],
+  );
+  // A file left out of the text search can join it.
+  await owner.query(
+    "UPDATE note_attachments SET search_document=NULL WHERE folder_id=$1",
+    [folder],
+  );
+  const found = async () =>
+    (await reader.call("GET", base + "/search?q=stesura")).items.length;
+  assert.equal(await found(), 0);
+  await page.reload();
+  await file.getByRole("button", { name: "Cerca anche nel testo" }).click();
+  await file.getByText("La ricerca ora trova anche il testo").waitFor();
+  assert.equal(await found(), 1);
 
   // Deleted contents leave for good only after the workspace retention.
   await page.goto(address("place=trash"));
@@ -580,28 +701,46 @@ try {
     .click();
   await check(page, "phone-documents-purge");
 
-  // Withdrawn access closes the shared note for the invited person.
-  const { access } = await reader.call("GET", `${base}/notes/${login}/sharing`);
-  await reader.call("PUT", `${base}/notes/${login}/sharing`, {
-    ...access,
-    scope: "private",
-    readers: [],
-    editors: [],
+  // Withdrawn access closes the open note, and unsaved words stay readable.
+  await other.goto(address("sheet=note:" + login));
+  await theirs.getByText("Testo dell’altra scheda").waitFor();
+  const sharing = `${base}/notes/${login}/sharing`;
+  const { access } = await reader.call("GET", sharing);
+  const share = async (changes) => {
+    const { access: now } = await reader.call("GET", sharing);
+    await reader.call("PUT", sharing, { ...now, ...changes });
+  };
+  const alone = { scope: "private", readers: [], editors: [] };
+  await share(alone);
+  await other.getByText("Non è disponibile con i tuoi permessi").waitFor();
+  assert.equal(await theirs.count(), 0);
+  await share({
+    scope: access.scope,
+    readers: access.readers,
+    editors: access.editors,
   });
-  assert.equal(
-    (
-      await peer.context.request.get(`${origin}/api/v1/${base}/notes/${login}`)
-    ).status(),
-    404,
-  );
+  await other.reload();
+  await theirs.getByText("Testo dell’altra scheda").waitFor();
+  const offline = (route) => route.abort();
+  await other.route(live, offline);
+  await append(other, theirs.locator("p").first(), " Ultime parole.");
+  await other.getByText("Connessione interrotta").waitFor();
+  await share(alone);
+  await other.unroute(live, offline);
+  await other.getByText("Non puoi più modificare questa nota.").waitFor();
+  await theirs.getByText("Ultime parole.").waitFor();
+  assert.equal(await theirs.getAttribute("contenteditable"), "false");
+  await check(other, "documents-withdrawn");
 
   // The deliberate conflict and the rejected file answer with an error status,
   // and live editing may ask once more while its note goes to the archive.
   // External links answer 404 until the workspace allows them.
+  // The note withdrawn at the end answers 404 to the person who lost it.
   assert.deepEqual(
     problems.filter(
       (problem) =>
-        !/status of (400|409|422|428)|status of 404 .*\/(collaboration|external-links)/.test(
+        !(problem.includes("status of 404") && problem.includes(login)) &&
+        !/ERR_FAILED|status of (400|409|422|428)|status of 404 .*\/(collaboration|external-links)/.test(
           problem,
         ),
     ),

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { request, type TaskDetails } from "../../model";
-import { Problem, Sheet, SheetStatus } from "../sheet";
+import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import { addDays, isDay, shortDayLabel } from "../week";
 import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
 import {
@@ -74,7 +74,7 @@ function TaskForm({
   const people = team.data?.people.filter(
     ({ active, role }) => active && role !== "outside",
   );
-  const { run, busy, problem } = useAction(refresh);
+  const { run, busy, problem, fresh, clear } = useAction(refresh);
   const receipt = useReceipt();
   const assigned = useRef("");
 
@@ -204,6 +204,12 @@ function TaskForm({
             ? "Nel messaggio il collegamento appare a chi la svolge e a chi gestisce il progetto."
             : "L’attività è solo tua: nel messaggio il collegamento lo vedi solo tu."}
         </p>
+        {fresh && (
+          <FreshSignIn
+            reason="Per condividere o assegnare l’attività serve un accesso recente con doppia verifica. Conferma, poi creala di nuovo."
+            confirmed={clear}
+          />
+        )}
         <Problem>{problem}</Problem>
         <div className="actions">
           <button

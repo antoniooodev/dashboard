@@ -57,25 +57,20 @@ async function deliverDraft(path: string, { base, draft }: Work) {
 }
 
 /**
- * Keeps one note body in step with other editors, for both interfaces. Local
- * changes merge with remote ones and stay in the draft when they overlap.
+ * Keeps one note body in step with other editors. Local changes merge with remote ones and stay in the draft when they overlap.
  */
 export function useNoteCollaboration(path: string, expire: () => void) {
   const [document, setDocument] = useState<object | null>(null);
-  const [message, setMessage] = useState("Caricamento editor condiviso…");
   const [dirty, setDirty] = useState(false);
   const [paused, setPaused] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [invalid, setInvalid] = useState(false);
+  const [gone, setGone] = useState(false);
   const state = useRef<Work | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
-    function showHead(version: number) {
-      setMessage("Sincronizzata · versione " + version);
-    }
-
     async function sync() {
       const { signal } = controller;
       if (signal.aborted) return;
@@ -102,9 +97,7 @@ export function useNoteCollaboration(path: string, expire: () => void) {
             });
             if (signal.aborted) return;
             work.base = { version, doc: submitted };
-            const pending = !work.draft.eq(submitted);
-            setDirty(pending);
-            if (!pending) showHead(version);
+            setDirty(!work.draft.eq(submitted));
             setPaused(false);
             return;
           } catch (reason) {
@@ -142,7 +135,6 @@ export function useNoteCollaboration(path: string, expire: () => void) {
             rejected: null,
           };
           setDocument(remote.doc.toJSON());
-          showHead(remote.version);
         } else if (work.base.version !== remote.version) {
           const merged = mergeNoteBlocks(work.base.doc, work.draft, remote.doc);
           if (merged) {
@@ -151,11 +143,9 @@ export function useNoteCollaboration(path: string, expire: () => void) {
             work.draft = merged;
             work.conflict = null;
             work.rejected = null;
-            const pending = !merged.eq(remote.doc);
-            setDirty(pending);
+            setDirty(!merged.eq(remote.doc));
             setConflict(false);
             setInvalid(false);
-            if (!pending) showHead(remote.version);
           } else {
             work.conflict = remote;
             setConflict(true);
@@ -168,13 +158,11 @@ export function useNoteCollaboration(path: string, expire: () => void) {
           reason instanceof ApiError &&
           [401, 403, 404].includes(reason.status)
         ) {
-          state.current = null;
-          setDocument(null);
-          setDirty(false);
+          // Unsaved words stay on screen, so their author can copy them.
           setConflict(false);
           setPaused(false);
           setInvalid(false);
-          setMessage("L’editor condiviso non è più disponibile.");
+          setGone(true);
           controller.abort();
           if (reason.status === 401) expire();
           return;
@@ -211,7 +199,6 @@ export function useNoteCollaboration(path: string, expire: () => void) {
     setDirty(false);
     setConflict(false);
     setInvalid(false);
-    setMessage("Sincronizzata · versione " + work.base.version);
   }
 
   function edit(blocks: object) {
@@ -224,11 +211,12 @@ export function useNoteCollaboration(path: string, expire: () => void) {
   }
   return {
     document,
-    message,
     dirty,
     paused,
     conflict,
     invalid,
+    /** Saving is no longer allowed. */
+    gone,
     edit,
     loadLatest,
     /** The draft with every local change, for an editor that opens again. */

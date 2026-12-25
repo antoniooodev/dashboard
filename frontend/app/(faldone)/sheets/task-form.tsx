@@ -5,7 +5,13 @@ import {
   type ChecklistItem,
   type TaskDetails,
 } from "../../model";
-import { Problem, Sheet, SheetStatus, useSheetFrame } from "../sheet";
+import {
+  FreshSignIn,
+  Problem,
+  Sheet,
+  SheetStatus,
+  useSheetFrame,
+} from "../sheet";
 import { DurationField } from "../task/duration";
 import { TemplateChoice } from "../templates";
 import { addDays, isDay, shortDayLabel } from "../week";
@@ -248,7 +254,7 @@ export function NewTaskSheet({
   const [open, setOpen] = useState(detailed);
   const [repeat, setRepeat] = useState(noRepeat);
   const [share, setShare] = useState(false);
-  const { run, busy, problem } = useAction(refresh);
+  const { run, busy, problem, fresh, clear } = useAction(refresh);
   const receipt = useReceipt();
   const project = projects.get(value.project);
   const invalid = fieldProblem(value);
@@ -390,6 +396,12 @@ export function NewTaskSheet({
               ? `Creo ${repeat.count} attività, tutte assegnate a te.`
               : "L’attività è assegnata a te."}
           </p>
+          {fresh && (
+            <FreshSignIn
+              reason="Per condividere l’attività serve un accesso recente con doppia verifica. Conferma, poi aggiungila di nuovo."
+              confirmed={clear}
+            />
+          )}
           <Problem>{invalid || problem}</Problem>
           <div className="actions">
             <button

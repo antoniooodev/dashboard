@@ -258,6 +258,59 @@ try {
     "Closing the sheet must keep the private notes.",
   );
 
+  // Private notes changed elsewhere are never overwritten.
+  await openTask(id);
+  await panel("Appunti");
+  const pad = guide.getByRole("textbox", { name: "Appunti" });
+  await pad.waitFor();
+  const { version } = await ada.call("GET", `${base}/tasks/${id}/notes`);
+  await ada.call("PUT", `${base}/tasks/${id}/notes`, {
+    text: "Dal telefono",
+    version,
+  });
+  await pad.fill("Dal computer");
+  await guide.getByText("Hai cambiato questi appunti anche altrove").waitFor();
+  assert.equal(await pad.inputValue(), "Dal computer");
+  await guide.getByRole("button", { name: "Usa l’altro" }).click();
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll("textarea")].some(
+      ({ value }) => value === "Dal telefono",
+    ),
+  );
+  await pad.fill("Chiedere a Bea");
+  await until(
+    async () =>
+      (await ada.call("GET", `${base}/tasks/${id}/notes`)).text ===
+      "Chiedere a Bea",
+    "Private notes must save again after a conflict.",
+  );
+
+  // Sharing needs a recent sign-in, and the form keeps what was typed.
+  await page.goto(`${origin}/cerca?w=${workspace}&sheet=task-new:`);
+  await form.getByLabel("Titolo").fill("Condividere la guida");
+  await form.getByRole("button", { name: /^Descrizione, passi/ }).click();
+  await form.getByLabel("Descrizione").fill("Con chi gestisce il progetto.");
+  await form.getByRole("combobox", { name: "Progetto" }).selectOption(portal);
+  await form.getByLabel(/^Condividi con chi gestisce/).check();
+  await owner.query(
+    "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE user_id=$1",
+    [ada.id],
+  );
+  const add = form.getByRole("button", { name: "Aggiungi", exact: true });
+  await add.click();
+  const confirm = form.getByRole("button", { name: "Conferma accesso" });
+  await confirm.waitFor();
+  await check(page, "task-new-confirm");
+  await confirm.click();
+  await confirm.waitFor({ state: "detached" });
+  assert.equal(
+    await form.getByLabel("Descrizione").inputValue(),
+    "Con chi gestisce il progetto.",
+  );
+  await add.click();
+  await sheet("Condividere la guida").waitFor();
+  assert.equal((await details(openId())).shared, true);
+
   // Templates start later tasks.
   await openTask(id);
   await panel("Altro");

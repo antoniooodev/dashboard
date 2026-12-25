@@ -21,6 +21,8 @@ export interface StoredFile {
   filename: string;
   size_bytes: number;
   file_revision: number;
+  /** Whether the search looks inside the file. */
+  indexed?: boolean;
   ready: boolean;
   trashed_at: string | null;
 }

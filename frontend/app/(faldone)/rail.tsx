@@ -2,6 +2,7 @@
 
 import type { Overview, Profile } from "../model";
 import { Icon } from "./icons";
+import { Reminders } from "./reminders";
 import { profileScreen, ScreenLink, SearchLink } from "./screen-link";
 import { SignOut } from "./sign-out";
 import { chooseTheme, useDark } from "./theme-choice";
@@ -136,9 +137,6 @@ function AccountItems({ workspace }: { workspace: string }) {
       >
         {dark ? "Passa al tema chiaro" : "Passa al tema scuro"}
       </button>
-      <a className="menu-item" href={"/precedente?w=" + workspace}>
-        Interfaccia precedente
-      </a>
       <SignOut className="menu-item divided" />
     </>
   );
@@ -148,62 +146,65 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
   const name =
     profile.workspaces.find(({ id }) => id === workspace)?.name ?? "Workspace";
   return (
-    <header className="rail">
-      <button
-        type="button"
-        className="rail-workspace"
-        popoverTarget="workspace-menu"
-      >
-        <span className="monogram" aria-hidden="true">
-          {overview.branding?.monogram ?? initials(name)}
-        </span>
-        <span>{name}</span>
-        <Icon name="chevronDown" size={12} />
-      </button>
-      <div id="workspace-menu" popover="auto" className="drawer">
-        <WorkspaceItems
-          profile={profile}
-          workspace={workspace}
-          overview={overview}
-          current={current}
-        />
-      </div>
-      <nav aria-label="Aree">
-        {areaLinks(workspace, overview).map(([label, href]) => (
-          <ScreenLink
-            key={label}
-            href={href}
-            aria-current={label === current ? "page" : undefined}
-          >
-            {label}
-          </ScreenLink>
-        ))}
-      </nav>
-      <div className="rail-tools">
-        <SearchLink className="rail-search" workspace={workspace}>
-          <Icon name="search" />
-          <span>Cerca</span>
-          <kbd aria-hidden="true">⌘K</kbd>
-        </SearchLink>
-        {profile.personal_vault_preview_url && (
-          <a
-            className="square"
-            href={vaultScreen(profile.personal_vault_preview_url)}
-            rel="noreferrer"
-            aria-label="Apri la cassaforte"
-          >
-            <Icon name="vault" size={22} />
-          </a>
-        )}
-        <button type="button" className="avatar" popoverTarget="account-menu">
-          <span aria-hidden="true">{initials(profile.name)}</span>
-          <span className="visually-hidden">Profilo di {profile.name}</span>
+    <>
+      <header className="rail">
+        <button
+          type="button"
+          className="rail-workspace"
+          popoverTarget="workspace-menu"
+        >
+          <span className="monogram" aria-hidden="true">
+            {overview.branding?.monogram ?? initials(name)}
+          </span>
+          <span>{name}</span>
+          <Icon name="chevronDown" size={12} />
         </button>
-        <div id="account-menu" popover="auto" className="drawer right">
-          <AccountItems workspace={workspace} />
+        <div id="workspace-menu" popover="auto" className="drawer">
+          <WorkspaceItems
+            profile={profile}
+            workspace={workspace}
+            overview={overview}
+            current={current}
+          />
         </div>
-      </div>
-    </header>
+        <nav aria-label="Aree">
+          {areaLinks(workspace, overview).map(([label, href]) => (
+            <ScreenLink
+              key={label}
+              href={href}
+              aria-current={label === current ? "page" : undefined}
+            >
+              {label}
+            </ScreenLink>
+          ))}
+        </nav>
+        <div className="rail-tools">
+          <SearchLink className="rail-search" workspace={workspace}>
+            <Icon name="search" />
+            <span>Cerca</span>
+            <kbd aria-hidden="true">⌘K</kbd>
+          </SearchLink>
+          {profile.personal_vault_preview_url && (
+            <a
+              className="square"
+              href={vaultScreen(profile.personal_vault_preview_url)}
+              rel="noreferrer"
+              aria-label="Apri la cassaforte"
+            >
+              <Icon name="vault" size={22} />
+            </a>
+          )}
+          <button type="button" className="avatar" popoverTarget="account-menu">
+            <span aria-hidden="true">{initials(profile.name)}</span>
+            <span className="visually-hidden">Profilo di {profile.name}</span>
+          </button>
+          <div id="account-menu" popover="auto" className="drawer right">
+            <AccountItems workspace={workspace} />
+          </div>
+        </div>
+      </header>
+      <Reminders {...{ profile, workspace, overview }} />
+    </>
   );
 }
 

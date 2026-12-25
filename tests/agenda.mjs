@@ -281,12 +281,86 @@ try {
   await load();
   await calendars.getByText("0 eventi aggiunti, 1 già presenti.").waitFor();
   const sharing = calendars.getByRole("checkbox", { name: "Portale clienti" });
+  await owner.query(
+    "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE user_id=$1",
+    [reader.id],
+  );
+  await sharing.click();
+  const confirm = calendars.getByRole("button", { name: "Conferma accesso" });
+  await confirm.click();
+  await confirm.waitFor({ state: "detached" });
+  assert.equal(await sharing.isChecked(), false);
   await sharing.click();
   await page.waitForFunction(
     (element) => element.checked && !element.disabled,
     await sharing.elementHandle(),
   );
   await check(page, "agenda-calendars");
+
+  // An event for everyone shows who is busy among the people who share it.
+  const company = "Eventi di tutto il workspace";
+  await calendars.getByRole("checkbox", { name: company }).waitFor();
+  await peer.call("PUT", `${base}/calendar/workspace/availability-sharing`, {
+    enabled: true,
+  });
+  const assembly = await timed(
+    reader,
+    "Assemblea di tutti",
+    day(1),
+    "15:00",
+    "15:30",
+    { visibility: "workspace" },
+  );
+  await page.goto(
+    `${origin}/agenda?w=${workspace}&day=${day(1)}&sheet=event:${assembly.id}`,
+  );
+  await sheet("Assemblea di tutti")
+    .getByRole("button", { name: "Modifica", exact: true })
+    .click();
+  await edit
+    .getByRole("listitem")
+    .filter({ hasText: "Ada Sintetica" })
+    .getByText("occupata", { exact: true })
+    .waitFor();
+  assert.equal(await edit.getByText("Impegno riservato di Ada").count(), 0);
+
+  // The next appointment stays in sight on every screen until it is hidden.
+  // Appointments start on a whole minute.
+  const soon = Math.floor(Date.now() / 60_000 + 11) * 60_000;
+  const about = await reader.create(base + "/calendar/events", {
+    title: "Prova luci",
+    kind: "timed",
+    starts_at: new Date(soon).toISOString().replace(".000", ""),
+    ends_at: new Date(soon + 1_800_000).toISOString().replace(".000", ""),
+    time_zone: "UTC",
+    visibility: "personal",
+  });
+  await timed(peer, "Prova di Ada", today, "00:00", "23:59");
+  await page.goto(`${origin}/documenti?w=${workspace}`);
+  const reminder = page.getByRole("region", { name: "Promemoria" });
+  await reminder.getByText("Prova luci").first().waitFor();
+  await reminder.getByText(/^tra (9|10|11) minuti$/).waitFor();
+  await check(page, "reminder");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await check(page, "phone-reminder");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await reminder.getByRole("link", { name: "Apri Prova luci" }).click();
+  await page.waitForURL(/\/settimana\?/);
+  await sheet("Prova luci").waitFor();
+  assert.ok(page.url().includes(about.id));
+  await reminder.getByRole("button", { name: "Nascondi" }).click();
+  await reminder.waitFor({ state: "detached" });
+  const preferences = await reader.call("GET", "me");
+  await reader.call("PUT", "me/profile", {
+    name: preferences.name,
+    timezone: preferences.timezone,
+    version: preferences.version,
+    event_reminders: false,
+  });
+  await page.reload();
+  await sheet("Prova luci").waitFor();
+  await page.waitForLoadState("networkidle");
+  assert.equal(await reminder.count(), 0);
 
   // The start page brings the answer of an external calendar back here.
   await page.evaluate(
@@ -368,7 +442,11 @@ try {
   );
   await check(page, "phone-agenda-new");
 
-  assert.deepEqual(problems, []);
+  // The old sign-in is part of this check.
+  assert.deepEqual(
+    problems.filter((problem) => !/status of 428/.test(problem)),
+    [],
+  );
   console.log(
     "PASS hour grid, month and list, appointments with series, guests and overlaps, concurrent changes, rooms, calendar files, external calendar return, themes, phone layout and accessibility.",
   );
