@@ -1,0 +1,92 @@
+openapi: 3.1.0
+info:
+  title: Forma workspace documents
+  version: 1.0.0
+  description: One list of notes and library files under NOTE-05 and FILE-01, FILE-02 and FILE-07. Changes use the operations of Notes and Storage.
+servers: [{ url: /api/v1 }]
+security: [{ session: [] }]
+paths:
+  /workspaces/{workspace}/documents:
+    get:
+      operationId: listDocuments
+      description: Lists active notes and published library files that the caller can currently read, newest first. A disabled module contributes nothing. Archived notes, trash and attachments of other modules are excluded.
+      parameters:
+        - name: workspace
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: q
+          in: query
+          description: Matches note titles, text and tags, file and folder names, and indexed file text outside restricted folders.
+          schema: { type: string, maxLength: 160 }
+        - name: kind
+          in: query
+          schema: { enum: [note, file] }
+        - name: project
+          in: query
+          description: Notes shared with the project and files in its folders.
+          schema: { type: string, format: uuid }
+        - name: folder
+          in: query
+          schema: { type: string, format: uuid }
+        - name: favorite
+          in: query
+          description: Limits the list to the caller's favorite notes.
+          schema: { const: "true" }
+        - name: before
+          in: query
+          description: The next value of the previous page.
+          schema: { type: string, maxLength: 80 }
+      responses:
+        "200":
+          description: Up to 50 entries and the position of the next page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: "#/components/schemas/Entry" }
+                  next: { type: [string, "null"] }
+        "400": { description: Invalid filter or position. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace unavailable, or both modules disabled. }
+components:
+  schemas:
+    Entry:
+      type: object
+      required: [kind, id, title, at, project_id, own, detail]
+      properties:
+        kind: { enum: [note, file] }
+        id: { type: string, format: uuid }
+        title: { type: string }
+        at:
+          type: string
+          format: date-time
+          description: Last change of a note, or the upload time of the current file content.
+        project_id: { type: [string, "null"], format: uuid }
+        own: { type: boolean }
+        detail:
+          oneOf:
+            - type: object
+              required: [favorite, tags, parent, scope, excerpt]
+              properties:
+                favorite: { type: boolean }
+                tags: { type: array, items: { type: string } }
+                parent:
+                  type: [string, "null"]
+                  description: Title of the parent page, for the owner only.
+                scope:
+                  description: Audience of the note, for the owner only.
+                  enum: [private, named, team, project, workspace, null]
+                excerpt: { type: string, maxLength: 160 }
+            - type: object
+              required: [folder_id, folder, scope, size_bytes]
+              properties:
+                folder_id: { type: string, format: uuid }
+                folder: { type: string }
+                scope: { enum: [personal, project, workspace] }
+                size_bytes: { type: integer, minimum: 1 }

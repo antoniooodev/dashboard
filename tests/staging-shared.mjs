@@ -191,8 +191,8 @@ try {
     });
     passed(account.username + " project edit and seed replay");
     await member.page
-      .getByRole("navigation", { name: "Navigazione principale" })
-      .getByRole("button", { name: "Progetti", exact: true })
+      .getByRole("navigation", { name: "Aree" })
+      .getByRole("link", { name: "Progetti", exact: true })
       .click();
     await member.page
       .getByText(details.name, { exact: true })

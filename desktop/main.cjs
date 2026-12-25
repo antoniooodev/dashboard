@@ -1,0 +1,610 @@
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  dialog,
+  ipcMain,
+  protocol,
+  session,
+  shell,
+  desktopCapturer,
+  nativeTheme,
+} = require("electron");
+const { spawn } = require("node:child_process");
+const { randomBytes, createHash } = require("node:crypto");
+const { readFile, mkdir, writeFile } = require("node:fs/promises");
+const { createInterface } = require("node:readline");
+const path = require("node:path");
+const {
+  createUpdateController,
+  downloadMacInstaller,
+  releasePage,
+} = require("./updates.cjs");
+
+const setupUrl = "forma://setup/";
+const locked = app.requestSingleInstanceLock();
+if (!locked) app.quit();
+protocol.registerSchemesAsPrivileged([
+  { scheme: "forma", privileges: { standard: true, secure: true } },
+]);
+const resource = app.isPackaged
+  ? process.resourcesPath
+  : process.env.FORMA_DESKTOP_RESOURCES;
+const settingsPath = path.join(app.getPath("userData"), "connection.json");
+let window,
+  backend,
+  updates,
+  installingUpdate = false,
+  settings = { mode: "local", server: "", identity: "" },
+  switching = false,
+  quitting = false;
+const secured = {
+  nodeIntegration: false,
+  contextIsolation: true,
+  sandbox: true,
+  webSecurity: true,
+  webviewTag: false,
+};
+
+function originOf(value, { allowLoopback = false } = {}) {
+  const url = URL.parse(value ?? "");
+  if (
+    !url ||
+    url.username ||
+    url.password ||
+    (url.protocol !== "https:" &&
+      !(
+        allowLoopback &&
+        url.protocol === "http:" &&
+        url.hostname === "127.0.0.1"
+      ))
+  )
+    throw new Error("Inserisci un indirizzo HTTPS valido.");
+  return url.origin;
+}
+function connection(value) {
+  if (value?.mode === "local")
+    return {
+      mode: "local",
+      server: settings.server,
+      identity: settings.identity,
+    };
+  if (value?.mode !== "shared") throw new Error("Seleziona una modalità.");
+  const server = originOf(value.server.trim(), {
+    allowLoopback: !app.isPackaged,
+  });
+  const identity = value.identity
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((entry) => originOf(entry))
+    .join(" ");
+  let invitation;
+  if (value.invitation?.trim()) {
+    const link = URL.parse(value.invitation.trim());
+    if (
+      !link ||
+      link.username ||
+      link.password ||
+      link.origin !== server ||
+      link.pathname !== "/invito"
+    )
+      throw new Error("L'invito deve appartenere al server Forma selezionato.");
+    invitation = link.href;
+  }
+  return { mode: "shared", server, identity, invitation };
+}
+function replaceWindow(next) {
+  const previous = window;
+  window = next;
+  if (previous && !previous.isDestroyed()) previous.destroy();
+  next.on("closed", () => {
+    if (window === next) window = undefined;
+  });
+  return next;
+}
+function createWindow(preferences = {}) {
+  return new BrowserWindow({
+    width: 1320,
+    height: 900,
+    minWidth: 760,
+    minHeight: 540,
+    show: false,
+    title: "Forma",
+    icon: path.join(__dirname, "icon.png"),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#1a1a1a" : "#ffffff",
+    webPreferences: { ...secured, ...preferences },
+  });
+}
+async function openSetup(message = "") {
+  await stopBackend();
+  const setup = replaceWindow(
+    createWindow({
+      preload: path.join(__dirname, "setup-preload.cjs"),
+      partition: "forma-setup",
+    }),
+  );
+  setup.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  setup.webContents.on("will-navigate", (event, url) => {
+    if (url !== setupUrl) event.preventDefault();
+  });
+  setup.webContents.session.setPermissionRequestHandler(
+    (_contents, _permission, callback) => callback(false),
+  );
+  setup.webContents.session.setPermissionCheckHandler(() => false);
+  await setup.loadURL(setupUrl);
+  setup.show();
+  if (message)
+    await dialog.showMessageBox(setup, {
+      type: "error",
+      title: "Forma",
+      message,
+    });
+}
+function trusted(url, origins) {
+  const parsed = URL.parse(url);
+  return Boolean(
+    parsed &&
+    !parsed.username &&
+    !parsed.password &&
+    origins.has(parsed.origin),
+  );
+}
+function guardNavigation(contents, origins, partition) {
+  for (const eventName of ["will-navigate", "will-redirect"]) {
+    contents.on(eventName, (event, url) => {
+      if (!trusted(url, origins)) event.preventDefault();
+    });
+  }
+  contents.setWindowOpenHandler(({ url }) => {
+    if (trusted(url, origins))
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          webPreferences: { ...secured, partition },
+          title: "Forma",
+        },
+      };
+    const external = URL.parse(url);
+    if (
+      external?.protocol === "https:" &&
+      !external.username &&
+      !external.password
+    ) {
+      void dialog
+        .showMessageBox(window, {
+          type: "question",
+          message: "Aprire il collegamento nel browser?",
+          detail: new URL(url).origin,
+          buttons: ["Annulla", "Apri nel browser"],
+          defaultId: 0,
+          cancelId: 0,
+        })
+        .then(({ response }) => {
+          if (response === 1) return shell.openExternal(url);
+        });
+    }
+    return { action: "deny" };
+  });
+  contents.on("did-create-window", (popup) =>
+    guardNavigation(popup.webContents, origins, partition),
+  );
+  contents.on("will-attach-webview", (event) => event.preventDefault());
+  contents.on("page-title-updated", (event) => {
+    event.preventDefault();
+  });
+}
+function configurePermissions(ses, origin, identityOrigins, local) {
+  const mediaPermissions = new Set([
+    "media",
+    "display-capture",
+    "notifications",
+  ]);
+  function allowed(permission, requestingUrl, mainFrame) {
+    if (!mainFrame) return false;
+    const requested = URL.parse(requestingUrl ?? "")?.origin;
+    if (!local && requested === origin && mediaPermissions.has(permission))
+      return true;
+    return (
+      !local &&
+      identityOrigins.has(requested) &&
+      ["publickey-credentials-get", "publickey-credentials-create"].includes(
+        permission,
+      )
+    );
+  }
+  const grants = new Set();
+  const grant = (requestingUrl, permission, type = "") =>
+    `${URL.parse(requestingUrl)?.origin}:${permission}:${type}`;
+  ses.setPermissionCheckHandler(
+    (contents, permission, requestingOrigin, details) =>
+      Boolean(
+        contents &&
+        allowed(permission, requestingOrigin, details.isMainFrame) &&
+        (permission === "display-capture" ||
+          grants.has(
+            grant(
+              requestingOrigin,
+              permission,
+              permission === "media" ? details.mediaType : "",
+            ),
+          )),
+      ),
+  );
+  ses.setPermissionRequestHandler((contents, permission, callback, details) => {
+    if (
+      !contents ||
+      !allowed(permission, details.requestingUrl, details.isMainFrame)
+    )
+      return callback(false);
+    if (permission === "display-capture") return callback(true); // The source picker gives explicit consent.
+    const types = permission === "media" ? (details.mediaTypes ?? []) : [""];
+    if (
+      !types.length ||
+      (permission === "media" &&
+        types.some((type) => !["audio", "video"].includes(type)))
+    )
+      return callback(false);
+    const keys = types.map((type) =>
+      grant(details.requestingUrl, permission, type),
+    );
+    if (keys.every((key) => grants.has(key))) return callback(true);
+    const label =
+      permission === "media"
+        ? "fotocamera e microfono"
+        : permission === "notifications"
+          ? "notifiche"
+          : "credenziali del dispositivo";
+    void dialog
+      .showMessageBox(window, {
+        type: "question",
+        message: `Consentire l'accesso a ${label}?`,
+        buttons: ["Annulla", "Consenti"],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      .then(
+        ({ response }) => {
+          if (response === 1) keys.forEach((key) => grants.add(key));
+          callback(response === 1);
+        },
+        () => callback(false),
+      );
+  });
+  ses.setDisplayMediaRequestHandler(async (request, callback) => {
+    if (
+      local ||
+      URL.parse(request.securityOrigin)?.origin !== origin ||
+      !request.userGesture ||
+      !request.frame ||
+      request.frame !== request.frame.top
+    )
+      return callback(null);
+    try {
+      const sources = await desktopCapturer.getSources({
+        types: ["screen", "window"],
+        thumbnailSize: { width: 0, height: 0 },
+      });
+      if (!sources.length) return callback(null);
+      const { response } = await dialog.showMessageBox(window, {
+        type: "question",
+        message: "Scegli cosa condividere",
+        buttons: [
+          "Annulla",
+          ...sources.map((source) => source.name.slice(0, 100)),
+        ],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      callback(
+        response > 0 && sources[response - 1]
+          ? { video: sources[response - 1] }
+          : null,
+      );
+    } catch {
+      callback(null);
+    }
+  });
+}
+async function dashboard(origin, { local = false, key, invitation } = {}) {
+  const identityOrigins = new Set(
+    settings.identity.split(/\s+/).filter(Boolean),
+  );
+  const origins = new Set([origin, ...(!local ? identityOrigins : [])]);
+  const partition = `persist:forma-${local ? "local" : createHash("sha256").update(origin).digest("hex")}`;
+  const ses = session.fromPartition(partition);
+  const next = replaceWindow(createWindow({ partition }));
+  configurePermissions(ses, origin, identityOrigins, local);
+  if (local) {
+    ses.webRequest.onBeforeSendHeaders(
+      { urls: [`${origin}/*`] },
+      (details, callback) => {
+        const headers = { ...details.requestHeaders };
+        if (
+          details.webContentsId === next.webContents.id &&
+          URL.parse(details.url)?.origin === origin
+        )
+          headers["X-Forma-Desktop-Key"] = key;
+        callback({ requestHeaders: headers });
+      },
+    );
+  }
+  guardNavigation(next.webContents, origins, partition);
+  await next.loadURL(invitation ?? origin);
+  next.show();
+}
+async function startBackend() {
+  const key = randomBytes(32).toString("hex");
+  const runtime = path.join(resource, "runtime");
+  const data = path.join(app.getPath("userData"), "standalone");
+  const environment = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) =>
+      /^(PATH|HOME|USERPROFILE|USER|USERNAME|TMPDIR|TEMP|TMP|APPDATA|LOCALAPPDATA|SYSTEMROOT|WINDIR|COMSPEC|PROGRAMDATA|LANG|LC_ALL)$/i.test(
+        name,
+      ),
+    ),
+  );
+  const executable = path.join(
+    runtime,
+    process.platform === "win32" ? "node.exe" : "node",
+  );
+  const child = spawn(
+    executable,
+    [path.join(runtime, "scripts", "desktop-standalone.mjs"), data],
+    {
+      cwd: runtime,
+      env: {
+        ...environment,
+        FORMA_DESKTOP_KEY: key,
+      },
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+      windowsHide: true,
+    },
+  );
+  backend = child;
+  const diagnostics = createInterface({ input: child.stderr });
+  diagnostics.on("line", (line) => {
+    if (line.startsWith("FORMA_ERROR ")) console.error(line);
+  });
+  const lines = createInterface({ input: child.stdout });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error("Il servizio locale non si è avviato in tempo.")),
+      240_000,
+    );
+    child.once("error", () => {
+      clearTimeout(timer);
+      reject(new Error("Impossibile avviare il servizio locale."));
+    });
+    child.once("exit", () => {
+      clearTimeout(timer);
+      const wasCurrent = backend === child;
+      if (wasCurrent) backend = undefined;
+      reject(new Error("Il servizio locale si è arrestato."));
+      if (wasCurrent && !switching && !quitting)
+        void openSetup(
+          "Il servizio locale si è arrestato. Puoi riaprire il workspace.",
+        );
+    });
+    lines.on("line", (line) => {
+      if (line.startsWith("FORMA_STAGE ")) console.info(line);
+      if (!line.startsWith("FORMA_READY ")) return;
+      const origin = line.slice(12).trim();
+      if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) return;
+      clearTimeout(timer);
+      resolve({ origin, key });
+    });
+  });
+}
+async function stopBackend() {
+  if (!backend) return;
+  const child = backend;
+  backend = undefined;
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  await new Promise((resolve) => {
+    const timer = setTimeout(() => child.kill(), 45_000);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    if (child.connected) child.send({ type: "stop" }, () => {});
+    else child.kill();
+  });
+}
+async function start(value) {
+  if (switching) return;
+  switching = true;
+  try {
+    const config = connection(value);
+    settings = {
+      mode: config.mode,
+      server: config.server,
+      identity: config.identity,
+    };
+    await mkdir(path.dirname(settingsPath), { recursive: true });
+    await writeFile(settingsPath, JSON.stringify(settings), { mode: 0o600 });
+    if (config.mode === "local") {
+      const { origin, key } = await startBackend();
+      await dashboard(origin, { local: true, key });
+    } else await dashboard(config.server, { invitation: config.invitation });
+  } catch (error) {
+    await openSetup(error.message);
+  } finally {
+    switching = false;
+  }
+}
+function fromSetup(event) {
+  return Boolean(
+    window &&
+    event.sender === window.webContents &&
+    event.senderFrame?.url === setupUrl &&
+    event.senderFrame === event.senderFrame.top,
+  );
+}
+function updateMessage(options) {
+  return window && !window.isDestroyed()
+    ? dialog.showMessageBox(window, { title: "Forma", ...options })
+    : dialog.showMessageBox({ title: "Forma", ...options });
+}
+async function configureUpdates() {
+  if (!app.isPackaged) return;
+  try {
+    await readFile(path.join(resource, "app-update.yml"));
+    Menu.getApplicationMenu().getMenuItemById("desktop-updates").enabled = true;
+    const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+    if (!token) return;
+    const { autoUpdater } = require(
+      path.join(resource, "runtime", "node_modules", "electron-updater"),
+    );
+    autoUpdater.logger = null;
+    autoUpdater.on("error", () => {
+      if (!installingUpdate) return;
+      installingUpdate = false;
+      quitting = false;
+      void start(settings);
+    });
+    updates = createUpdateController({
+      updater: autoUpdater,
+      showMessage: updateMessage,
+      ...(process.platform === "darwin" && !require("./package.json").macSigned
+        ? {
+            downloadInstaller: (info) =>
+              downloadMacInstaller(
+                info,
+                path.join(app.getPath("userData"), "updates"),
+                token,
+              ),
+            openInstaller: async (installer) => {
+              if (await shell.openPath(installer))
+                throw new Error("Unable to open the installer.");
+            },
+          }
+        : {}),
+      install: async () => {
+        if (switching || quitting) return;
+        installingUpdate = true;
+        quitting = true;
+        await stopBackend();
+        autoUpdater.quitAndInstall(false, true);
+      },
+    });
+    setTimeout(() => void updates.check(), 45_000).unref();
+    setInterval(() => void updates.check(), 4 * 60 * 60 * 1000).unref();
+  } catch {
+    console.warn("Forma updates are unavailable for this package.");
+  }
+}
+app.whenReady().then(async () => {
+  const assets = {
+    "/": ["setup.html", "text/html"],
+    "/setup.js": ["setup.js", "text/javascript"],
+    "/setup.css": ["setup.css", "text/css"],
+    "/icon.svg": ["icon.svg", "image/svg+xml"],
+    "/archivo.woff2": ["archivo.woff2", "font/woff2"],
+  };
+  session
+    .fromPartition("forma-setup")
+    .protocol.handle("forma", async (request) => {
+      const url = new URL(request.url);
+      const asset = url.hostname === "setup" && assets[url.pathname];
+      if (!asset) return new Response(null, { status: 404 });
+      return new Response(await readFile(path.join(__dirname, asset[0])), {
+        headers: {
+          "Content-Type": asset[1],
+          "Content-Security-Policy":
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'",
+        },
+      });
+    });
+  ipcMain.handle("forma:settings", (event) => {
+    if (!fromSetup(event)) throw new Error("Access denied");
+    return settings;
+  });
+  ipcMain.handle("forma:start", async (event, value) => {
+    if (!fromSetup(event)) throw new Error("Access denied");
+    connection(value);
+    void start(value);
+  });
+  const template = [
+    {
+      label: "Forma",
+      submenu: [
+        {
+          label: "Cambia modalità…",
+          click: () => {
+            if (!switching) void openSetup();
+          },
+        },
+        {
+          id: "desktop-updates",
+          label: "Cerca aggiornamenti…",
+          enabled: false,
+          click: async () => {
+            if (updates) return updates.check(true);
+            const { response } = await updateMessage({
+              message:
+                "Accedi a GitHub per scaricare gli aggiornamenti di Forma.",
+              detail:
+                "Apri le release del repository privato. Per il download automatico, avvia Forma con una credenziale GitHub di sola lettura (GH_TOKEN).",
+              buttons: ["Apri release", "Annulla"],
+              defaultId: 0,
+              cancelId: 1,
+            });
+            if (response === 0) await shell.openExternal(releasePage);
+          },
+        },
+        { type: "separator" },
+        { role: "quit", label: "Esci" },
+      ],
+    },
+    {
+      label: "Modifica",
+      submenu: [
+        { role: "undo" },
+        { role: "redo" },
+        { type: "separator" },
+        { role: "cut" },
+        { role: "copy" },
+        { role: "paste" },
+        { role: "selectAll" },
+      ],
+    },
+    {
+      label: "Visualizza",
+      submenu: [
+        { role: "reload" },
+        { role: "resetZoom" },
+        { role: "zoomIn" },
+        { role: "zoomOut" },
+        { role: "togglefullscreen" },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  try {
+    settings = {
+      ...settings,
+      ...JSON.parse(await readFile(settingsPath, "utf8")),
+    };
+    await start(settings);
+  } catch {
+    await openSetup();
+  }
+  await configureUpdates();
+});
+app.on("second-instance", () => {
+  if (window) {
+    if (window.isMinimized()) window.restore();
+    window.focus();
+  }
+});
+app.on("window-all-closed", () => {
+  if (!switching) app.quit();
+});
+app.on("before-quit", (event) => {
+  if (backend && !quitting) {
+    event.preventDefault();
+    quitting = true;
+    void stopBackend().finally(() => app.quit());
+  }
+});

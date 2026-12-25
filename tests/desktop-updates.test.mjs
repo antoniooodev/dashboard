@@ -8,7 +8,7 @@ import { test } from "node:test";
 import {
   createUpdateController,
   downloadMacInstaller,
-} from "../apps/desktop/updates.cjs";
+} from "../desktop/updates.cjs";
 
 test("Desktop updates are downloaded once and installed only on request", async () => {
   const updater = new EventEmitter();

@@ -1,0 +1,65 @@
+import Link from "next/link";
+
+const screens =
+  /^\/(?:settimana|attivita|progetti|agenda|documenti|spese|messaggi|riunioni|numeri|cerca|amministrazione|piattaforma|profilo|accessi-ospite)(?:\?|$)/;
+
+/**
+ * Moves between Faldone screens without loading the page again, which keeps
+ * an open meeting connected. Other addresses load as usual.
+ */
+export function ScreenLink({
+  href,
+  ...rest
+}: React.ComponentProps<"a"> & { href: string }) {
+  return screens.test(href) ? (
+    <Link href={href} prefetch={false} {...rest} />
+  ) : (
+    <a href={href} {...rest} />
+  );
+}
+export const isScreen = (path: string) => screens.test(path);
+
+const searchOrigin = "search-origin";
+export const searchScreen = (workspace: string) => "/cerca?w=" + workspace;
+/** Remembers the screen that the search covers, so that closing returns there. */
+export function rememberScreen() {
+  const { pathname, search } = location;
+  if (pathname !== "/cerca" && isScreen(pathname))
+    sessionStorage.setItem(searchOrigin, pathname + search);
+}
+export function screenBeforeSearch(workspace: string) {
+  const path = sessionStorage.getItem(searchOrigin) ?? "";
+  return isScreen(path) ? path : "/settimana?w=" + workspace;
+}
+/** Every link to the search. It keeps the way back. */
+export function SearchLink({
+  workspace,
+  ...rest
+}: React.ComponentProps<"a"> & { workspace: string }) {
+  return (
+    <ScreenLink
+      href={searchScreen(workspace)}
+      onClick={rememberScreen}
+      {...rest}
+    />
+  );
+}
+
+export const projectScreen = (workspace: string, project?: string) =>
+  "/progetti?" +
+  new URLSearchParams({ w: workspace, ...(project && { project }) });
+
+export const expenseScreen = (
+  workspace: string,
+  parameters: Record<string, string> = {},
+) => "/spese?" + new URLSearchParams({ w: workspace, ...parameters });
+
+export const meetingScreen = (
+  workspace: string,
+  parameters: Record<string, string> = {},
+) => "/riunioni?" + new URLSearchParams({ w: workspace, ...parameters });
+
+export const profileScreen = (
+  workspace: string,
+  parameters: Record<string, string> = {},
+) => "/profilo?" + new URLSearchParams({ w: workspace, ...parameters });

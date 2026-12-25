@@ -91,6 +91,9 @@ if (
   ]);
   if (webReady && apiReady) {
     console.log("Dashboard already running: " + origin);
+    console.log(
+      "To load updated server code, stop it with Ctrl+C in its window, then start it again.",
+    );
     process.exit(0);
   }
 }
@@ -131,17 +134,15 @@ const env = {
 };
 delete env.CHAT_DATABASE_URL;
 const previewOrigin = "http://localhost:55336";
+// The Vault saves its address after a first complete start. From then on it
+// starts with the application, unless a copy already answers.
+let startVault = false;
 if (
   env.PERSONAL_VAULT_PREVIEW_ORIGIN === undefined &&
-  savedVaultSettings.PERSONAL_VAULT_PREVIEW_ORIGIN === previewOrigin &&
-  (await fetch(previewOrigin + "/api/health/ready", {
-    signal: AbortSignal.timeout(1500),
-  }).then(
-    (response) => response.ok,
-    () => false,
-  ))
+  savedVaultSettings.PERSONAL_VAULT_PREVIEW_ORIGIN === previewOrigin
 ) {
   env.PERSONAL_VAULT_PREVIEW_ORIGIN = previewOrigin;
+  startVault = !(await portInUse(Number(new URL(previewOrigin).port)));
 }
 const meetingKeys = [
   "MEETINGS_SFU_URL",
@@ -186,7 +187,8 @@ for (const key of [
   if (value) attachmentSettings[key] = value;
   delete env[key];
 }
-const { startLocalDatabase } = await import("./local-database.mjs");
+const { startLocalDatabase } =
+  await import("../backend/scripts/local-database.mjs");
 const db = await startLocalDatabase(databaseDirectory, postgresPort, {
   enableMeetingFixtures,
   enableChat: true,
@@ -200,8 +202,9 @@ async function stop(code = 0) {
   await db.stop();
   process.exit(code);
 }
-function launch(args, environment = env, required = true) {
+function launch(args, environment = env, required = true, cwd = undefined) {
   const child = spawn(process.execPath, args, {
+    cwd,
     env: environment,
     stdio: "inherit",
   });
@@ -213,8 +216,9 @@ function launch(args, environment = env, required = true) {
 }
 process.on("SIGINT", () => void stop());
 process.on("SIGTERM", () => void stop());
-async function compile(args, environment) {
+async function compile(args, environment, cwd) {
   const child = spawn(process.execPath, args, {
+    cwd,
     env: environment,
     stdio: "inherit",
   });
@@ -225,15 +229,19 @@ async function compile(args, environment) {
   });
   if (code !== 0) await stop(1);
 }
-await compile(["node_modules/typescript/bin/tsc", "-p", "apps/api"], env);
+await compile(
+  ["backend/node_modules/typescript/bin/tsc", "-p", "backend"],
+  env,
+);
 const webEnv = productionWeb ? { ...env, NODE_ENV: "production" } : env;
 if (productionWeb) {
   await compile(
-    ["node_modules/next/dist/bin/next", "build", "apps/web", "--webpack"],
+    ["node_modules/next/dist/bin/next", "build", "--webpack"],
     webEnv,
+    "frontend",
   );
 }
-launch(["apps/api/dist/main.js"], {
+launch(["backend/dist/main.js"], {
   ...env,
   ...attachmentSettings,
   ...meetingSettings,
@@ -246,7 +254,7 @@ launch(["apps/api/dist/main.js"], {
   DATABASE_URL: db.url,
 });
 launch(
-  ["services/chat/server.mjs"],
+  ["backend/services/chat/server.mjs"],
   {
     PATH: process.env.PATH,
     NODE_ENV: "development",
@@ -259,7 +267,7 @@ launch(
 );
 if (enableMeetingFixtures) {
   launch(
-    ["services/meetings/worker.mjs"],
+    ["backend/services/meetings/worker.mjs"],
     {
       ...env,
       ...meetingSettings,
@@ -268,6 +276,56 @@ if (enableMeetingFixtures) {
     },
     false,
   );
+}
+if (startVault) {
+  const vault = spawn(
+    process.execPath,
+    ["backend/services/vault/preview.mjs"],
+    { env, stdio: ["ignore", "ignore", "inherit"] },
+  );
+  children.push(vault);
+  vault.once("exit", () => {
+    if (!stopping)
+      console.warn("The Vault stopped. Run pnpm dev:vault to see why.");
+  });
+  console.log("The Vault is starting and takes about a minute.");
+}
+// Calls need LiveKit. Use the copy on this computer when nothing answers yet.
+if (enableMeetingFixtures) {
+  const sfu = new URL(meetingSettings.MEETINGS_SFU_URL);
+  const sfuPort = Number(sfu.port);
+  if (sfu.hostname === "127.0.0.1" && !(await portInUse(sfuPort))) {
+    const media = spawn(
+      "livekit-server",
+      [
+        "--bind=127.0.0.1",
+        "--node-ip=127.0.0.1",
+        "--config-body=" +
+          JSON.stringify({
+            port: sfuPort,
+            rtc: { tcp_port: sfuPort + 1, udp_port: sfuPort + 2 },
+            logging: { level: "warn" },
+          }),
+      ],
+      {
+        // Keys stay out of the process list.
+        env: {
+          PATH: process.env.PATH,
+          LIVEKIT_KEYS: `${meetingSettings.MEETINGS_API_KEY}: ${meetingSettings.MEETINGS_API_SECRET}`,
+        },
+        stdio: "inherit",
+      },
+    );
+    children.push(media);
+    media.once("error", () =>
+      console.warn(
+        "Calls are off: LiveKit is not installed on this computer. Install it with: brew install livekit",
+      ),
+    );
+    media.once("exit", () => {
+      if (!stopping) console.warn("Calls are off: LiveKit stopped.");
+    });
+  }
 }
 let ready = false;
 for (let attempt = 0; attempt < 100; attempt++) {
@@ -281,11 +339,11 @@ if (!ready) {
   console.error("Core API failed readiness.");
   await stop(1);
 }
+// Next.js resolves its packages and the meeting blur assets from its own folder.
 launch(
   [
     "node_modules/next/dist/bin/next",
     productionWeb ? "start" : "dev",
-    "apps/web",
     ...(productionWeb ? [] : ["--webpack"]),
     "-H",
     "127.0.0.1",
@@ -293,6 +351,8 @@ launch(
     String(port),
   ],
   webEnv,
+  true,
+  "frontend",
 );
 for (let attempt = 0; attempt < 100 && !stopping; attempt++) {
   if (await localApiReady(origin)) {

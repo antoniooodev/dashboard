@@ -1,0 +1,157 @@
+openapi: 3.1.0
+info:
+  title: Forma people
+  version: 1.0.0
+  description: The card that an account shows to the active members of its workspaces, under AUTH-06 P0 and SRS §16 phase 7 P1.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /me/card:
+    get:
+      operationId: getOwnCard
+      description: Returns the caller's card. An account without a card receives revision zero and empty texts.
+      responses:
+        "200":
+          description: Current card.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OwnCard" }
+        "401": { description: Active session required. }
+    put:
+      operationId: changeOwnCard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, about, version]
+              properties:
+                title: { type: string, maxLength: 80 }
+                about: { type: string, maxLength: 280 }
+                version: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: Saved card.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OwnCard" }
+        "400": { description: Invalid text or revision. }
+        "401": { description: Active session required. }
+        "409": { description: Card revision changed. }
+  /me/photo:
+    put:
+      operationId: changeOwnPhoto
+      description: Replaces or removes the photo after an antivirus scan. The photo shares the revision of the card.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [png, version]
+              properties:
+                png:
+                  type: [string, "null"]
+                  contentEncoding: base64
+                  contentMediaType: image/png
+                  description: PNG of at most 64 KiB and 512 pixels per side. Use null to remove the photo.
+                version: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: Saved card.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OwnCard" }
+        "400": { description: Invalid or rejected image. }
+        "401": { description: Active session required. }
+        "409": { description: Card revision changed. }
+        "503": { description: Antivirus unavailable. }
+  /workspaces/{workspace}/people/{person}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Person"
+    get:
+      operationId: readPerson
+      description: Returns the card of an active member. Projects and teams list only what the caller and the person have in common.
+      responses:
+        "200":
+          description: Card of the person.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Person"
+                  - type: object
+                    required: [about, own, projects, teams]
+                    properties:
+                      about: { type: string }
+                      own: { type: boolean }
+                      projects:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, name, color]
+                          properties:
+                            id: { type: string, format: uuid }
+                            name: { type: string }
+                            color: { type: string }
+                      teams: { type: array, items: { type: string } }
+        "401": { description: Active session required. }
+        "403": { description: The caller is not an active member. }
+        "404": { description: The person is not an active member. }
+  /workspaces/{workspace}/people/{person}/photo:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Person"
+    get:
+      operationId: readPersonPhoto
+      responses:
+        "200":
+          description: Photo of an active member, cached privately for five minutes.
+          content:
+            image/png: {}
+        "401": { description: Active session required. }
+        "403": { description: The caller is not an active member. }
+        "404": { description: No photo, or the person is not an active member. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    Workspace:
+      {
+        in: path,
+        name: workspace,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    Person:
+      {
+        in: path,
+        name: person,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+  schemas:
+    OwnCard:
+      type: object
+      required: [title, about, version, photo]
+      properties:
+        title: { type: string }
+        about: { type: string }
+        version: { type: integer, minimum: 0 }
+        photo:
+          type: [integer, "null"]
+          description: Revision of the photo, when there is one.
+    Person:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        title: { type: string, description: Present when the person wrote one. }
+        photo:
+          type: integer
+          description: Revision of the photo, when there is one.

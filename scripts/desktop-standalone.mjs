@@ -199,8 +199,9 @@ process.on("disconnect", () => requestStop());
 process.on("SIGINT", () => requestStop());
 process.on("SIGTERM", () => requestStop());
 
-function launch(args, childEnv) {
+function launch(args, childEnv, cwd) {
   const child = spawn(process.execPath, args, {
+    cwd,
     env: childEnv,
     stdio: "inherit",
   });
@@ -269,7 +270,7 @@ try {
     await db.end();
   }
   console.log("FORMA_STAGE Applying local database migrations");
-  await exec(process.execPath, ["scripts/migrate-release.mjs"], {
+  await exec(process.execPath, ["backend/scripts/migrate-release.mjs"], {
     env: { ...env, MIGRATIONS_DATABASE_URL: ownerUrl },
   });
   const owner = cluster.getPgClient("postgres", "127.0.0.1");
@@ -312,7 +313,7 @@ try {
   if (stopping) {
     await stop();
   } else {
-    launch(["apps/api/dist/main.js"], {
+    launch(["backend/dist/main.js"], {
       ...env,
       DATABASE_URL: runtimeUrl,
       PUBLIC_ORIGIN: origin,
@@ -325,7 +326,6 @@ try {
       [
         "node_modules/next/dist/bin/next",
         "start",
-        "apps/web",
         "-H",
         "127.0.0.1",
         "-p",
@@ -337,6 +337,7 @@ try {
         PUBLIC_ORIGIN: origin,
         CORE_API_ORIGIN: apiOrigin,
       },
+      "frontend",
     );
     await ready(origin, "/api/v1/auth/mode");
     const seeded = path.join(directory, "starter-project-created");

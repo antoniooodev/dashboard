@@ -5,13 +5,15 @@ import { test } from "node:test";
 import { createDesktopIcon } from "../scripts/desktop-icon.mjs";
 
 const requireNext = createRequire(
-  createRequire(import.meta.url).resolve("next/package.json"),
+  createRequire(new URL("../frontend/package.json", import.meta.url)).resolve(
+    "next/package.json",
+  ),
 );
 const sharp = requireNext("sharp");
 
 test("Desktop icon preserves the Forme mark on an opaque tile with transparent margins", async () => {
   const mark = fileURLToPath(
-    new URL("../apps/web/app/icon.svg", import.meta.url),
+    new URL("../frontend/app/icon.svg", import.meta.url),
   );
   const icon = await createDesktopIcon(mark);
   const { data, info } = await sharp(icon)

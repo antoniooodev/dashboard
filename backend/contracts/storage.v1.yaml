@@ -1,0 +1,708 @@
+openapi: 3.1.0
+info:
+  title: Forma workspace storage
+  version: 1.13.0
+  description: Workspace folders, scoped files, classification, quota and retention under FILE-01 through FILE-07, WS-05 and ADM-05/06.
+servers: [{ url: /api/v1 }]
+security: [{ session: [] }]
+paths:
+  /workspaces/{workspace}/chat/threads/{thread}/messages/{sequence}/files/{file}:
+    parameters:
+      - name: workspace
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: thread
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: sequence
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      - name: file
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: downloadChatLibraryAttachment
+      description: Requires current workspace membership, Chat conversation access and Storage read permission on the exact attached file revision. Removal from Chat, trashing or replacing the Library file ends the attachment download.
+      responses:
+        "200":
+          description: The authorized file, delivered with attachment disposition.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { description: Current session required. }
+        "403": { description: Storage or workspace unavailable. }
+        "404":
+          { description: The exact attachment is unavailable to this viewer. }
+  /workspaces/{workspace}/storage/folders:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: listFolders
+      responses:
+        "200":
+          {
+            description: "Folders visible to this member, eligible projects, and the separate canViewUsage and canManageQuota booleans.",
+          }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    put:
+      operationId: saveFolder
+      description: Requires the current folder owner and recent authentication for edits. Classification applies to all file revisions in the folder. Changing the folder revision invalidates existing external links.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Folder" }
+      responses:
+        "200": { description: "Created or updated folder and revision." }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}/files:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: listFolderFiles
+      responses:
+        "200":
+          {
+            description: "Visible file metadata, revisions, and trash or pending state when authorized.",
+          }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: file,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: downloadFolderFile
+      responses:
+        "200":
+          { description: "Digest-verified bytes with attachment disposition." }
+        default: { $ref: "#/components/responses/denied" }
+    put:
+      operationId: uploadFolderFile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Upload" }
+      responses:
+        "200":
+          { description: "Scanned file published under the supplied UUID." }
+        default: { $ref: "#/components/responses/denied" }
+    delete:
+      operationId: trashFolderFile
+      responses:
+        "200":
+          {
+            description: "Moved a saved file to trash or discarded a pending upload.",
+          }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/content:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: file,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      operationId: replaceFolderFile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Replacement" }
+      responses:
+        "200":
+          {
+            description: "Replaced scanned content at the same file ID. The previous bytes remain recoverable through the version history and trash while retained.",
+          }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/versions:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/FolderId"
+      - $ref: "#/components/parameters/FileId"
+    get:
+      operationId: listFileVersions
+      description: FILE-06. Requires current edit access to the folder and a published current file. Returns up to 20 retained versions newest first.
+      parameters:
+        - in: query
+          name: before
+          description: Exclusive version number returned by the previous page.
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      responses:
+        "200":
+          description: Retained versions and a continuation cursor.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [id, version_number, size_bytes, superseded_at]
+                      properties:
+                        id: { type: string, format: uuid }
+                        version_number: { type: integer, minimum: 1 }
+                        size_bytes: { type: string, pattern: "^[0-9]+$" }
+                        superseded_at: { type: string, format: date-time }
+                  next: { type: [integer, "null"], minimum: 1 }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/versions/{retained}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/FolderId"
+      - $ref: "#/components/parameters/FileId"
+      - in: path
+        name: retained
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: downloadFileVersion
+      description: FILE-06. Rechecks edit access and verifies that the retained bytes belong to the requested file. To publish those bytes as a new version, use the scanned replacement command with the current revision.
+      responses:
+        "200":
+          { description: Digest-verified bytes with attachment disposition. }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/external-links:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/FolderId"
+      - $ref: "#/components/parameters/FileId"
+    get:
+      operationId: listExternalFileLinks
+      description: FILE-06. Lists active links for a published file in a project or workspace folder the caller currently owns. External sharing must be enabled for the workspace. The list excludes token values.
+      responses:
+        "200":
+          description: Active link identifiers and expiry times.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 30
+                    items: { $ref: "#/components/schemas/ExternalLink" }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/external-links/{link}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/FolderId"
+      - $ref: "#/components/parameters/FileId"
+      - in: path
+        name: link
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: issueExternalFileLink
+      description: Issues a capability for the current published file version after recent MFA. The URL is provided on creation. A matching repeat returns the link metadata. Replacing, trashing or changing the folder revision invalidates outstanding links.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [minutes]
+              properties:
+                minutes: { type: integer, minimum: 5, maximum: 60 }
+      responses:
+        "200":
+          description: Committed link metadata and its initial recipient URL.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ExternalLink"
+                  - type: object
+                    properties:
+                      url: { type: string, format: uri-reference }
+        "409":
+          {
+            description: The request conflicts or the file already has 30 active links.,
+          }
+        "428": { description: Recent multifactor authentication required. }
+        default: { $ref: "#/components/responses/denied" }
+    delete:
+      operationId: revokeExternalFileLink
+      description: Revokes a link for the current authorized folder owner after recent MFA. Repeating the operation preserves revocation.
+      responses:
+        "204": { description: The requested link is unavailable for downloads. }
+        "428": { description: Recent multifactor authentication required. }
+        default: { $ref: "#/components/responses/denied" }
+  /storage/shared-download:
+    post:
+      operationId: downloadExternalFile
+      security: []
+      description: Verifies the short-lived capability and returns its current authorized file bytes. The browser sends the capability in the request body after opening the fragment URL. Filenames, metadata and bytes are unavailable after expiry, revocation or loss of the issuer's scope.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workspace, token]
+              properties:
+                workspace: { type: string, format: uuid }
+                token: { type: string, pattern: "^[0-9a-f]{64}$" }
+      responses:
+        "200":
+          { description: Digest-verified bytes served as a private attachment. }
+        "404": { description: File link unavailable. }
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/search-index:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/FolderId"
+      - $ref: "#/components/parameters/FileId"
+    put:
+      operationId: indexExistingFolderText
+      description: FILE-07. Requires edit access to an internal or confidential folder containing a published TXT, Markdown or PDF file. Builds a plain-text index of the first 32,768 UTF-16 code units from the digest-verified bytes. PDF extraction processes up to 20 pages and can return indexed false when no text is available. Repeating the request preserves an existing index.
+      responses:
+        "200":
+          description: Index available.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [indexed]
+                properties:
+                  indexed: { type: boolean }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/restore:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: file,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      operationId: restoreFolderFile
+      responses:
+        "201": { description: "Restored under the current folder permissions." }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/purge:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: file,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    delete:
+      operationId: purgeFolderFile
+      parameters:
+        - in: query
+          name: revision
+          description: If present, deletion applies to this revision of the trashed file.
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      responses:
+        "200":
+          {
+            description: "Removed eligible bytes after checking retention and fresh authentication.",
+          }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/search:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: searchFolderFiles
+      parameters:
+        - {
+            in: query,
+            name: q,
+            required: true,
+            schema: { type: string, maxLength: 160 },
+          }
+        - { in: query, name: after, schema: { type: string, format: uuid } }
+        - in: query
+          name: scope
+          description: Limit matches to folders with the selected access scope.
+          schema: { enum: [personal, project, workspace] }
+      responses:
+        "200":
+          description: Up to 50 currently visible, published files matching the file or folder name or all query terms in indexed TXT, Markdown or PDF text, sorted by file ID.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryFilePage" }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/trash:
+    parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listRestorableFolderFiles
+      description: FILE-05. Lists trashed library files in folders the caller can currently edit. Files awaiting permanent deletion, pending uploads, and attachments owned by other modules are excluded. Restore or permanently delete through the corresponding folder file route. All trashed files remain charged to the workspace quota.
+      parameters:
+        - in: query
+          name: q
+          description: Case-insensitive literal match on the file or folder name.
+          schema: { type: string, maxLength: 160 }
+        - in: query
+          name: scope
+          description: Limit matches to folders with the selected access scope.
+          schema: { enum: [personal, project, workspace] }
+        - in: query
+          name: after
+          description: File ID returned in the previous page's next field.
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Up to 50 currently restorable files sorted by file ID. Every page checks live folder permissions and includes the stored revision, byte count and removal timestamp.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryTrashPage" }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/usage:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: getWorkspaceStorageUsage
+      responses:
+        "200":
+          description: Delegated tenant totals, charged bytes by category, and UTC daily changes within the last 30 days. File records and private metadata are never returned.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Usage" }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/quota:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: readWorkspaceStorageQuota
+      description: Requires a current workspace quota delegation, enabled Storage and recent MFA.
+      responses:
+        "200": { $ref: "#/components/responses/quotaPolicy" }
+        "428": { description: Recent multifactor authentication is required. }
+        default: { $ref: "#/components/responses/denied" }
+    put:
+      operationId: changeWorkspaceStorageQuota
+      description: Changes the quota and records an audit entry under the current delegation and recent MFA. A matching retry of the last change returns the current policy without another entry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [quota_bytes, revision]
+              properties:
+                quota_bytes: { $ref: "#/components/schemas/PositiveByteCount" }
+                revision: { $ref: "#/components/schemas/QuotaRevision" }
+      responses:
+        "200": { $ref: "#/components/responses/quotaPolicy" }
+        "409":
+          { description: The quota revision conflicts with the current policy. }
+        "422":
+          {
+            description: The requested quota is below the charged bytes or above the operator's delegated ceiling.,
+          }
+        "428": { description: Recent multifactor authentication is required. }
+        default: { $ref: "#/components/responses/denied" }
+components:
+  parameters:
+    WorkspaceId:
+      in: path
+      name: workspace
+      required: true
+      schema: { type: string, format: uuid }
+    FolderId:
+      in: path
+      name: folder
+      required: true
+      schema: { type: string, format: uuid }
+    FileId:
+      in: path
+      name: file
+      required: true
+      schema: { type: string, format: uuid }
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  responses:
+    quotaPolicy:
+      description: Current quota, charged bytes, operator ceiling and revision.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/QuotaPolicy" }
+    denied:
+      {
+        description: Invalid input (400),
+        invalid session (401),
+        disabled or forbidden module (403),
+        unavailable resource (404),
+        conflicting revision or retention policy (409),
+        quota or size limit (413),
+        recent authentication required (428),
+        or unavailable scanner (503).,
+      }
+  schemas:
+    ExternalLink:
+      type: object
+      required: [id, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        expires_at: { type: string, format: date-time }
+    LibraryFilePage:
+      type: object
+      required: [files, next]
+      properties:
+        files:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/LibraryFile" }
+        next: { type: [string, "null"], format: uuid }
+    LibraryFile:
+      type: object
+      required: [id, filename, folder_id, folder]
+      properties:
+        id: { type: string, format: uuid }
+        filename: { type: string }
+        folder_id: { type: string, format: uuid }
+        folder: { type: string }
+    LibraryTrashPage:
+      type: object
+      required: [files, next]
+      properties:
+        files:
+          type: array
+          maxItems: 50
+          items:
+            allOf:
+              - $ref: "#/components/schemas/LibraryFile"
+              - type: object
+                required:
+                  [
+                    file_revision,
+                    size_bytes,
+                    trashed_at,
+                    version_number,
+                    can_purge,
+                  ]
+                properties:
+                  file_revision:
+                    type: integer
+                    minimum: 1
+                    description: Stored file-record revision. Copies created by replacement start their own revision at 1.
+                  size_bytes: { type: integer, minimum: 1, maximum: 2097152 }
+                  trashed_at: { type: string, format: date-time }
+                  version_number:
+                    type: [integer, "null"]
+                    minimum: 1
+                    description: Number of a version superseded by a replacement, or null for a file moved to the trash. Restoring a superseded version creates a separate library file.
+                  can_purge:
+                    type: boolean
+                    description: The current workspace policy permits permanent deletion under the folder class or inherited workspace period. A workspace deletion hold takes precedence. The delete command also checks the latest policy and recent authentication.
+        next: { type: [string, "null"], format: uuid }
+    ByteCount: { type: string, pattern: "^[0-9]+$" }
+    PositiveByteCount:
+      type: string
+      pattern: "^[1-9][0-9]{0,18}$"
+      description: Exact positive decimal byte count, at most 9223372036854775807.
+    QuotaRevision: { type: integer, minimum: 0, maximum: 2147483647 }
+    QuotaPolicy:
+      type: object
+      required: [quota_bytes, used_bytes, max_quota_bytes, revision]
+      properties:
+        quota_bytes: { $ref: "#/components/schemas/PositiveByteCount" }
+        used_bytes:
+          $ref: "#/components/schemas/ByteCount"
+          description: Charged bytes across published, pending and trashed files.
+        max_quota_bytes: { $ref: "#/components/schemas/PositiveByteCount" }
+        revision: { $ref: "#/components/schemas/QuotaRevision" }
+    Usage:
+      type: object
+      required: [used_bytes, quota_bytes, categories, days]
+      properties:
+        used_bytes: { $ref: "#/components/schemas/ByteCount" }
+        quota_bytes: { $ref: "#/components/schemas/ByteCount" }
+        categories:
+          type: array
+          description: One row per category, including zero-byte categories. Category totals sum to used_bytes.
+          minItems: 3
+          maxItems: 3
+          items:
+            type: object
+            required:
+              [category, used_bytes, active_bytes, reserved_bytes, trash_bytes]
+            properties:
+              category: { enum: [notes, tasks, library, finance] }
+              used_bytes:
+                {
+                  $ref: "#/components/schemas/ByteCount",
+                  description: Sum of active,
+                  reserved and trash bytes.,
+                }
+              active_bytes:
+                {
+                  $ref: "#/components/schemas/ByteCount",
+                  description: Scanned bytes outside trash.,
+                }
+              reserved_bytes:
+                {
+                  $ref: "#/components/schemas/ByteCount",
+                  description: Bytes held by unpublished upload reservations.,
+                }
+              trash_bytes:
+                {
+                  $ref: "#/components/schemas/ByteCount",
+                  description: Charged trash bytes including deletion in progress.,
+                }
+        days:
+          type: array
+          items:
+            type: object
+            required: [day, delta_bytes, used_bytes]
+            properties:
+              day: { type: string, format: date }
+              delta_bytes: { type: string, pattern: "^-?[0-9]+$" }
+              used_bytes: { $ref: "#/components/schemas/ByteCount" }
+    Folder:
+      type: object
+      required: [name, scope, access_mode, revision]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        scope: { enum: [personal, workspace, project] }
+        classification:
+          enum: [internal, confidential, restricted]
+          description: A new folder defaults to internal. Omitting the field on an update preserves its classification. Confidential and restricted folders cannot issue external links. Restricted folders exclude file content from indexing and search.
+        access_mode:
+          { enum: [read, edit], description: Personal folders require read. }
+        project_id:
+          {
+            type: [string, "null"],
+            format: uuid,
+            description: Required for project scope.,
+          }
+        revision:
+          { type: integer, minimum: 0, description: Use zero for a new folder. }
+    Upload:
+      type: object
+      required: [filename, data]
+      properties:
+        filename: { type: string, maxLength: 120 }
+        data:
+          {
+            type: string,
+            contentEncoding: base64,
+            description: "UTF-8 text (.txt or .md), PNG (.png), or PDF (.pdf) up to 2 MiB before encoding. TXT and Markdown are indexed as plain text. PDFs with extractable text are indexed from up to 20 pages. Restricted folders exclude file content from the index.",
+          }
+    Replacement:
+      allOf:
+        - { $ref: "#/components/schemas/Upload" }
+        - type: object
+          required: [revision, upload_id]
+          properties:
+            revision: { type: integer, minimum: 1 }
+            upload_id:
+              {
+                type: string,
+                format: uuid,
+                description: Stable reservation ID for this replacement.,
+              }

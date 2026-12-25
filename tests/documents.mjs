@@ -1,0 +1,752 @@
+// Checks the Documenti screen, note writing and files, with two people.
+// File steps need object storage and an antivirus service, or the double in
+// tests/helpers/storage-double.mjs.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import {
+  browser,
+  check,
+  finish,
+  origin,
+  owner,
+  problems,
+  signIn,
+  watch,
+} from "./helpers/faldone.mjs";
+import { rejectedText } from "./helpers/rejected-text.mjs";
+
+const text = (value) => ({ type: "text", text: value });
+const paragraph = (value) => ({ type: "paragraph", content: [text(value)] });
+/** A PDF with two empty pages and a valid cross-reference table. */
+function twoPagePdf() {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] >>",
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets = objects.map((object, index) => {
+    const offset = body.length;
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return String(offset).padStart(10, "0") + " 00000 n \n";
+  });
+  return Buffer.from(
+    `${body}xref\n0 5\n0000000000 65535 f \n${offsets.join("")}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${body.length}\n%%EOF\n`,
+  );
+}
+const until = async (probe, message) => {
+  for (let attempt = 0; attempt < 80; attempt++) {
+    if (await probe()) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.fail(message);
+};
+
+try {
+  const reader = await signIn();
+  const peer = await signIn();
+  const workspace = (await reader.call("GET", "me")).workspaces.find(
+    ({ name }) => name === "Studio Atlas",
+  ).id;
+  const base = "workspaces/" + workspace;
+  const { projects } = await reader.call("GET", base + "/overview");
+  const { id: portal } = projects.find(
+    ({ name }) => name === "Portale clienti",
+  );
+  await owner.query(
+    "INSERT INTO memberships(workspace_id,user_id) VALUES($1,$2)",
+    [workspace, peer.id],
+  );
+  await owner.query("UPDATE identities SET name='Ada Sintetica' WHERE id=$1", [
+    peer.id,
+  ]);
+  const note = (id) => reader.call("GET", `${base}/notes/${id}`);
+  const address = (query = "") =>
+    `${origin}/documenti?w=${workspace}${query && "&" + query}`;
+
+  const page = await watch(reader.context);
+  const library = page.getByRole("region", { name: "Documenti", exact: true });
+  const sheet = (name) => page.getByRole("region", { name, exact: true });
+  const editor = page.locator(".ProseMirror");
+  const row = (name) => library.getByRole("button", { name });
+  const openId = () =>
+    new URL(page.url()).searchParams.getAll("sheet").at(-1).split(":")[1];
+
+  // The menu leads here, and a new note is ready for its title.
+  await page.goto(origin + "/settimana");
+  await page.getByRole("link", { name: "Documenti", exact: true }).click();
+  await library
+    .getByRole("button", { name: "Nuova nota", exact: true })
+    .click();
+  const title = page.getByLabel("Titolo della nota");
+  await title.waitFor();
+  await title.fill("Decisioni sul login");
+  await editor.click();
+  await page.keyboard.type("Una sola pagina per tutti.");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/check");
+  await page.getByRole("option", { name: "Checklist" }).waitFor();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Scrivere i testi");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Provare gli errori");
+  const login = openId();
+  await until(
+    async () => (await note(login)).content.includes("Provare gli errori"),
+    "The note must save by itself.",
+  );
+  const items = editor.locator("[data-check]");
+  assert.equal(await items.count(), 2);
+  await items.first().click({ position: { x: 8, y: 12 } });
+  await editor.locator('[data-check="true"]').waitFor();
+  await sheet("Decisioni sul login")
+    .getByText("Salvata", { exact: true })
+    .waitFor();
+  await row(/^Nota Decisioni sul login/).waitFor();
+  await check(page, "documents-note");
+
+  // Closing at once keeps the last words.
+  await editor.locator("p").first().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Subito.");
+  await page
+    .locator(".sheet")
+    .getByRole("button", { name: /^Chiudi/ })
+    .click();
+  await until(
+    async () => (await note(login)).content.includes("Subito."),
+    "Closing the sheet must save the last words.",
+  );
+
+  // A copy saved elsewhere asks which text to keep.
+  await row(/^Nota Decisioni sul login/).click();
+  await editor.getByText("Subito.").waitFor();
+  const before = await note(login);
+  await reader.call("PUT", `${base}/notes/${login}`, {
+    title: before.title,
+    blocks: { type: "doc", content: [paragraph("Testo dell’altra scheda")] },
+    tags: before.tags,
+    favorite: before.favorite,
+    archived: false,
+    version: before.version,
+  });
+  await editor.locator("p").first().click();
+  await page.keyboard.type("Mio. ");
+  await page.getByText("La nota è stata salvata altrove").waitFor();
+  await check(page, "documents-conflict");
+  await page.getByRole("button", { name: "Tieni il mio" }).click();
+  await until(
+    async () => (await note(login)).content.includes("Mio."),
+    "The chosen text must be saved.",
+  );
+  const view = sheet("Decisioni sul login");
+  const panel = (name) => view.getByRole("button", { name, exact: true });
+  await panel("Versioni").click();
+  const revisions = view.locator(".revisions > li");
+  await revisions.first().getByRole("button").click();
+  await view
+    .locator(".revision")
+    .getByText("Testo dell’altra scheda")
+    .waitFor();
+  await check(page, "documents-versions");
+  await view.getByRole("button", { name: "Differenze da ora" }).click();
+  await view.locator('[data-change="removed"]').first().waitFor();
+  await view
+    .locator('[data-change="added"]')
+    .filter({ hasText: "Mio." })
+    .waitFor();
+  await view.locator('[data-change="added"]').first().scrollIntoViewIfNeeded();
+  await check(page, "documents-changes");
+  await view
+    .getByRole("button", { name: "Ripristina questa versione" })
+    .click();
+  await editor.getByText("Testo dell’altra scheda").waitFor();
+  await until(
+    async () => (await note(login)).content === "Testo dell’altra scheda",
+    "A restored version must be saved.",
+  );
+
+  // Favorites, labels and comments.
+  await panel("Preferita").click();
+  await panel("Altro").click();
+  await view.getByLabel(/Etichette/).fill("accesso, web");
+  await view.getByLabel(/Etichette/).blur();
+  await until(async () => {
+    const saved = await note(login);
+    return saved.favorite && saved.tags.join() === "accesso,web";
+  }, "Favorite and labels must be saved.");
+  await panel("Commenti").click();
+  await view.getByLabel("Scrivi un commento").fill("Da rivedere insieme.");
+  await view.getByRole("button", { name: "Commenta" }).click();
+  await view.locator(".remarks").getByText("Da rivedere insieme.").waitFor();
+
+  // Attached files open beside the note.
+  await panel("File").click();
+  await view.getByLabel("File da allegare").setInputFiles({
+    name: "schizzo.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Schizzo sintetico"),
+  });
+  await view.getByRole("button", { name: /^schizzo\.txt/ }).click();
+  await sheet("schizzo.txt").getByText("Schizzo sintetico").waitFor();
+  await check(page, "documents-attachment");
+  await sheet("schizzo.txt")
+    .getByRole("button", { name: "Apri la nota" })
+    .waitFor();
+  await page.goBack();
+  await panel("File").click();
+  await view.getByRole("button", { name: "Togli schizzo.txt" }).click();
+  await view
+    .getByRole("button", { name: "Elimina per sempre schizzo.txt" })
+    .click();
+  await view.getByText("Il file non si potrà più recuperare.").waitFor();
+  await view.getByRole("button", { name: "Annulla" }).click();
+  await view.getByRole("button", { name: "Ripristina schizzo.txt" }).click();
+  // The box changes only when the service confirms who can see the file.
+  const visible = view.getByLabel(/Lo vede anche chi legge la nota/);
+  await visible.click();
+  await until(() => visible.isChecked(), "The file must be shared.");
+
+  // An invited person writes in the same note.
+  assert.equal(
+    (
+      await peer.context.request.get(`${origin}/api/v1/${base}/notes/${login}`)
+    ).status(),
+    404,
+  );
+  await panel("Chi la vede").click();
+  await view.getByRole("button", { name: "Persone scelte" }).click();
+  await view.getByLabel("Ada Sintetica").selectOption("edit");
+  await view.getByRole("button", { name: "Salva", exact: true }).click();
+  const together = page.getByText("Nota scritta insieme");
+  await together.waitFor();
+  const other = await watch(peer.context);
+  await other.goto(address("sheet=note:" + login));
+  const theirs = other.locator(".ProseMirror");
+  await theirs.getByText("Testo dell’altra scheda").click();
+  await other.keyboard.press("End");
+  await other.keyboard.type(" Scrive Ada.");
+  await editor.getByText("Scrive Ada.").waitFor();
+  await editor.locator("p").first().click();
+  await page.keyboard.type(" Risponde.");
+  await theirs.getByText(/Scrive Ada\..*Risponde\./).waitFor();
+  assert.equal(await other.getByLabel("Titolo della nota").count(), 0);
+  await check(page, "documents-together");
+  const live = `${origin}/api/v1/${base}/notes/${login}/collaboration`;
+  /** Lets two people save at the same moment, each from an older text. */
+  async function saveAtOnce(write) {
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    let writing = 0;
+    const hold = async (route) => {
+      if (route.request().method() === "PUT" && ++writing <= 2) {
+        if (writing === 2) release();
+        await gate;
+      }
+      await route.continue();
+    };
+    for (const tab of [page, other]) await tab.route(live, hold);
+    const answers = Promise.all(
+      [page, other].map((tab) =>
+        tab.waitForResponse(
+          (response) =>
+            response.url() === live && response.request().method() === "PUT",
+        ),
+      ),
+    );
+    await write();
+    assert.deepEqual(
+      (await answers).map((response) => response.status()).sort(),
+      [200, 409],
+    );
+    for (const tab of [page, other]) await tab.unroute(live, hold);
+  }
+  const append = async (tab, paragraph, words) => {
+    await paragraph.click();
+    await paragraph.evaluate((element) =>
+      getSelection().collapse(element, element.childNodes.length),
+    );
+    if (words) await tab.keyboard.insertText(words);
+  };
+  // Different paragraphs merge, even when both people save at once.
+  await append(page, editor.locator("p").last(), "");
+  await page.keyboard.press("Enter");
+  await page.keyboard.insertText("Seconda riga.");
+  await theirs.getByText("Seconda riga.").waitFor();
+  await saveAtOnce(async () => {
+    await append(page, editor.locator("p").first(), " Alto.");
+    await append(other, theirs.locator("p").last(), " Basso.");
+  });
+  for (const where of [editor, theirs]) {
+    await where.getByText(/Alto\./).waitFor();
+    await where.getByText(/Basso\./).waitFor();
+  }
+  // Two people change the same words at once: one text waits for its author.
+  await saveAtOnce(async () => {
+    await append(page, editor.locator("p").first(), " Uno.");
+    await append(other, theirs.locator("p").first(), " Due.");
+  });
+  const overlap = "Qualcuno ha cambiato lo stesso punto mentre scrivevi";
+  const refused = await Promise.any(
+    [page, other].map(async (tab) => {
+      await tab.getByText(overlap).waitFor();
+      return tab;
+    }),
+  );
+  await refused
+    .getByRole("button", { name: "Carica il testo attuale" })
+    .click();
+  await refused.getByText(overlap).waitFor({ state: "detached" });
+  await until(
+    async () => (await editor.innerText()) === (await theirs.innerText()),
+    "Both people must read the same text again.",
+  );
+  // A name after @ notifies a person who can read the note.
+  await panel("Commenti").click();
+  await view.getByLabel("Scrivi un commento").fill("Che ne pensi ");
+  await view.getByLabel("Scrivi un commento").press("End");
+  await page.keyboard.type("@Ada");
+  await view.getByRole("option", { name: "Ada Sintetica" }).waitFor();
+  await page.keyboard.press("Enter");
+  await view.getByRole("button", { name: "Commenta" }).click();
+  await view
+    .locator(".remarks")
+    .getByText("Che ne pensi @Ada Sintetica")
+    .waitFor();
+  const { items: notices } = await peer.call(
+    "GET",
+    "me/notifications?workspace=" + workspace,
+  );
+  assert.equal(notices.filter(({ kind }) => kind === "note_mention").length, 1);
+  await check(other, "documents-invited");
+
+  // A subpage opens beside its parent, which becomes a spine.
+  await panel("Altro").click();
+  await view.getByRole("button", { name: "Nuova sottopagina" }).click();
+  await sheet("Senza titolo").waitFor();
+  await sheet("Senza titolo")
+    .getByLabel("Titolo della nota")
+    .fill("Testi della pagina");
+  await until(
+    async () =>
+      openId() !== login && (await note(openId())).parent_id === login,
+    "The new note must belong to its parent.",
+  );
+  // The subpage moves out of its parent, and templates start other notes.
+  const child = sheet("Testi della pagina");
+  await child.getByRole("button", { name: "Altro", exact: true }).click();
+  await child.getByText("Contiene questa nota").waitFor();
+  await child.getByLabel("Sta dentro").selectOption("");
+  await child.getByRole("button", { name: "Sposta la nota" }).click();
+  await until(
+    async () => (await note(openId())).parent_id === null,
+    "The note must leave its parent.",
+  );
+  await child.getByLabel("Nome del modello").fill("Pagina sintetica");
+  await child.getByRole("button", { name: "Salva come modello" }).click();
+  await child.getByText("Modello salvato.").waitFor();
+  await check(page, "documents-more");
+  const saving = page.waitForEvent("download");
+  await child.getByRole("button", { name: "Scarica in HTML" }).click();
+  assert.equal((await saving).suggestedFilename(), "Testi della pagina.html");
+  await page.evaluate(() => {
+    // The print window would stop the check.
+    new MutationObserver(() => {
+      const copy = document.querySelector("iframe[srcdoc]");
+      if (!copy?.contentWindow || copy.dataset.seen) return;
+      copy.dataset.seen = "yes";
+      window.printed = copy.srcdoc;
+      copy.remove();
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await child.getByRole("button", { name: "Stampa o salva in PDF" }).click();
+  await page.waitForFunction(() =>
+    window.printed?.includes("Testi della pagina"),
+  );
+  await page.goBack();
+  await together.waitFor();
+  await page.goBack();
+
+  // Archived notes leave the list and come back.
+  await page.goto(address("sheet=note:" + login));
+  await together.waitFor();
+  await panel("Altro").click();
+  await view.getByRole("button", { name: "Archivia" }).click();
+  await page.getByText("Nota archiviata").waitFor();
+  await page.goto(address("place=archive"));
+  await row(/^Nota Decisioni sul login/).click();
+  await page.getByRole("button", { name: "Rimetti tra le note" }).click();
+  await together.waitFor();
+
+  // Places, kinds and search narrow the list, and the address keeps them.
+  await page.goto(address());
+  await library.getByRole("button", { name: "Preferite" }).click();
+  await row(/^Nota Testi della pagina/).waitFor({ state: "detached" });
+  await row(/^Nota Decisioni sul login/).waitFor();
+  await library.getByRole("button", { name: "Tutti", exact: true }).click();
+  await library.getByLabel("Cerca nei documenti").fill("Scrive Ada");
+  await page.waitForURL(/q=Scrive/);
+  await row(/^Nota Testi della pagina/).waitFor({ state: "detached" });
+  await row(/^Nota Decisioni sul login/).waitFor();
+  await page.reload();
+  await row(/^Nota Decisioni sul login/).waitFor();
+  await library.getByLabel("Cerca nei documenti").fill("nessun risultato");
+  await library.getByText("Nessun documento corrisponde").waitFor();
+  await library.getByLabel("Cerca nei documenti").fill("");
+  await row(/^Nota Testi della pagina/).waitFor();
+
+  // Markdown import.
+  await library.getByLabel("File Markdown da importare").setInputFiles({
+    name: "Verbale.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("# Verbale\n\nPrimo punto"),
+  });
+  await sheet("Verbale").waitFor();
+  await editor.getByText("Primo punto").waitFor();
+
+  // Folders and files.
+  const image = await page.screenshot({
+    clip: { x: 0, y: 0, width: 40, height: 40 },
+  });
+  await page.goto(address("place=project:" + portal));
+  await library.getByRole("button", { name: "Nuova cartella" }).click();
+  await page.getByLabel("Nome").fill("Materiali del portale");
+  await check(page, "documents-folder");
+  await page.getByRole("button", { name: "Crea cartella" }).click();
+  await page.getByRole("heading", { name: "Materiali del portale" }).waitFor();
+  await library.getByRole("button", { name: "Carica file" }).click();
+  const files = page.getByLabel("File da caricare");
+  await files.setInputFiles([
+    {
+      name: "requisiti.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Prima stesura"),
+    },
+    {
+      name: "programma.exe",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from("x"),
+    },
+  ]);
+  await page.getByText("Si possono caricare solo file").waitFor();
+  await page.getByRole("button", { name: "Apri requisiti.txt" }).waitFor();
+  await files.setInputFiles({
+    name: "bloccato.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(rejectedText),
+  });
+  await page.getByText("File rifiutato").waitFor();
+  await check(page, "documents-upload");
+  await page.getByRole("button", { name: "Apri requisiti.txt" }).click();
+  const file = sheet("requisiti.txt");
+  await file.getByText("Prima stesura").waitFor();
+  await file.getByLabel("Nuova versione del file").setInputFiles({
+    name: "altro.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Seconda stesura"),
+  });
+  await file.getByText("Seconda stesura").waitFor();
+  await file
+    .getByRole("button", { name: "Ripristina la versione 1" })
+    .waitFor();
+  await check(page, "documents-file");
+  await file.getByRole("button", { name: "Ripristina la versione 1" }).click();
+  await file.getByText("Prima stesura").waitFor();
+  await file.getByRole("button", { name: "Sposta nel cestino" }).click();
+  await file.getByText("Questo file è nel cestino.").waitFor();
+  await page.goto(address("place=trash"));
+  await library
+    .getByRole("button", { name: "Ripristina requisiti.txt" })
+    .waitFor();
+  await check(page, "documents-trash");
+  await library
+    .getByRole("button", { name: "Ripristina requisiti.txt" })
+    .click();
+  await library
+    .getByRole("button", { name: "Ripristina requisiti.txt" })
+    .waitFor({ state: "detached" });
+  // Replaced contents stay recoverable and say which version they are.
+  assert.equal(
+    await library
+      .getByRole("button", { name: /^Recupera come copia la versione \d/ })
+      .count(),
+    2,
+  );
+  await library.getByRole("button", { name: "Materiali del portale" }).click();
+  await row(/^TXT requisiti\.txt/).waitFor();
+
+  // PDF pages and images show in the sheet.
+  await library.getByRole("button", { name: "Carica file" }).click();
+  await files.setInputFiles([
+    {
+      name: "pagine.pdf",
+      mimeType: "application/pdf",
+      buffer: twoPagePdf(),
+    },
+    { name: "schermata.png", mimeType: "image/png", buffer: image },
+  ]);
+  await page.getByRole("button", { name: "Apri schermata.png" }).waitFor();
+  await page.getByRole("button", { name: "Apri pagine.pdf" }).click();
+  await page.getByRole("img", { name: "Pagina 1 di 2" }).waitFor();
+  await page.getByRole("button", { name: "Avanti", exact: true }).click();
+  await page.getByRole("img", { name: "Pagina 2 di 2" }).waitFor();
+  await page.goBack();
+  await page.getByRole("button", { name: "Apri schermata.png" }).click();
+  const picture = page.getByRole("img", { name: "Anteprima" });
+  await picture.waitFor();
+  assert.ok(await picture.evaluate((element) => element.naturalWidth > 0));
+
+  // The project opens the same file beside its story.
+  await page.goto(`${origin}/progetti?w=${workspace}&project=${portal}`);
+  await page
+    .getByRole("complementary", { name: "Nel faldone" })
+    .getByRole("button", { name: "requisiti.txt" })
+    .click();
+  await file.getByText("Prima stesura").waitFor();
+
+  // A temporary link opens one file without an account, where it is allowed.
+  await page.goto(address("place=project:" + portal));
+  await library
+    .getByRole("button", { name: "Materiali del portale", exact: true })
+    .click();
+  await row(/^TXT requisiti\.txt/).click();
+  await file.getByRole("button", { name: "Sostituisci" }).waitFor();
+  const links = file.getByRole("heading", { name: "Link per persone esterne" });
+  assert.equal(await links.count(), 0);
+  const shares =
+    "INSERT INTO workspace_external_storage(workspace_id) VALUES($1)";
+  await owner.query(shares, [workspace]);
+  await page.reload();
+  await links.waitFor();
+  await owner.query(
+    "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE user_id=$1",
+    [reader.id],
+  );
+  await file.getByLabel("Vale per").selectOption("30 minuti");
+  await file.getByRole("button", { name: "Crea un link" }).click();
+  await file.getByRole("button", { name: "Conferma accesso" }).click();
+  await file
+    .getByRole("button", { name: "Conferma accesso" })
+    .waitFor({ state: "detached" });
+  await file.getByRole("button", { name: "Crea un link" }).click();
+  const link = await file.getByLabel("Link da mandare").inputValue();
+  await file.getByText("Appena creato").waitFor();
+  await check(page, "documents-links");
+  assert.ok(!page.url().includes(link.split("#")[1]));
+  const [linkWorkspace, linkToken] = link.split("#")[1].split(".");
+  const outside = await browser.newContext();
+  const fetchShared = () =>
+    outside.request.post(origin + "/api/v1/storage/shared-download", {
+      headers: { Origin: origin },
+      data: { workspace: linkWorkspace, token: linkToken },
+    });
+  assert.equal(await (await fetchShared()).text(), "Prima stesura");
+  const visitorPage = await outside.newPage();
+  await visitorPage.goto(link);
+  const download = visitorPage.waitForEvent("download");
+  await visitorPage.getByRole("button", { name: "Scarica file" }).click();
+  assert.equal((await download).suggestedFilename(), "requisiti.txt");
+  // A message carries the same file to the people of the conversation.
+  const talks = await watch(reader.context);
+  await talks.goto(`${origin}/messaggi?w=${workspace}`);
+  await talks
+    .getByRole("region", { name: "Conversazioni" })
+    .getByRole("button", { name: /Portale clienti/ })
+    .first()
+    .click();
+  await talks.getByRole("button", { name: "Collega", exact: true }).click();
+  await talks
+    .getByLabel("Cerca attività, note, riunioni e file")
+    .fill("requisiti");
+  await talks.getByRole("button", { name: /^File\s*requisiti\.txt/ }).click();
+  await talks.getByLabel("Scrivi un messaggio").fill("Ecco i requisiti");
+  await talks.getByRole("button", { name: "Invia" }).click();
+  const [carried] = await Promise.all([
+    talks.waitForEvent("download"),
+    talks
+      .getByRole("listitem")
+      .filter({ hasText: "Ecco i requisiti" })
+      .getByRole("link", { name: /requisiti\.txt/ })
+      .click(),
+  ]);
+  assert.equal(await readFile(await carried.path(), "utf8"), "Prima stesura");
+  await talks.close();
+  // Neither a colleague outside the project nor another workspace has links.
+  const filePath = new URL(page.url()).searchParams
+    .getAll("sheet")
+    .at(-1)
+    .slice("file:".length)
+    .replace("/", "/files/");
+  const stranger = await signIn();
+  for (const person of [peer, stranger])
+    for (const method of ["GET", "PUT"]) {
+      const suffix = method === "PUT" ? "/" + crypto.randomUUID() : "";
+      const refused = await person.context.request.fetch(
+        `${origin}/api/v1/${base}/storage/folders/${filePath}/external-links${suffix}`,
+        {
+          method,
+          headers: { Origin: origin },
+          ...(method === "PUT" && { data: { minutes: 30 } }),
+        },
+      );
+      assert.ok([403, 404].includes(refused.status()), method);
+    }
+  await file.getByRole("button", { name: /^Revoca il link che scade/ }).click();
+  await file.getByLabel("Link da mandare").waitFor({ state: "detached" });
+  assert.equal((await fetchShared()).status(), 404);
+  await outside.close();
+  // A confidential folder offers no links, even where they are allowed.
+  const [folder] = filePath.split("/files/");
+  await owner.query(
+    "UPDATE storage_folders SET classification='confidential' WHERE id=$1",
+    [folder],
+  );
+  await page.reload();
+  await file.getByRole("button", { name: "Sostituisci" }).waitFor();
+  await links.waitFor({ state: "detached" });
+  await owner.query(
+    "UPDATE storage_folders SET classification='internal' WHERE id=$1",
+    [folder],
+  );
+  // A file left out of the text search can join it.
+  await owner.query(
+    "UPDATE note_attachments SET search_document=NULL WHERE folder_id=$1",
+    [folder],
+  );
+  const found = async () =>
+    (await reader.call("GET", base + "/search?q=stesura")).items.length;
+  assert.equal(await found(), 0);
+  await page.reload();
+  await file.getByRole("button", { name: "Cerca anche nel testo" }).click();
+  await file.getByText("La ricerca ora trova anche il testo").waitFor();
+  assert.equal(await found(), 1);
+
+  // Deleted contents leave for good only after the workspace retention.
+  await page.goto(address("place=trash"));
+  const purge = library.getByRole("button", {
+    name: "Elimina per sempre la versione 1 di requisiti.txt",
+  });
+  await library.getByText("per un periodo minimo").waitFor();
+  assert.equal(await purge.count(), 0);
+  await owner.query(
+    "UPDATE workspace_storage_policies SET retention_days=0 WHERE workspace_id=$1",
+    [workspace],
+  );
+  await page.reload();
+  await purge.click();
+  await library.getByRole("button", { name: "Annulla" }).click();
+  await purge.click();
+  await check(page, "documents-purge");
+  await library
+    .getByRole("button", { name: "Elimina per sempre", exact: true })
+    .click();
+  await purge.waitFor({ state: "detached" });
+  await library
+    .getByRole("button", { name: /^Elimina per sempre la versione 2/ })
+    .waitFor();
+
+  // The people who look after the space see what fills it and change the limit.
+  await library.getByRole("button", { name: "Spazio per i file" }).click();
+  await library.getByText("File nelle cartelle").waitFor();
+  const limit = library.getByLabel("Limite in GB");
+  await limit.fill("5000000");
+  await library.getByRole("button", { name: "Salva il limite" }).click();
+  await library.getByRole("alert").getByText("Il limite deve stare").waitFor();
+  await limit.fill("0.05");
+  await library.getByRole("button", { name: "Salva il limite" }).click();
+  await library.getByRole("status").getByText("Limite salvato.").waitFor();
+  await library.getByText("51,2 MB").first().waitFor();
+  await check(page, "documents-space");
+
+  // Another member without the project sees neither the folder nor the file.
+  await other.goto(address());
+  await other
+    .getByRole("button", { name: /^Nota Decisioni sul login/ })
+    .waitFor();
+  assert.equal(await other.getByText("requisiti.txt").count(), 0);
+  assert.equal(await other.getByText("Spazio per i file").count(), 0);
+  assert.equal(await other.getByText("Materiali del portale").count(), 0);
+
+  // Dark theme and phones.
+  await page.goto(address());
+  await page.getByRole("button", { name: "Profilo di" }).click();
+  await page.getByRole("button", { name: "Passa al tema scuro" }).click();
+  await page.keyboard.press("Escape");
+  await row(/^TXT requisiti\.txt/).waitFor();
+  await check(page, "documents-dark");
+  await row(/Verbale/).click();
+  await editor.getByText("Primo punto").waitFor();
+  await check(page, "documents-note-dark");
+  await page.goBack();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await row(/^TXT requisiti\.txt/).waitFor();
+  await check(page, "phone-documents");
+  await row(/Verbale/).click();
+  await editor.getByText("Primo punto").waitFor();
+  await check(page, "phone-documents-note");
+  await page.goBack();
+  await library
+    .getByRole("combobox", { name: "Dove cercare" })
+    .selectOption({ label: "Materiali del portale" });
+  await row(/^TXT requisiti\.txt/).click();
+  await file.getByText("Prima stesura").waitFor();
+  await check(page, "phone-documents-file");
+  await page.goto(address("place=space"));
+  await library.getByText("File nelle cartelle").waitFor();
+  await check(page, "phone-documents-space");
+  await page.goto(address("place=trash"));
+  await library
+    .getByRole("button", { name: /^Elimina per sempre la versione 2/ })
+    .click();
+  await check(page, "phone-documents-purge");
+
+  // Withdrawn access closes the open note, and unsaved words stay readable.
+  await other.goto(address("sheet=note:" + login));
+  await theirs.getByText("Testo dell’altra scheda").waitFor();
+  const sharing = `${base}/notes/${login}/sharing`;
+  const { access } = await reader.call("GET", sharing);
+  const share = async (changes) => {
+    const { access: now } = await reader.call("GET", sharing);
+    await reader.call("PUT", sharing, { ...now, ...changes });
+  };
+  const alone = { scope: "private", readers: [], editors: [] };
+  await share(alone);
+  await other.getByText("Non è disponibile con i tuoi permessi").waitFor();
+  assert.equal(await theirs.count(), 0);
+  await share({
+    scope: access.scope,
+    readers: access.readers,
+    editors: access.editors,
+  });
+  await other.reload();
+  await theirs.getByText("Testo dell’altra scheda").waitFor();
+  const offline = (route) => route.abort();
+  await other.route(live, offline);
+  await append(other, theirs.locator("p").first(), " Ultime parole.");
+  await other.getByText("Connessione interrotta").waitFor();
+  await share(alone);
+  await other.unroute(live, offline);
+  await other.getByText("Non puoi più modificare questa nota.").waitFor();
+  await theirs.getByText("Ultime parole.").waitFor();
+  assert.equal(await theirs.getAttribute("contenteditable"), "false");
+  await check(other, "documents-withdrawn");
+
+  // The deliberate conflict and the rejected file answer with an error status,
+  // and live editing may ask once more while its note goes to the archive.
+  // External links answer 404 until the workspace allows them.
+  // The note withdrawn at the end answers 404 to the person who lost it.
+  assert.deepEqual(
+    problems.filter(
+      (problem) =>
+        !(problem.includes("status of 404") && problem.includes(login)) &&
+        !/ERR_FAILED|status of (400|409|422|428)|status of 404 .*\/(collaboration|external-links)/.test(
+          problem,
+        ),
+    ),
+    [],
+  );
+  console.log("Documenti check passed.");
+} finally {
+  await finish();
+}

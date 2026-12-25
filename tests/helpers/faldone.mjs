@@ -1,0 +1,115 @@
+// Shared setup for the interface checks against a local service.
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import pg from "pg";
+import { chromium, firefox, webkit } from "playwright";
+import { checkLayout } from "./layout.mjs";
+
+export const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:3100";
+if (!(await fetch(origin + "/api/v1/auth/mode").then((r) => r.json())).local)
+  throw new Error("This check requires the isolated development service.");
+
+const keys = JSON.parse(await readFile(".local/database.json", "utf8"));
+export const owner = new pg.Client({
+  host: "127.0.0.1",
+  port: Number(process.env.PGPORT || 55431),
+  user: "local_owner",
+  password: keys.admin,
+  database: "postgres",
+});
+await owner.connect();
+const engines = { chromium, firefox, webkit };
+const engine = process.env.TEST_BROWSER || "chromium";
+export const browser = await engines[engine].launch(
+  // By default Firefox refuses a media server on this computer.
+  engine === "firefox"
+    ? {
+        firefoxUserPrefs: {
+          "media.peerconnection.ice.loopback": true,
+          "media.peerconnection.ice.default_address_only": false,
+          "media.peerconnection.ice.obfuscate_host_addresses": false,
+          "media.peerconnection.ice.force_interface":
+            process.platform === "darwin" ? "lo0" : "lo",
+        },
+      }
+    : {},
+);
+export const problems = [];
+
+export const addDays = (day, count) =>
+  new Date(Date.parse(day) + count * 86400000).toISOString().slice(0, 10);
+
+export async function signIn(options = {}) {
+  const context = await browser.newContext({
+    colorScheme: "light",
+    viewport: { width: 1440, height: 900 },
+    ...options,
+  });
+  context.setDefaultTimeout(10_000);
+  await context.request.post(origin + "/api/v1/auth/local", {
+    headers: { Origin: origin },
+  });
+  const token = (await context.cookies()).find(
+    ({ name }) => name === "forma_session",
+  ).value;
+  const {
+    rows: [session],
+  } = await owner.query("SELECT user_id FROM sessions WHERE digest=$1", [
+    createHash("sha256").update(token).digest("hex"),
+  ]);
+  const call = async (
+    method,
+    path,
+    data,
+    headers = {},
+    prefix = "/api/v1/",
+  ) => {
+    const response = await context.request.fetch(origin + prefix + path, {
+      method,
+      data,
+      headers: { Origin: origin, ...headers },
+    });
+    assert.ok(
+      response.ok(),
+      `${method} ${path}: ${response.status()} ${await response.text()}`,
+    );
+    return response.status() === 204 ? null : response.json();
+  };
+  const create = (path, data) =>
+    call("POST", path, data, { "Idempotency-Key": crypto.randomUUID() });
+  const chat = (method, path, data) =>
+    call(method, path, data, {}, "/api/chat/v1/");
+  return { context, id: session.user_id, call, create, chat };
+}
+
+export async function check(page, name) {
+  await checkLayout(page, name);
+  assert.equal(
+    await page.locator(".phone-nav").filter({ visible: true }).count(),
+    page.viewportSize().width > 820
+      ? 0
+      : await page.locator(".phone-nav").count(),
+    name + " must show the phone menu on phones only.",
+  );
+}
+
+/** Opens a page whose errors fail the check at the end. */
+export async function watch(context) {
+  const page = await context.newPage();
+  // WebKit reports same-origin requests cut by a page change in this way.
+  const cut = (text) => text.endsWith("due to access control checks.");
+  page.on("pageerror", (error) => {
+    if (!cut(String(error))) problems.push(String(error));
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error" && !cut(message.text()))
+      problems.push(message.text() + " " + message.location().url);
+  });
+  return page;
+}
+
+export async function finish() {
+  await browser.close();
+  await owner.end();
+}

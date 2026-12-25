@@ -1,0 +1,285 @@
+openapi: 3.1.0
+info:
+  title: Forma meetings
+  version: 1.2.0
+  description: MEET-01 through MEET-05, MEET-09, CAL-04, AC-06 and AC-07. Meeting collaboration and recording contracts are in meeting-collaboration.v1.yaml.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/meetings:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: listMeetings
+      parameters:
+        - name: after
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: A page of meetings visible to the current member.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    {
+                      type: array,
+                      items: { $ref: "#/components/schemas/Meeting" },
+                    }
+                  next: { type: [string, "null"] }
+        "403": { description: Workspace or Meetings unavailable. }
+    post:
+      operationId: scheduleMeeting
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        $ref: "#/components/requestBodies/Schedule"
+      responses:
+        "201": { $ref: "#/components/responses/Meeting" }
+        "400": { description: Invalid timing or participants. }
+        "403": { description: Scheduling authority unavailable. }
+        "409": { description: Idempotency key conflict. }
+  /workspaces/{workspace}/meetings/participants:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      operationId: searchMeetingInvitees
+      description: Requires project manager authority or the workspace Calendar publisher and directory grants.
+      parameters:
+        - name: project
+          in: query
+          schema: { type: string, format: uuid }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 160 }
+        - name: after
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          {
+            description: A page with items containing account ID and display name and a nullable next cursor.,
+          }
+  /workspaces/{workspace}/meetings/{meeting}/people:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    get:
+      operationId: listMeetingPeople
+      description: Returns the host and the members connected to the room. The host also receives everyone invited. External guests are not listed.
+      responses:
+        "200":
+          description: Members, each with a host flag and, while connected, the participant identity of the media service.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "people.v1.yaml#/components/schemas/Person"
+                        - type: object
+                          required: [host]
+                          properties:
+                            host: { type: boolean }
+                            media: { type: string, format: uuid }
+        "404":
+          {
+            description: Meeting unavailable to the caller or admission pending.,
+          }
+  /workspaces/{workspace}/meetings/{meeting}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    get:
+      operationId: readMeeting
+      responses:
+        "200": { $ref: "#/components/responses/Meeting" }
+        "404": { description: Meeting unavailable to the caller. }
+    put:
+      operationId: editScheduledMeeting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Schedule"
+                - type: object
+                  required: [revision]
+                  properties:
+                    revision: { type: integer, minimum: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/Meeting" }
+        "404": { description: Host authority or meeting unavailable. }
+        "409": { description: Meeting state or revision changed. }
+  /workspaces/{workspace}/meetings/{meeting}/actions:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    post:
+      operationId: moderateMeeting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, revision]
+              properties:
+                action: { enum: [start, end, cancel, admit, remove] }
+                revision: { type: integer, minimum: 1 }
+                participant_id: { type: string, format: uuid }
+      responses:
+        "200": { $ref: "#/components/responses/Meeting" }
+        "404": { description: Host authority or meeting unavailable. }
+        "409":
+          {
+            description: Action unavailable for the current time,
+            state or revision.,
+          }
+        "503": { description: The media service could not provision the room. }
+  /workspaces/{workspace}/meetings/{meeting}/access:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    post:
+      operationId: requestMeetingAccess
+      responses:
+        "200":
+          description: Wait for host admission or receive a short-lived, session-bound signaling grant.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [status]
+                    properties:
+                      status: { const: waiting }
+                  - type: object
+                    required: [status, token, url]
+                    properties:
+                      status: { const: admitted }
+                      token: { type: string }
+                      url: { type: string, format: uri }
+        "403": { description: Access revoked or module unavailable. }
+        "404": { description: Meeting unavailable to the caller. }
+        "409": { description: Room unavailable. }
+  /workspaces/{workspace}/meetings/{meeting}/leave:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    post:
+      operationId: leaveMeetingRoom
+      responses:
+        "204": { description: Current connection grant retired. }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  parameters:
+    Workspace:
+      {
+        name: workspace,
+        in: path,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    Meeting:
+      {
+        name: meeting,
+        in: path,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+  requestBodies:
+    Schedule:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Schedule" }
+  responses:
+    Meeting:
+      description: The meeting and caller-specific participation state.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Meeting" }
+  schemas:
+    Timing:
+      type: object
+      required: [title, agenda, starts_at, ends_at, time_zone]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160 }
+        agenda: { type: string, maxLength: 2000 }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        time_zone: { type: string, description: IANA time zone. }
+        project_id: { type: [string, "null"], format: uuid }
+    Schedule:
+      allOf:
+        - $ref: "#/components/schemas/Timing"
+        - type: object
+          required: [participant_ids]
+          properties:
+            e2ee:
+              type: boolean
+              default: false
+              description: Set at creation. Participants supply a shared media key directly to their browsers.
+            participant_ids:
+              type: array
+              maxItems: 49
+              uniqueItems: true
+              items: { type: string, format: uuid }
+    Meeting:
+      allOf:
+        - $ref: "#/components/schemas/Timing"
+        - type: object
+          required:
+            [
+              id,
+              state,
+              host,
+              host_name,
+              revision,
+              access,
+              response,
+              rsvp_version,
+              participants,
+            ]
+          properties:
+            id:
+              {
+                type: string,
+                format: uuid,
+                description: The canonical Calendar event ID.,
+              }
+            state: { enum: [scheduled, live, ended, cancelled] }
+            e2ee: { type: boolean }
+            host: { type: boolean }
+            host_name: { type: string }
+            revision: { type: integer, minimum: 1 }
+            access: { $ref: "#/components/schemas/Access" }
+            response: { enum: [pending, accepted, tentative, declined] }
+            rsvp_version: { type: integer, minimum: 1 }
+            participants:
+              type: [array, "null"]
+              description: Available to the organizer.
+              items:
+                type: object
+                required: [id, name, access]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+                  access: { $ref: "#/components/schemas/Access" }
+    Access:
+      enum: [invited, waiting, admitted, removed]

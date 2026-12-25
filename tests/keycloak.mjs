@@ -11,9 +11,9 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import pg from "pg";
 import { Secret, TOTP } from "otpauth";
-import { startLocalDatabase } from "../scripts/local-database.mjs";
-import { deliverInvitationMail } from "../scripts/invitation-mail.mjs";
-import { smtpSink } from "./helpers/smtp-sink.mjs";
+import { startLocalDatabase } from "../backend/scripts/local-database.mjs";
+import { deliverInvitationMail } from "../backend/scripts/invitation-mail.mjs";
+import { smtpSink } from "../backend/tests/helpers/smtp-sink.mjs";
 import {
   openRecoveryEmail,
   verifyRecoveryEmailInBrowser,
@@ -545,18 +545,18 @@ async function verifyAssistedCredentialReset(ownerConfig, operator) {
           },
         ]);
         const page = await context.newPage();
-        await page.goto(origin + "/ruoli-piattaforma");
-        const reset = page.getByRole("region", {
-          name: "Reset password assistito",
-          exact: true,
-        });
-        await reset.getByLabel("ID account per il reset").fill(accounts.shared);
+        await page.goto(origin + "/piattaforma?section=passwords");
+        const reset = page.getByRole("main");
         await reset
-          .getByRole("button", { name: "Prepara reset", exact: true })
+          .getByRole("button", { name: "Usa il codice dell’account" })
+          .press("Enter");
+        await reset.getByLabel(/codice dell’account/).fill(accounts.shared);
+        await reset
+          .getByRole("button", { name: "Invia un link per la password" })
           .press("Enter");
         assert.ok(
           await reset
-            .getByRole("button", { name: "Indietro", exact: true })
+            .getByRole("button", { name: "Annulla", exact: true })
             .evaluate((button) => button === document.activeElement),
         );
         const { default: AxeBuilder } = await import("@axe-core/playwright");
@@ -572,12 +572,12 @@ async function verifyAssistedCredentialReset(ownerConfig, operator) {
           390,
         );
         await reset
-          .getByRole("button", { name: "Invia link di reset", exact: true })
+          .getByRole("button", { name: "Invia il link", exact: true })
           .press("Enter");
         await reset
           .getByRole("status")
           .filter({
-            hasText: "Il provider ha accettato l’invio del link di reset.",
+            hasText: "Il link è partito verso l’indirizzo verificato",
           })
           .waitFor();
         console.log(
@@ -961,7 +961,7 @@ try {
   cluster = await startLocalDatabase(join(root, "db"), 54445);
   db = new pg.Client({ connectionString: cluster.url });
   await db.connect();
-  const api = launch(process.execPath, ["apps/api/dist/main.js"], {
+  const api = launch(process.execPath, ["backend/dist/main.js"], {
     NODE_ENV: "test",
     DASHBOARD_LOCAL: "0",
     PUBLIC_ORIGIN: origin,
@@ -989,9 +989,9 @@ try {
     ? launch(
         process.execPath,
         [
-          "node_modules/next/dist/bin/next",
+          "frontend/node_modules/next/dist/bin/next",
           "start",
-          "apps/web",
+          "frontend",
           "--hostname",
           "127.0.0.1",
           "--port",
@@ -2032,7 +2032,7 @@ try {
         },
       );
       await passkeyPage
-        .getByRole("button", { name: "Registra passkey" })
+        .getByRole("button", { name: "Aggiungi una passkey" })
         .press("Enter");
       await passkeyPage.waitForURL(
         (url) => url.origin === new URL(issuer).origin,
@@ -2087,7 +2087,7 @@ try {
         { method: "PUT", headers: await fixtureRealmHeaders() },
       );
       assert.equal(enabled.status, 204);
-      await passkeyPage.waitForURL(origin + "/");
+      await passkeyPage.waitForURL(/\/profilo\?.*section=access/);
       await passkeyContext.clearCookies();
       assert.equal(
         (await passkeyContext.request.get(origin + "/api/v1/me")).status(),
