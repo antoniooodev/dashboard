@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 const screens =
-  /^\/(?:settimana|progetti|agenda|documenti|spese|messaggi|riunioni|cerca|amministrazione|piattaforma)(?:\?|$)/;
+  /^\/(?:settimana|progetti|agenda|documenti|spese|messaggi|riunioni|cerca|amministrazione|piattaforma|profilo)(?:\?|$)/;
 
 /**
  * Moves between Faldone screens without loading the page again, which keeps
@@ -58,3 +58,8 @@ export const meetingScreen = (
   workspace: string,
   parameters: Record<string, string> = {},
 ) => "/riunioni?" + new URLSearchParams({ w: workspace, ...parameters });
+
+export const profileScreen = (
+  workspace: string,
+  parameters: Record<string, string> = {},
+) => "/profilo?" + new URLSearchParams({ w: workspace, ...parameters });

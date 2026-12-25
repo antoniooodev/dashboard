@@ -2485,7 +2485,7 @@ section > h3 + .file-versions {
   font-size: 20px;
 }
 .library-main > section + section,
-.library-main > .settings-list + section {
+.library-main > :is(form, .confirm, .actions, .settings-list) + section {
   margin-top: 14px;
 }
 .access[data-state="suspended"] {
@@ -2586,6 +2586,39 @@ section > h3 + .file-versions {
 .register time {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* Profile: it also opens for people without a workspace. */
+.plain-rail {
+  padding: 0 24px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 20px;
+  font-stretch: 112%;
+  font-weight: 750;
+}
+.plain-rail .link {
+  font-size: 17px;
+  font-stretch: normal;
+}
+.time-pair {
+  padding-left: 32px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+.time-pair > p {
+  grid-column: 1 / -1;
+}
+.zone-form fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.zone-form fieldset > legend {
+  font-size: 20px;
+  font-weight: 700;
 }
 
 /* Platform console: a black rail, so nobody takes it for everyday work. */

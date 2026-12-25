@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Overview, Profile } from "../model";
+import { ScreenLink } from "./screen-link";
 import { useResource } from "./workspace";
 
 export interface Session {
@@ -51,9 +52,14 @@ export function WorkspaceSession({
       <main className="notice-page">
         <h1>Nessun workspace</h1>
         <p>Non fai ancora parte di un workspace attivo.</p>
-        <a className="button" href="/">
-          Torna all’ingresso
-        </a>
+        <div className="actions">
+          <ScreenLink className="button" href="/profilo">
+            Apri il tuo profilo
+          </ScreenLink>
+          <a className="button" href="/">
+            Torna all’ingresso
+          </a>
+        </div>
       </main>
     );
   if (profile.data && workspace && overview.data)

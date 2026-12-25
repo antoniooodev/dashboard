@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError, request } from "./model";
+import { pushSupported, subscribeToPush } from "./push-subscription";
 
 type Preferences = {
   email_available: boolean;
@@ -96,11 +97,7 @@ export function NotificationDeliverySettings({
 
   async function togglePush() {
     if (!preferences?.push_key) return;
-    if (!(
-      "serviceWorker" in navigator &&
-      "PushManager" in window &&
-      "Notification" in window
-    )) {
+    if (!pushSupported()) {
       setMessage("Le notifiche push non sono disponibili in questo browser.");
       return;
     }
@@ -114,35 +111,11 @@ export function NotificationDeliverySettings({
         setMessage("Notifiche push disattivate per questo workspace.");
         return;
       }
-      if ((await Notification.requestPermission()) !== "granted") {
+      const subscription = await subscribeToPush(preferences.push_key);
+      if (!subscription) {
         setMessage("Il browser non ha autorizzato le notifiche.");
         return;
       }
-      await navigator.serviceWorker.register("/notification-worker.js", {
-        updateViaCache: "none",
-      });
-      const registration = await navigator.serviceWorker.ready;
-      const key = preferences.push_key
-        .replaceAll("-", "+")
-        .replaceAll("_", "/");
-      const applicationServerKey = Uint8Array.from(atob(key), (character) =>
-        character.charCodeAt(0),
-      );
-      let subscription = await registration.pushManager.getSubscription();
-      const existingKey = subscription?.options.applicationServerKey;
-      if (
-        existingKey &&
-        new Uint8Array(existingKey).some(
-          (byte, i) => byte !== applicationServerKey[i],
-        )
-      ) {
-        await subscription?.unsubscribe();
-        subscription = null;
-      }
-      subscription ??= await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey,
-      });
       const updated = await request<Preferences>(path, {
         method: "PUT",
         body: JSON.stringify(subscription.toJSON()),

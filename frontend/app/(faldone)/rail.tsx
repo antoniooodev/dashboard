@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { request, type Overview, type Profile } from "../model";
 import { Icon } from "./icons";
-import { ScreenLink, SearchLink } from "./screen-link";
+import { profileScreen, ScreenLink, SearchLink } from "./screen-link";
+import { chooseTheme, useDark } from "./theme-choice";
 import { previousScreen } from "./workspace";
 
 export function initials(name: string) {
@@ -25,6 +26,7 @@ const screens = {
   Messaggi: "/messaggi",
   Cerca: "/cerca",
   Amministrazione: "/amministrazione",
+  Profilo: "/profilo",
 } as const;
 /** The vault runs on its own origin and shares nothing but this link. */
 const vaultScreen = (origin: string) => origin + "/en/dashboard/cassaforte";
@@ -111,17 +113,8 @@ function WorkspaceItems({ profile, workspace, overview, current }: RailProps) {
 }
 
 function AccountItems({ workspace }: { workspace: string }) {
-  // Rendered only after the profile loads, so the document is available.
-  const [dark, setDark] = useState(
-    () => document.documentElement.dataset.theme === "dark",
-  );
+  const dark = useDark();
   const [problem, setProblem] = useState("");
-  function switchTheme() {
-    const next = dark ? "light" : "dark";
-    localStorage.setItem("theme", next);
-    document.documentElement.dataset.theme = next;
-    setDark(!dark);
-  }
   async function signOut() {
     setProblem("");
     try {
@@ -143,7 +136,20 @@ function AccountItems({ workspace }: { workspace: string }) {
   }
   return (
     <>
-      <button type="button" className="menu-item" onClick={switchTheme}>
+      <ScreenLink className="menu-item" href={profileScreen(workspace)}>
+        Profilo e sicurezza
+      </ScreenLink>
+      <ScreenLink
+        className="menu-item"
+        href={profileScreen(workspace, { section: "inbox" })}
+      >
+        Avvisi ricevuti
+      </ScreenLink>
+      <button
+        type="button"
+        className="menu-item divided"
+        onClick={() => chooseTheme(dark ? "light" : "dark")}
+      >
         {dark ? "Passa al tema chiaro" : "Passa al tema scuro"}
       </button>
       <a className="menu-item" href={previousScreen(workspace, {})}>

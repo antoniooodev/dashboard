@@ -127,15 +127,18 @@ export function Problem({ children }: { children: string }) {
 }
 
 /**
- * Asks for a recent multifactor sign-in. The provider opens in a new tab and
- * refreshes this session, so the open sheet keeps its text.
+ * Asks for a recent sign-in, multifactor by default. The provider opens in a
+ * new tab and refreshes this session, so the open sheet keeps its text.
  */
 export function FreshSignIn({
   confirmed,
   reason = "Per decidere serve un accesso recente con doppia verifica. Conferma, poi ripeti la scelta.",
+  multifactor = true,
 }: {
   confirmed: () => void;
   reason?: string;
+  /** Personal settings accept a recent sign-in with any factor. */
+  multifactor?: boolean;
 }) {
   const [local, setLocal] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
@@ -171,7 +174,10 @@ export function FreshSignIn({
         <div className="actions">
           <a
             className="button"
-            href="/api/v1/auth/login?fresh=1&membership=1&bind=1"
+            href={
+              "/api/v1/auth/login?fresh=1&bind=1" +
+              (multifactor ? "&membership=1" : "")
+            }
             target="_blank"
             rel="noopener"
           >
