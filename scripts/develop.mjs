@@ -276,6 +276,43 @@ if (enableMeetingFixtures) {
     false,
   );
 }
+// Calls need LiveKit. Use the copy on this computer when nothing answers yet.
+if (enableMeetingFixtures) {
+  const sfu = new URL(meetingSettings.MEETINGS_SFU_URL);
+  const sfuPort = Number(sfu.port);
+  if (sfu.hostname === "127.0.0.1" && !(await portInUse(sfuPort))) {
+    const media = spawn(
+      "livekit-server",
+      [
+        "--bind=127.0.0.1",
+        "--node-ip=127.0.0.1",
+        "--config-body=" +
+          JSON.stringify({
+            port: sfuPort,
+            rtc: { tcp_port: sfuPort + 1, udp_port: sfuPort + 2 },
+            logging: { level: "warn" },
+          }),
+      ],
+      {
+        // Keys stay out of the process list.
+        env: {
+          PATH: process.env.PATH,
+          LIVEKIT_KEYS: `${meetingSettings.MEETINGS_API_KEY}: ${meetingSettings.MEETINGS_API_SECRET}`,
+        },
+        stdio: "inherit",
+      },
+    );
+    children.push(media);
+    media.once("error", () =>
+      console.warn(
+        "Calls are off: LiveKit is not installed on this computer. Install it with: brew install livekit",
+      ),
+    );
+    media.once("exit", () => {
+      if (!stopping) console.warn("Calls are off: LiveKit stopped.");
+    });
+  }
+}
 let ready = false;
 for (let attempt = 0; attempt < 100; attempt++) {
   if (await localApiReady(apiOrigin)) {
