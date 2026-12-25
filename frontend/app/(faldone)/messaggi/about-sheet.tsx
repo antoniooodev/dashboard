@@ -63,17 +63,20 @@ export function AboutSheet({
               {thread.can_manage_channel ? (
                 <ChannelPeople
                   thread={id}
-                  people={thread.people}
+                  people={thread.people ?? []}
                   revision={revision}
                   refresh={refresh}
                 />
               ) : (
                 <ul className="names">
-                  {thread.people.map((person) => (
+                  {thread.people?.map((person) => (
                     <li key={person.id}>
                       <PersonRow {...{ person, workspace, open }} />
                     </li>
-                  ))}
+                  )) ??
+                    thread.participants.map((name, index) => (
+                      <li key={index}>{name}</li>
+                    ))}
                 </ul>
               )}
             </section>

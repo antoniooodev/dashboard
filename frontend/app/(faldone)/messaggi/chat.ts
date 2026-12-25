@@ -23,7 +23,8 @@ export interface ThreadSummary extends Thread {
 }
 export interface ThreadDetail extends Thread {
   participants: string[];
-  people: Person[];
+  /** Missing while a server older than this page is still running. */
+  people?: Person[];
   can_manage_channel?: boolean;
   moderation_revision?: number;
   contact?: { blocked: boolean; revision: number; can_exchange: boolean };
@@ -63,7 +64,7 @@ export interface Reaction {
 export interface Message {
   seq: number;
   author: string;
-  author_id: string;
+  author_id?: string;
   own: boolean;
   body: string;
   sent_at: string;

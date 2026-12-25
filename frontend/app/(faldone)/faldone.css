@@ -1512,6 +1512,16 @@ a.week-project:focus-visible {
 .chat-head :focus-visible {
   outline-color: currentColor;
 }
+.presence-dot {
+  display: none;
+  width: 16px;
+  height: 16px;
+  border: 3px solid currentColor;
+  border-radius: 50%;
+}
+[aria-pressed="true"] > .presence-dot {
+  background: currentColor;
+}
 .chat-back {
   width: 44px;
   height: 44px;
@@ -1668,8 +1678,9 @@ a.week-project:focus-visible {
   outline-color: var(--paper);
   outline-offset: -4px;
 }
-/* The actions keep their own place beside the bubble, so they never cover text. */
-@media (hover: hover) and (min-width: 821px) {
+/* The actions keep their own place beside the bubble, so they never cover text.
+   Below this width they would squeeze it, and a button opens them instead. */
+@media (hover: hover) and (min-width: 1201px) {
   .message-row {
     max-width: 100%;
   }
@@ -1694,7 +1705,7 @@ a.week-project:focus-visible {
     pointer-events: auto;
   }
 }
-@media (hover: none), (max-width: 820px) {
+@media (hover: none), (max-width: 1200px) {
   .message-row {
     flex-wrap: wrap;
   }
@@ -5168,13 +5179,39 @@ li:not([data-color="none"]) .expense-place {
   .chat .panel.sheet:not([data-spine]):not([data-leaving]) {
     flex: 1 1 0;
   }
+  .presence-dot {
+    display: block;
+  }
+  .chat-head > div:first-of-type {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .chat-head .face {
+    width: 36px;
+    height: 36px;
+  }
+  .chat-head .actions {
+    flex: none;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .chat-head .button {
+    padding-inline: 11px;
+  }
+  .presence-dot + span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   .chat-head {
     flex-wrap: nowrap;
     gap: 8px;
     padding: 12px 16px;
   }
   .chat-head h2 {
-    font-size: 22px;
+    font-size: 20px;
   }
   .chat-head p {
     overflow: hidden;

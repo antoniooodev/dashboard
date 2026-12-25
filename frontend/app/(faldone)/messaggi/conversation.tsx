@@ -101,7 +101,7 @@ export function Conversation({
     ).values(),
   ].sort((first, second) => first.seq - second.seq);
 
-  // An open keyboard or link panel must not hide the latest message.
+  // A keyboard, a link panel or a new reaction must not hide the latest message.
   const pinned = useRef(following);
   useEffect(() => {
     pinned.current = following;
@@ -114,6 +114,7 @@ export function Conversation({
       if (pinned.current) node.scrollTop = node.scrollHeight;
     });
     observer.observe(node);
+    observer.observe(node.lastElementChild!);
     return () => observer.disconnect();
   }, [ready]);
   useLayoutEffect(() => {
@@ -198,10 +199,11 @@ export function Conversation({
       </div>
     );
   const shared = thread.is_group || thread.project_id;
-  const people = new Map(thread.people.map((person) => [person.id, person]));
+  const known = thread.people ?? [];
+  const people = new Map(known.map((person) => [person.id, person]));
   const peer = shared
     ? undefined
-    : thread.people.find((person) => person.id !== profile.account_id);
+    : known.find((person) => person.id !== profile.account_id);
   let day = "";
   let author = "";
   return (
@@ -246,9 +248,11 @@ export function Conversation({
               className="button"
               aria-pressed={presence.sharing}
               disabled={presence.starting}
+              title="Mostra che ci sono"
               onClick={() => void presence.toggle()}
             >
-              Mostra che ci sono
+              <span className="presence-dot" aria-hidden="true" />
+              <span>Mostra che ci sono</span>
             </button>
           )}
           {overview.canScheduleMeeting && (
@@ -333,6 +337,7 @@ export function Conversation({
             const first = newDay || speaker !== author;
             day = sentDay;
             author = speaker;
+            const writer = message.author_id;
             const actions = !message.removed && (canExchange || shared);
             return (
               <li
@@ -350,19 +355,17 @@ export function Conversation({
                   {first && !message.own && (
                     <Face
                       person={
-                        people.get(message.author_id) ?? {
-                          name: message.author,
-                        }
+                        people.get(writer ?? "") ?? { name: message.author }
                       }
                       workspace={workspace}
                     />
                   )}
-                  {first && !message.own && people.has(message.author_id) ? (
+                  {first && !message.own && writer && people.has(writer) ? (
                     <button
                       type="button"
                       className="person-name"
-                      data-opens={personSheet(message.author_id)}
-                      onClick={() => open(personSheet(message.author_id))}
+                      data-opens={personSheet(writer)}
+                      onClick={() => open(personSheet(writer))}
                     >
                       {speaker}
                     </button>

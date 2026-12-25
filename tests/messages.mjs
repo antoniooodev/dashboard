@@ -399,6 +399,21 @@ try {
   );
 
   // Phones show the list, then one conversation, then one sheet.
+  // The page is published apart from the service, which may still be older.
+  const dated = await watch(reader.context);
+  await dated.route("**/api/chat/v1/**/threads/*", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    delete body.thread.people;
+    for (const message of body.messages) delete message.author_id;
+    await route.fulfill({ response, json: body });
+  });
+  await dated.goto(`${origin}/messaggi?w=${workspace}&thread=${room}`);
+  await dated.getByRole("log").getByText("si blocca su Safari").waitFor();
+  await dated.getByRole("button", { name: "Dettagli" }).click();
+  await dated.locator(".names").getByText(peerName).waitFor();
+  await dated.close();
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${origin}/messaggi?w=${workspace}`);
   await list.getByRole("button", { name: /Portale clienti/ }).waitFor();
@@ -406,6 +421,18 @@ try {
   await list.getByRole("button", { name: /Portale clienti/ }).click();
   await field.waitFor();
   await check(page, "messages-phone-talk");
+  // A reaction under the latest message must not push it out of view.
+  const { messages } = await peer.chat("GET", `${base}/threads/${room}`);
+  await peer.chat("PUT", `${base}/threads/${room}/reactions`, {
+    seq: messages[0].seq,
+    code: "celebrate",
+    enabled: true,
+  });
+  await page.getByRole("log").getByTitle("Festeggia").last().waitFor();
+  await page.waitForFunction(() => {
+    const log = document.querySelector(".timeline");
+    return log.scrollHeight - log.clientHeight - log.scrollTop < 2;
+  });
   await request
     .getByRole("button", { name: /Correggere l’accesso su Safari/ })
     .click();
