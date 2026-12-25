@@ -8,6 +8,7 @@ import { DraftTemplates } from "./draft-templates";
 import { ResourceComments } from "./resource-comments";
 import dynamic from "next/dynamic";
 import { ApiError, request } from "./model";
+import { moveDestinations } from "./note-tree";
 
 const BlockEditor = dynamic(() => import("./note-block-editor"), {
   ssr: false,
@@ -40,27 +41,6 @@ type Revision = Pick<Note, "title" | "version" | "updated_at">;
 type RevisionContent = Pick<Note, "title" | "content" | "tags" | "blocks">;
 type HistoryPage = { items: Revision[]; next: number | null };
 const titleLimit = 160;
-
-function moveDestinations(items: Summary[], page: string) {
-  const children = new Map<string, string[]>();
-  const owned = items.filter((item) => item.owned);
-  for (const { id, parent_id } of owned) {
-    if (parent_id === null) continue;
-    const siblings = children.get(parent_id);
-    if (siblings) siblings.push(id);
-    else children.set(parent_id, [id]);
-  }
-  const subtree = new Set([page]);
-  for (const id of subtree) {
-    for (const child of children.get(id) ?? []) subtree.add(child);
-  }
-  return owned
-    .filter((item) => !item.archived && !subtree.has(item.id))
-    .sort(
-      (a, b) =>
-        a.title.localeCompare(b.title, "it") || a.id.localeCompare(b.id),
-    );
-}
 
 function noteDraft(parent: string | null = null, source?: Note) {
   return JSON.stringify({

@@ -1,14 +1,13 @@
 "use client";
 
-import type { PDFDocumentProxy } from "pdfjs-dist";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ApiError, localEventDay, request } from "../../model";
-import { usePdfDocument, usePdfPages } from "../../use-pdf-preview";
 import {
   acceptedFiles,
   fileProblem,
   readFile,
   sizeLabel,
+  uploadMessages,
   type Folder,
   type StoredFile,
 } from "../documenti/files";
@@ -20,89 +19,7 @@ import {
   useResource,
   useWorkspace,
 } from "../workspace";
-
-function PdfPages({ document }: { document: PDFDocumentProxy }) {
-  const { canvas, page, pages, ready, failed, setPage } = usePdfPages(document);
-  const label = `Pagina ${page} di ${pages}`;
-  return (
-    <>
-      <canvas ref={canvas} role="img" aria-label={label} hidden={!ready} />
-      {!ready && (
-        <p role="status">
-          {failed ? "Questa pagina non si può mostrare." : "Carico la pagina…"}
-        </p>
-      )}
-      {pages > 1 && (
-        <div className="actions">
-          <button
-            type="button"
-            className="button"
-            disabled={page === 1}
-            onClick={() => setPage(page - 1)}
-          >
-            Indietro
-          </button>
-          <button
-            type="button"
-            className="button"
-            disabled={page === pages}
-            onClick={() => setPage(page + 1)}
-          >
-            Avanti
-          </button>
-          <p role="status">{label}</p>
-        </div>
-      )}
-    </>
-  );
-}
-
-function PdfPreview({ href }: { href: string }) {
-  const { document, failed } = usePdfDocument(href);
-  if (document) return <PdfPages document={document} />;
-  return (
-    <p role="status">
-      {failed ? "L’anteprima non è disponibile." : "Carico l’anteprima…"}
-    </p>
-  );
-}
-
-/** The service sends files as downloads, so the page reads them itself. */
-function DirectPreview({ href, image }: { href: string; image: boolean }) {
-  const [content, setContent] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const abort = new AbortController();
-    let url = "";
-    fetch(href, { cache: "no-store", signal: abort.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new ApiError(response.status);
-        if (!image) return setContent((await response.text()).slice(0, 20000));
-        url = URL.createObjectURL(await response.blob());
-        if (abort.signal.aborted) URL.revokeObjectURL(url);
-        else setContent(url);
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) setFailed(true);
-      });
-    return () => {
-      abort.abort();
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [href, image]);
-  if (content === null)
-    return (
-      <p role="status">
-        {failed ? "L’anteprima non è disponibile." : "Carico l’anteprima…"}
-      </p>
-    );
-  return image ? (
-    // The address is a local copy, which the image optimizer cannot read.
-    <img src={content} alt="Anteprima" />
-  ) : (
-    <pre>{content}</pre>
-  );
-}
+import { FilePreview } from "./file-preview";
 
 function Versions({
   path,
@@ -226,11 +143,7 @@ export function FileSheet({
             upload_id: attempt.current.id,
           }),
         }),
-      {
-        400: "File rifiutato: il contenuto non corrisponde al tipo, oppure l’antivirus l’ha bloccato.",
-        413: "Lo spazio del workspace è finito.",
-        503: "Il controllo antivirus non risponde. Riprova tra poco.",
-      },
+      uploadMessages,
     );
   }
   if (!file || !folder)
@@ -245,7 +158,6 @@ export function FileSheet({
         />
       </Sheet>
     );
-  const extension = file.filename.split(".").at(-1)!.toLowerCase();
   return (
     <Sheet title={file.filename} kind={folder.name + ", file"} color={color}>
       {file.trashed_at ? (
@@ -271,17 +183,11 @@ export function FileSheet({
         <p>Il caricamento non è terminato.</p>
       ) : (
         <>
-          <div className="file-preview">
-            {extension === "pdf" ? (
-              <PdfPreview key={file.file_revision} href={href} />
-            ) : (
-              <DirectPreview
-                key={file.file_revision}
-                href={href}
-                image={extension === "png"}
-              />
-            )}
-          </div>
+          <FilePreview
+            key={file.file_revision}
+            href={href}
+            filename={file.filename}
+          />
           <div>
             <dl className="facts">
               <dt>Cartella</dt>

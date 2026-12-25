@@ -150,7 +150,7 @@ try {
     .getByRole("button", { name: "In corso", pressed: true })
     .waitFor();
   await check(page, "task");
-  await taskSheet.getByRole("button", { name: "Decisioni sul login" }).click();
+  await taskSheet.getByRole("button", { name: /^Decisioni sul login/ }).click();
   await sheet("Decisioni sul login").getByText("Una sola pagina").waitFor();
   await page.getByRole("button", { name: "Torna a Settimana" }).waitFor();
   await check(page, "note");
@@ -265,17 +265,7 @@ try {
   await page.keyboard.press("Escape");
   await check(page, "week-dark");
   await entry("Preparare la revisione accessi").click();
-  await taskSheet.getByRole("link", { name: "Scheda completa" }).click();
-  await page
-    .getByRole("dialog")
-    .getByText("Preparare la revisione accessi")
-    .or(
-      page.locator(
-        'dialog[open] input[value="Preparare la revisione accessi"]',
-      ),
-    )
-    .first()
-    .waitFor();
+  await taskSheet.getByRole("button", { name: "Commenti" }).waitFor();
   await page.goto(origin + "/?w=" + workspace + "&area=agenda");
   await page.getByRole("heading", { name: "Agenda" }).first().waitFor();
   await page

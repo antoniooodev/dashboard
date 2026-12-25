@@ -18,6 +18,7 @@
     "test:meetings": "node tests/meetings.mjs",
     "test:project": "node tests/project.mjs",
     "test:documents": "node tests/documents.mjs",
+    "test:tasks": "node tests/tasks.mjs",
     "test:agenda": "node tests/agenda.mjs",
     "test:expenses": "node tests/expenses.mjs",
     "test:project-edit": "node tests/project-edit.mjs",

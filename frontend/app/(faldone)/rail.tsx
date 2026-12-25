@@ -67,6 +67,7 @@ const administers = (overview: Overview) =>
   overview.canManageWorkspaceModules ||
   overview.canManageCalendarPublishers ||
   overview.canManageWorkspaceTimezone ||
+  overview.taskWorkflow?.can_manage ||
   overview.canReadMembershipAudit ||
   overview.canReadWorkspaceSettingsAudit;
 

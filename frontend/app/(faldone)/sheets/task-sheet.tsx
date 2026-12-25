@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
-  localEventDay,
   priorities,
   request,
   statusLabels,
@@ -12,50 +11,31 @@ import {
 } from "../../model";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { fullDayLabel, isDay, sentence } from "../week";
-import {
-  previousScreen,
-  useAction,
-  useResource,
-  useWorkspace,
-} from "../workspace";
+import { durationLabel } from "../task/duration";
+import { TaskPanels } from "../task/panels";
+import { useAction, useResource, useWorkspace } from "../workspace";
 
 type Editable = Pick<TaskDetails, "due" | "priority" | "checklist"> & {
   status?: TaskStatus;
 };
-interface TaskLink {
-  id: string;
-  resource_id: string;
-  kind: "note" | "event" | "file";
-  title: string;
-  folder_id: string | null;
-  meeting_id?: string;
-}
-interface TaskComment {
-  id: string;
-  body: string;
-  author: string;
-  created_at: string;
-}
 const mainStatuses: TaskStatus[] = ["todo", "in_progress", "in_review", "done"];
 
-export function TaskSheet({ id }: { id: string }) {
+export function TaskSheet({
+  id,
+  panel,
+}: {
+  id: string;
+  /** Panel to show first, such as "comments". */
+  panel?: string;
+}) {
   const workspace = useWorkspace();
-  const { overview, projects, revision, refresh, today, zone, open } =
-    workspace;
+  const { overview, projects, revision, refresh, today, open } = workspace;
   const base = `workspaces/${workspace.id}/tasks/${id}`;
   const {
     data: details,
     error,
     retry,
   } = useResource<TaskDetails>(base + "/details", revision);
-  const links = useResource<{ entries: TaskLink[]; next: string | null }>(
-    base + "/links",
-    revision,
-  );
-  const comments = useResource<{ items: TaskComment[]; next: string | null }>(
-    base + "/comments",
-    revision,
-  );
   const { run, busy, problem } = useAction(refresh);
   // Holds saved values until the next read catches up with their version.
   const [saved, setSaved] = useState<
@@ -109,6 +89,30 @@ export function TaskSheet({ id }: { id: string }) {
       setSaved({ ...recent, ...change, version: result.value.version });
   }
 
+  const facts: [string, string][] = current
+    ? [
+        ...(current.starts_on
+          ? [["Inizio", sentence(fullDayLabel(current.starts_on))] as const]
+          : []),
+        ...(current.estimated_minutes
+          ? [["Previsto", durationLabel(current.estimated_minutes)] as const]
+          : []),
+        ...(current.tags.length
+          ? [["Etichette", current.tags.join(", ")] as const]
+          : []),
+        ...(current.milestone
+          ? [["Traguardo", "Sì, del progetto"] as const]
+          : []),
+        ...(current.series_ordinal
+          ? [
+              [
+                "Si ripete",
+                `${current.series_ordinal} di ${current.series_size}`,
+              ] as const,
+            ]
+          : []),
+      ].map(([name, text]) => [name, text])
+    : [];
   const project = projects.get(current?.project_id ?? own?.project_id ?? "");
   const late =
     current &&
@@ -210,6 +214,16 @@ export function TaskSheet({ id }: { id: string }) {
                 </dl>
               </>
             )}
+            {facts.length > 0 && (
+              <dl className="facts">
+                {facts.map(([name, text]) => (
+                  <Fragment key={name}>
+                    <dt>{name}</dt>
+                    <dd>{text}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            )}
             {current.description && (
               <p className="prose">{current.description}</p>
             )}
@@ -238,82 +252,27 @@ export function TaskSheet({ id }: { id: string }) {
                 ))}
               </ul>
             )}
-          </div>
-          <div>
-            <div>
-              <h3 className="linked-title">Collegati</h3>
-              {links.error !== undefined && !links.data ? (
-                <p className="quiet">
-                  I collegamenti non sono disponibili ora.
-                </p>
-              ) : (
-                links.data?.entries.length === 0 && (
-                  <p className="quiet">
-                    Nessuna nota, evento o file collegato.
-                  </p>
-                )
-              )}
-              <ul className="linked">
-                {links.data?.entries.map((link) => {
-                  const label = {
-                    note: "Nota",
-                    event: link.meeting_id ? "Riunione" : "Evento",
-                    file: "File",
-                  }[link.kind];
-                  const content = (
-                    <>
-                      <strong>{link.title}</strong>
-                      <span className="quiet">{label}</span>
-                    </>
-                  );
-                  const sheet =
-                    link.kind +
-                    ":" +
-                    (link.kind === "file" ? link.folder_id + "/" : "") +
-                    link.resource_id;
-                  return (
-                    <li key={link.id}>
-                      <button
-                        type="button"
-                        data-opens={sheet}
-                        onClick={() => open(sheet)}
-                      >
-                        {content}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-            {comments.data && comments.data.items.length > 0 && (
-              <div className="task-comments">
-                <h3 className="linked-title">
-                  {comments.data.next ? "Ultimi commenti" : "Commenti"}
-                </h3>
-                <ul>
-                  {comments.data.items.map((comment) => (
-                    <li key={comment.id}>
-                      <p className="quiet">
-                        {comment.author},{" "}
-                        {fullDayLabel(localEventDay(comment.created_at, zone))}
-                      </p>
-                      <p>{comment.body}</p>
-                    </li>
-                  ))}
-                </ul>
+            {own && (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button"
+                  data-opens={"task-edit:" + id}
+                  onClick={() => open("task-edit:" + id)}
+                >
+                  Modifica
+                </button>
               </div>
             )}
-            {own && (
-              <p>
-                <a
-                  className="link"
-                  href={previousScreen(workspace.id, { task: id })}
-                >
-                  Scheda completa: ore, commenti e collegamenti
-                </a>
-              </p>
-            )}
           </div>
+          <TaskPanels
+            task={current}
+            path={base}
+            first={panel}
+            status={own?.status}
+            busy={busy}
+            move={(status) => void save({ status })}
+          />
         </>
       )}
     </Sheet>

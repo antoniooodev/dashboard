@@ -6,6 +6,7 @@ import {
   type ProjectDetails,
 } from "../../model";
 import { Problem, Sheet, SheetStatus } from "../sheet";
+import { TemplateChoice } from "../templates";
 import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
 import { projectCode } from "./project-list";
 
@@ -127,7 +128,8 @@ export function NewProjectSheet({
             void save();
           }}
         >
-          <Templates
+          <TemplateChoice<TemplateFields>
+            kind="project"
             apply={({ name, category, color, description }) =>
               setText({
                 ...text,
@@ -436,66 +438,3 @@ type TemplateFields = Pick<
   Fields,
   "name" | "category" | "color" | "description"
 >;
-interface Template {
-  id: string;
-  name: string;
-  /** Shared templates list only their name. */
-  fields?: TemplateFields;
-}
-
-/** Offers saved templates. Without any, a new project does not mention them. */
-function Templates({ apply }: { apply: (fields: TemplateFields) => void }) {
-  const { id } = useWorkspace();
-  const path = `workspaces/${id}/templates/project`;
-  const own = useResource<Template[]>(path, 0).data ?? [];
-  const shared =
-    useResource<{ items: Template[] }>(path + "/shared", 0).data?.items ?? [];
-  const [chosen, setChosen] = useState("");
-  const { run, busy, problem } = useAction(() => undefined);
-  if (!own.length && !shared.length) return null;
-  async function choose(value: string) {
-    setChosen(value);
-    const template = [...own, ...shared].find((entry) => entry.id === value);
-    if (!template) return;
-    const loaded = await run(async () =>
-      template.fields
-        ? template
-        : request<Template>(`${path}/shared/${template.id}`),
-    );
-    if (loaded?.value.fields) apply(loaded.value.fields);
-  }
-  return (
-    <>
-      <label className="field">
-        Parti da un modello
-        <select
-          className="input"
-          value={chosen}
-          disabled={busy}
-          onChange={({ target }) => void choose(target.value)}
-        >
-          <option value="">Nessuno</option>
-          {own.length > 0 && (
-            <optgroup label="Tuoi">
-              {own.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {shared.length > 0 && (
-            <optgroup label="Del workspace">
-              {shared.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
-      </label>
-      <Problem>{problem}</Problem>
-    </>
-  );
-}

@@ -136,8 +136,8 @@ export function Queue({
                       <button
                         type="button"
                         className="link"
-                        data-opens={"task:" + log.task_id}
-                        onClick={() => open("task:" + log.task_id)}
+                        data-opens={`task:${log.task_id}/hours`}
+                        onClick={() => open(`task:${log.task_id}/hours`)}
                       >
                         {log.task_title}
                       </button>

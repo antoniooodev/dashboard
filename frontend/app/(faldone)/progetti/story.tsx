@@ -183,7 +183,10 @@ function Row({ entries, partial }: { entries: Entry[]; partial: boolean }) {
         {text}
       </ScreenLink>
     );
-  const sheet = file || `${resource.kind}:${resource.id}`;
+  const sheet =
+    file ||
+    `${resource.kind}:${resource.id}` +
+      (entry.kind === "task_comment" ? "/comments" : "");
   return (
     <button
       type="button"

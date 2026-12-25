@@ -1,0 +1,61 @@
+import type { Attachments } from "../attachments";
+import { sizeLabel } from "../documenti/files";
+import { Sheet, SheetStatus } from "../sheet";
+import { useResource, useWorkspace } from "../workspace";
+import { FilePreview } from "./file-preview";
+
+/** A file of a note or a task. The key holds the kind, the item and the file. */
+export function AttachmentSheet({
+  id: key,
+  color,
+}: {
+  id: string;
+  color: string;
+}) {
+  const { id: workspace, revision, open } = useWorkspace();
+  const [kind, parent, id] = key.split("/");
+  const known = (kind === "note" || kind === "task") && parent && id;
+  const path = `workspaces/${workspace}/${kind}s/${parent}/attachments`;
+  const { data, error, retry } = useResource<Attachments>(
+    known ? path : null,
+    revision,
+  );
+  const file = data?.files.find(
+    (entry) => entry.id === id && entry.ready && !entry.trashed_at,
+  );
+  if (!file)
+    return (
+      <Sheet title="File" kind="Allegato" color={color}>
+        <SheetStatus
+          error={error ?? (!known || data ? 404 : undefined)}
+          retry={retry}
+        />
+      </Sheet>
+    );
+  const href = `/api/v1/${path}/${id}`;
+  const place = kind + ":" + parent;
+  return (
+    <Sheet title={file.filename} kind="Allegato" color={color}>
+      <FilePreview href={href} filename={file.filename} />
+      <div>
+        <dl className="facts">
+          <dt>Dimensione</dt>
+          <dd>{sizeLabel(file.size_bytes)}</dd>
+        </dl>
+        <div className="actions">
+          <a className="button primary" href={href} download={file.filename}>
+            Scarica
+          </a>
+          <button
+            type="button"
+            className="button"
+            data-opens={place}
+            onClick={() => open(place)}
+          >
+            {kind === "note" ? "Apri la nota" : "Apri l’attività"}
+          </button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}

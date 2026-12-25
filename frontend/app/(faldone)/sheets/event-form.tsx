@@ -13,6 +13,12 @@ import {
   timeLabel,
 } from "../week";
 import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
+import {
+  noRepeat,
+  RepeatFields,
+  repeatRule,
+  validRepeat,
+} from "./repeat-fields";
 
 export type EventDetail = CalendarEvent & { can_manage_participants?: boolean };
 interface Person {
@@ -40,13 +46,6 @@ const statusLabels: Record<Status, string> = {
   free: "libera",
   not_shared: "agenda non condivisa",
 };
-const frequencies = {
-  daily: ["Ogni giorno", "giorni"],
-  weekly: ["Ogni settimana", "settimane"],
-  monthly: ["Ogni mese", "mesi"],
-  yearly: ["Ogni anno", "anni"],
-} as const;
-type Frequency = keyof typeof frequencies;
 const clockChange =
   "Quest’ora non esiste o si ripete per il cambio dell’ora. Scegline un’altra.";
 
@@ -167,9 +166,7 @@ function EventForm({
     };
   });
   const [when, setWhen] = useState(initial);
-  const [frequency, setFrequency] = useState<Frequency | "">("");
-  const [interval, setInterval] = useState(1);
-  const [count, setCount] = useState(4);
+  const [repeat, setRepeat] = useState(noRepeat);
   const [select, setSelect] = useState(false);
   const [invited, setInvited] = useState<string[]>(() =>
     (roster ?? [])
@@ -226,14 +223,10 @@ function EventForm({
       },
     };
   }
-  const recurrence =
-    frequency && !event ? { frequency, interval, count } : undefined;
-  const validRepeat =
-    !frequency ||
-    (interval >= 1 && interval <= 30 && count >= 2 && count <= 100);
+  const recurrence = event ? undefined : repeatRule(repeat);
   const drafted = schedule();
   const draft =
-    "fields" in drafted && validRepeat
+    "fields" in drafted && validRepeat(repeat)
       ? JSON.stringify({
           ...drafted.fields,
           ...(recurrence && { recurrence }),
@@ -457,53 +450,7 @@ function EventForm({
             </select>
           </label>
         )}
-        {!event && (
-          <label className="field">
-            Si ripete
-            <select
-              className="input"
-              value={frequency}
-              onChange={({ target }) =>
-                setFrequency(target.value as Frequency | "")
-              }
-            >
-              <option value="">Mai</option>
-              {Object.entries(frequencies).map(([value, [label]]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {frequency && (
-          <div className="actions">
-            <label className="field">
-              Ogni quanti {frequencies[frequency][1]}
-              <input
-                className="input"
-                type="number"
-                min={1}
-                max={30}
-                required
-                value={interval || ""}
-                onChange={({ target }) => setInterval(Number(target.value))}
-              />
-            </label>
-            <label className="field">
-              Quante volte in tutto
-              <input
-                className="input"
-                type="number"
-                min={2}
-                max={100}
-                required
-                value={count || ""}
-                onChange={({ target }) => setCount(Number(target.value))}
-              />
-            </label>
-          </div>
-        )}
+        {!event && <RepeatFields value={repeat} change={setRepeat} />}
         <label className="field">
           Descrizione
           <textarea

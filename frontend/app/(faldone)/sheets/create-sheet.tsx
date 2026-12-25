@@ -6,6 +6,7 @@ import { expenseScreen, meetingScreen, ScreenLink } from "../screen-link";
 import { Problem, Sheet } from "../sheet";
 import { fullDayLabel, instant } from "../week";
 import { useAction, useReceipt, useWorkspace } from "../workspace";
+import { NewTaskSheet } from "./task-form";
 
 /** The project and the day come from the cell the reader picked. */
 export function CreateSheet({
@@ -30,6 +31,7 @@ export function CreateSheet({
   const [choice, setChoice] = useState<"task" | "event">();
   const kind = choice ?? kinds[0]?.[0];
   const [title, setTitle] = useState("");
+  const [detailed, setDetailed] = useState(false);
   const [start, setStart] = useState("09:00");
   const [end, setEnd] = useState("10:00");
   const [invalid, setInvalid] = useState("");
@@ -78,6 +80,11 @@ export function CreateSheet({
     if (saved) created(kind + ":" + saved.value.id);
   }
 
+  // The same sheet grows, so that the typed title stays.
+  if (detailed)
+    return (
+      <NewTaskSheet {...{ title, day, created }} project={projectId} detailed />
+    );
   const place = project?.name ?? "Senza progetto";
   return (
     <Sheet title="Nuova voce" kind={place} color={project?.color ?? "none"}>
@@ -153,6 +160,17 @@ export function CreateSheet({
               Aggiungi
             </button>
           </div>
+          {kind === "task" && (
+            <p>
+              <button
+                type="button"
+                className="link"
+                onClick={() => setDetailed(true)}
+              >
+                Modello, passi, ripetizione e altri dettagli
+              </button>
+            </p>
+          )}
           {kind === "event" && (
             <p>
               <ScreenLink

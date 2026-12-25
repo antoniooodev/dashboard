@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { noteTitle } from "../note/model";
+import { noteTitle, type Note } from "../note/model";
 import { Icon } from "../icons";
 import { Stale } from "../progetti/stale";
 import { Problem } from "../sheet";
 import { splitSheet } from "../shelf";
+import { useTemplates } from "../templates";
 import { useWorkspace } from "../workspace";
 import { DocumentList, NoteArchive } from "./document-list";
 import type { Directory, Folder } from "./files";
@@ -40,7 +41,7 @@ export function Library({
   directory: { data?: Directory; error?: number; retry: () => void };
   folder?: Folder;
   stale: boolean;
-  create: () => void;
+  create: (fields?: NoteTemplate) => void;
   importNote: (title: string, markdown: string) => void;
   busy: boolean;
   problem: string;
@@ -184,7 +185,7 @@ export function Library({
                 type="button"
                 className="button primary"
                 disabled={busy}
-                onClick={create}
+                onClick={() => create()}
               >
                 Nuova nota
               </button>
@@ -286,6 +287,9 @@ export function Library({
           />
         )}
         {notes && !aside && (
+          <NoteTemplates busy={busy} choose={(fields) => create(fields)} />
+        )}
+        {notes && !aside && (
           <p className="library-import">
             <button
               type="button"
@@ -310,6 +314,71 @@ export function Library({
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+export type NoteTemplate = Pick<Note, "title" | "content" | "blocks" | "tags">;
+
+/** Each template starts a new note. */
+function NoteTemplates({
+  busy,
+  choose,
+}: {
+  busy: boolean;
+  choose: (fields: NoteTemplate) => void;
+}) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="library-import">
+      <button
+        type="button"
+        className="link"
+        aria-expanded={shown}
+        onClick={() => setShown(!shown)}
+      >
+        Nuova nota da un modello
+      </button>
+      {shown && <TemplateList busy={busy} choose={choose} />}
+    </div>
+  );
+}
+
+function TemplateList({
+  busy,
+  choose,
+}: {
+  busy: boolean;
+  choose: (fields: NoteTemplate) => void;
+}) {
+  const { revision } = useWorkspace();
+  const { data, error } = useTemplates<NoteTemplate>("note", revision).own;
+  if (!data)
+    return (
+      <p role="status">
+        {error === undefined
+          ? "Carico i modelli…"
+          : "I modelli non sono disponibili ora."}
+      </p>
+    );
+  if (!data.length)
+    return (
+      <p className="quiet">
+        Non hai ancora modelli. Apri una nota e salvala come modello da “Altro”.
+      </p>
+    );
+  return (
+    <div className="choices" role="group" aria-label="Modelli di nota">
+      {data.map(({ id, name, fields }) => (
+        <button
+          key={id}
+          type="button"
+          disabled={busy}
+          onClick={() => fields && choose(fields)}
+        >
+          {name}
+        </button>
+      ))}
     </div>
   );
 }

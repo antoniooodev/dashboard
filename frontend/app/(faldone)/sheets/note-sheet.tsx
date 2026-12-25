@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { localEventDay, request } from "../../model";
 import { useNoteCollaboration } from "../../use-note-collaboration";
+import { AttachedFiles } from "../attachments";
+import { Comments } from "../comments";
 import {
   noteBlocks,
   noteTitle,
@@ -12,13 +14,15 @@ import {
 } from "../note/model";
 import { NoteAudience } from "../note/note-audience";
 import { NoteBody } from "../note/note-body";
-import { NoteComments } from "../note/note-comments";
-import { NoteVersions, type RevisionContent } from "../note/note-versions";
+import { NoteExport } from "../note/note-export";
+import { NotePlace } from "../note/note-place";
+import { NoteVersions } from "../note/note-versions";
+import type { RevisionContent } from "../note/revision-changes";
 import { useNoteDraft, type DraftState } from "../note/use-note-draft";
 import { Problem, Sheet, SheetStatus } from "../sheet";
+import { TemplateManager } from "../templates";
 import { fullDayLabel } from "../week";
 import {
-  previousScreen,
   signIn,
   useAction,
   useReceipt,
@@ -140,6 +144,7 @@ function TagField({
 
 const panels = {
   comments: "Commenti",
+  files: "File",
   audience: "Chi la vede",
   versions: "Versioni",
   more: "Altro",
@@ -150,6 +155,7 @@ function Panels({
   note,
   path,
   current,
+  now,
   restore,
   settle,
   tags,
@@ -158,19 +164,22 @@ function Panels({
   note: Note;
   path: string;
   current: number;
+  now: () => RevisionContent;
   restore?: (revision: RevisionContent) => void;
   /** Saves pending changes before an action reads the note again. */
   settle: () => Promise<void>;
   tags: string[];
   setTags: (tags: string[]) => void;
 }) {
-  const { id: workspace, refresh, open } = useWorkspace();
+  const { id: workspace, overview, refresh, open } = useWorkspace();
   const [panel, setPanel] = useState<Panel>("comments");
   const { run, busy, problem } = useAction(refresh);
   const receipt = useReceipt();
   const notes = `workspaces/${workspace}/notes`;
-  const shown = (Object.keys(panels) as Panel[]).filter(
-    (name) => note.owned || name === "comments" || name === "more",
+  const shown = (Object.keys(panels) as Panel[]).filter((name) =>
+    name === "files"
+      ? overview.modules.storage
+      : note.owned || name === "comments" || name === "more",
   );
 
   async function create(body: object) {
@@ -199,23 +208,6 @@ function Panels({
       tags: labels,
     });
   }
-  async function download() {
-    await settle();
-    const exported = await run(() =>
-      request<{ filename: string; markdown: string }>(path + "/export"),
-    );
-    if (!exported) return;
-    const url = URL.createObjectURL(
-      new Blob([exported.value.markdown], {
-        type: "text/markdown;charset=utf-8",
-      }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = exported.value.filename;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
   return (
     <div className="note-panels">
       <div className="choices" role="group" aria-label="Sulla nota">
@@ -231,10 +223,18 @@ function Panels({
         ))}
       </div>
       <section aria-label={panels[panel]}>
-        {panel === "comments" && <NoteComments path={path} />}
+        {panel === "comments" && <Comments path={path} mention />}
+        {panel === "files" && (
+          <AttachedFiles
+            kind="note"
+            parent={note.id}
+            canUpload={note.owned}
+            audience="chi legge la nota"
+          />
+        )}
         {panel === "audience" && <NoteAudience path={path} changed={refresh} />}
         {panel === "versions" && (
-          <NoteVersions path={path} current={current} restore={restore} />
+          <NoteVersions {...{ path, current, now, restore }} />
         )}
         {panel === "more" && (
           <>
@@ -265,14 +265,6 @@ function Panels({
                   Nuova sottopagina
                 </button>
               )}
-              <button
-                type="button"
-                className="button"
-                disabled={busy}
-                onClick={() => void download()}
-              >
-                Scarica in Markdown
-              </button>
               {note.owned && (
                 <button
                   type="button"
@@ -289,14 +281,22 @@ function Panels({
               )}
             </div>
             <Problem>{problem}</Problem>
-            <p>
-              <a
-                className="link"
-                href={previousScreen(workspace, { note: note.id })}
-              >
-                Scheda completa: allegati, PDF, menzioni e confronto
-              </a>
-            </p>
+            <NotePlace note={note} path={path} settle={settle} />
+            <NoteExport path={path} settle={settle} />
+            {note.owned && (
+              <TemplateManager
+                kind="note"
+                name={note.title}
+                fields={() => {
+                  const { title, blocks, content, tags } = now();
+                  return {
+                    title,
+                    ...(blocks ? { blocks } : { content, blocks: null }),
+                    tags,
+                  };
+                }}
+              />
+            )}
           </>
         )}
       </section>
@@ -418,6 +418,7 @@ function OwnNote({
         note={note}
         path={path}
         current={work.version()}
+        now={() => draft}
         restore={work.restore}
         settle={work.settle}
         tags={draft.tags}
@@ -517,6 +518,7 @@ function SharedNote({
         note={note}
         path={path}
         current={note.version}
+        now={() => ({ ...note, blocks: shared.current() ?? note.blocks })}
         settle={settle}
         tags={note.tags}
         setTags={(tags) => change({ tags })}
@@ -568,6 +570,7 @@ function ReadNote({
           note={note}
           path={path}
           current={note.version}
+          now={() => note}
           settle={() => Promise.resolve()}
           tags={note.tags}
           setTags={() => undefined}

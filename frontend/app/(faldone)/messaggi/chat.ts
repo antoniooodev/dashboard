@@ -164,10 +164,3 @@ export function taskTitle(body: string) {
   const title = first.replace(/[.,;:]+$/, "");
   return title.length > 120 ? title.slice(0, 119).trimEnd() + "…" : title;
 }
-
-/** Mention names are matched in the text, so deleting one removes it. */
-export const mentionedIn = (text: string, people: Person[]) =>
-  people.filter(({ name }) => text.includes("@" + name));
-/** Letters after the last "@" before the caret, or null. */
-export const mentionQuery = (beforeCaret: string) =>
-  /(?:^|\s)@([\p{L}'’-][\p{L}'’ -]{0,40})$/u.exec(beforeCaret)?.[1] ?? null;

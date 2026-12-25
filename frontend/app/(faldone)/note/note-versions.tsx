@@ -4,26 +4,26 @@ import { fullDayLabel, sentence, timeLabel } from "../week";
 import { useResource, useWorkspace } from "../workspace";
 import type { Note } from "./model";
 import { NoteBody } from "./note-body";
+import { RevisionChanges, type RevisionContent } from "./revision-changes";
 
 type Revision = Pick<Note, "title" | "version" | "updated_at">;
-export type RevisionContent = Pick<
-  Note,
-  "title" | "content" | "tags" | "blocks"
->;
-
 export function NoteVersions({
   path,
   current,
+  now,
   restore,
 }: {
   path: string;
   /** The version on screen. The list loads again when it changes. */
   current: number;
+  /** Reads what the note has at this moment, for the comparison. */
+  now: () => RevisionContent;
   restore?: (revision: RevisionContent) => void;
 }) {
   const { zone } = useWorkspace();
   const [before, setBefore] = useState<number[]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
+  const [compared, setCompared] = useState<RevisionContent | null>(null);
   const from = before.at(-1);
   const { data, error, retry } = useResource<{
     items: Revision[];
@@ -56,7 +56,10 @@ export function NoteVersions({
             <button
               type="button"
               aria-expanded={chosen === version}
-              onClick={() => setChosen(chosen === version ? null : version)}
+              onClick={() => {
+                setCompared(null);
+                setChosen(chosen === version ? null : version);
+              }}
             >
               <strong>
                 {sentence(fullDayLabel(localEventDay(updated_at, zone)))}{" "}
@@ -68,7 +71,31 @@ export function NoteVersions({
               <div className="revision">
                 {revision.data ? (
                   <>
-                    <NoteBody note={revision.data} />
+                    <div
+                      className="choices"
+                      role="group"
+                      aria-label="Come mostrarla"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={!compared}
+                        onClick={() => setCompared(null)}
+                      >
+                        Testo
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={compared !== null}
+                        onClick={() => setCompared(now())}
+                      >
+                        Differenze da ora
+                      </button>
+                    </div>
+                    {compared ? (
+                      <RevisionChanges before={revision.data} now={compared} />
+                    ) : (
+                      <NoteBody note={revision.data} />
+                    )}
                     {restore && (
                       <div className="actions">
                         <button

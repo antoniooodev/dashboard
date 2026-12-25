@@ -18,6 +18,7 @@ import {
 import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
+import { NewTaskSheet } from "../sheets/task-form";
 import { AppointmentSheet } from "../sheets/event-form";
 import { NewExpenseSheet } from "../sheets/expense-sheet";
 import {
@@ -36,7 +37,6 @@ import {
   type WorkspaceContext,
 } from "../workspace";
 import { kinds, target, type Groups, type Kind } from "./matches";
-import { NewTaskSheet } from "./new-task-sheet";
 import { ResultGroup } from "./results";
 
 /** The address holds the text, the kind and the open sheets. */

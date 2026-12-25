@@ -25,6 +25,7 @@ import { People, type PeopleFilters } from "./people";
 import { AccessRegister, SettingsRegister } from "./register";
 import { Modules, Publishers, TimeZone } from "./settings";
 import { DepartmentSheet, Teams, TeamSheet } from "./teams";
+import { Workflow } from "./workflow";
 
 /** Every section needs its own delegation. The service checks it again. */
 const groups = [
@@ -42,6 +43,7 @@ const groups = [
       ["modules", "Moduli", "canManageWorkspaceModules"],
       ["publishers", "Eventi per tutti", "canManageCalendarPublishers"],
       ["timezone", "Fuso orario", "canManageWorkspaceTimezone"],
+      ["workflow", "Passaggi delle attività", "taskWorkflow"],
     ],
   ],
   [
@@ -58,7 +60,14 @@ const allowedGroups = (overview: Overview) =>
   groups
     .map(
       ([title, sections]) =>
-        [title, sections.filter(([, , flag]) => overview[flag])] as const,
+        [
+          title,
+          sections.filter(([, , flag]) =>
+            flag === "taskWorkflow"
+              ? overview.taskWorkflow?.can_manage
+              : overview[flag],
+          ),
+        ] as const,
     )
     .filter(([, sections]) => sections.length > 0);
 
@@ -282,6 +291,7 @@ function Administration({
                     {section === "modules" && <Modules />}
                     {section === "publishers" && <Publishers />}
                     {section === "timezone" && <TimeZone />}
+                    {section === "workflow" && <Workflow />}
                     {section === "access-log" && <AccessRegister {...filter} />}
                     {section === "settings-log" && (
                       <SettingsRegister {...filter} />

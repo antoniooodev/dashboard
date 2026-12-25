@@ -222,12 +222,14 @@ function Documents({
                   directory={directory}
                   folder={folder}
                   stale={stale}
-                  create={() =>
+                  create={(template) =>
                     void createNote("", {
                       parent_id: null,
-                      title: "Senza titolo",
-                      content: "",
-                      tags: [],
+                      title: template?.title ?? "Senza titolo",
+                      ...(template?.blocks
+                        ? { blocks: template.blocks }
+                        : { content: template?.content ?? "", blocks: null }),
+                      tags: template?.tags ?? [],
                     })
                   }
                   importNote={(title, markdown) =>

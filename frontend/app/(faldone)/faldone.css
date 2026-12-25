@@ -2237,6 +2237,86 @@ legend {
   gap: 16px;
 }
 
+/* Panels around a note or a task. */
+.note-panels {
+  min-width: 0;
+}
+.note-panels > section > section {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.note-panels > section > section + section {
+  margin-top: 12px;
+}
+.note-panels .settings-list li > .check {
+  grid-column: 1 / -1;
+  font-weight: 500;
+}
+.note-panels .settings-list strong {
+  font-size: 16px;
+}
+.settings-list li[data-waiting] {
+  padding-inline: 12px;
+  background: var(--yellow);
+  color: #151515;
+}
+.settings-list li[data-waiting] :is(span, .button) {
+  color: inherit;
+  border-color: currentColor;
+}
+.settings-list li[data-waiting] .button:hover:not(:disabled) {
+  background: #151515;
+  color: #fff;
+}
+.choice-list {
+  max-height: 260px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+.choice-list button {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 0;
+  text-align: left;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.choice-list button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.choice-list button:focus-visible {
+  outline-offset: -3px;
+}
+.step-fields {
+  display: grid;
+  gap: 8px;
+}
+.step-fields li {
+  display: flex;
+  gap: 8px;
+}
+.step-fields + .link {
+  min-height: 44px;
+}
+.note-changes > * + * {
+  margin-top: 14px;
+}
+.note-changes [data-change] {
+  padding-left: 14px;
+  border-left: 6px solid var(--ink);
+}
+.note-changes [data-change="removed"] {
+  border-left-style: dotted;
+}
+.note-changes small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 650;
+}
+
 /* Documents: places beside one list of notes and files. */
 .panel.library {
   container-type: inline-size;

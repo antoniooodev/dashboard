@@ -73,7 +73,9 @@ try {
   // The menu leads here, and a new note is ready for its title.
   await page.goto(origin + "/settimana");
   await page.getByRole("link", { name: "Documenti", exact: true }).click();
-  await library.getByRole("button", { name: "Nuova nota" }).click();
+  await library
+    .getByRole("button", { name: "Nuova nota", exact: true })
+    .click();
   const title = page.getByLabel("Titolo della nota");
   await title.waitFor();
   await title.fill("Decisioni sul login");
@@ -145,6 +147,14 @@ try {
     .getByText("Testo dell’altra scheda")
     .waitFor();
   await check(page, "documents-versions");
+  await view.getByRole("button", { name: "Differenze da ora" }).click();
+  await view.locator('[data-change="removed"]').first().waitFor();
+  await view
+    .locator('[data-change="added"]')
+    .filter({ hasText: "Mio." })
+    .waitFor();
+  await view.locator('[data-change="added"]').first().scrollIntoViewIfNeeded();
+  await check(page, "documents-changes");
   await view
     .getByRole("button", { name: "Ripristina questa versione" })
     .click();
@@ -167,6 +177,33 @@ try {
   await view.getByLabel("Scrivi un commento").fill("Da rivedere insieme.");
   await view.getByRole("button", { name: "Commenta" }).click();
   await view.locator(".remarks").getByText("Da rivedere insieme.").waitFor();
+
+  // Attached files open beside the note.
+  await panel("File").click();
+  await view.getByLabel("File da allegare").setInputFiles({
+    name: "schizzo.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Schizzo sintetico"),
+  });
+  await view.getByRole("button", { name: /^schizzo\.txt/ }).click();
+  await sheet("schizzo.txt").getByText("Schizzo sintetico").waitFor();
+  await check(page, "documents-attachment");
+  await sheet("schizzo.txt")
+    .getByRole("button", { name: "Apri la nota" })
+    .waitFor();
+  await page.goBack();
+  await panel("File").click();
+  await view.getByRole("button", { name: "Togli schizzo.txt" }).click();
+  await view
+    .getByRole("button", { name: "Elimina per sempre schizzo.txt" })
+    .click();
+  await view.getByText("Il file non si potrà più recuperare.").waitFor();
+  await view.getByRole("button", { name: "Annulla" }).click();
+  await view.getByRole("button", { name: "Ripristina schizzo.txt" }).click();
+  // The box changes only when the service confirms who can see the file.
+  const visible = view.getByLabel(/Lo vede anche chi legge la nota/);
+  await visible.click();
+  await until(() => visible.isChecked(), "The file must be shared.");
 
   // An invited person writes in the same note.
   assert.equal(
@@ -193,6 +230,23 @@ try {
   await theirs.getByText(/Scrive Ada\..*Risponde\./).waitFor();
   assert.equal(await other.getByLabel("Titolo della nota").count(), 0);
   await check(page, "documents-together");
+  // A name after @ notifies a person who can read the note.
+  await panel("Commenti").click();
+  await view.getByLabel("Scrivi un commento").fill("Che ne pensi ");
+  await view.getByLabel("Scrivi un commento").press("End");
+  await page.keyboard.type("@Ada");
+  await view.getByRole("option", { name: "Ada Sintetica" }).waitFor();
+  await page.keyboard.press("Enter");
+  await view.getByRole("button", { name: "Commenta" }).click();
+  await view
+    .locator(".remarks")
+    .getByText("Che ne pensi @Ada Sintetica")
+    .waitFor();
+  const { items: notices } = await peer.call(
+    "GET",
+    "me/notifications?workspace=" + workspace,
+  );
+  assert.equal(notices.filter(({ kind }) => kind === "note_mention").length, 1);
   await check(other, "documents-invited");
 
   // A subpage opens beside its parent, which becomes a spine.
@@ -207,7 +261,37 @@ try {
       openId() !== login && (await note(openId())).parent_id === login,
     "The new note must belong to its parent.",
   );
-  await sheet("Testi della pagina").waitFor();
+  // The subpage moves out of its parent, and templates start other notes.
+  const child = sheet("Testi della pagina");
+  await child.getByRole("button", { name: "Altro", exact: true }).click();
+  await child.getByText("Contiene questa nota").waitFor();
+  await child.getByLabel("Sta dentro").selectOption("");
+  await child.getByRole("button", { name: "Sposta la nota" }).click();
+  await until(
+    async () => (await note(openId())).parent_id === null,
+    "The note must leave its parent.",
+  );
+  await child.getByLabel("Nome del modello").fill("Pagina sintetica");
+  await child.getByRole("button", { name: "Salva come modello" }).click();
+  await child.getByText("Modello salvato.").waitFor();
+  await check(page, "documents-more");
+  const saving = page.waitForEvent("download");
+  await child.getByRole("button", { name: "Scarica in HTML" }).click();
+  assert.equal((await saving).suggestedFilename(), "Testi della pagina.html");
+  await page.evaluate(() => {
+    // The print window would stop the check.
+    new MutationObserver(() => {
+      const copy = document.querySelector("iframe[srcdoc]");
+      if (!copy?.contentWindow || copy.dataset.seen) return;
+      copy.dataset.seen = "yes";
+      window.printed = copy.srcdoc;
+      copy.remove();
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await child.getByRole("button", { name: "Stampa o salva in PDF" }).click();
+  await page.waitForFunction(() =>
+    window.printed?.includes("Testi della pagina"),
+  );
   await page.goBack();
   await together.waitFor();
   await page.goBack();
