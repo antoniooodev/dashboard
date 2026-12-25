@@ -33,6 +33,8 @@ const screens = {
 } as const;
 /** The vault runs on its own origin and shares nothing but this link. */
 const vaultScreen = (origin: string) => origin + "/en/dashboard/cassaforte";
+const vaultOff =
+  "La Cassaforte delle password è spenta in questa installazione. Se dovrebbe esserci, avvisa chi gestisce Forma.";
 
 interface RailProps {
   profile: Profile;
@@ -185,15 +187,31 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
             <span>Cerca</span>
             <kbd aria-hidden="true">⌘K</kbd>
           </SearchLink>
-          {profile.personal_vault_preview_url && (
+          {profile.personal_vault_preview_url ? (
             <a
-              className="square"
+              className="rail-vault"
               href={vaultScreen(profile.personal_vault_preview_url)}
               rel="noreferrer"
-              aria-label="Apri la cassaforte"
+              title="Cassaforte"
             >
               <Icon name="vault" size={22} />
+              <span>Cassaforte</span>
             </a>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="rail-vault"
+                popoverTarget="vault-off"
+                title="Cassaforte"
+              >
+                <Icon name="vault" size={22} />
+                <span>Cassaforte</span>
+              </button>
+              <div id="vault-off" popover="auto" className="drawer right">
+                <p className="menu-note">{vaultOff}</p>
+              </div>
+            </>
           )}
           <button type="button" className="avatar" popoverTarget="account-menu">
             <Face
@@ -242,6 +260,9 @@ export function Areas({ profile, workspace, overview, current }: RailProps) {
           </a>
         )}
       </nav>
+      {!profile.personal_vault_preview_url && (
+        <p className="menu-note">{vaultOff}</p>
+      )}
       <h2>Workspace</h2>
       <WorkspaceItems
         profile={profile}

@@ -377,6 +377,28 @@ try {
   await profile.getByLabel("Rimborsi").waitFor();
   await check(page, "profile-phone-notices");
 
+  // The menu always names the vault, and says when it is off.
+  const vault = await watch(lead.context);
+  let address;
+  await vault.route("**/api/v1/me", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    delete json.personal_vault_preview_url;
+    if (address) json.personal_vault_preview_url = address;
+    await route.fulfill({ response, json });
+  });
+  await vault.goto(`${origin}/settimana?w=${workspace}`);
+  await vault.getByRole("button", { name: "Cassaforte" }).click();
+  await vault.getByText("è spenta in questa installazione").waitFor();
+  await check(vault, "vault-off");
+  address = "http://localhost:55336";
+  await vault.reload();
+  assert.equal(
+    await vault.getByRole("link", { name: "Cassaforte" }).getAttribute("href"),
+    address + "/en/dashboard/cassaforte",
+  );
+  await vault.close();
+
   // A guest belongs to no workspace, but still has a profile and a code.
   const outside = await watch(guest.context);
   await outside.goto(origin + "/settimana");
