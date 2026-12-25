@@ -272,10 +272,10 @@ try {
   await button(copy, "Archivia questo modello").click();
   await button(copy, "Archivia il modello").click();
   await said(copy, "Modello archiviato.");
-  assert.equal(
-    await copy.getByRole("option", { name: "Modello: Base sintetica" }).count(),
-    0,
-  );
+  // The list is read again after the confirmation.
+  await copy
+    .getByRole("option", { name: "Modello: Base sintetica" })
+    .waitFor({ state: "detached" });
   await close();
 
   // A workspace can also start empty.
