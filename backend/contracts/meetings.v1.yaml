@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma meetings
-  version: 1.1.0
+  version: 1.2.0
   description: MEET-01 through MEET-05, MEET-09, CAL-04, AC-06 and AC-07. Meeting collaboration and recording contracts are in meeting-collaboration.v1.yaml.
 servers:
   - url: /api/v1
@@ -67,6 +67,36 @@ paths:
         "200":
           {
             description: A page with items containing account ID and display name and a nullable next cursor.,
+          }
+  /workspaces/{workspace}/meetings/{meeting}/people:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/Meeting"
+    get:
+      operationId: listMeetingPeople
+      description: Returns the host and the members connected to the room. The host also receives everyone invited. External guests are not listed.
+      responses:
+        "200":
+          description: Members, each with a host flag and, while connected, the participant identity of the media service.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "people.v1.yaml#/components/schemas/Person"
+                        - type: object
+                          required: [host]
+                          properties:
+                            host: { type: boolean }
+                            media: { type: string, format: uuid }
+        "404":
+          {
+            description: Meeting unavailable to the caller or admission pending.,
           }
   /workspaces/{workspace}/meetings/{meeting}:
     parameters:

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace chat
-  version: 1.9.0
+  version: 1.10.0
   description: Internal workspace messaging (SRS §16 phase 7, P1). Each route requires a live workspace session and enabled Chat.
 servers:
   - url: /api/chat/v1
@@ -110,7 +110,8 @@ paths:
                 properties:
                   thread:
                     type: object
-                    required: [id, title, is_group, project_id, participants]
+                    required:
+                      [id, title, is_group, project_id, participants, people]
                     properties:
                       id: { type: string, format: uuid }
                       title: { type: string }
@@ -129,6 +130,11 @@ paths:
                       participants:
                         type: array
                         items: { type: string }
+                      people:
+                        type: array
+                        description: The same people with their account reference, title and photo revision.
+                        items:
+                          { $ref: "people.v1.yaml#/components/schemas/Person" }
                   messages:
                     type: array
                     maxItems: 50
@@ -661,6 +667,9 @@ components:
         last_seq: { type: integer, minimum: 0 }
         unread: { type: integer, minimum: 0 }
         updated_at: { type: string, format: date-time }
+        person:
+          description: The other member of a direct conversation, while active.
+          $ref: "people.v1.yaml#/components/schemas/Person"
         last:
           type: object
           description: The latest message. A moderated message returns only the removed marker.
@@ -671,10 +680,11 @@ components:
             removed: { const: true }
     Message:
       type: object
-      required: [seq, author, own, body, sent_at]
+      required: [seq, author, author_id, own, body, sent_at]
       properties:
         seq: { type: integer, minimum: 1 }
         author: { type: string }
+        author_id: { type: string, format: uuid }
         own: { type: boolean }
         body: { type: string }
         sent_at: { type: string, format: date-time }

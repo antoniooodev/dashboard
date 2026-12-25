@@ -5,6 +5,7 @@ import { json, urlencoded } from "express";
 import { providerLogoutPath } from "./oidc-logout.js";
 import type { Request, Response, NextFunction } from "express";
 import { IdentityController, local, origin } from "./identity.js";
+import { PeopleController } from "./people.js";
 import {
   desktopStandalone,
   desktopRequestAllowed,
@@ -97,6 +98,7 @@ import { pool } from "./database.js";
 @Module({
   controllers: [
     IdentityController,
+    PeopleController,
     OperationalHealthController,
     VaultIdentityContextController,
     PlatformWorkspacesController,

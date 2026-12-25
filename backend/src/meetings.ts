@@ -186,6 +186,22 @@ export class MeetingsController {
     });
   }
 
+  /** People in the room, matched to the media service. Guests use another route. */
+  @Get(":meeting/people") people(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("meeting", ParseUUIDPipe) meeting: string,
+  ) {
+    return meetingScope(req, workspace, async (db) => {
+      const { rows } = await db.query(
+        "SELECT read_meeting_people($1,$2) AS people",
+        [workspace, meeting],
+      );
+      if (!rows[0].people.length) throw new NotFoundException();
+      return { items: rows[0].people };
+    });
+  }
+
   @Get(":meeting") read(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,

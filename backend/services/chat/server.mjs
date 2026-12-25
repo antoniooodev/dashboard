@@ -225,7 +225,7 @@ app.get(prefix + "/threads/:thread", async (req, res) => {
   const { thread, messages } = await chat(
     req,
     res,
-    "SELECT read_chat_with_links($1,$2,$3,$4) AS result",
+    "SELECT read_chat_with_people($1,$2,$3,$4) AS result",
     [req.params.thread, before ?? null],
   );
   res.json({

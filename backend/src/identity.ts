@@ -563,6 +563,12 @@ export class IdentityController {
           [user.id],
         )
       ).rows[0];
+      const {
+        rows: [picture],
+      } = await db.query<{ photo_revision: number }>(
+        "SELECT photo_revision FROM person_cards WHERE user_id=$1 AND photo IS NOT NULL",
+        [user.id],
+      );
       const platform = membershipAdminEnabled
         ? (
             await db.query<{
@@ -591,6 +597,7 @@ export class IdentityController {
       );
       return {
         account_id: user.id,
+        ...(picture && { photo: picture.photo_revision }),
         ...(guestProjects && { has_guest_projects: true }),
         name: pref?.display_name ?? user.name,
         timezone: pref?.timezone ?? "UTC",
