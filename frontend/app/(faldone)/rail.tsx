@@ -24,6 +24,7 @@ const screens = {
   Spese: "/spese",
   Riunioni: "/riunioni",
   Messaggi: "/messaggi",
+  Numeri: "/numeri",
   Cerca: "/cerca",
   Amministrazione: "/amministrazione",
   Profilo: "/profilo",
@@ -57,6 +58,7 @@ function areaLinks(workspace: string, { modules }: Overview) {
     ["Spese", screens.Spese + "?w=" + workspace, modules.finance],
     ["Riunioni", screens.Riunioni + "?w=" + workspace, modules.meetings],
     ["Messaggi", screens.Messaggi + "?w=" + workspace, modules.chat],
+    ["Numeri", screens.Numeri + "?w=" + workspace, true],
   ].filter(([, , available]) => available) as [string, string, true][];
 }
 

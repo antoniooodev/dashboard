@@ -4,7 +4,12 @@ import { ApiError } from "../model";
 export async function download(path: string, name: string) {
   const response = await fetch("/api/v1/" + path, { cache: "no-store" });
   if (!response.ok) throw new ApiError(response.status);
-  const url = URL.createObjectURL(await response.blob());
+  saveFile(await response.blob(), name);
+}
+
+/** Offers data that the page already holds as a file. */
+export function saveFile(content: Blob, name: string) {
+  const url = URL.createObjectURL(content);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;

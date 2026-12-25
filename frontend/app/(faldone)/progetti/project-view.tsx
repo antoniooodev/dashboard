@@ -5,6 +5,7 @@ import {
   type TaskStatus,
 } from "../../model";
 import { Icon } from "../icons";
+import { ScreenLink } from "../screen-link";
 import { fullDayLabel } from "../week";
 import { useResource, useWorkspace } from "../workspace";
 import { Contents, type ProjectOverview } from "./contents";
@@ -129,6 +130,16 @@ export function ProjectView({
               <SheetButton sheet="project-people:">Persone</SheetButton>
             )}
             <SheetButton sheet="project-plan:">Piano</SheetButton>
+            {hasTasks && (
+              <ScreenLink
+                href={
+                  "/numeri?" +
+                  new URLSearchParams({ w: workspace, project: project.id })
+                }
+              >
+                Numeri
+              </ScreenLink>
+            )}
           </div>
         </div>
         {hasTasks && progress.total > 0 && (
