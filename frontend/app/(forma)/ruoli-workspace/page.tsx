@@ -30,7 +30,7 @@ export default function WorkspaceRolesPage() {
       <main className="content workspace-governance">
         <header className="page-heading">
           <h1>Ruoli assegnati</h1>
-          <a href="/" className="secondary">
+          <a href="/precedente" className="secondary">
             Torna a Forma
           </a>
         </header>

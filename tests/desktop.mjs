@@ -59,7 +59,7 @@ async function dashboard() {
       .find((candidate) => candidate.url().startsWith("http://127.0.0.1:"));
     if (page) {
       await page
-        .getByRole("button", { name: "Progetti", exact: true })
+        .getByRole("link", { name: "Progetti", exact: true })
         .waitFor({ timeout: 60_000 });
       return page;
     }
@@ -153,10 +153,8 @@ try {
     (project) => project.name === "Progetto di collaudo Forma",
   );
   assert.ok(initial, "The starter project must be available");
-  await page.getByRole("button", { name: "Progetti", exact: true }).click();
-  await page
-    .getByRole("button", { name: `Scheda di ${initial.name}`, exact: true })
-    .waitFor();
+  await page.getByRole("link", { name: "Progetti", exact: true }).click();
+  await page.getByRole("link", { name: initial.name }).waitFor();
   const renamed = "Progetto locale modificato";
   const updated = await page.evaluate(
     async ({ workspace, project, name }) => {

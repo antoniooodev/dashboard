@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, request } from "../../model";
 import { outlives } from "../../use-note-collaboration";
 import { SheetStatus } from "../sheet";
-import { signIn, useResource } from "../workspace";
+import { signIn } from "../../sign-in";
+import { useResource } from "../workspace";
 
 interface Pad {
   text: string;

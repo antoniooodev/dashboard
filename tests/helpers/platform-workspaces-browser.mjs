@@ -22,7 +22,7 @@ export async function verifyPlatformWorkspaceBrowser(
     return createHash("sha256").update(cookie.value).digest("hex");
   }
   try {
-    await page.goto(origin);
+    await page.goto(origin + "/precedente");
     await page.getByRole("heading", { name: "Panoramica" }).waitFor();
     const openPlatformEntry = (name) =>
       accountItem(page, name, { role: "link", exact: true });

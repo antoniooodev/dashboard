@@ -16,6 +16,7 @@ import {
   type Profile,
   type Project,
 } from "../model";
+import { signIn } from "../sign-in";
 
 /** What every screen provides, inside a workspace or not. */
 export interface ScreenContext {
@@ -45,22 +46,6 @@ export function useWorkspace(): WorkspaceContext {
   const value = useScreen();
   if (!("overview" in value)) throw new Error("Workspace context is missing.");
   return value as WorkspaceContext;
-}
-
-/** Session key read by the sign-in page to come back to a Faldone screen. */
-export const returnKey = "faldone-return";
-
-export function signIn() {
-  sessionStorage.setItem(returnKey, location.pathname + location.search);
-  location.assign("/");
-}
-
-/** Address of a screen that still uses the previous interface. */
-export function previousScreen(
-  workspace: string,
-  parameters: Record<string, string>,
-) {
-  return "/?" + new URLSearchParams({ w: workspace, ...parameters });
 }
 
 /**

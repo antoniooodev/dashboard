@@ -234,7 +234,7 @@ export function PlatformAuditConsole() {
     <main className="content workspace-governance">
       <header className="page-heading">
         <h1>Audit piattaforma</h1>
-        <a href="/" className="secondary">
+        <a href="/precedente" className="secondary">
           <ArrowLeft size={16} aria-hidden="true" /> Torna a Forma
         </a>
       </header>

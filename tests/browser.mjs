@@ -99,7 +99,7 @@ try {
     viewport: { width: 1366, height: 900 },
   });
   const page = await context.newPage();
-  await page.goto(origin);
+  await page.goto(origin + "/precedente");
   await page.getByRole("heading", { name: "Panoramica" }).waitFor();
   await page.getByRole("heading", { name: "Andamento attività" }).waitFor();
   await checkAccessibility(page, "Light overview");
@@ -346,7 +346,7 @@ try {
       ).status(),
       204,
     );
-    await page.goto(origin);
+    await page.goto(origin + "/precedente");
     await nav.getByRole("button", { name: "Chat", exact: true }).click();
     await page.getByRole("button", { name: "Nuova conversazione" }).click();
     const channelForm = page.locator("form").filter({
@@ -1439,7 +1439,7 @@ try {
       );
       await page.bringToFront();
       if (!(await share.isVisible())) {
-        await page.goto(origin + "/?w=" + selectedWorkspace.id);
+        await page.goto(origin + "/precedente?w=" + selectedWorkspace.id);
         await nav.getByRole("button", { name: "File", exact: true }).click();
         await libraryScope.selectOption("workspace");
         await library
@@ -1609,7 +1609,7 @@ try {
     await noteEditor.getByRole("button", { name: "Salva permessi" }).click();
     await noteEditor.getByText("Permessi salvati.").waitFor();
     if (peerPage && scope === "workspace") {
-      await peerPage.goto(origin + "/?w=" + sharedWorkspace);
+      await peerPage.goto(origin + "/precedente?w=" + sharedWorkspace);
       await peerPage
         .getByRole("navigation", { name: "Navigazione principale" })
         .getByRole("button", { name: "Note", exact: true })
@@ -1682,7 +1682,7 @@ try {
         .waitFor();
       const mentionPage = await context.newPage();
       try {
-        await mentionPage.goto(origin + "/?w=" + sharedWorkspace);
+        await mentionPage.goto(origin + "/precedente?w=" + sharedWorkspace);
         await mentionPage
           .getByRole("button", { name: "Notifiche", exact: true })
           .click();
@@ -2486,7 +2486,7 @@ try {
   await draft.waitFor();
   assert.equal(await draft.inputValue(), "Primo appunto\nSeconda riga");
   const otherTab = await context.newPage();
-  await otherTab.goto(origin);
+  await otherTab.goto(origin + "/precedente");
   await openAgenda(otherTab);
   await openNotes(otherTab);
   await otherTab.getByLabel("Appunti").fill("Versione condivisa tra sessioni");
@@ -3876,7 +3876,7 @@ try {
       );
 
       const received = await recipient.newPage();
-      await received.goto(origin + "/?w=" + workspace);
+      await received.goto(origin + "/precedente?w=" + workspace);
       const openInbox = () =>
         received
           .getByRole("button", { name: "Notifiche", exact: true })
@@ -3982,7 +3982,7 @@ try {
       await deadline.getByText(/Scadenza superata · Letta/).waitFor();
 
       const organizer = await context.newPage();
-      await organizer.goto(origin + "/?w=" + workspace);
+      await organizer.goto(origin + "/precedente?w=" + workspace);
       const organizerNavigation = organizer.getByRole("navigation", {
         name: "Navigazione principale",
       });
@@ -4631,13 +4631,13 @@ try {
   }
   await page.keyboard.press("Escape");
   await (await accountItem(page, "Esci", { exact: true })).click();
-  await page.getByRole("heading", { name: "Accedi al workspace" }).waitFor();
+  await page.getByRole("heading", { name: "Accedi a Forma" }).waitFor();
   assert.equal(
     (await context.request.get(origin + "/api/v1/me")).status(),
     401,
   );
   await page.reload();
-  await page.getByRole("heading", { name: "Accedi al workspace" }).waitFor();
+  await page.getByRole("heading", { name: "Accedi a Forma" }).waitFor();
   await verifyPlatformWorkspaceBrowser(browser, origin, checkAccessibility);
   await verifyExpenseClaimsBrowser(browser, origin, checkAccessibility);
   await verifyMemberOffboardingBrowser(browser, origin, checkAccessibility);

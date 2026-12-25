@@ -8,7 +8,8 @@ import { Icon } from "../icons";
 import { meetingScreen, ScreenLink } from "../screen-link";
 import { FreshSignIn, Problem, SheetStatus } from "../sheet";
 import { nearDayLabel, timeLabel } from "../week";
-import { signIn, useAction, useWorkspace } from "../workspace";
+import { signIn } from "../../sign-in";
+import { useAction, useWorkspace } from "../workspace";
 import {
   chatErrors,
   chatPrefix,

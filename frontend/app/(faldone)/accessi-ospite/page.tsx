@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { localEventDay, type Profile } from "../../model";
 import { Stale } from "../progetti/stale";
 import { ScreenLink } from "../screen-link";
+import { SignOut } from "../sign-out";
 import { fullDayLabel, nearDayLabel, sentence, timeLabel } from "../week";
 import { useResource } from "../workspace";
 
@@ -84,6 +85,7 @@ export default function GuestProjectsPage() {
           <ScreenLink className="link" href="/profilo">
             Il tuo profilo
           </ScreenLink>
+          <SignOut className="link" />
         </nav>
       </header>
       <main className="shelf">

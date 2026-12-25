@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { ApiError, localEventDay, request } from "../../model";
+import { rememberReturn } from "../../sign-in";
 import { Problem, Sheet } from "../sheet";
 import { addDays, fullDayLabel, isDay, timeLabel } from "../week";
-import { returnKey, useAction, useResource, useWorkspace } from "../workspace";
+import { useAction, useResource, useWorkspace } from "../workspace";
 
 interface Source {
   provider: "google" | "microsoft";
@@ -39,7 +40,7 @@ function Sources({ sync }: { sync: string | null }) {
     );
     if (!started) return;
     // The provider returns to the start page, which leads back here.
-    sessionStorage.setItem(returnKey, `/agenda?w=${id}&sheet=calendars:`);
+    rememberReturn(`/agenda?w=${id}&sheet=calendars:`);
     location.assign(started.value.authorization_url);
   }
   return (

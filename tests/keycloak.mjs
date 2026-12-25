@@ -2087,7 +2087,7 @@ try {
         { method: "PUT", headers: await fixtureRealmHeaders() },
       );
       assert.equal(enabled.status, 204);
-      await passkeyPage.waitForURL(origin + "/");
+      await passkeyPage.waitForURL(origin + "/precedente");
       await passkeyContext.clearCookies();
       assert.equal(
         (await passkeyContext.request.get(origin + "/api/v1/me")).status(),

@@ -28,7 +28,7 @@ export async function verifyMemberOffboardingBrowser(
   });
 
   try {
-    await page.goto(origin);
+    await page.goto(origin + "/precedente");
     await page
       .getByRole("heading", { name: "Panoramica", exact: true })
       .waitFor();
@@ -104,7 +104,7 @@ export async function verifyMemberOffboardingBrowser(
       [workspace, task, departing, project, privateTask],
     );
     const ownerPage = await governance.newPage();
-    await ownerPage.goto(origin);
+    await ownerPage.goto(origin + "/precedente");
     await ownerPage
       .getByRole("heading", { name: "Panoramica", exact: true })
       .waitFor();
@@ -178,7 +178,7 @@ export async function verifyMemberOffboardingBrowser(
     const branded = await context.newPage();
     try {
       await branded.emulateMedia({ colorScheme: "light" });
-      await branded.goto(origin + "/?w=" + workspace);
+      await branded.goto(origin + "/precedente?w=" + workspace);
       const shell = branded.locator('.shell[data-workspace-accent="teal"]');
       await shell.waitFor();
       assert.equal(await shell.locator(".workspace-avatar").innerText(), "ATX");

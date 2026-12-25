@@ -279,6 +279,45 @@ button:disabled {
   display: flex;
   flex-direction: column;
 }
+/* Entry: the name fills one half and the door stands beside it. */
+.front {
+  min-height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(360px, 1fr);
+}
+.front-name {
+  padding: 40px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: clamp(64px, 12vw, 210px);
+  font-stretch: 125%;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 0.8;
+}
+.front-door {
+  padding: 40px clamp(24px, 6vw, 96px);
+  display: grid;
+  align-content: end;
+  justify-items: start;
+  gap: 20px;
+  font-size: 19px;
+}
+@media (max-width: 820px) {
+  .front {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+  .front-name {
+    padding: 24px 20px;
+    font-size: 22vw;
+  }
+  .front-door {
+    padding: 32px 20px calc(48px + env(safe-area-inset-bottom));
+  }
+}
 .notice-page {
   min-height: 100%;
   display: grid;
@@ -2828,6 +2867,10 @@ section > h3 + .file-versions {
 .plain-links {
   justify-content: flex-end;
   gap: 20px;
+}
+.rail .plain-links :is(a, button) {
+  font-size: 16px;
+  font-weight: 500;
 }
 .rail .plain-links a {
   padding: 0;

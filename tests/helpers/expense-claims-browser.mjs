@@ -119,7 +119,7 @@ export async function verifyExpenseClaimsBrowser(
     assert.equal((await approver.request.get(reviewPath)).status(), 404);
     const openExpenses = async (context, mobile = false) => {
       const page = await context.newPage();
-      await page.goto(origin + "/?w=" + workspace);
+      await page.goto(origin + "/precedente?w=" + workspace);
       if (mobile)
         await page
           .getByRole("button", { name: "Apri navigazione" })

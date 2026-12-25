@@ -152,7 +152,7 @@ export function PlatformOwnershipConsole() {
     <main className="content workspace-governance">
       <header className="page-heading">
         <h1>Ruoli e deleghe di piattaforma</h1>
-        <a className="secondary" href="/">
+        <a className="secondary" href="/precedente">
           <ArrowLeft size={16} aria-hidden="true" /> Torna a Forma
         </a>
       </header>

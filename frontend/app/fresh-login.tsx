@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { request } from "./model";
+import { rememberReturn } from "./sign-in";
 
 export function FreshLogin({
   confirmed,
@@ -47,6 +48,7 @@ export function FreshLogin({
         localMode ?? (await request<{ local: boolean }>("auth/mode")).local;
       if (!local) {
         beforeRedirect?.();
+        rememberReturn();
         location.assign(loginPath);
         return;
       }

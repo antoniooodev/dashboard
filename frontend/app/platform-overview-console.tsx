@@ -193,7 +193,7 @@ export function PlatformOverviewConsole() {
     <main className="content workspace-governance platform-overview">
       <header className="page-heading">
         <h1>Panoramica di piattaforma</h1>
-        <a href="/" className="secondary">
+        <a href="/precedente" className="secondary">
           <ArrowLeft size={16} aria-hidden="true" /> Torna a Forma
         </a>
       </header>

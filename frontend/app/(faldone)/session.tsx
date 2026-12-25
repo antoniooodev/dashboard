@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Overview, Profile } from "../model";
 import { ScreenLink } from "./screen-link";
+import { SignOut } from "./sign-out";
 import { useResource } from "./workspace";
 
 export interface Session {
@@ -56,9 +57,7 @@ export function WorkspaceSession({
           <ScreenLink className="button" href="/profilo">
             Apri il tuo profilo
           </ScreenLink>
-          <a className="button" href="/">
-            Torna all’ingresso
-          </a>
+          <SignOut className="button" />
         </div>
       </main>
     );

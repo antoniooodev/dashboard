@@ -22,13 +22,8 @@ import { useNoteDraft, type DraftState } from "../note/use-note-draft";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { TemplateManager } from "../templates";
 import { fullDayLabel } from "../week";
-import {
-  signIn,
-  useAction,
-  useReceipt,
-  useResource,
-  useWorkspace,
-} from "../workspace";
+import { signIn } from "../../sign-in";
+import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
 
 const NoteEditor = dynamic(() => import("../note/note-editor"), {
   ssr: false,

@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { ApiError, request } from "../../model";
 import { Sheet, SheetStatus } from "../sheet";
-import { signIn, useWorkspace } from "../workspace";
+import { signIn } from "../../sign-in";
+import { useWorkspace } from "../workspace";
 import { acceptedFiles, fileProblem, readFile, type Directory } from "./files";
 
 interface Upload {

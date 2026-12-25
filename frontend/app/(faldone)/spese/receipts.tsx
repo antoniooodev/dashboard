@@ -3,7 +3,8 @@ import { ApiError, request } from "../../model";
 import { photoToPng } from "../../photo-receipt";
 import { readFile, sizeLabel } from "../documenti/files";
 import { Problem } from "../sheet";
-import { signIn, useResource, useWorkspace } from "../workspace";
+import { signIn } from "../../sign-in";
+import { useResource, useWorkspace } from "../workspace";
 
 interface Receipt {
   id: string;

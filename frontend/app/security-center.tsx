@@ -8,6 +8,7 @@ import {
   Smartphone,
 } from "./icons";
 import { accountEventLabels, ApiError, request } from "./model";
+import { rememberReturn } from "./sign-in";
 import { AccountSecurityPolicy } from "./account-security-policy";
 import { FreshLogin } from "./project-team";
 
@@ -216,6 +217,7 @@ export function SecurityCenter({
       );
       if (action === "recovery-email")
         sessionStorage.setItem(securityReturn, "1");
+      rememberReturn();
       window.location.assign(authorizationUrl);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) onExpired();

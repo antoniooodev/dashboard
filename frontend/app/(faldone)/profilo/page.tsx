@@ -8,6 +8,7 @@ import { PhoneNav } from "../phone-nav";
 import { Stale } from "../progetti/stale";
 import { Areas, Rail } from "../rail";
 import { ScreenLink } from "../screen-link";
+import { SignOut } from "../sign-out";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
@@ -241,9 +242,14 @@ function ProfileScreen({
         ) : (
           <header className="rail plain-rail">
             <span>Profilo</span>
-            <ScreenLink className="link" href="/">
-              Torna all’ingresso
-            </ScreenLink>
+            <nav aria-label="Dove andare" className="plain-links">
+              {profile.has_guest_projects && (
+                <ScreenLink className="link" href="/accessi-ospite">
+                  Condivisi con te
+                </ScreenLink>
+              )}
+              <SignOut className="link" />
+            </nav>
           </header>
         )}
         {areas && rail ? (

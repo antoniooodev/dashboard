@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, request } from "../../model";
 import { outlives } from "../../use-note-collaboration";
-import { signIn } from "../workspace";
+import { signIn } from "../../sign-in";
 import type { Note } from "./model";
 
 type Draft = Pick<Note, "title" | "content" | "blocks" | "tags" | "favorite">;

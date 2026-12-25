@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { rememberReturn } from "../../sign-in";
 import { Confirm, SectionStatus } from "../amministrazione/parts";
 import { RegisterDays } from "../amministrazione/register";
 import { Outdated, useDraft } from "../draft";
 import { usePages } from "../pages";
 import { useMoment } from "../piattaforma/parts";
 import { FreshSignIn, Problem } from "../sheet";
-import { returnKey, useAction, useResource, useScreen } from "../workspace";
+import { useAction, useResource, useScreen } from "../workspace";
 import {
   accountEvent,
   securityNotices,
@@ -84,7 +85,7 @@ export function Credentials() {
     );
     if (!started) return;
     // The provider comes back to the entrance, which reads this address.
-    sessionStorage.setItem(returnKey, location.pathname + location.search);
+    rememberReturn();
     location.assign(started.value.authorizationUrl);
   }
   return (

@@ -385,7 +385,11 @@ export function MeetingMinutes({
           )}
           {note && (
             <div className="toolbar">
-              <a href={"/?" + new URLSearchParams({ w: workspace, note })}>
+              <a
+                href={
+                  "/precedente?" + new URLSearchParams({ w: workspace, note })
+                }
+              >
                 Apri nota collegata
               </a>
               <button
@@ -423,7 +427,7 @@ export function MeetingMinutes({
           {value.note_id && (
             <a
               href={
-                "/?" +
+                "/precedente?" +
                 new URLSearchParams({ w: workspace, note: value.note_id })
               }
             >

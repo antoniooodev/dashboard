@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { request, type Overview, type Profile } from "../model";
+import type { Overview, Profile } from "../model";
 import { Icon } from "./icons";
 import { profileScreen, ScreenLink, SearchLink } from "./screen-link";
+import { SignOut } from "./sign-out";
 import { chooseTheme, useDark } from "./theme-choice";
-import { previousScreen } from "./workspace";
 
 export function initials(name: string) {
   const words = name.trim().split(/\s+/);
@@ -117,26 +116,6 @@ function WorkspaceItems({ profile, workspace, overview, current }: RailProps) {
 
 function AccountItems({ workspace }: { workspace: string }) {
   const dark = useDark();
-  const [problem, setProblem] = useState("");
-  async function signOut() {
-    setProblem("");
-    try {
-      const result = await request<
-        { providerLogoutUrl: string | null } | undefined
-      >("auth/logout", {
-        method: "POST",
-        body: JSON.stringify({ provider: true }),
-      });
-      sessionStorage.setItem("signed-out", "1");
-      location.assign(
-        result
-          ? (result.providerLogoutUrl ?? "/?logout=provider-unavailable")
-          : "/",
-      );
-    } catch {
-      setProblem("Disconnessione non riuscita. Riprova.");
-    }
-  }
   return (
     <>
       <ScreenLink className="menu-item" href={profileScreen(workspace)}>
@@ -155,21 +134,10 @@ function AccountItems({ workspace }: { workspace: string }) {
       >
         {dark ? "Passa al tema chiaro" : "Passa al tema scuro"}
       </button>
-      <a className="menu-item" href={previousScreen(workspace, {})}>
+      <a className="menu-item" href={"/precedente?w=" + workspace}>
         Interfaccia precedente
       </a>
-      <button
-        type="button"
-        className="menu-item divided"
-        onClick={() => void signOut()}
-      >
-        Esci
-      </button>
-      {problem && (
-        <p className="menu-item" role="alert">
-          {problem}
-        </p>
-      )}
+      <SignOut className="menu-item divided" />
     </>
   );
 }

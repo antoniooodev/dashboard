@@ -15,7 +15,7 @@ export async function openRecoveryEmail(browser, origin, token) {
     const profileResponse = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/v1/me",
     );
-    assert.equal((await page.goto(origin)).status(), 200);
+    assert.equal((await page.goto(origin + "/precedente")).status(), 200);
     const profile = await profileResponse;
     assert.equal(
       profile.status(),
@@ -89,7 +89,7 @@ export async function verifyRecoveryEmailInBrowser({
     assert.equal((await page.goto(verification.href)).status(), 200);
     await page.getByRole("heading", { name: /email updated/i }).waitFor();
     await page.getByRole("link", { name: /back to application/i }).click();
-    await page.waitForURL(origin + "/");
+    await page.waitForURL(origin + "/precedente");
     await recovery.waitFor();
     const session = await context.cookies(origin);
     assert.equal(

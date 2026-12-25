@@ -42,62 +42,63 @@ import {
   Users,
   Video,
   X,
-} from "../icons";
-import { MenuButton, MenuItem } from "../menu";
-import { ProjectSwitcher } from "../project-switcher";
-import { Brand } from "../logo";
-import { PropertyChip } from "../composer-ui";
+} from "../../icons";
+import { MenuButton, MenuItem } from "../../menu";
+import { ProjectSwitcher } from "../../project-switcher";
+import { Brand } from "../../logo";
+import { PropertyChip } from "../../composer-ui";
 import {
   ComposerTabs,
   composerLabels,
   NoteComposer,
   type ComposerType,
-} from "../composer";
-import { parseQuickTask, type QuickTask } from "../quick-parse";
-import { WorkspaceTeams } from "../workspace-teams";
+} from "../../composer";
+import { parseQuickTask, type QuickTask } from "../../quick-parse";
+import { WorkspaceTeams } from "../../workspace-teams";
 import {
   WorkspaceAdministration,
   type AdministrationEntry,
-} from "../workspace-administration";
-import { ProfileAvatar, ProfileForm } from "../profile-form";
-import { SecurityCenter, securityReturn } from "../security-center";
-import { CalendarCreateForm } from "../calendar-create-form";
-import { Meetings } from "../meetings";
-import { WorkspaceChat } from "../workspace-chat";
-import { CalendarEventDetail } from "../calendar-event-detail";
-import { Notifications } from "../notifications";
-import { EventReminders } from "../event-reminders";
-import { DeadlineCalendar } from "../deadline-calendar";
-import { TaskViews } from "../task-views";
-import { TaskWorkflowSettings } from "../task-workflow";
-import { ProjectTeam, FreshLogin } from "../project-team";
-import { TaskHistory } from "../task-history";
-import { TaskTabs } from "../task-tabs";
-import { TaskLinks } from "../task-links";
-import { TaskRelationships } from "../task-relationships";
-import { TaskWorkLogs } from "../task-work-logs";
+} from "../../workspace-administration";
+import { ProfileAvatar, ProfileForm } from "../../profile-form";
+import { SecurityCenter, securityReturn } from "../../security-center";
+import { CalendarCreateForm } from "../../calendar-create-form";
+import { Meetings } from "../../meetings";
+import { WorkspaceChat } from "../../workspace-chat";
+import { CalendarEventDetail } from "../../calendar-event-detail";
+import { Notifications } from "../../notifications";
+import { EventReminders } from "../../event-reminders";
+import { DeadlineCalendar } from "../../deadline-calendar";
+import { TaskViews } from "../../task-views";
+import { TaskWorkflowSettings } from "../../task-workflow";
+import { ProjectTeam, FreshLogin } from "../../project-team";
+import { TaskHistory } from "../../task-history";
+import { TaskTabs } from "../../task-tabs";
+import { TaskLinks } from "../../task-links";
+import { TaskRelationships } from "../../task-relationships";
+import { TaskWorkLogs } from "../../task-work-logs";
 import {
   TaskDetailsFields,
   TaskProjectField,
   TaskRecurrenceFields,
-} from "../task-details-fields";
-import { TaskConversation } from "../task-conversation";
-import { ProjectDetails, ProjectForm } from "../project-details";
-import { ProjectPortfolio } from "../project-portfolio";
-import { StorageLibrary } from "../storage-library";
-import { Expenses } from "../expenses";
-import { createNotePage, NotePages } from "../note-pages";
-import { WorkspaceSearch } from "../workspace-search";
-import { TaskNotes } from "../task-notes";
-import { ActivityPanel } from "../activity";
-import { DashboardMetrics } from "../dashboard-metrics";
-import { DashboardReports } from "../dashboard-reports";
-import { DashboardWidgets } from "../dashboard-widgets";
+} from "../../task-details-fields";
+import { TaskConversation } from "../../task-conversation";
+import { ProjectDetails, ProjectForm } from "../../project-details";
+import { ProjectPortfolio } from "../../project-portfolio";
+import { StorageLibrary } from "../../storage-library";
+import { Expenses } from "../../expenses";
+import { createNotePage, NotePages } from "../../note-pages";
+import { WorkspaceSearch } from "../../workspace-search";
+import { TaskNotes } from "../../task-notes";
+import { ActivityPanel } from "../../activity";
+import { DashboardMetrics } from "../../dashboard-metrics";
+import { DashboardReports } from "../../dashboard-reports";
+import { DashboardWidgets } from "../../dashboard-widgets";
 import {
   DraftTemplates,
   type NoteTemplateFields,
   type TaskTemplateFields,
-} from "../draft-templates";
+} from "../../draft-templates";
+import { signIn, signOut } from "../../sign-in";
 import {
   ApiError,
   calendarAudience,
@@ -119,7 +120,7 @@ import {
   type TaskFilter,
   type TaskStatus,
   type ChecklistItem,
-} from "../model";
+} from "../../model";
 
 const pages = [
   ["Panoramica", LayoutDashboard],
@@ -178,17 +179,6 @@ const navGroups: readonly (readonly [string | null, readonly Page[]])[] = [
   ["Collabora", ["Chat", "Note", "File"]],
   ["Amministrazione", ["Spese"]],
 ];
-/** Areas that the Settimana screen links to with the "area" parameter. */
-const linkedAreas = new Map<string | null, Page>([
-  ["progetti", "Progetti"],
-  ["agenda", "Agenda"],
-  ["note", "Note"],
-  ["file", "File"],
-  ["spese", "Spese"],
-  ["messaggi", "Chat"],
-  ["riunioni", "Riunioni"],
-]);
-const resourceId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 type Modal =
   | "notifications"
   | "memberDirectory"
@@ -220,17 +210,6 @@ function ProjectIcon({ p }: { p: Project }) {
   );
 }
 let firstVisit: Promise<Profile> | undefined;
-async function loadProfile() {
-  try {
-    return await request<Profile>("me");
-  } catch (e) {
-    if (!(e instanceof ApiError) || e.status !== 401) throw e;
-    const mode = await request<{ local: boolean }>("auth/mode");
-    if (!mode.local || sessionStorage.getItem("signed-out")) throw e;
-    await request("auth/local", { method: "POST" });
-    return request<Profile>("me");
-  }
-}
 function Overlay({
   title,
   titleLanguage,
@@ -345,24 +324,7 @@ function Overlay({
 }
 export default function Dashboard() {
   const [profile, setProfile] = useState<Profile | null>(null),
-    [auth, setAuth] = useState<"loading" | "ready" | "login" | "failed">(
-      "loading",
-    );
-  const [canRecoverAccount, setCanRecoverAccount] = useState(false);
-  useEffect(() => {
-    if (auth !== "login") return;
-    const controller = new AbortController();
-    void request<{ canRecoverAccount: boolean }>("auth/mode", {
-      signal: controller.signal,
-    }).then(
-      (mode) => {
-        if (!controller.signal.aborted)
-          setCanRecoverAccount(mode.canRecoverAccount);
-      },
-      () => {},
-    );
-    return () => controller.abort();
-  }, [auth]);
+    [auth, setAuth] = useState<"loading" | "ready" | "failed">("loading");
   const [workspace, setWorkspace] = useState(""),
     [page, setPage] = useState<Page>("Panoramica"),
     [data, setData] = useState<Overview | null>(null);
@@ -419,7 +381,7 @@ export default function Dashboard() {
   const expire = useCallback(() => {
     setProfileOpen(false);
     setSecurity(null);
-    setAuth("login");
+    signIn();
   }, []);
   const creationKey = useRef("");
   useEffect(() => {
@@ -455,7 +417,6 @@ export default function Dashboard() {
   const [requestedNote, setRequestedNote] = useState("");
   const [calendarDate, setCalendarDate] = useState("");
   const [editing, setEditing] = useState<Task | null>(null);
-  const [linkedTask, setLinkedTask] = useState("");
   const [taskDetails, setTaskDetails] = useState<TaskDetails | "failed" | null>(
     null,
   );
@@ -593,42 +554,16 @@ export default function Dashboard() {
           matchMedia("(prefers-color-scheme: dark)").matches),
     );
     let active = true;
-    firstVisit ??= loadProfile();
+    firstVisit ??= request<Profile>("me");
     firstVisit.then(
       (p) => {
         if (!active) return;
-        const returning = sessionStorage.getItem("faldone-return");
-        sessionStorage.removeItem("faldone-return");
-        if (
-          returning &&
-          /^\/(?:settimana|attivita|progetti|agenda|documenti|spese|messaggi|riunioni|cerca|amministrazione|piattaforma|profilo|accessi-ospite)(?:\?|$)/.test(
-            returning,
-          )
-        ) {
-          const sync = new URLSearchParams(location.search).get(
-            "calendar_sync",
-          );
-          location.replace(
-            returning +
-              (sync ? "&calendar_sync=" + encodeURIComponent(sync) : ""),
-          );
-          return;
-        }
         setProfile(p);
-        const parameters = new URLSearchParams(location.search);
-        const returnToNote = sessionStorage.getItem("note-return");
-        sessionStorage.removeItem("note-return");
-        const destination =
-          parameters.size === 0 && returnToNote
-            ? new URLSearchParams(returnToNote)
-            : parameters;
+        const destination = new URLSearchParams(location.search);
         const wanted = destination.get("w");
         const pageId = destination.get("note");
         const availableWorkspace = p.workspaces.find((w) => w.id === wanted);
         setWorkspace(availableWorkspace?.id || p.workspaces[0]?.id || "");
-        if (availableWorkspace && destination.has("calendar_sync"))
-          setPage("Agenda");
-        if (availableWorkspace) openLinkedScreen(destination);
         const room = destination.get("meeting_room");
         if (
           availableWorkspace &&
@@ -657,26 +592,15 @@ export default function Dashboard() {
         }
       },
       (e) => {
-        if (active)
-          setAuth(
-            e instanceof ApiError && e.status === 401 ? "login" : "failed",
-          );
+        if (!active) return;
+        if (e instanceof ApiError && e.status === 401) signIn();
+        else setAuth("failed");
       },
     );
     return () => {
       active = false;
     };
   }, []);
-  useEffect(() => {
-    if (!data || !linkedTask) return;
-    const task = data.tasks.find(({ id }) => id === linkedTask);
-    setLinkedTask("");
-    if (task) {
-      setEditing(task);
-      setTaskDetails(null);
-      setModal("edit");
-    } else setError("L’attività non è più presente tra le tue assegnazioni.");
-  }, [data, linkedTask]);
   useEffect(() => {
     if (dark === null) return;
     const root = document.documentElement;
@@ -738,7 +662,7 @@ export default function Dashboard() {
       (e) => {
         if (abort.signal.aborted) return;
         setData(null);
-        if (e instanceof ApiError && e.status === 401) setAuth("login");
+        if (e instanceof ApiError && e.status === 401) signIn();
         else
           setError(
             "Impossibile caricare questo workspace. Verifica la connessione e i permessi.",
@@ -767,46 +691,6 @@ export default function Dashboard() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [data, security, modal, profileOpen, nav]);
-  /** Opens the screen named by a link from the new interface, then clears the link. */
-  function openLinkedScreen(link: URLSearchParams) {
-    const id = (name: string) => {
-      const value = link.get(name) ?? "";
-      return resourceId.test(value) ? value : "";
-    };
-    const area = linkedAreas.get(link.get("area"));
-    if (area) setPage(area);
-    if (link.get("area") === "cerca") setModal("search");
-    if (id("project")) {
-      setPage("Le mie attività");
-      setProject(id("project"));
-    }
-    if (id("task")) {
-      setPage("Le mie attività");
-      setLinkedTask(id("task"));
-    }
-    if (id("event")) {
-      setPage("Agenda");
-      openEvent(id("event"));
-    }
-    if (id("meeting")) {
-      setPage("Riunioni");
-      setMeetingEntry(id("meeting"));
-    }
-    if (id("thread")) {
-      setPage("Chat");
-      setChatThread({ id: id("thread") });
-    }
-    if (id("claim")) {
-      setPage("Spese");
-      setRequestedExpenseClaim({ id: id("claim") });
-    }
-    if (
-      ["area", "project", "task", "event", "meeting", "thread", "claim"].some(
-        (name) => link.has(name),
-      )
-    )
-      history.replaceState(null, "", "?w=" + link.get("w"));
-  }
   function navigate(next: Page, id = "") {
     overviewNoteRequest.current?.abort();
     setCreatingNote(false);
@@ -905,7 +789,7 @@ export default function Dashboard() {
       }
     } catch (e) {
       if (scope !== generation.current) return;
-      if (e instanceof ApiError && e.status === 401) setAuth("login");
+      if (e instanceof ApiError && e.status === 401) signIn();
       else if (e instanceof ApiError && e.status === 428) setNeedsFresh(true);
       else if (e instanceof ApiError && e.status === 403) {
         setModal(null);
@@ -955,46 +839,11 @@ export default function Dashboard() {
     if (loggingOut) return;
     setLoggingOut(true);
     try {
-      const result = await request<
-        { providerLogoutUrl: string | null } | undefined
-      >("auth/logout", {
-        method: "POST",
-        body: JSON.stringify({ provider: true }),
-      });
-      sessionStorage.setItem("signed-out", "1");
       firstVisit = undefined;
-      location.assign(
-        result
-          ? (result.providerLogoutUrl ?? "/?logout=provider-unavailable")
-          : "/",
-      );
+      await signOut();
     } catch {
       setError("Disconnessione non riuscita. Riprova.");
       setLoggingOut(false);
-    }
-  }
-  async function login() {
-    try {
-      const { local } = await request<{ local: boolean }>("auth/mode");
-      if (!local) {
-        const parameters = new URLSearchParams(location.search);
-        const w = parameters.get("w");
-        const note = parameters.get("note");
-        const room = parameters.get("meeting_room");
-        if (w) {
-          const destination = new URLSearchParams({ w });
-          if (note) destination.set("note", note);
-          if (room) destination.set("meeting_room", room);
-          sessionStorage.setItem("note-return", destination.toString());
-        }
-        location.assign("/api/v1/auth/login");
-        return;
-      }
-      sessionStorage.removeItem("signed-out");
-      firstVisit = undefined;
-      location.reload();
-    } catch {
-      setAuth("failed");
     }
   }
   if (auth !== "ready")
@@ -1005,23 +854,6 @@ export default function Dashboard() {
           <p role="status">
             <LoaderCircle className="spin" /> Apertura workspace…
           </p>
-        ) : auth === "login" ? (
-          <>
-            <h1>Accedi al workspace</h1>
-            {new URLSearchParams(location.search).get("logout") ===
-              "provider-unavailable" && (
-              <p role="status">
-                La sessione Forma è terminata. La disconnessione dal servizio di
-                accesso non è disponibile.
-              </p>
-            )}
-            <button className="primary" onClick={login}>
-              Accedi <ArrowRight size={16} />
-            </button>
-            {canRecoverAccount && (
-              <a href="/api/v1/auth/recovery">Hai dimenticato la password?</a>
-            )}
-          </>
         ) : (
           <>
             <p role="alert">Servizio temporaneamente non disponibile.</p>
