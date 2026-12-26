@@ -692,3 +692,37 @@ input.title-input:focus {
     width: 86px;
   }
 }
+
+/* Large choices, each with a solid or an icon. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 8px;
+}
+.tiles button {
+  min-height: 56px;
+  padding: 10px 12px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  border-radius: var(--card);
+  background: var(--sunk);
+  font-size: 14px;
+  font-weight: 580;
+  line-height: 1.2;
+}
+.tiles button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 13%, var(--paper));
+}
+.tiles button:disabled {
+  opacity: 0.5;
+}
+.tiles button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.tiles .solid {
+  width: 72px;
+  margin-top: -4px;
+}

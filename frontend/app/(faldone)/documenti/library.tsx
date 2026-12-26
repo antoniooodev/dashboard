@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { noteTitle, type Note } from "../note/model";
+import { AreaObject, ProjectSolid } from "../art";
 import { Icon } from "../icons";
 import { Stale } from "../progetti/stale";
-import { Problem } from "../sheet";
+import { ScreenHead } from "../screen-head";
 import { splitSheet } from "../shelf";
-import { useTemplates } from "../templates";
 import { useWorkspace } from "../workspace";
 import { DocumentList, NoteArchive } from "./document-list";
-import type { Directory, Folder } from "./files";
+import { folderFacts, type Directory, type Folder } from "./files";
 import type { Address, Kind } from "./page";
 import { Space } from "./space";
 import { Trash } from "./trash";
@@ -17,14 +16,7 @@ const kinds: [Kind, string][] = [
   ["note", "Note"],
   ["file", "File"],
 ];
-
-/** The address value, the name and the project color of a place. */
-type Place = [string, string, string];
-const entry = (value: string, label: string, color = "none"): Place => [
-  value,
-  label,
-  color,
-];
+type Place = [address: string, name: string];
 
 export function Library({
   address,
@@ -32,28 +24,18 @@ export function Library({
   directory,
   folder,
   stale,
-  create,
-  importNote,
-  busy,
-  problem,
 }: {
   address: Address;
   go: (change: Partial<Address>, replace?: boolean) => void;
   directory: { data?: Directory; error?: number; retry: () => void };
   folder?: Folder;
   stale: boolean;
-  create: (fields?: NoteTemplate) => void;
-  importNote: (title: string, markdown: string) => void;
-  busy: boolean;
-  problem: string;
 }) {
   const { overview, projects, refresh, open } = useWorkspace();
   const { place, kind, query } = address;
   const { notes, storage } = overview.modules;
   const [placeKind, placeId] = splitSheet(place);
   const folders = directory.data?.folders ?? [];
-  const [refused, setRefused] = useState("");
-  const picker = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(query);
   const typed = useRef(query);
   useEffect(() => {
@@ -73,29 +55,22 @@ export function Library({
     [
       "",
       [
-        entry("all", "Tutti"),
-        ...(notes ? [entry("favorites", "Preferite")] : []),
+        ["all", "Tutti i documenti"],
+        ...(notes ? ([["favorites", "Preferite"]] as Place[]) : []),
       ],
     ],
     [
       "Progetti",
-      overview.projects.map(({ id, name, color }) =>
-        entry("project:" + id, name, color),
-      ),
+      overview.projects.map(({ id, name }): Place => ["project:" + id, name]),
     ],
-    [
-      "Cartelle",
-      folders.map(({ id, name, project_id }) =>
-        entry("folder:" + id, name, projects.get(project_id ?? "")?.color),
-      ),
-    ],
+    ["Cartelle", folders.map(({ id, name }): Place => ["folder:" + id, name])],
     [
       "Da parte",
       [
-        ...(notes ? [entry("archive", "Note archiviate")] : []),
-        ...(storage ? [entry("trash", "Cestino dei file")] : []),
+        ...(notes ? ([["archive", "Note archiviate"]] as Place[]) : []),
+        ...(storage ? ([["trash", "Cestino dei file"]] as Place[]) : []),
         ...(directory.data?.canViewUsage || directory.data?.canManageQuota
-          ? [entry("space", "Spazio per i file")]
+          ? ([["space", "Spazio per i file"]] as Place[])
           : []),
       ],
     ],
@@ -110,120 +85,68 @@ export function Library({
       !directory.data &&
       storage
     );
-  const choose = (next: string) => go({ place: next });
   const aside = ["archive", "trash", "space"].includes(place);
+  const project = placeKind === "project" ? placeId : "";
   const upload = "upload:" + (folder?.writable ? folder.id : "");
-
-  async function pick(file: File) {
-    setRefused("");
-    if (file.size > 65536) return setRefused("Il file Markdown supera 64 kB.");
-    importNote(
-      noteTitle(file.name.replace(/\.(md|markdown)$/i, "").trim()) ||
-        "Nota importata",
-      await file.text(),
-    );
-  }
-
+  const create = "note-new:" + project;
+  const shownFolders =
+    place === "all" || project
+      ? folders.filter((entry) => !project || entry.project_id === project)
+      : [];
   return (
-    <div className="library-body">
-      <nav className="places" aria-label="Dove cercare">
-        {groups.map(
-          ([title, places]) =>
-            places.length > 0 && (
-              <section key={title}>
-                {title && <h2>{title}</h2>}
-                <ul>
-                  {places.map(([value, label, color]) => (
-                    <li key={value} data-color={color}>
-                      <button
-                        type="button"
-                        aria-current={value === place ? "true" : undefined}
-                        onClick={() => choose(value)}
-                      >
-                        {label}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ),
-        )}
+    <>
+      <ScreenHead
+        object="documents"
+        title={place === "all" ? "Documenti" : (name ?? "Documenti")}
+        summary={
+          folder
+            ? folderFacts(folder, projects.get(folder.project_id ?? "")?.name)
+            : place === "all"
+              ? "Note e file, dal più recente"
+              : undefined
+        }
+      >
         {storage && (
           <button
             type="button"
-            className="link"
-            data-opens="folder:new"
-            onClick={() => open("folder:new")}
+            className="button"
+            data-opens={upload}
+            onClick={() => open(upload)}
           >
-            Nuova cartella
+            <Icon name="upload" size={18} />
+            Carica file
           </button>
         )}
-      </nav>
-      <div className="library-main">
-        <header className="library-head">
-          <h1>{place === "all" ? "Documenti" : (name ?? "Documenti")}</h1>
-          <label className="places-choice">
-            <span className="visually-hidden">Dove cercare</span>
-            <select
-              className="input"
-              value={name ? place : "all"}
-              onChange={(event) => choose(event.target.value)}
-            >
-              {groups.map(([title, places]) =>
-                title
-                  ? places.length > 0 && (
-                      <optgroup key={title} label={title}>
-                        {places.map(([value, label]) => (
-                          <option key={value} value={value}>
-                            {label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )
-                  : places.map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    )),
-              )}
-            </select>
-          </label>
-          <div className="actions">
-            {notes && (
-              <button
-                type="button"
-                className="button primary"
-                disabled={busy}
-                onClick={() => create()}
-              >
-                Nuova nota
-              </button>
-            )}
-            {storage && (
-              <button
-                type="button"
-                className="button"
-                data-opens={upload}
-                onClick={() => open(upload)}
-              >
-                Carica file
-              </button>
-            )}
-            {folder?.owned && (
-              <button
-                type="button"
-                className="button"
-                data-opens={"folder:" + folder.id}
-                onClick={() => open("folder:" + folder.id)}
-              >
-                Modifica cartella
-              </button>
-            )}
-          </div>
-        </header>
-        {place !== "space" && (
-          <div className="library-filters">
-            <label className="library-search">
+        {notes && (
+          <button
+            type="button"
+            className="button primary"
+            data-opens={create}
+            onClick={() => open(create)}
+          >
+            <Icon name="plus" size={18} />
+            Nuova nota
+          </button>
+        )}
+      </ScreenHead>
+      <div className="screen-body library">
+        <div className="filters">
+          {notes && storage && !aside && place !== "favorites" && !folder && (
+            <div className="choices track" role="group" aria-label="Tipo">
+              {kinds.map(([value, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={kind === value}
+                  onClick={() => go({ kind: value }, true)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {place !== "space" && (
+            <label className="find">
               <Icon name="search" size={16} />
               <input
                 type="search"
@@ -238,24 +161,40 @@ export function Library({
                 onChange={(event) => setText(event.target.value)}
               />
             </label>
-            {notes && storage && !aside && place !== "favorites" && !folder && (
-              <div className="choices" role="group" aria-label="Tipo">
-                {kinds.map(([value, label]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-pressed={kind === value}
-                    onClick={() => go({ kind: value }, true)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+          )}
+          <select
+            className="filter push"
+            aria-label="Dove cercare"
+            value={name ? place : "all"}
+            onChange={(event) => go({ place: event.target.value })}
+          >
+            {groups.map(([title, places]) => {
+              const options = places.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ));
+              return title
+                ? places.length > 0 && (
+                    <optgroup key={title} label={title}>
+                      {options}
+                    </optgroup>
+                  )
+                : options;
+            })}
+          </select>
+          {folder?.owned && (
+            <button
+              type="button"
+              className="button"
+              data-opens={"folder:" + folder.id}
+              onClick={() => open("folder:" + folder.id)}
+            >
+              Modifica cartella
+            </button>
+          )}
+        </div>
         {stale && <Stale retry={refresh} />}
-        <Problem>{refused || problem}</Problem>
         {directory.error !== undefined && (
           <p className="problem" role="alert">
             Non riesco a caricare le cartelle.{" "}
@@ -264,6 +203,45 @@ export function Library({
             </button>
           </p>
         )}
+        {storage &&
+          directory.data &&
+          !query &&
+          kind !== "note" &&
+          (place === "all" || project) && (
+            <nav aria-label="Cartelle">
+              <ul className="folders">
+                {shownFolders.map((entry) => {
+                  const owner = projects.get(entry.project_id ?? "");
+                  return (
+                    <li key={entry.id} data-color={owner?.color ?? "none"}>
+                      <button
+                        type="button"
+                        onClick={() => go({ place: "folder:" + entry.id })}
+                      >
+                        {owner ? (
+                          <ProjectSolid project={owner} />
+                        ) : (
+                          <AreaObject name="documents" />
+                        )}
+                        {entry.name}
+                      </button>
+                    </li>
+                  );
+                })}
+                <li>
+                  <button
+                    type="button"
+                    className="folder-new"
+                    data-opens="folder:new"
+                    onClick={() => open("folder:new")}
+                  >
+                    <Icon name="plus" size={16} />
+                    Nuova cartella
+                  </button>
+                </li>
+              </ul>
+            </nav>
+          )}
         {missing ? (
           <p className="problem" role="alert">
             Questo posto non è disponibile con i tuoi permessi, oppure non
@@ -293,105 +271,13 @@ export function Library({
                   ? "Segna una nota come preferita per ritrovarla qui."
                   : folder
                     ? "La cartella è vuota."
-                    : placeKind === "project"
+                    : project
                       ? "Qui compaiono le note condivise con il progetto e i file delle sue cartelle."
                       : "Non ci sono ancora documenti."
             }
           />
         )}
-        {notes && !aside && (
-          <NoteTemplates busy={busy} choose={(fields) => create(fields)} />
-        )}
-        {notes && !aside && (
-          <p className="library-import">
-            <button
-              type="button"
-              className="link"
-              disabled={busy}
-              onClick={() => picker.current?.click()}
-            >
-              Importa una nota da Markdown
-            </button>
-            <input
-              ref={picker}
-              type="file"
-              hidden
-              aria-label="File Markdown da importare"
-              accept=".md,.markdown,text/markdown"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (file) void pick(file);
-              }}
-            />
-          </p>
-        )}
       </div>
-    </div>
-  );
-}
-
-export type NoteTemplate = Pick<Note, "title" | "content" | "blocks" | "tags">;
-
-/** Each template starts a new note. */
-function NoteTemplates({
-  busy,
-  choose,
-}: {
-  busy: boolean;
-  choose: (fields: NoteTemplate) => void;
-}) {
-  const [shown, setShown] = useState(false);
-  return (
-    <div className="library-import">
-      <button
-        type="button"
-        className="link"
-        aria-expanded={shown}
-        onClick={() => setShown(!shown)}
-      >
-        Nuova nota da un modello
-      </button>
-      {shown && <TemplateList busy={busy} choose={choose} />}
-    </div>
-  );
-}
-
-function TemplateList({
-  busy,
-  choose,
-}: {
-  busy: boolean;
-  choose: (fields: NoteTemplate) => void;
-}) {
-  const { revision } = useWorkspace();
-  const { data, error } = useTemplates<NoteTemplate>("note", revision).own;
-  if (!data)
-    return (
-      <p role="status">
-        {error === undefined
-          ? "Carico i modelli…"
-          : "I modelli non sono disponibili ora."}
-      </p>
-    );
-  if (!data.length)
-    return (
-      <p className="quiet">
-        Non hai ancora modelli. Apri una nota e salvala come modello da “Altro”.
-      </p>
-    );
-  return (
-    <div className="choices" role="group" aria-label="Modelli di nota">
-      {data.map(({ id, name, fields }) => (
-        <button
-          key={id}
-          type="button"
-          disabled={busy}
-          onClick={() => fields && choose(fields)}
-        >
-          {name}
-        </button>
-      ))}
-    </div>
+    </>
   );
 }

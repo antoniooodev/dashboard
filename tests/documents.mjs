@@ -73,16 +73,20 @@ try {
   const openId = () =>
     new URL(page.url()).searchParams.getAll("sheet").at(-1).split(":")[1];
 
-  // The menu leads here, and a new note is ready for its title.
+  // The menu leads here. A new note asks its title first, then the cursor waits
+  // in its text.
   await page.goto(origin + "/settimana");
   await page.getByRole("link", { name: "Documenti", exact: true }).click();
   await library
     .getByRole("button", { name: "Nuova nota", exact: true })
     .click();
-  const title = page.getByLabel("Titolo della nota");
-  await title.waitFor();
-  await title.fill("Decisioni sul login");
-  await editor.click();
+  const draft = sheet("Nuova nota");
+  await draft.getByLabel("Titolo", { exact: true }).fill("Decisioni sul login");
+  await check(page, "documents-new");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() =>
+    document.activeElement?.matches(".ProseMirror"),
+  );
   await page.keyboard.type("Una sola pagina per tutti.");
   await page.keyboard.press("Enter");
   await page.keyboard.type("/check");
@@ -381,10 +385,11 @@ try {
 
   // Places, kinds and search narrow the list, and the address keeps them.
   await page.goto(address());
-  await library.getByRole("button", { name: "Preferite" }).click();
+  const place = library.getByRole("combobox", { name: "Dove cercare" });
+  await place.selectOption({ label: "Preferite" });
   await row(/^Nota Testi della pagina/).waitFor({ state: "detached" });
   await row(/^Nota Decisioni sul login/).waitFor();
-  await library.getByRole("button", { name: "Tutti", exact: true }).click();
+  await place.selectOption({ label: "Tutti i documenti" });
   await library.getByLabel("Cerca nei documenti").fill("Scrive Ada");
   await page.waitForURL(/q=Scrive/);
   await row(/^Nota Testi della pagina/).waitFor({ state: "detached" });
@@ -396,14 +401,36 @@ try {
   await library.getByLabel("Cerca nei documenti").fill("");
   await row(/^Nota Testi della pagina/).waitFor();
 
-  // Markdown import.
-  await library.getByLabel("File Markdown da importare").setInputFiles({
+  // A note can start from Markdown or from a template, already shared.
+  await library.getByRole("button", { name: "Nuova nota" }).click();
+  await draft.getByRole("button", { name: "Da Markdown" }).click();
+  await draft.getByLabel("File Markdown da importare").setInputFiles({
     name: "Verbale.md",
     mimeType: "text/markdown",
     buffer: Buffer.from("# Verbale\n\nPrimo punto"),
   });
+  await draft.getByText("Verbale.md").waitFor();
+  await draft.getByRole("button", { name: "Inizia a scrivere" }).click();
   await sheet("Verbale").waitFor();
   await editor.getByText("Primo punto").waitFor();
+  await page.goto(address("place=project:" + portal));
+  await library.getByRole("button", { name: "Nuova nota" }).click();
+  await draft.getByRole("button", { name: "Da un modello" }).click();
+  await draft.getByRole("button", { name: "Pagina sintetica" }).click();
+  await draft.getByLabel("Titolo", { exact: true }).fill("Nota del gruppo");
+  assert.equal(await draft.getByLabel("Progetto").inputValue(), portal);
+  await draft.getByRole("button", { name: "Etichette" }).click();
+  await draft.getByLabel(/Etichette, separate/).fill("gruppo");
+  await draft.getByRole("button", { name: "Inizia a scrivere" }).click();
+  await sheet("Nota del gruppo").waitFor();
+  const grouped = await note(openId());
+  assert.deepEqual(grouped.tags, ["gruppo"]);
+  const { access: groupAccess } = await reader.call(
+    "GET",
+    `${base}/notes/${grouped.id}/sharing`,
+  );
+  assert.equal(groupAccess.scope, "project");
+  assert.equal(groupAccess.project_id, portal);
 
   // Folders and files.
   const image = await page.screenshot({
@@ -447,6 +474,8 @@ try {
     buffer: Buffer.from("Seconda stesura"),
   });
   await file.getByText("Seconda stesura").waitFor();
+  const tab = (name) => file.getByRole("button", { name, exact: true });
+  await tab("Versioni").click();
   await file
     .getByRole("button", { name: "Ripristina la versione 1" })
     .waitFor();
@@ -473,7 +502,7 @@ try {
       .count(),
     2,
   );
-  await library.getByRole("button", { name: "Materiali del portale" }).click();
+  await place.selectOption({ label: "Materiali del portale" });
   await row(/^TXT requisiti\.txt/).waitFor();
 
   // PDF pages and images show in the sheet.
@@ -512,18 +541,18 @@ try {
     .click();
   await row(/^TXT requisiti\.txt/).click();
   await file.getByRole("button", { name: "Sostituisci" }).waitFor();
-  const links = file.getByRole("heading", { name: "Link per persone esterne" });
+  const links = tab("Link");
   assert.equal(await links.count(), 0);
   const shares =
     "INSERT INTO workspace_external_storage(workspace_id) VALUES($1)";
   await owner.query(shares, [workspace]);
   await page.reload();
-  await links.waitFor();
+  await links.click();
   await owner.query(
     "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE user_id=$1",
     [reader.id],
   );
-  await file.getByLabel("Vale per").selectOption("30 minuti");
+  await file.getByRole("button", { name: "30 minuti" }).click();
   await file.getByRole("button", { name: "Crea un link" }).click();
   await file.getByRole("button", { name: "Conferma accesso" }).click();
   await file
@@ -592,6 +621,7 @@ try {
       );
       assert.ok([403, 404].includes(refused.status()), method);
     }
+  await links.click();
   await file.getByRole("button", { name: /^Revoca il link che scade/ }).click();
   await file.getByLabel("Link da mandare").waitFor({ state: "detached" });
   assert.equal((await fetchShared()).status(), 404);
@@ -647,7 +677,7 @@ try {
     .waitFor();
 
   // The people who look after the space see what fills it and change the limit.
-  await library.getByRole("button", { name: "Spazio per i file" }).click();
+  await place.selectOption({ label: "Spazio per i file" });
   await library.getByText("File nelle cartelle").waitFor();
   const limit = library.getByLabel("Limite in GB");
   await limit.fill("5000000");
@@ -684,9 +714,7 @@ try {
   await editor.getByText("Primo punto").waitFor();
   await check(page, "phone-documents-note");
   await page.goBack();
-  await library
-    .getByRole("combobox", { name: "Dove cercare" })
-    .selectOption({ label: "Materiali del portale" });
+  await place.selectOption({ label: "Materiali del portale" });
   await row(/^TXT requisiti\.txt/).click();
   await file.getByText("Prima stesura").waitFor();
   await check(page, "phone-documents-file");

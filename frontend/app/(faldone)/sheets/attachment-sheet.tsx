@@ -1,6 +1,7 @@
 import type { ProjectLook } from "../art";
 import type { Attachments } from "../attachments";
 import { sizeLabel } from "../documenti/files";
+import { Icon } from "../icons";
 import { Sheet, SheetStatus } from "../sheet";
 import { useResource, useWorkspace } from "../workspace";
 import { FilePreview } from "./file-preview";
@@ -41,17 +42,9 @@ export function AttachmentSheet({
       kind="Allegato"
       project={project}
       object="documents"
-    >
-      <FilePreview href={href} filename={file.filename} />
-      <div>
-        <dl className="facts">
-          <dt>Dimensione</dt>
-          <dd>{sizeLabel(file.size_bytes)}</dd>
-        </dl>
-        <div className="actions">
-          <a className="button primary" href={href} download={file.filename}>
-            Scarica
-          </a>
+      wide
+      foot={
+        <>
           <button
             type="button"
             className="button"
@@ -60,7 +53,19 @@ export function AttachmentSheet({
           >
             {kind === "note" ? "Apri la nota" : "Apri l’attività"}
           </button>
-        </div>
+          <a className="button primary" href={href} download={file.filename}>
+            <Icon name="download" size={18} />
+            Scarica
+          </a>
+        </>
+      }
+    >
+      <FilePreview href={href} filename={file.filename} />
+      <div>
+        <dl className="facts">
+          <dt>Dimensione</dt>
+          <dd>{sizeLabel(file.size_bytes)}</dd>
+        </dl>
       </div>
     </Sheet>
   );

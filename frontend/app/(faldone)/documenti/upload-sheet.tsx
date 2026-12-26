@@ -1,5 +1,7 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ApiError, request } from "../../model";
+import { AreaObject, ProjectSolid } from "../art";
+import { FileMark } from "../form-parts";
 import { Sheet, SheetStatus } from "../sheet";
 import { signIn } from "../../sign-in";
 import { useWorkspace } from "../workspace";
@@ -33,6 +35,8 @@ export function UploadSheet({
   const folder =
     writable.find(({ id }) => id === chosen) ??
     (writable.length === 1 ? writable[0] : undefined);
+  const project = projects.get(folder?.project_id ?? "");
+  const field = useId();
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
@@ -89,7 +93,7 @@ export function UploadSheet({
     <Sheet
       title="Carica file"
       kind={folder?.name ?? "File"}
-      project={projects.get(folder?.project_id ?? "")}
+      project={project}
       object="documents"
     >
       {!directory ? (
@@ -109,24 +113,32 @@ export function UploadSheet({
         </div>
       ) : (
         <div>
-          <label className="field">
-            Cartella
-            <select
-              className="input"
-              value={folder?.id ?? ""}
-              disabled={busy}
-              onChange={(event) => setChosen(event.target.value)}
-            >
-              {!folder && <option value="">Scegli</option>}
-              {writable.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="line-field">
+            <label htmlFor={field}>Cartella</label>
+            <span className="solid-select">
+              {project ? (
+                <ProjectSolid project={project} />
+              ) : (
+                <AreaObject name="documents" />
+              )}
+              <select
+                id={field}
+                className="filter"
+                value={folder?.id ?? ""}
+                disabled={busy}
+                onChange={(event) => setChosen(event.target.value)}
+              >
+                {!folder && <option value="">Scegli</option>}
+                {writable.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </div>
           <div
-            className="drop"
+            className="drop tall"
             data-over={over || undefined}
             onDragOver={(event) => {
               if (!event.dataTransfer.types.includes("Files")) return;
@@ -140,7 +152,9 @@ export function UploadSheet({
               add([...event.dataTransfer.files]);
             }}
           >
-            <p>Trascina qui i file, oppure sceglili dal computer.</p>
+            <AreaObject name="documents" />
+            <strong>Trascina qui i file</strong>
+            <p className="quiet">TXT, MD, PNG o PDF, fino a 2 MB ciascuno</p>
             <button
               type="button"
               className="button"
@@ -149,7 +163,6 @@ export function UploadSheet({
             >
               Scegli i file
             </button>
-            <p className="quiet">TXT, MD, PNG o PDF, fino a 2 MB ciascuno.</p>
             <input
               ref={picker}
               type="file"
@@ -164,10 +177,11 @@ export function UploadSheet({
               }}
             />
           </div>
-          <ul className="uploads" aria-live="polite">
+          <ul className="settings-list" aria-live="polite">
             {uploads.map((upload) => (
               <li key={upload.id} data-state={upload.state}>
-                <span>
+                <FileMark name={upload.file.name} />
+                <div>
                   <strong>{upload.file.name}</strong>
                   <span>
                     {upload.state === "done"
@@ -176,11 +190,11 @@ export function UploadSheet({
                         ? "Controllo e carico…"
                         : upload.message}
                   </span>
-                </span>
+                </div>
                 {upload.state === "done" ? (
                   <button
                     type="button"
-                    className="link"
+                    className="button"
                     aria-label={"Apri " + upload.file.name}
                     onClick={() => open(`file:${upload.folder}/${upload.id}`)}
                   >
@@ -191,7 +205,7 @@ export function UploadSheet({
                   !fileProblem(upload.file) && (
                     <button
                       type="button"
-                      className="link"
+                      className="button"
                       disabled={busy}
                       aria-label={"Riprova con " + upload.file.name}
                       onClick={() => void send([upload])}

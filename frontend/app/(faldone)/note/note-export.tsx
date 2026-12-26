@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { FileMark, IconButton } from "../form-parts";
 import { Problem } from "../sheet";
 import { useAction } from "../workspace";
 
@@ -44,25 +45,39 @@ export function NoteExport({
   return (
     <section>
       <h3>Porta fuori</h3>
-      <div className="actions">
+      <ul className="settings-list">
         {(
           [
-            ["print", "Stampa o salva in PDF"],
-            ["markdown", "Scarica in Markdown"],
-            ["html", "Scarica in HTML"],
+            [
+              "print",
+              ".pdf",
+              "Stampa o salva in PDF",
+              "Come la vedi, con il titolo",
+            ],
+            [
+              "markdown",
+              ".md",
+              "Scarica in Markdown",
+              "Per un altro editor di testo",
+            ],
+            ["html", ".html", "Scarica in HTML", "Per una pagina web"],
           ] as const
-        ).map(([format, label]) => (
-          <button
-            key={format}
-            type="button"
-            className="button"
-            disabled={busy}
-            onClick={() => void take(format)}
-          >
-            {label}
-          </button>
+        ).map(([format, extension, label, use]) => (
+          <li key={format}>
+            <FileMark name={"nota" + extension} />
+            <div>
+              <strong>{label}</strong>
+              <span>{use}</span>
+            </div>
+            <IconButton
+              icon="download"
+              label={label}
+              disabled={busy}
+              onClick={() => void take(format)}
+            />
+          </li>
         ))}
-      </div>
+      </ul>
       <Problem>{problem}</Problem>
       {printed && (
         <iframe

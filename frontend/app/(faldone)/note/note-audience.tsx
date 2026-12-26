@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { Face } from "../person";
 import { FreshSignIn, Problem } from "../sheet";
 import { useAction, useResource } from "../workspace";
 
@@ -118,32 +119,32 @@ export function NoteAudience({
         ))}
       </div>
       {access.scope === "named" && (
-        <ul className="people">
+        <ul className="settings-list readers">
           {data.people.map((person) => (
             <li key={person.id}>
-              <label>
-                <span>{person.name}</span>
-                <select
-                  className="input"
-                  value={role(person.id)}
-                  onChange={({ target: { value } }) =>
-                    change({
-                      readers: [
-                        ...access.readers.filter((id) => id !== person.id),
-                        ...(value ? [person.id] : []),
-                      ],
-                      editors: [
-                        ...access.editors.filter((id) => id !== person.id),
-                        ...(value === "edit" ? [person.id] : []),
-                      ],
-                    })
-                  }
-                >
-                  <option value="">Non la vede</option>
-                  <option value="read">Può leggere</option>
-                  <option value="edit">Può scrivere</option>
-                </select>
-              </label>
+              <Face person={person} workspace="" />
+              <label htmlFor={"reader-" + person.id}>{person.name}</label>
+              <select
+                id={"reader-" + person.id}
+                className="filter"
+                value={role(person.id)}
+                onChange={({ target: { value } }) =>
+                  change({
+                    readers: [
+                      ...access.readers.filter((id) => id !== person.id),
+                      ...(value ? [person.id] : []),
+                    ],
+                    editors: [
+                      ...access.editors.filter((id) => id !== person.id),
+                      ...(value === "edit" ? [person.id] : []),
+                    ],
+                  })
+                }
+              >
+                <option value="">Non la vede</option>
+                <option value="read">Può leggere</option>
+                <option value="edit">Può scrivere</option>
+              </select>
             </li>
           ))}
           {!data.people.length && (

@@ -27,6 +27,30 @@ export interface StoredFile {
   trashed_at: string | null;
 }
 
+/** Who sees a folder and what they do there, in words. */
+export function folderFacts(
+  { scope, access_mode, classification }: Folder,
+  project = "Un progetto",
+) {
+  const readers =
+    scope === "personal"
+      ? "Solo tu"
+      : scope === "project"
+        ? project
+        : "Tutto il workspace";
+  return [
+    readers,
+    scope !== "personal" &&
+      (access_mode === "edit"
+        ? "gli altri caricano file"
+        : "gli altri leggono"),
+    classification === "confidential" && "riservata",
+    classification === "restricted" && "ristretta",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 /** The sheet of a library file, or of a file attached to a note or a task. */
 export function fileSheet(downloadPath = "") {
   const library = /\/storage\/folders\/([^/]+)\/files\/([^/]+)$/.exec(

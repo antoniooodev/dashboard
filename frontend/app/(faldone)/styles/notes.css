@@ -1,42 +1,154 @@
+/* Notes: the text to read, the page to write it on and the panels beside it. */
+.note {
+  max-width: 680px;
+  font-size: 17px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.note > * + *,
+.note-page .ProseMirror > * + * {
+  margin-top: 14px;
+}
+.note :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 23px;
+  font-weight: 580;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.note * + :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 28px;
+}
+.note :is(ul, ol) {
+  padding-left: 22px;
+}
+.note ul {
+  list-style: disc;
+}
+.note ol {
+  list-style: decimal;
+}
+.note li::marker {
+  color: var(--muted);
+}
+.note a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.note pre {
+  overflow-x: auto;
+  padding: 16px 18px;
+  border-radius: var(--box);
+  background: var(--sunk);
+  font-size: 15px;
+}
+.note blockquote {
+  margin: 0;
+  padding: 14px 20px;
+  border-radius: var(--box);
+  background: var(--tint, var(--sunk));
+  color: var(--deep, var(--ink));
+}
+.note table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.note :is(td, th) {
+  min-width: 90px;
+  padding: 9px 12px;
+  border: 1px solid var(--edge-line);
+  text-align: left;
+}
+.note [data-check] {
+  position: relative;
+  padding-left: 34px;
+}
+.note [data-check]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.18em;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--edge);
+}
+.note [data-check="true"]::before {
+  background: var(--color);
+  box-shadow: none;
+}
+[data-color="none"] .note [data-check="true"]::before {
+  background: var(--ink);
+}
+.note [data-check="true"]::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: calc(0.18em + 5px);
+  width: 6px;
+  height: 10px;
+  border: solid var(--on);
+  border-width: 0 2.2px 2.2px 0;
+  rotate: 45deg;
+}
+[data-color="none"] .note [data-check="true"]::after {
+  border-color: var(--paper);
+}
+
+.sheet-head textarea.title-input {
+  font-size: 30px;
+}
 .note-state {
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   color: var(--muted);
 }
-.note-state .button {
+.note-state .square {
   color: var(--ink);
 }
-.note-state .button[aria-pressed="true"],
-.note-state .button:hover {
-  color: var(--paper);
+.note-state .square[aria-pressed="true"] svg {
+  fill: currentColor;
 }
 .note-editor {
+  min-width: 0;
   display: grid;
-  gap: 14px;
+  gap: 18px;
 }
+/* The formats stay at hand while the page scrolls below them. */
 .note-tools {
   position: sticky;
-  top: 0;
+  top: 10px;
   z-index: 2;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
   display: flex;
-  flex-wrap: wrap;
   gap: 2px;
-  padding: 6px 0;
-  border-bottom: 2px solid var(--ink);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 24px;
   background: var(--paper);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    var(--lift);
 }
 .note-tools button {
   flex: none;
-  min-height: 44px;
-  padding: 0 10px;
-  border-radius: 4px;
-  font-weight: 600;
+  min-height: 38px;
+  padding: 0 13px;
+  border-radius: 19px;
+  font-size: 14px;
+  font-weight: 560;
   white-space: nowrap;
 }
 .note-tools button:hover {
-  background: var(--ground);
+  background: var(--sunk);
+}
+.note-tools button:focus-visible {
+  outline-offset: -2px;
 }
 .note-tools button[aria-pressed="true"] {
   background: var(--ink);
@@ -46,23 +158,25 @@
   display: flex;
   gap: 8px;
 }
-.note-page .ProseMirror {
-  min-height: 240px;
-  padding-bottom: 40px;
-  outline: 0;
-}
-.note-page .ProseMirror > * + * {
-  margin-top: 14px;
+.note-link .input {
+  flex: 1;
+  min-width: 0;
 }
 .note-page {
   position: relative;
 }
+.note-page .ProseMirror {
+  min-height: 260px;
+  padding-bottom: 40px;
+  outline: 0;
+}
 .note-page:has(.ProseMirror:focus-visible)::before {
   content: "";
   position: absolute;
-  inset: 0 auto 0 -14px;
-  width: 4px;
-  background: var(--ink);
+  inset: 4px auto 4px -14px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--edge, var(--ink));
 }
 .note-page [data-check]::before {
   cursor: pointer;
@@ -70,67 +184,114 @@
 .note-slash {
   position: fixed;
   z-index: 10;
-  min-width: 200px;
-  padding: 6px;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
+  min-width: 210px;
+  padding: 8px;
+  border-radius: var(--card);
   background: var(--paper);
+  box-shadow: var(--float);
 }
 .note-slash li {
-  padding: 10px 12px;
-  border-radius: 3px;
-  font-weight: 600;
+  padding: 10px 14px;
+  border-radius: var(--chip);
+  font-weight: 560;
   cursor: pointer;
 }
 .note-slash li[aria-selected="true"] {
   background: var(--ink);
   color: var(--paper);
 }
-.people li {
-  border-top: 1px solid var(--line);
-}
-.people:not(.steps) label {
-  min-height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-weight: 650;
-}
-.people .input {
-  width: auto;
+.readers label {
+  font-weight: 580;
 }
 .revisions > li {
-  border-top: 1px solid var(--line);
+  position: relative;
+  padding-left: 24px;
+}
+.revisions > li::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  left: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--edge, var(--ink));
+}
+.revisions > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset: 34px auto -14px 5px;
+  width: 1px;
+  background: var(--edge-line);
 }
 .revisions > li > button {
   width: 100%;
-  min-height: 56px;
+  min-height: 52px;
   padding: 8px 0;
   display: grid;
   text-align: left;
 }
-.revisions span {
+.revisions > li > button strong {
+  font-weight: 600;
+}
+.revisions > li > button:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.revisions > li > button span {
   color: var(--muted);
 }
 .revision {
-  padding: 4px 0 24px;
+  margin: 4px 0 18px;
+  padding: 16px;
   display: grid;
   gap: 16px;
+  border-radius: var(--card);
+  background: var(--wash);
+}
+.revision .button {
+  background: var(--part);
 }
 .note-changes > * + * {
-  margin-top: 14px;
+  margin-top: 12px;
 }
 .note-changes [data-change] {
-  padding-left: 14px;
-  border-left: 6px solid var(--ink);
+  padding: 10px 14px;
+  border-radius: var(--box);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 2px var(--edge);
 }
 .note-changes [data-change="removed"] {
-  border-left-style: dotted;
+  box-shadow: none;
+  outline: 2px dashed var(--edge-line);
+  outline-offset: -2px;
 }
 .note-changes small {
   display: block;
   color: var(--muted);
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* With room, the panels stand beside the text and follow it. */
+.panel.sheet.wide {
+  container: sheet / inline-size;
+}
+@container sheet (min-width: 860px) {
+  .sheet-body:has(> .note-panels) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: start;
+    gap: 48px;
+  }
+  .sheet-body > .note-panels {
+    position: sticky;
+    top: 20px;
+  }
+  .sheet-body:has(> .note-panels) .note-editor,
+  .sheet-body:has(> .note-panels) > div:first-child {
+    max-width: 720px;
+    width: 100%;
+    margin-inline: auto;
+  }
 }

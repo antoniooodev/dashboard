@@ -31,3 +31,19 @@ export const noteTitleLimit = 160;
 /** Cuts a title to the limit without splitting a character. */
 export const noteTitle = (title: string) =>
   title.slice(0, noteTitleLimit).replace(/[\uD800-\uDBFF]$/u, "");
+
+/** Reads labels separated by commas, or returns null when there are too many. */
+export function readTags(text: string) {
+  const tags = [
+    ...new Set(
+      text
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+    ),
+  ];
+  return tags.length <= 12 && tags.every((tag) => tag.length <= 40)
+    ? tags
+    : null;
+}
+export const tagsProblem = "Usa al massimo 12 etichette di 40 caratteri.";
