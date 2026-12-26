@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { isProjectColor, projectShape, type Shape } from "./shapes";
+import { isProjectColor, isShape, projectShape, type Shape } from "./shapes";
 
 /** Red marks the part of a picture that takes the color. One picture serves every color. */
 const tints: Record<string, string> = {
@@ -16,12 +16,13 @@ const tints: Record<string, string> = {
   none: "e9e8e5",
 };
 const gain = 1.25;
+const levels = (color: string) =>
+  [0, 2, 4].map(
+    (at) => (gain * Number.parseInt(color.slice(at, at + 2), 16)) / 255,
+  );
 const matrix = (color: string) =>
-  [0, 2, 4]
-    .map((at) => {
-      const level = (gain * Number.parseInt(color.slice(at, at + 2), 16)) / 255;
-      return `${level.toFixed(4)} ${(1 - level).toFixed(4)} 0 0 0`;
-    })
+  levels(color)
+    .map((level) => `${level.toFixed(4)} ${(1 - level).toFixed(4)} 0 0 0`)
     .join(" ") + " 0 0 0 1 0";
 
 /** The filters behind `Solid`. The layout renders them once for every screen. */
@@ -195,4 +196,49 @@ export function AreaObject({
       }
     />
   );
+}
+
+/** What stands for a section or a sheet: the object of an area, or a solid. */
+export type Emblem = Area | Shape;
+export const EmblemObject = ({
+  name,
+  large,
+}: {
+  name: Emblem;
+  large?: boolean;
+}) =>
+  isShape(name) ? (
+    <Solid shape={name} className="object" large={large} />
+  ) : (
+    <AreaObject name={name} />
+  );
+
+/** Draws a solid in paper gray on ink, for people who prefer it to a photo. */
+export async function drawSolid(shape: Shape): Promise<File | null> {
+  const side = 256;
+  const image = new Image();
+  image.src = `/art/shapes/${shape}.webp`;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = side;
+  const brush = canvas.getContext("2d");
+  if (!brush) return null;
+  brush.drawImage(image, 0, 0, side, side);
+  const picture = brush.getImageData(0, 0, side, side);
+  const mix = levels(tints.none);
+  // The same mix as the filters, which Safari does not apply to a canvas.
+  for (let at = 0; at < picture.data.length; at += 4) {
+    const [red, green] = picture.data.subarray(at, at + 2);
+    mix.forEach((level, channel) => {
+      picture.data[at + channel] = level * red + (1 - level) * green;
+    });
+  }
+  brush.putImageData(picture, 0, 0);
+  brush.globalCompositeOperation = "destination-over";
+  brush.fillStyle = "#2b2d33";
+  brush.fillRect(0, 0, side, side);
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/png"),
+  );
+  return blob && new File([blob], shape + ".png", { type: "image/png" });
 }

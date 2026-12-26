@@ -43,11 +43,7 @@ export function MemberSheet({ id }: { id: string }) {
     revision,
   ).data?.teams.filter(({ members }) => members.includes(id));
   return (
-    <Sheet
-      title={member?.name ?? "Persona"}
-      kind="Persona"
-      object="administration"
-    >
+    <Sheet title={member?.name ?? "Persona"} kind="Persona" object="profile">
       {member ? (
         <Access member={member} teams={teams} />
       ) : (
@@ -97,7 +93,11 @@ function Access({
       <section>
         <dl className="facts">
           <dt>Accesso</dt>
-          <dd>{stateLabels[status]}</dd>
+          <dd>
+            <span className="access" data-state={status}>
+              {stateLabels[status]}
+            </span>
+          </dd>
           <dt>Ruolo</dt>
           <dd>{roleLabels[role]}</dd>
           {teams && (

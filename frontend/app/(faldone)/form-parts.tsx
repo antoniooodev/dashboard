@@ -37,6 +37,7 @@ export function TitleField({
   value,
   maxLength = 160,
   required = true,
+  problem,
   change,
 }: {
   /** The form in the body of the sheet that sends the title. */
@@ -46,6 +47,8 @@ export function TitleField({
   value: string;
   maxLength?: number;
   required?: boolean;
+  /** The element that explains why the title is not accepted. */
+  problem?: string;
   change: (value: string) => void;
 }) {
   return (
@@ -59,6 +62,8 @@ export function TitleField({
         placeholder={placeholder}
         maxLength={maxLength}
         required={required}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={problem}
         onChange={({ target }) => change(target.value)}
       />
     </label>

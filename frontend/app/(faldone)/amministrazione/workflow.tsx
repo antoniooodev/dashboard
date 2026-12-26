@@ -6,6 +6,8 @@ import {
   type TaskWorkflow,
 } from "../../model";
 import { Outdated, useDraft } from "../draft";
+import { Icon } from "../icons";
+import { AreaSection } from "../places";
 import { FreshSignIn, Problem } from "../sheet";
 import { useAction, useWorkspace } from "../workspace";
 import { freshReason } from "./parts";
@@ -16,16 +18,15 @@ const states = Object.keys(statusLabels) as TaskStatus[];
 export function Workflow() {
   const { overview } = useWorkspace();
   return (
-    <>
-      <h1>Passaggi delle attività</h1>
-      <p className="quiet">
-        I passaggi evidenziati sono permessi. Tocca quelli da bloccare o da
-        riaprire: vale per tutto il workspace.
-      </p>
+    <AreaSection
+      object="tasks"
+      title="Passaggi delle attività"
+      summary="Quelli evidenziati sono permessi. Tocca per bloccarli o riaprirli, per tutti."
+    >
       {overview.taskWorkflow && (
         <WorkflowForm workflow={overview.taskWorkflow} />
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -61,15 +62,21 @@ function WorkflowForm({ workflow }: { workflow: TaskWorkflow }) {
   }
   return (
     <form
-      className="zone-form"
+      className="step-rules"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
       }}
     >
       {states.map((from) => (
-        <fieldset key={from} className="plain">
-          <legend>Da “{statusLabels[from]}” può passare a</legend>
+        <fieldset key={from}>
+          <legend>
+            <span className="visually-hidden">
+              Da “{statusLabels[from]}” può passare a
+            </span>
+            <span aria-hidden="true">{statusLabels[from]}</span>
+          </legend>
+          <Icon name="forward" size={18} />
           <div className="choices">
             {states
               .filter((to) => to !== from)

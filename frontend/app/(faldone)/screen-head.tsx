@@ -1,4 +1,11 @@
-import { AreaObject, ProjectSolid, type Area, type ProjectLook } from "./art";
+import {
+  AreaObject,
+  EmblemObject,
+  ProjectSolid,
+  type Area,
+  type Emblem,
+  type ProjectLook,
+} from "./art";
 
 /**
  * The main panel of a screen. When the open sheets need its room it becomes a
@@ -56,14 +63,14 @@ export function ScreenHead({
   summary,
   children,
 }: {
-  object: Area;
+  object: Emblem;
   title: React.ReactNode;
   summary?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
     <header className="screen-head">
-      <AreaObject name={object} />
+      <EmblemObject name={object} large />
       <div className="screen-title">
         <h1>{title}</h1>
         {summary && <p>{summary}</p>}

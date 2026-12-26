@@ -1503,8 +1503,9 @@ input[type="checkbox"][role="switch"]:checked::after {
   .shelf {
     flex: 1;
     min-height: 0;
-    margin: -44px 0 0;
-    padding: 44px 6px calc(96px + env(safe-area-inset-bottom));
+    /* Objects rise a little over the panel, but what scrolls stays below the bar. */
+    margin: -10px 0 0;
+    padding: 10px 6px calc(96px + env(safe-area-inset-bottom));
     flex-direction: column;
     overflow-y: auto;
     pointer-events: none;

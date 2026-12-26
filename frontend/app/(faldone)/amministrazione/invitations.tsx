@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { localEventDay, request } from "../../model";
+import { EmblemObject } from "../art";
 import { usePages } from "../pages";
+import { AreaSection } from "../places";
 import { LinkBox } from "../link-box";
 import { FreshSignIn, Problem } from "../sheet";
 import { fullDayLabel, timeLabel } from "../week";
@@ -93,8 +95,17 @@ export function Invitations({
     setDone(`L’invito per ${email} non vale più.`);
   }
   return (
-    <>
-      <h1>Inviti</h1>
+    <AreaSection
+      object="envelope"
+      title="Inviti"
+      summary={
+        data?.pending
+          ? data.pending === 1
+            ? "Uno in attesa di risposta"
+            : `${data.pending} in attesa di risposta`
+          : "Per far entrare qualcuno nel workspace"
+      }
+    >
       {error === 428 ? (
         <SectionStatus error={error} retry={retry} />
       ) : (
@@ -140,23 +151,21 @@ export function Invitations({
           {issued && <LinkBox key={issued.id} url={issued.url} />}
           <Problem>{problem}</Problem>
           {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
-          <div className="library-filters">
-            <label>
-              <span className="visually-hidden">Stato dell’invito</span>
-              <select
-                className="input"
-                value={status}
-                onChange={({ target }) => change(target.value)}
-              >
-                <option value="">Tutti gli inviti</option>
-                {Object.entries(states).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                    {value === "pending" && data ? ` (${data.pending})` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <div className="filters">
+            <select
+              className="filter"
+              aria-label="Stato dell’invito"
+              value={status}
+              onChange={({ target }) => change(target.value)}
+            >
+              <option value="">Tutti gli inviti</option>
+              {Object.entries(states).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                  {value === "pending" && data ? ` (${data.pending})` : ""}
+                </option>
+              ))}
+            </select>
           </div>
           {!data ? (
             <SectionStatus error={error} retry={retry} />
@@ -164,6 +173,7 @@ export function Invitations({
             <ul className="settings-list" aria-label="Inviti del workspace">
               {items.map((invitation) => (
                 <li key={invitation.id}>
+                  <EmblemObject name="envelope" />
                   <InvitationText invitation={invitation} />
                   {invitation.status === "pending" &&
                     (asking === invitation.id ? (
@@ -202,7 +212,7 @@ export function Invitations({
           {data && pager}
         </>
       )}
-    </>
+    </AreaSection>
   );
 }
 

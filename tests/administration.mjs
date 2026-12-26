@@ -222,7 +222,8 @@ try {
   await section("Moduli");
   const rail = page.getByRole("navigation", { name: "Aree" });
   await rail.getByRole("link", { name: "Agenda" }).waitFor();
-  await button(admin, "Disattiva Calendario").click();
+  const module = (name) => admin.getByRole("switch", { name, exact: true });
+  await module("Calendario").click();
   await admin.getByText("si fermano anche le Riunioni").waitFor();
   await check(page, "administration-modules");
   await button(admin, "Disattiva Calendario").click();
@@ -231,16 +232,14 @@ try {
     (await lead.call("GET", base + "/overview")).modules.calendar,
     false,
   );
-  await button(admin, "Attiva Calendario").click();
+  await module("Calendario").click();
   await button(admin, "Attiva Calendario").click();
   await said(admin, "Calendario: ora attivo.");
-  await button(admin, "Attiva Ospiti nei progetti")
-    .or(button(admin, "Disattiva Ospiti nei progetti"))
-    .waitFor();
+  await module("Ospiti nei progetti").waitFor();
 
   // Events for everyone.
   await section("Eventi per tutti");
-  await button(admin, "Abilita Ada Sintetica").click();
+  await module("Ada Sintetica").click();
   await button(admin, "Abilita Ada Sintetica").click();
   await said(admin, "Ada Sintetica può pubblicare");
   assert.equal(
@@ -436,7 +435,7 @@ try {
       (await admin.getByRole("heading", { level: 1 }).boundingBox()).y,
   );
   await admin.getByLabel("Sezione").selectOption("Moduli");
-  await button(admin, "Disattiva Note").click();
+  await module("Note").click();
   await check(page, "administration-phone-modules");
   await admin.getByLabel("Sezione").selectOption("Team e reparti");
   await button(admin, "Produzione").waitFor();

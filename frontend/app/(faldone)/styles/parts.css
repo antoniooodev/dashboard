@@ -936,3 +936,31 @@ input.title-input:focus {
   width: 72px;
   margin-top: -4px;
 }
+
+/* Large figures, each on its own card. */
+.figures {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 10px;
+}
+.figures > div {
+  min-height: 112px;
+  padding: 14px 18px 16px;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: var(--card);
+  background: var(--sunk);
+}
+.figures dt {
+  color: var(--muted);
+}
+.figures dd {
+  font-size: 34px;
+  font-weight: 540;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}

@@ -1,7 +1,8 @@
 import type { MembershipStatus } from "../../model";
 import { Icon } from "../icons";
 import { usePages } from "../pages";
-import { initials } from "../rail";
+import { Face } from "../person";
+import { AreaSection } from "../places";
 import { useWorkspace } from "../workspace";
 import { roleLabels, type Member, type MemberPage } from "./members";
 import { SectionStatus, stateLabels } from "./parts";
@@ -24,9 +25,12 @@ const states = [
 export function People({
   filters: { query, state, role, team },
   change,
+  invite,
 }: {
   filters: PeopleFilters;
   change: (filters: Partial<PeopleFilters>) => void;
+  /** Leads to the invitations, for readers who may send them. */
+  invite?: () => void;
 }) {
   const { id: workspace, open } = useWorkspace();
   const [text, setText] = useTypedQuery(query, (typed) =>
@@ -47,23 +51,26 @@ export function People({
     "Mostra altre persone",
   );
   return (
-    <>
-      <h1>Persone</h1>
-      <div className="choices" role="group" aria-label="Stato dell’accesso">
-        {states.map(([value, label, count]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={status === value}
-            onClick={() => change({ state: value })}
-          >
-            {label}
-            {data && " " + data.counts[count]}
+    <AreaSection
+      object="profile"
+      title="Persone"
+      summary={
+        data &&
+        (data.counts.active === 1
+          ? "Una con accesso attivo"
+          : `${data.counts.active} con accesso attivo`)
+      }
+      actions={
+        invite && (
+          <button type="button" className="button primary" onClick={invite}>
+            <Icon name="plus" size={16} />
+            Invita
           </button>
-        ))}
-      </div>
-      <div className="library-filters">
-        <label className="library-search">
+        )
+      }
+    >
+      <div className="filters">
+        <label className="find">
           <Icon name="search" size={16} />
           <input
             type="search"
@@ -74,41 +81,50 @@ export function People({
             onChange={({ target }) => setText(target.value)}
           />
         </label>
-        <label>
-          <span className="visually-hidden">Ruolo</span>
+        <select
+          className="filter"
+          aria-label="Ruolo"
+          value={local}
+          onChange={({ target }) => change({ role: target.value })}
+        >
+          <option value="">Tutti i ruoli</option>
+          {Object.entries(roleLabels).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        {((data?.teams.length ?? 0) > 0 || team) && (
           <select
-            className="input"
-            value={local}
-            onChange={({ target }) => change({ role: target.value })}
+            className="filter"
+            aria-label="Team"
+            value={team}
+            onChange={({ target }) => change({ team: target.value })}
           >
-            <option value="">Tutti i ruoli</option>
-            {Object.entries(roleLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
+            <option value="">Tutti i team</option>
+            {team && !data?.teams.some(({ id }) => id === team) && (
+              <option value={team}>Team scelto</option>
+            )}
+            {data?.teams.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
               </option>
             ))}
           </select>
-        </label>
-        {((data?.teams.length ?? 0) > 0 || team) && (
-          <label>
-            <span className="visually-hidden">Team</span>
-            <select
-              className="input"
-              value={team}
-              onChange={({ target }) => change({ team: target.value })}
-            >
-              <option value="">Tutti i team</option>
-              {team && !data?.teams.some(({ id }) => id === team) && (
-                <option value={team}>Team scelto</option>
-              )}
-              {data?.teams.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
         )}
+        <div className="choices" role="group" aria-label="Stato dell’accesso">
+          {states.map(([value, label, count]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={status === value}
+              onClick={() => change({ state: value })}
+            >
+              {label}
+              {data && " " + data.counts[count]}
+            </button>
+          ))}
+        </div>
       </div>
       {error === 404 && team ? (
         <p className="problem" role="alert">
@@ -124,22 +140,18 @@ export function People({
       ) : !data ? (
         <SectionStatus error={error} retry={retry} />
       ) : items.length ? (
-        <ul className="documents" aria-label="Persone del workspace">
+        <ul className="directory" aria-label="Persone del workspace">
           {items.map((member) => (
-            <li key={member.id} data-color="none">
+            <li key={member.id}>
               <button
                 type="button"
-                className="document-row"
+                className="person"
                 data-opens={"member:" + member.id}
                 onClick={() => open("member:" + member.id)}
               >
-                <span className="document-kind" aria-hidden="true">
-                  {initials(member.name)}
-                </span>
-                <span className="document-text">
-                  <strong>{member.name}</strong>
-                  <span className="quiet">{roleLabels[member.role]}</span>
-                </span>
+                <Face person={{ name: member.name }} workspace={workspace} />
+                <strong>{member.name}</strong>
+                <span>{roleLabels[member.role]}</span>
                 <span className="access" data-state={member.status}>
                   {stateLabels[member.status]}
                 </span>
@@ -151,6 +163,6 @@ export function People({
         <p role="status">Nessuna persona corrisponde ai filtri.</p>
       )}
       {data && pager}
-    </>
+    </AreaSection>
   );
 }

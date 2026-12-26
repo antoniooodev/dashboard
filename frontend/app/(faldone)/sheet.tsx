@@ -2,7 +2,12 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { request } from "../model";
-import { AreaObject, ProjectSolid, type Area, type ProjectLook } from "./art";
+import {
+  EmblemObject,
+  ProjectSolid,
+  type Emblem,
+  type ProjectLook,
+} from "./art";
 import { Icon } from "./icons";
 
 export interface SheetFrame {
@@ -39,8 +44,8 @@ export function Sheet({
   kind: string;
   /** The project gives the sheet its color and its solid. */
   project?: ProjectLook | null;
-  /** Without a project, the sheet shows the object of its area. */
-  object?: Area;
+  /** Without a project, the sheet shows the object of its area or a solid. */
+  object?: Emblem;
   /** Text and files take more room than facts. */
   wide?: boolean;
   /** Edits the title in place. The heading stays for assistive technology. */
@@ -62,7 +67,7 @@ export function Sheet({
   const picture = project ? (
     <ProjectSolid project={project} large={!spine} />
   ) : (
-    object && <AreaObject name={object} />
+    object && <EmblemObject name={object} large={!spine} />
   );
   return (
     <section
