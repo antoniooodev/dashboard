@@ -1,5 +1,6 @@
 /**
- * Search over the articles of one warehouse.
+ * Search over the articles of one warehouse. The names may be in any language
+ * of the interface, and the reader may type in another one.
  *
  * 1. Normalize: case, accents, plurals, codes and measures in one unit.
  * 2. Understand: a barcode, a shelf or a state becomes a filter. The rest is text.
@@ -35,43 +36,80 @@ export interface SearchHit {
   name: string[];
   reason: "" | "barcode" | "code" | "synonym" | "similar";
 }
+export type StateFilter =
+  "reorder" | "low" | "out" | "coming" | "lent" | "free";
+/** What the query was read as. The screen says it in the reader's language. */
+export type SearchFilter = StateFilter | { place: string } | { shelf: string };
 export interface SearchResult {
-  filters: string[];
+  filters: SearchFilter[];
   dropped: string[];
   corrected: { typed: string; read: string }[];
   hits: SearchHit[];
 }
 
+/** Names of the same thing, in every language. A name has one or two words. */
 const synonyms = [
-  ["scotch", "nastro adesivo"],
-  ["laptop", "notebook", "computer", "pc", "portatile"],
-  ["monitor", "display", "schermo"],
-  ["ciabatta", "multipresa"],
-  ["biro", "penna"],
-  ["cartone", "scatola", "pacco", "scatolone"],
-  ["post-it", "postit", "foglietti adesivi"],
-  ["pila", "batteria"],
-  ["t-shirt", "tshirt", "maglia", "maglietta"],
-  ["mug", "tazza"],
-  ["pendrive", "chiavetta"],
-  ["cartuccia", "toner"],
-  ["reflex", "macchina fotografica", "fotocamera"],
-  ["lente", "obiettivo"],
-  ["faretto", "luce", "pannello led"],
-  ["millebolle", "pluriball"],
-  ["gaffer", "nastro telato"],
-  ["sticker", "adesivi"],
-  ["borsa", "zaino"],
-  ["auricolari", "cuffie"],
-  ["fascetta", "stringicavo"],
-  ["thermos", "borraccia"],
-  ["pennarello", "marker"],
-  ["gomma", "gommapiuma"],
-];
+  "scotch, nastro adesivo, adhesive tape, sticky tape, cinta adhesiva, celo, ruban adhesif, klebeband",
+  "laptop, notebook, computer, pc, portatile, ordenador, portatil, ordinateur, rechner",
+  "monitor, display, schermo, screen, pantalla, ecran, bildschirm",
+  "ciabatta, multipresa, power strip, extension lead, regleta, multiprise, steckdosenleiste",
+  "biro, penna, pen, ballpoint, boligrafo, stylo, kugelschreiber",
+  "cartone, scatola, pacco, scatolone, box, carton, caja, boite, karton, schachtel",
+  "post-it, postit, foglietti adesivi, sticky notes, notas adhesivas, notes adhesives, haftnotizen",
+  "pila, batteria, battery, bateria, pile, batterie",
+  "t-shirt, tshirt, maglia, maglietta, camiseta, tee-shirt",
+  "mug, tazza, cup, taza, tasse, becher",
+  "pendrive, chiavetta, usb stick, flash drive, memoria usb, cle usb",
+  "cartuccia, toner, cartridge, cartucho, cartouche, druckerpatrone",
+  "reflex, macchina fotografica, fotocamera, camera, camara, appareil photo, kamera",
+  "lente, obiettivo, lens, objetivo, objectif, objektiv",
+  "faretto, luce, pannello led, light, foco, projecteur, strahler",
+  "millebolle, pluriball, bubble wrap, plastico burbujas, papier bulle, luftpolsterfolie",
+  "gaffer, nastro telato, duct tape, cinta americana, ruban toile, gewebeband",
+  "sticker, adesivi, pegatina, autocollant, aufkleber",
+  "borsa, zaino, bag, backpack, bolsa, mochila, sac, tasche, rucksack",
+  "auricolari, cuffie, headphones, headset, earphones, auriculares, casque, ecouteurs, kopfhorer",
+  "fascetta, stringicavo, cable tie, zip tie, brida, collier serrage, kabelbinder",
+  "thermos, borraccia, flask, water bottle, termo, gourde, thermosflasche, trinkflasche",
+  "pennarello, marker, felt pen, rotulador, feutre, marqueur, filzstift",
+  "gomma, gommapiuma, foam, espuma, mousse, schaumstoff",
+  "vite, screw, tornillo, vis, schraube",
+  "bullone, bolt, perno, boulon, bolzen",
+  "dado, nut, tuerca, ecrou, mutter",
+  "cavo, cable, cabo, kabel",
+  "lampadina, light bulb, bombilla, ampoule, gluhbirne",
+  "carta, paper, papel, papier",
+  "quaderno, notebook, cuaderno, cahier, notizbuch",
+  "sedia, chair, silla, chaise, stuhl",
+  "tavolo, table, mesa, tisch",
+  "lampada, lamp, lampara, lampe",
+  "guanti, gloves, guantes, gants, handschuhe",
+  "chiave, key, llave, cle, schlussel",
+  "martello, hammer, martillo, marteau",
+  "cacciavite, screwdriver, destornillador, tournevis, schraubendreher",
+  "trapano, drill, taladro, perceuse, bohrmaschine",
+  "pennello, brush, pincel, pinceau, pinsel",
+  "vernice, paint, pintura, peinture, farbe",
+  "bottiglia, bottle, botella, bouteille, flasche",
+  "tastiera, keyboard, teclado, clavier, tastatur",
+  "stampante, printer, impresora, imprimante, drucker",
+  "caricatore, charger, cargador, chargeur, ladegerat",
+  "treppiede, cavalletto, tripod, tripode, trepied, stativ",
+  "microfono, microphone, mic, micro, mikrofon",
+  "etichetta, label, etiqueta, etiquette, etikett",
+  "busta, envelope, sobre, enveloppe, umschlag",
+  "forbici, scissors, tijeras, ciseaux, schere",
+  "colla, glue, pegamento, colle, kleber",
+  "scaffale, shelf, estanteria, etagere, regal",
+].map((group) => group.split(", "));
 const stopWords = new Set(
-  "di da del della dei delle per con il lo la i gli le un una e a in su".split(
-    " ",
-  ),
+  [
+    "di da del della dei delle per con il lo la i gli le un una e a in su",
+    "the an of for with and to on",
+    "el los las unos unas de y por para en al",
+    "les des du et avec pour au sur",
+    "der die das ein eine einen und mit fur von vom im zum zur",
+  ].flatMap((list) => list.split(" ")),
 );
 const fields = [
   "name",
@@ -88,6 +126,10 @@ const plain = (text: string) =>
     .toLowerCase()
     .normalize("NFD")
     .replace(/\p{Mark}/gu, "")
+    .replaceAll("ß", "ss")
+    .replaceAll("œ", "oe")
+    // The article of "l'acqua" and "d'eau" is not a word to look for.
+    .replace(/\b(l|d|un|qu|all|dall|dell|nell|sull)['’](?=\p{L})/gu, " ")
     .replace(/(\d),(\d)/g, "$1.$2");
 const squash = (text: string) => plain(text).replace(/[^a-z0-9]/g, "");
 
@@ -104,17 +146,36 @@ const units: Record<string, [group: string, factor: number]> = {
 const unitNames: Record<string, string> = {
   metri: "m",
   metro: "m",
+  metros: "m",
+  metre: "m",
+  metres: "m",
+  meter: "m",
+  meters: "m",
   litri: "l",
   litro: "l",
+  litros: "l",
+  litre: "l",
+  litres: "l",
+  liter: "l",
+  liters: "l",
 };
 const measure =
-  /(?<![a-z\d.])(\d+(?:\.\d+)?)((?:\s*x\s*\d+(?:\.\d+)?)*)\s*(mm|cm|ml|cl|kg|metri|metro|litri|litro|m|l|g)\b/g;
+  /(?<![a-z\d.])(\d+(?:\.\d+)?)((?:\s*x\s*\d+(?:\.\d+)?)*)\s*(mm|cm|ml|cl|kg|met(?:ri|ros?|res?|ers?)|lit(?:ri|ros?|res?|ers?)|m|l|g)\b/g;
 
-/** Drops the vowels that Italian changes between singular and plural. */
-const root = (word: string) =>
-  /\d/.test(word) || word.length < 4
-    ? word
-    : word.replace(/[aeiou]{1,2}$/, "").replace(/([cg])h$/, "$1");
+/**
+ * The part of a word that singular and plural share: "scatola" and "scatole",
+ * "box" and "boxes", "tornillos", "tableaux", "Schrauben". The language of a
+ * word is unknown, so the same endings go from all of them.
+ */
+const root = (word: string) => {
+  if (/\d/.test(word) || word.length < 4) return word;
+  const single = word
+    .replace(/(eau|eu)x$/, "$1")
+    .replace(/([^s])s$/, "$1")
+    .replace(/en$/, "");
+  const cut = single.replace(/[aeiouy]{1,2}$/, "").replace(/([cg])h$/, "$1");
+  return cut.length > 1 ? cut : word;
+};
 
 interface Token {
   word: string;
@@ -200,30 +261,46 @@ for (const group of synonyms)
     otherNames.set(key, [...(otherNames.get(key) ?? []), ...others]);
   }
 
-const states: [RegExp, string, (stock: ArticleStock) => boolean][] = [
+/** States as people type them, without accents. The first that fits is taken. */
+const states: [StateFilter, RegExp, (stock: ArticleStock) => boolean][] = [
   [
-    /\bda\s+(ri)?ordinare\b/,
-    "Da riordinare",
+    "reorder",
+    /\b(da (ri)?ordinare|(to )?re-?order|to order|(por|para) (reponer|pedir)|a (re)?commander|nach(zu)?bestellen)\b/,
     ({ free, coming, minimum }) => free + coming < minimum,
   ],
   [
-    /\b(sotto\s*scorta|in\s+esaurimento|scars[oiae])\b/,
-    "Sotto scorta",
+    "low",
+    /\b(sotto ?scorta|in esaurimento|scars[oiae]|(running )?low( stock| on)|running low|stock (bajo|bas)|bajo minimo|escas[oa]s?|bientot epuisee?s?|(niedriger|knapper) bestand|wird knapp)\b/,
     ({ free, minimum }) => free < minimum,
   ],
   [
-    /\b(esaurit[oiae]|finit[oiae]|a\s+zero)\b/,
-    "Esauriti",
+    "out",
+    /\b(esaurit[oiae]|finit[oiae]|a zero|(out of|no) stock|sold out|agotad[oa]s?|sin stock|epuisee?s?|(en )?rupture( de stock)?|ausverkauft|vergriffen|nicht (vorratig|auf lager))\b/,
     ({ free }) => free <= 0,
   ],
-  [/\b(in\s+arrivo|ordinat[oiae])\b/, "In arrivo", ({ coming }) => coming > 0],
   [
-    /\b(in\s+prestito|prestat[oiae]|consegnat[oiae])\b/,
-    "In prestito",
+    "coming",
+    /\b(in arrivo|ordinat[oiae]|arriving|incoming|on order|en camino|por llegar|en arrivage|en commande|unterwegs|bestellt)\b/,
+    ({ coming }) => coming > 0,
+  ],
+  [
+    "lent",
+    /\b(in prestito|prestat[oiae]|consegnat[oiae]|on loan|lent|borrowed|en prestamo|prestad[oa]s?|en pret|pretee?s?|verliehen|ausgeliehen)\b/,
     ({ lent }) => lent > 0,
   ],
-  [/\bdisponibil[ei]\b/, "Disponibili", ({ free }) => free > 0],
+  [
+    "free",
+    /\b(disponibil[ei]|available|in stock|disponibles?|en stock|verfugbar|vorratig|auf lager)\b/,
+    ({ free }) => free > 0,
+  ],
 ];
+const shelfWords = "scaffale|shelf|rack|estanteria|estante|etagere|rayon|regal";
+const placeWords = `${shelfWords}|ripiano|posto|location|place|ubicacion|emplacement|lagerplatz|platz|fach`;
+const placeCode = new RegExp(
+  `\\b(?:(?:${placeWords}) )?([a-z0-9]{1,12})-(\\d{1,2})(?:-(\\d{1,2}))?\\b`,
+  "g",
+);
+const shelfCode = new RegExp(`\\b(?:${shelfWords}) ([a-z0-9]{1,12})\\b`, "g");
 
 interface Position {
   /** Position of the field in `fields`: the name counts most. */
@@ -375,43 +452,43 @@ function readTerms(index: ArticleIndex, text: string): Term[] {
 type Filter = (stock: ArticleStock) => boolean;
 /** Takes states and places out of the sentence. The rest is text to look for. */
 function readFilters(query: string, places: Set<string>) {
-  let text = plain(query).trim();
-  const labels: string[] = [];
+  let text = plain(query).replace(/\s+/g, " ").trim();
+  const filters: SearchFilter[] = [];
   const tests: Filter[] = [];
-  for (const [pattern, label, test] of states)
+  for (const [state, pattern, test] of states)
     if (pattern.test(text)) {
-      labels.push(label);
+      filters.push(state);
       tests.push(test);
       text = text.replace(pattern, " ");
     }
-  const inside = (code: string) => {
-    tests.push(({ places: kept }) =>
-      kept.some((place) => place === code || place.startsWith(code + "-")),
-    );
+  const holds = (code: string) => (place: string) =>
+    place === code || place.startsWith(code + "-");
+  /** Words such as "metal" in "shelf metal" name no place, so they stay. */
+  const inside = (code: string, filter: SearchFilter, all: string) => {
+    if (![...places].some(holds(code))) return all;
+    filters.push(filter);
+    tests.push(({ places: kept }) => kept.some(holds(code)));
     return " ";
   };
   text = text
     .replace(
-      /\b(?:(?:scaffale|ripiano|posto)\s+)?([a-z0-9]{1,12})-(\d{1,2})(?:-(\d{1,2}))?\b/g,
-      (all, shelf: string, column: string, level?: string) => {
-        const code = [
+      placeCode,
+      (all: string, shelf: string, column: string, level?: string) => {
+        const place = [
           shelf.toUpperCase(),
           column.padStart(2, "0"),
           ...(level ? [level] : []),
         ].join("-");
-        if (![...places].some((place) => (place + "-").startsWith(code + "-")))
-          return all;
-        labels.push("Posto " + code);
-        return inside(code);
+        return inside(place, { place }, all);
       },
     )
-    .replace(/\bscaffale\s+([a-z0-9]{1,12})\b/g, (_, shelf: string) => {
-      labels.push("Scaffale " + shelf.toUpperCase());
-      return inside(shelf.toUpperCase());
+    .replace(shelfCode, (all: string, code: string) => {
+      const shelf = code.toUpperCase();
+      return inside(shelf, { shelf }, all);
     });
   return {
     text: text.trim(),
-    labels,
+    filters,
     keep: (stock: ArticleStock) => tests.every((test) => test(stock)),
   };
 }
@@ -451,8 +528,8 @@ export function searchArticles(
     hits: [],
   };
   const places = new Set(stock.flatMap((entry) => entry.places));
-  const { text, labels, keep } = readFilters(query, places);
-  result.filters = labels;
+  const { text, filters, keep } = readFilters(query, places);
+  result.filters = filters;
   const kept = (id: number) => keep(stock[id]!);
   const hit = (
     id: number,
@@ -476,7 +553,7 @@ export function searchArticles(
   if (!text) {
     // Only a filter: what is closest to its end comes first.
     const left = (id: number) => stock[id]!.free / (stock[id]!.minimum || 1);
-    if (labels.length)
+    if (filters.length)
       result.hits = articles
         .map((_, id) => id)
         .filter(kept)
@@ -516,7 +593,7 @@ export function searchArticles(
     return ranked.sort((a, b) => {
       const key = a.keys.findIndex((value, i) => value !== b.keys[i]);
       return key < 0
-        ? articles[a.id]!.name.localeCompare(articles[b.id]!.name, "it")
+        ? articles[a.id]!.name.localeCompare(articles[b.id]!.name, "en")
         : a.keys[key]! - b.keys[key]!;
     });
   };

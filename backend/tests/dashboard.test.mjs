@@ -8205,13 +8205,14 @@ test("AUTH-06 · profile language and avatar are personal and survive legacy wri
   };
   assert.deepEqual(
     [baseline.language, baseline.avatar_color],
-    ["it", "violet"],
+    ["en", "violet"],
   );
-  assert.equal(
-    (await api("me/profile", user, "PUT", { ...standard, language: "fr" }))
-      .status,
-    400,
-  );
+  for (const language of ["pt", "EN", "en-GB", "", null, ["it"]])
+    assert.equal(
+      (await api("me/profile", user, "PUT", { ...standard, language })).status,
+      400,
+      JSON.stringify(language),
+    );
   assert.equal(
     (
       await api("me/profile", user, "PUT", {
@@ -8221,7 +8222,7 @@ test("AUTH-06 · profile language and avatar are personal and survive legacy wri
     ).status,
     400,
   );
-  const preferences = { ...standard, language: "en", avatar_color: "teal" };
+  const preferences = { ...standard, language: "it", avatar_color: "teal" };
   const writes = await Promise.all([
     api("me/profile", user, "PUT", preferences),
     api("me/profile", user, "PUT", preferences),
@@ -8239,12 +8240,22 @@ test("AUTH-06 · profile language and avatar are personal and survive legacy wri
   const changed = await (await api("me", user)).json();
   assert.deepEqual(
     [changed.name, changed.language, changed.avatar_color],
-    ["Legacy profile", "en", "teal"],
+    ["Legacy profile", "it", "teal"],
   );
+  for (const [step, language] of ["es", "fr", "de", "en"].entries()) {
+    const answer = await api("me/profile", user, "PUT", {
+      name: "Legacy profile",
+      timezone: baseline.timezone,
+      version: baseline.version + 2 + step,
+      language,
+    });
+    assert.equal(answer.status, 200, language);
+    assert.equal((await (await api("me", user)).json()).language, language);
+  }
   const unchanged = await (await api("me", peer)).json();
   assert.deepEqual(
     [unchanged.language, unchanged.avatar_color],
-    ["it", "violet"],
+    ["en", "violet"],
   );
 });
 

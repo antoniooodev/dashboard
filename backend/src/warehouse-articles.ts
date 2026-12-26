@@ -189,7 +189,7 @@ export class WarehouseController {
       const used = (key: "category" | "supplier" | "unit") =>
         [...new Set(snapshot.articles.map((article) => article[key]))]
           .filter(Boolean)
-          .sort((a, b) => a.localeCompare(b, "it"));
+          .sort((a, b) => a.localeCompare(b, "en"));
       const { reviews, ...counts } = rows[0]!;
       return {
         level,
@@ -246,7 +246,7 @@ export class WarehouseController {
             .sort(
               (a, b) =>
                 numbers[b.at]!.moves - numbers[a.at]!.moves ||
-                articles[a.at]!.name.localeCompare(articles[b.at]!.name, "it"),
+                articles[a.at]!.name.localeCompare(articles[b.at]!.name, "en"),
             );
       return {
         total: ordered.length,

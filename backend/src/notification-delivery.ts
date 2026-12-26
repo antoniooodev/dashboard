@@ -7,6 +7,7 @@ import {
   notificationTransports,
 } from "./notification-providers.js";
 import { pendingCalendarReminders } from "./calendar-reminders.js";
+import type { Language } from "./languages.js";
 import { visibleNotificationRows } from "./visible-notifications.js";
 
 type Transports = ReturnType<typeof notificationTransports>;
@@ -18,6 +19,7 @@ type DeliveryPreference = {
   quiet_end: number | null;
   minute: number;
   digest_day: string | null;
+  language: Language;
 };
 
 function isQuiet({
@@ -107,6 +109,7 @@ async function emailRecipient(
       contact.address,
       messageId,
       daily ? keys.length : null,
+      preference.language,
     );
   } catch {
     return true;
@@ -122,6 +125,7 @@ async function pushRecipient(
   transports: Transports,
   workspace: string,
   user: string,
+  language: Language,
 ) {
   const { rows } = await db.query<{
     subscription: PushSubscription;
@@ -146,7 +150,7 @@ async function pushRecipient(
     );
     if (!keys.length) continue;
     const delivery = await transports
-      .push(browser.subscription)
+      .push(browser.subscription, language)
       .catch(() => "retry");
     if (delivery === "sent") {
       await recordReceipts(db, workspace, user, channel, keys);
@@ -189,7 +193,8 @@ async function deliverRecipient(
       `SELECT p.email_mode,p.email_since,p.quiet_start,p.quiet_end,
         extract(hour FROM localtime)::integer*60+extract(minute FROM localtime)::integer AS minute,
         CASE WHEN p.email_since<=due.local_day+make_interval(mins=>p.digest_at)
-          THEN due.local_day::date::text END AS digest_day
+          THEN due.local_day::date::text END AS digest_day,
+        coalesce((SELECT language FROM profile_preferences WHERE user_id=$2),'en') AS language
       FROM notification_delivery_preferences p
       CROSS JOIN LATERAL (
         SELECT current_date-(CASE WHEN localtime<make_time(p.digest_at/60,p.digest_at%60,0) THEN 1 ELSE 0 END) AS local_day
@@ -216,7 +221,14 @@ async function deliverRecipient(
           preference,
         );
       if (pushEnabled && allowed.push)
-        retry = (await pushRecipient(db, transports, workspace, user)) || retry;
+        retry =
+          (await pushRecipient(
+            db,
+            transports,
+            workspace,
+            user,
+            preference.language,
+          )) || retry;
     }
     await db.query(
       `UPDATE notification_delivery_preferences SET

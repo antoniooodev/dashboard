@@ -614,6 +614,34 @@ test("Warehouse", async (t) => {
       const csv = await api(base + "/movements.csv", viewer);
       assert.equal(csv.status, 200);
       assert.match(await csv.text(), /Penna a sfera blu fine/);
+
+      // The file is written for the person who takes it.
+      const me = await (await api("me", viewer)).json();
+      for (const [step, [language, file, heads]] of [
+        ["en", "movements", '"When","Movement","Code"'],
+        ["it", "movimenti", '"Quando";"Movimento";"Codice"'],
+        ["es", "movimientos", '"Cuándo";"Movimiento";"Código"'],
+        ["fr", "mouvements", '"Quand";"Mouvement";"Code"'],
+        ["de", "bewegungen", '"Wann";"Bewegung";"Code"'],
+      ].entries()) {
+        const { name, timezone } = me;
+        const version = me.version + step;
+        await api("me/profile", viewer, "PUT", {
+          name,
+          timezone,
+          version,
+          language,
+        });
+        const answer = await api(base + "/movements.csv", viewer);
+        assert.equal(
+          answer.headers.get("content-disposition"),
+          `attachment; filename=${file}.csv`,
+        );
+        const text = await answer.text();
+        assert.ok(text.startsWith(heads), language);
+        const width = text.split("\r\n")[0].split(/[,;]/).length;
+        assert.equal(width, 12);
+      }
     },
   );
 
