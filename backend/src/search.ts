@@ -144,7 +144,10 @@ function enabledTypes(modules: Record<string, boolean>) {
   return enabled.flatMap((on, index) => (on ? [index + 1] : []));
 }
 
-/** Articles come in the order of the warehouse, which forgives mistakes. */
+/**
+ * Articles come in the order of the warehouse, which forgives mistakes. Unlike
+ * the warehouse, a general search lists none when a word matches no article.
+ */
 async function findArticles(
   db: PoolClient,
   workspace: string,
@@ -152,7 +155,8 @@ async function findArticles(
   previous: string | null,
 ) {
   const snapshot = await readSnapshot({ db, workspace });
-  const { hits } = searchArticles(snapshot.index, snapshot.numbers, query);
+  const found = searchArticles(snapshot.index, snapshot.numbers, query);
+  const hits = found.dropped.length ? [] : found.hits;
   const start = previous ? hits.findIndex(({ id }) => id === previous) + 1 : 0;
   const position = new Map(snapshot.articles.map(({ id }, at) => [id, at]));
   return toPage(

@@ -628,6 +628,14 @@ test("Warehouse", async (t) => {
       items.map(({ kind, code, title }) => [kind, code, title]),
       [["article", "ATT-0001", "Fotocamera mirrorless"]],
     );
+    // The warehouse offers the nearest article; the general search does not.
+    const partly = "lucidare fotocamera";
+    const nearest = await ok(
+      "/articles?q=" + encodeURIComponent(partly),
+      viewer,
+    );
+    assert.equal(nearest.items[0].code, "ATT-0001");
+    assert.deepEqual((await groups(partly, viewer)).items, []);
     const path = `workspaces/${w}/search?type=articles&q=nastro`;
     assert.equal((await (await api(path, viewer)).json()).items.length, 1);
     assert.equal((await api(path, stranger)).status, 403);
