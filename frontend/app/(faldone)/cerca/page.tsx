@@ -16,6 +16,7 @@ import {
   screenBeforeSearch,
 } from "../screen-link";
 import { WorkspaceSession, type Session } from "../session";
+import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { NewTaskSheet } from "../sheets/task-form";
@@ -333,18 +334,16 @@ function Search({
           <Areas {...{ profile, workspace, overview }} current="Cerca" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-            <section
-              className="panel found"
-              aria-label="Risultati"
+            <AreaPanel
+              label="Risultati"
+              title="Cerca"
+              object="search"
+              className="found"
               aria-busy={Boolean(query) && results?.query !== query}
-              data-spine={spine || undefined}
+              spine={spine}
+              reopen={() => keep(0)}
             >
-              {spine ? (
-                <button type="button" className="spine" onClick={() => keep(0)}>
-                  <span className="visually-hidden">Torna a </span>
-                  <span className="spine-title">Cerca</span>
-                </button>
-              ) : (
+              {
                 <div className="found-scroll">
                   {stale && <Stale retry={refresh} />}
                   {!query ? (
@@ -377,8 +376,8 @@ function Search({
                     qui: si cerca solo al suo interno.
                   </p>
                 </div>
-              )}
-            </section>
+              }
+            </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}

@@ -27,10 +27,12 @@ export function States({ tasks }: { tasks: ProjectTask[] }) {
           // An empty column of late tasks is good news and needs no room.
           (look !== "late" || items.length > 0) && (
             <section key={name} aria-label={name}>
-              <h2>
-                {name}{" "}
-                <span>{look === "done" ? done.length : items.length}</span>
-              </h2>
+              <header className="list-head">
+                <h2>
+                  {name}{" "}
+                  <span>{look === "done" ? done.length : items.length}</span>
+                </h2>
+              </header>
               <ul>
                 {items.map((task) => (
                   <li key={task.id} data-color={task.color}>

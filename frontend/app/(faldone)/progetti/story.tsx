@@ -5,6 +5,7 @@ import {
   statusLabels,
   type TaskStatus,
 } from "../../model";
+import { AreaObject, type Area } from "../art";
 import { fileSheet } from "../documenti/files";
 import { meetingScreen, ScreenLink } from "../screen-link";
 import { formatAmount } from "../spese/model";
@@ -43,14 +44,14 @@ interface Page {
   next: string | null;
 }
 
-const areas: Record<Entry["resource"]["kind"], string> = {
-  task: "Attività",
-  note: "Note",
-  event: "Agenda",
-  file: "File",
-  message: "Messaggi",
-  claim: "Spese",
-  meeting: "Riunioni",
+const areas: Record<Entry["resource"]["kind"], [string, Area]> = {
+  task: ["Attività", "tasks"],
+  note: ["Note", "documents"],
+  event: ["Agenda", "calendar"],
+  file: ["File", "documents"],
+  message: ["Messaggi", "messages"],
+  claim: ["Spese", "expenses"],
+  meeting: ["Riunioni", "meetings"],
 };
 
 function claimSentence(who: string, { status, amount, currency }: Detail) {
@@ -137,8 +138,8 @@ function Row({ entries, partial }: { entries: Entry[]; partial: boolean }) {
   const people = [...new Set(entries.map(({ actor }) => actor))].join(", ");
   const text = (
     <>
-      <time dateTime={entry.at}>{timeLabel(entry.at, zone)}</time>
-      <span className="story-area">{areas[resource.kind]}</span>
+      <AreaObject name={areas[resource.kind][1]} />
+      <span className="visually-hidden">{areas[resource.kind][0]}: </span>
       <span className="story-text">
         <strong>
           {entry.kind !== "message"
@@ -150,7 +151,8 @@ function Row({ entries, partial }: { entries: Entry[]; partial: boolean }) {
         <span>
           {entry.kind === "message" ? entry.detail.excerpt : describe(entry)}
         </span>
-      </span>
+      </span>{" "}
+      <time dateTime={entry.at}>{timeLabel(entry.at, zone)}</time>
     </>
   );
   const file = fileSheet(resource.downloadPath);
@@ -264,16 +266,18 @@ export function Story({ base }: { base: string }) {
     <div className="story">
       {groupEntries(items, zone).map(({ day, rows }) => (
         <section key={day}>
-          <h2>
-            {day === today
-              ? "Oggi"
-              : day === addDays(today, -1)
-                ? "Ieri"
-                : sentence(fullDayLabel(day)) +
-                  (day.slice(0, 4) === today.slice(0, 4)
-                    ? ""
-                    : " " + day.slice(0, 4))}
-          </h2>
+          <header className="list-head">
+            <h2>
+              {day === today
+                ? "Oggi"
+                : day === addDays(today, -1)
+                  ? "Ieri"
+                  : sentence(fullDayLabel(day)) +
+                    (day.slice(0, 4) === today.slice(0, 4)
+                      ? ""
+                      : " " + day.slice(0, 4))}
+            </h2>
+          </header>
           <ul>
             {rows.map((entries) => (
               <li key={entries[0].id}>

@@ -5,10 +5,6 @@
 .panel.library:not([data-spine]) {
   flex-grow: 1.35;
 }
-.panel.library[data-spine] .spine {
-  background: var(--color);
-  color: var(--on);
-}
 .library-body {
   flex: 1;
   min-height: 0;

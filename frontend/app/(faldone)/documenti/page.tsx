@@ -8,6 +8,7 @@ import type { Note } from "../note/model";
 import { PhoneNav } from "../phone-nav";
 import { Areas, Rail } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
+import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
@@ -200,18 +201,14 @@ function Documents({
           <Areas {...{ profile, workspace, overview }} current="Documenti" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-            <section
-              className="panel library"
-              aria-label="Documenti"
-              data-color={color}
-              data-spine={spine || undefined}
+            <AreaPanel
+              label="Documenti"
+              object="documents"
+              className="library"
+              spine={spine}
+              reopen={() => keep(0)}
             >
-              {spine ? (
-                <button type="button" className="spine" onClick={() => keep(0)}>
-                  <span className="visually-hidden">Torna a </span>
-                  <span className="spine-title">Documenti</span>
-                </button>
-              ) : !modules.notes && !modules.storage ? (
+              {!modules.notes && !modules.storage ? (
                 <p className="project-wait">
                   Note e file non sono attivi in questo workspace.
                 </p>
@@ -239,7 +236,7 @@ function Documents({
                   problem={creation.problem}
                 />
               )}
-            </section>
+            </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}

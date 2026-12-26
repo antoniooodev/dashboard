@@ -488,9 +488,7 @@ try {
     assert.equal(await outsider.getByRole("button", { name }).count(), 0);
 
   // Dark theme and phones.
-  await page.getByRole("button", { name: "Profilo di" }).click();
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
-  await page.keyboard.press("Escape");
   await budgets.getByText(/impegnati su/).waitFor();
   await check(page, "expenses-dark");
   await page.setViewportSize({ width: 390, height: 844 });

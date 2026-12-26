@@ -9,6 +9,7 @@ import { Stale } from "../progetti/stale";
 import { Areas, Rail } from "../rail";
 import { ScreenLink } from "../screen-link";
 import { SignOut } from "../sign-out";
+import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
@@ -266,18 +267,14 @@ function ProfileScreen({
           <Areas {...rail} />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-            <section
-              className="panel library"
-              aria-label="Profilo"
-              data-color="none"
-              data-spine={spine || undefined}
+            <AreaPanel
+              label="Profilo"
+              object="profile"
+              className="library"
+              spine={spine}
+              reopen={() => keep(0)}
             >
-              {spine ? (
-                <button type="button" className="spine" onClick={() => keep(0)}>
-                  <span className="visually-hidden">Torna a </span>
-                  <span className="spine-title">Profilo</span>
-                </button>
-              ) : (
+              {
                 <div className="library-body">
                   <nav className="places" aria-label="Sezioni">
                     {available.map(([title, list]) => (
@@ -339,8 +336,8 @@ function ProfileScreen({
                     {section === "activity" && <AccountActivity />}
                   </div>
                 </div>
-              )}
-            </section>
+              }
+            </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}

@@ -8,6 +8,8 @@ import {
   sizeLabel,
   uploadMessages,
 } from "./documenti/files";
+import { AreaObject } from "./art";
+import { FileMark, IconButton } from "./form-parts";
 import { FreshSignIn, Problem, SheetStatus } from "./sheet";
 import { useAction, useResource, useWorkspace } from "./workspace";
 
@@ -111,7 +113,8 @@ export function AttachedFiles({
   return (
     <>
       {canUpload && (
-        <div className="actions">
+        <div className="drop">
+          <AreaObject name="documents" />
           <button
             type="button"
             className="button"
@@ -160,6 +163,7 @@ export function AttachedFiles({
             const mine = manages(file);
             return (
               <li key={file.id}>
+                <FileMark name={file.filename} />
                 {file.ready ? (
                   <button
                     type="button"
@@ -179,24 +183,22 @@ export function AttachedFiles({
                   </div>
                 )}
                 {mine && (
-                  <button
-                    type="button"
-                    className="button"
+                  <IconButton
+                    icon="remove"
+                    label={"Togli " + file.filename}
                     disabled={busy}
                     onClick={() =>
                       void run(() =>
                         request(`${path}/${file.id}`, { method: "DELETE" }),
                       )
                     }
-                  >
-                    Togli
-                    <span className="visually-hidden"> {file.filename}</span>
-                  </button>
+                  />
                 )}
                 {mine && file.ready && audience && (
                   <label className="check">
                     <input
                       type="checkbox"
+                      role="switch"
                       checked={shared ?? false}
                       disabled={busy}
                       onChange={({ target }) =>
@@ -222,6 +224,7 @@ export function AttachedFiles({
           <ul className="settings-list" aria-label="File nel cestino">
             {trashed.map((file) => (
               <li key={file.id}>
+                <FileMark name={file.filename} />
                 <div>
                   <strong>{file.filename}</strong>
                   <span>{sizeLabel(file.size_bytes)}</span>

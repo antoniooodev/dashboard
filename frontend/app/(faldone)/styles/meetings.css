@@ -116,27 +116,6 @@
   height: 100%;
   background: var(--ink);
 }
-.roster li {
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
-}
-.roster li > .person {
-  padding: 0;
-}
-.roster li > :is(strong, span) {
-  display: block;
-  overflow-wrap: anywhere;
-}
-.roster li > span {
-  color: var(--muted);
-  font-size: 14px;
-}
-.gathered .roster li:first-child {
-  border: 0;
-}
-.roster .actions {
-  padding-top: 8px;
-}
 .invite {
   display: flex;
   flex-direction: column;

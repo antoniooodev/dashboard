@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { isProjectColor, projectShape, type Shape } from "./shapes";
 
 /** Red marks the part of a picture that takes the color. One picture serves every color. */
@@ -81,6 +84,80 @@ export const ProjectSolid = ({
   large?: boolean;
   className?: string;
 }) => <Solid shape={projectShape(project)} color={project.color} {...rest} />;
+
+/** Solids with pictures from every side: twenty-four, in rows of six. */
+const turning = new Set<Shape>([
+  "portal",
+  "sphere",
+  "quarter",
+  "leaf",
+  "ring",
+  "stairs",
+  "cross",
+  "cone",
+]);
+const sides = 24;
+/**
+ * The solid of a project page. It turns with the pointer, and its pictures load
+ * only when a pointer arrives. Readers who avoid motion see it still.
+ */
+export function TurningSolid({
+  project,
+  stage,
+}: {
+  project: ProjectLook;
+  /** The area that follows the pointer, which is wider than the solid. */
+  stage: React.RefObject<HTMLElement | null>;
+}) {
+  const shape = projectShape(project);
+  const picture = `/art/turns/${shape}.webp`;
+  const [side, setSide] = useState<number | null>(null);
+  useEffect(() => {
+    const area = stage.current;
+    if (
+      !area ||
+      !turning.has(shape) ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    let ready = false;
+    let image: HTMLImageElement | undefined;
+    const move = ({ clientX, pointerType }: PointerEvent) => {
+      if (pointerType === "touch") return;
+      if (!image) {
+        image = new Image();
+        image.onload = () => (ready = true);
+        image.src = picture;
+      }
+      if (!ready) return;
+      const { right, width } = area.getBoundingClientRect();
+      // The solid stands on the right, so the turn starts from there.
+      const turn = Math.round(((right - clientX) / width) * sides * 0.75) - 3;
+      setSide(((turn % sides) + sides) % sides);
+    };
+    const leave = () => setSide(null);
+    area.addEventListener("pointermove", move);
+    area.addEventListener("pointerleave", leave);
+    return () => {
+      area.removeEventListener("pointermove", move);
+      area.removeEventListener("pointerleave", leave);
+      setSide(null);
+    };
+  }, [stage, shape, picture]);
+  if (side === null) return <ProjectSolid project={project} large />;
+  return (
+    <span
+      className="solid"
+      aria-hidden="true"
+      style={{
+        backgroundImage: `url(${picture})`,
+        backgroundSize: "600% 400%",
+        backgroundPosition: `${(side % 6) * 20}% ${(Math.floor(side / 6) * 100) / 3}%`,
+        filter: `url(#tint-${isProjectColor(project.color) ? project.color : "none"})`,
+      }}
+    />
+  );
+}
 
 export type Area =
   | "week"

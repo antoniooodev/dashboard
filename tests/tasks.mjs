@@ -89,23 +89,36 @@ try {
     .getByRole("button", { name: "Modello, passi, ripetizione" })
     .click();
   const form = sheet("Nuova attività");
+  /** Opens a detail that waits as a pill. */
+  const part = (name) =>
+    form
+      .getByRole("group", { name: "Aggiungi", exact: true })
+      .getByRole("button", { name })
+      .click();
   assert.equal(
     await form.getByLabel("Titolo").inputValue(),
     "Preparare la guida",
   );
   await form.getByLabel("Altra data").fill(addDays(today, 5));
-  await form.getByLabel("Descrizione").fill("Una guida breve per i clienti.");
+  await form
+    .getByRole("textbox", { name: "Descrizione" })
+    .fill("Una guida breve per i clienti.");
   await form.getByRole("button", { name: "Aggiungi un passo" }).click();
   await page.keyboard.type("Scrivere la bozza");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Rileggere");
-  await form.getByLabel("Inizio").fill(addDays(today, 6));
+  await part("Inizio");
+  await form.getByLabel("Inizio", { exact: true }).fill(addDays(today, 6));
   await form.getByText("L’inizio non può venire dopo la scadenza.").waitFor();
-  await form.getByLabel("Inizio").fill(today);
+  await form.getByLabel("Inizio", { exact: true }).fill(today);
+  await part("Tempo previsto");
   await form.getByLabel("Ore").fill("2");
   await form.getByLabel("Minuti").fill("30");
-  await form.getByLabel(/Etichette/).fill("guida, clienti");
-  await form.getByLabel("È un traguardo del progetto").check();
+  await part("Etichette");
+  await form.getByLabel(/^Etichette/).fill("guida, clienti");
+  await part("Traguardo");
+  await form.getByLabel(/^È un traguardo del progetto/).waitFor();
+  await part("Ripetizione");
   await form.getByLabel("Si ripete").selectOption({ label: "Ogni settimana" });
   await form.getByLabel("Quante volte in tutto").fill("3");
   await form.getByText("Creo 3 attività").waitFor();
@@ -134,7 +147,9 @@ try {
   );
   await guide.getByRole("button", { name: "Modifica", exact: true }).click();
   const edit = sheet("Modifica Preparare la guida");
-  await edit.getByLabel("Descrizione").fill("Una guida di due pagine.");
+  await edit
+    .getByRole("textbox", { name: "Descrizione" })
+    .fill("Una guida di due pagine.");
   await check(page, "task-edit");
   // A change made elsewhere never replaces the typed text.
   const { series_ordinal, series_size, shared, ...stored } = await details(id);
@@ -288,10 +303,13 @@ try {
   // Sharing needs a recent sign-in, and the form keeps what was typed.
   await page.goto(`${origin}/cerca?w=${workspace}&sheet=task-new:`);
   await form.getByLabel("Titolo").fill("Condividere la guida");
-  await form.getByRole("button", { name: /^Descrizione, passi/ }).click();
-  await form.getByLabel("Descrizione").fill("Con chi gestisce il progetto.");
+  await part("Descrizione");
+  await form
+    .getByRole("textbox", { name: "Descrizione" })
+    .fill("Con chi gestisce il progetto.");
   await form.getByRole("combobox", { name: "Progetto" }).selectOption(portal);
-  await form.getByLabel(/^Condividi con chi gestisce/).check();
+  await part("Condivisione");
+  assert.ok(await form.getByLabel(/^Condividi con chi gestisce/).isChecked());
   await owner.query(
     "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE user_id=$1",
     [ada.id],
@@ -304,7 +322,7 @@ try {
   await confirm.click();
   await confirm.waitFor({ state: "detached" });
   assert.equal(
-    await form.getByLabel("Descrizione").inputValue(),
+    await form.getByRole("textbox", { name: "Descrizione" }).inputValue(),
     "Con chi gestisce il progetto.",
   );
   await add.click();
@@ -321,7 +339,7 @@ try {
   await check(page, "task-more");
   await page.goto(`${origin}/cerca?w=${workspace}&sheet=task-new:`);
   await form.getByLabel("Parti da un modello").selectOption("Guida sintetica");
-  await form.getByLabel("Passo 2").waitFor();
+  await form.getByRole("textbox", { name: "Passo 2" }).waitFor();
   assert.equal(
     await form.getByLabel("Titolo").inputValue(),
     "Preparare la guida",
@@ -439,7 +457,8 @@ try {
     .selectOption("Collaudo sintetico");
   await until(
     async () =>
-      (await form.getByLabel("Passo 1").inputValue()) === "Provare da telefono",
+      (await form.getByRole("textbox", { name: "Passo 1" }).inputValue()) ===
+      "Provare da telefono",
     "A published template must fill the form.",
   );
   await source
@@ -494,9 +513,7 @@ try {
   await outside.getByText("non hai deleghe di amministrazione").waitFor();
 
   // Dark theme and phones.
-  await page.getByRole("button", { name: "Profilo di" }).click();
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
-  await page.keyboard.press("Escape");
   await panel("Ore");
   await guide.getByText(/tu\. Approvate/).waitFor();
   await check(page, "task-dark");
@@ -505,7 +522,7 @@ try {
   await guide.getByText("Una guida di due pagine.").waitFor();
   await check(page, "phone-task");
   await guide.getByRole("button", { name: "Modifica", exact: true }).click();
-  await edit.getByLabel("Descrizione").waitFor();
+  await edit.getByRole("textbox", { name: "Descrizione" }).waitFor();
   await check(page, "phone-task-edit");
 
   // The refused steps answer with an error status on purpose.

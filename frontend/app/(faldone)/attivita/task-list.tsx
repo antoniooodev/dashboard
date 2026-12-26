@@ -9,6 +9,7 @@ import {
   type Task,
   type TaskStatus,
 } from "../../model";
+import { AreaObject, ProjectSolid } from "../art";
 import { Problem } from "../sheet";
 import {
   addDays,
@@ -138,12 +139,17 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
           ))}
         </div>
       )}
-      {!shown.length && <p>{empty}</p>}
+      {!shown.length && (
+        <div className="empty">
+          <AreaObject name="tasks" />
+          <p>{empty}</p>
+        </div>
+      )}
       {groups.map(
         ([name, items, total]) =>
           items.length > 0 && (
             <section key={name} aria-label={name}>
-              <header className="work-group">
+              <header className="list-head">
                 <h2>
                   {name} <span>{total}</span>
                 </h2>
@@ -192,25 +198,28 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
                         onClick={() => open(sheet)}
                       >
                         <strong>{task.title}</strong>
-                        <span>
+                        <span className="with-solid">
+                          {project && <ProjectSolid project={project} />}
                           {project?.name ?? "Progetto non disponibile"}
                           {task.milestone && ", traguardo"}
                         </span>
                       </button>
-                      <span className="work-facts">
-                        <time
-                          dateTime={task.due}
-                          title={fullDayLabel(task.due)}
-                        >
-                          {dayMonthLabel(task.due)}
-                        </time>
-                        <span data-priority={task.priority}>
-                          <span className="visually-hidden">Priorità </span>
-                          {task.priority}
-                        </span>
+                      <span
+                        className="work-priority"
+                        data-priority={task.priority}
+                      >
+                        <span className="visually-hidden">Priorità </span>
+                        {task.priority}
                       </span>
+                      <time
+                        dateTime={task.due}
+                        title={fullDayLabel(task.due)}
+                        data-late={isLate(task, today) || undefined}
+                      >
+                        {task.due === today ? "Oggi" : dayMonthLabel(task.due)}
+                      </time>
                       <select
-                        className="input"
+                        className="filter"
                         aria-label={"Stato di " + task.title}
                         value={task.status}
                         disabled={busy}
@@ -237,7 +246,7 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
               {total > items.length && (
                 <button
                   type="button"
-                  className="link"
+                  className="button"
                   onClick={() => setAllClosed(true)}
                 >
                   Mostra tutte le {total} chiuse
@@ -247,7 +256,11 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
           ),
       )}
       {chosen.length > 0 && (
-        <div className="work-choice" role="group" aria-label="Attività scelte">
+        <div
+          className="work-choice night"
+          role="group"
+          aria-label="Attività scelte"
+        >
           <p role="status">
             {chosen.length === 1 ? "Una scelta" : `${chosen.length} scelte`}
           </p>
@@ -256,7 +269,7 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
               Sposta le attività scelte in
             </span>
             <select
-              className="input"
+              className="filter"
               value=""
               disabled={busy}
               onChange={({ target }) =>

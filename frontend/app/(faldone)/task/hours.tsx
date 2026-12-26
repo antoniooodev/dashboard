@@ -63,18 +63,29 @@ export function TaskHours({
   return (
     <>
       {total > 0 && (
-        <p>
-          {/* Later pages may hold more hours. */}
-          <strong>
-            {durationLabel(total)}
-            {pager && " o più"}
-          </strong>
-          {estimate
-            ? ` su una stima di ${durationLabel(estimate)}`
-            : " in tutto"}
-          {items.some(({ status }) => status === "rejected") &&
-            ", senza le ore respinte"}
-        </p>
+        <div className="total">
+          <p>
+            {/* Later pages may hold more hours. */}
+            <strong>
+              {durationLabel(total)}
+              {pager && " o più"}
+            </strong>{" "}
+            <span>
+              {estimate
+                ? `su una stima di ${durationLabel(estimate)}`
+                : "in tutto"}
+              {items.some(({ status }) => status === "rejected") &&
+                ", senza le ore respinte"}
+            </span>
+          </p>
+          {estimate && (
+            <span className="bar" aria-hidden="true">
+              <span
+                style={{ width: Math.min(100, (total / estimate) * 100) + "%" }}
+              />
+            </span>
+          )}
+        </div>
       )}
       {data.can_log && (
         <LogForm base={base} today={data.today} approval={data.can_submit} />
@@ -163,6 +174,7 @@ function LogForm({
   }
   return (
     <form
+      className="part"
       onSubmit={(event) => {
         event.preventDefault();
         if (valid) void save();
@@ -201,7 +213,7 @@ function LogForm({
       <div role="status">{done && <p>{done}</p>}</div>
       <Problem>{problem}</Problem>
       <div className="actions">
-        <button className="button" disabled={busy || !valid}>
+        <button className="button primary" disabled={busy || !valid}>
           Registra
         </button>
       </div>

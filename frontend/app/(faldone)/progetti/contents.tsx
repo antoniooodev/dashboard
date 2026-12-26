@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { calendarDateLabel } from "../../model";
+import { AreaObject } from "../art";
+import { FileMark } from "../form-parts";
 import { fileSheet } from "../documenti/files";
 import { formatAmount, groupLabels, type ExpenseState } from "../spese/model";
 import { expenseScreen, ScreenLink } from "../screen-link";
@@ -27,12 +29,24 @@ function Group({ name, items }: { name: string; items: Item[] }) {
   const [all, setAll] = useState(false);
   if (!items.length) return null;
   const kind = name === "Note" ? "note:" : "event:";
+  const mark = (item: Item) =>
+    name === "File" ? (
+      <FileMark name={item.title} />
+    ) : item.day ? (
+      <span className="day-mark" aria-hidden="true">
+        {Number(item.day.slice(8))}
+      </span>
+    ) : (
+      <AreaObject name="documents" />
+    );
   return (
     <section>
-      <h2>
-        {name}{" "}
-        <span>{items.length === pageLimit ? "20 o più" : items.length}</span>
-      </h2>
+      <header className="list-head">
+        <h2>
+          {name}{" "}
+          <span>{items.length === pageLimit ? "20 o più" : items.length}</span>
+        </h2>
+      </header>
       <ul>
         {items.slice(0, all ? undefined : shown).map((item) => {
           const sheet = item.downloadPath
@@ -42,6 +56,7 @@ function Group({ name, items }: { name: string; items: Item[] }) {
             <li key={item.id}>
               {!sheet ? (
                 <a href={item.downloadPath} download={item.title}>
+                  {mark(item)}
                   <strong>{item.title}</strong>
                   <span>Scarica</span>
                 </a>
@@ -51,6 +66,7 @@ function Group({ name, items }: { name: string; items: Item[] }) {
                   data-opens={sheet}
                   onClick={() => open(sheet)}
                 >
+                  {mark(item)}
                   <strong>{item.title}</strong>
                   {item.day && (
                     <span>
@@ -67,7 +83,7 @@ function Group({ name, items }: { name: string; items: Item[] }) {
         })}
       </ul>
       {items.length > shown && !all && (
-        <button type="button" className="link" onClick={() => setAll(true)}>
+        <button type="button" className="button" onClick={() => setAll(true)}>
           Mostra gli altri {items.length - shown}
         </button>
       )}
@@ -117,7 +133,9 @@ export function Contents({
       <Group name="File" items={files} />
       {totals.length > 0 && (
         <section>
-          <h2>Le tue spese</h2>
+          <header className="list-head">
+            <h2>Le tue spese</h2>
+          </header>
           <ul>
             {totals.map(({ currency, amount, status }) => (
               <li key={currency + status}>

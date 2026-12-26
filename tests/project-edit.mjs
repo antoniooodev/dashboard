@@ -51,7 +51,10 @@ try {
   const form = region("Nuovo progetto");
   await form.getByLabel("Nome", { exact: true }).fill("Faro nuovo");
   await form.getByLabel("Parti da un modello").selectOption("Lancio");
-  await form.getByLabel("A che cosa serve").getByText("Preparare").waitFor();
+  await form
+    .getByRole("textbox", { name: "A che cosa serve" })
+    .getByText("Preparare")
+    .waitFor();
   assert.equal(
     await form.getByLabel("Nome", { exact: true }).inputValue(),
     "Faro nuovo",
@@ -77,10 +80,10 @@ try {
   const save = edit.getByRole("button", { name: "Salva le modifiche" });
   const { projects } = await lead.call("GET", base + "/overview");
   const used = projects.find(({ id: other }) => other !== id).code;
-  await edit.getByLabel("Codice").fill(used);
+  await edit.getByRole("textbox", { name: "Codice" }).fill(used);
   await save.click();
   await edit.getByRole("alert").getByText("già di un altro").waitFor();
-  await edit.getByLabel("Codice").fill("faro-1");
+  await edit.getByRole("textbox", { name: "Codice" }).fill("faro-1");
   await edit.getByLabel("Dal").fill(today);
   await edit.getByLabel("Al", { exact: true }).fill(addDays(today, 60));
   await save.click();
@@ -102,7 +105,9 @@ try {
   await check(page, "project-templates");
   await edit.getByRole("button", { name: "Elimina modello" }).click();
   await edit.getByText("Modello eliminato.").waitFor();
-  await edit.getByLabel("A che cosa serve").fill("Testo mio");
+  await edit
+    .getByRole("textbox", { name: "A che cosa serve" })
+    .fill("Testo mio");
   const details = await lead.call("GET", path + "/details");
   await lead.call("PUT", path + "/details", {
     ...details,
@@ -112,14 +117,14 @@ try {
   await save.click();
   await edit.getByRole("alert").waitFor();
   assert.equal(
-    await edit.getByLabel("A che cosa serve").inputValue(),
+    await edit.getByRole("textbox", { name: "A che cosa serve" }).inputValue(),
     "Testo mio",
   );
   await edit
     .getByRole("button", { name: "Carica la versione aggiornata" })
     .click();
   assert.equal(
-    await edit.getByLabel("A che cosa serve").inputValue(),
+    await edit.getByRole("textbox", { name: "A che cosa serve" }).inputValue(),
     "Testo di un’altra scheda",
   );
   await page.keyboard.press("Escape");
@@ -289,16 +294,14 @@ try {
   await page.goto(
     `${origin}/progetti?w=${workspace}&project=${id}&sheet=project-plan:`,
   );
-  await page.getByRole("button", { name: "Profilo di" }).click();
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
-  await page.keyboard.press("Escape");
   await plan.getByText("In tutto 7 ore").waitFor();
   await check(page, "project-plan-dark");
   await page.setViewportSize({ width: 390, height: 844 });
   await check(page, "phone-project-plan");
   for (const [sheet, name, wait] of [
     ["people", "Persone del progetto", "Responsabile"],
-    ["edit", "Dettagli del progetto", "Colore"],
+    ["edit", "Dettagli del progetto", "Forma e colore"],
   ]) {
     await page.goto(
       `${origin}/progetti?w=${workspace}&project=${id}&sheet=project-${sheet}:`,

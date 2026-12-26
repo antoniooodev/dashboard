@@ -6,6 +6,7 @@ import { localEventDay, type Profile } from "../../model";
 import { Stale } from "../progetti/stale";
 import { ScreenLink } from "../screen-link";
 import { FreshSignIn } from "../sheet";
+import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import {
   maximumSheets,
@@ -264,18 +265,15 @@ function Console({
           </ScreenLink>
         </header>
         <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-          <section
-            className="panel library"
-            aria-label="Piattaforma"
-            data-color="none"
-            data-spine={spine || undefined}
+          <AreaPanel
+            label="Piattaforma"
+            title={group?.[0]}
+            object="platform"
+            className="library"
+            spine={spine}
+            reopen={() => keep(0)}
           >
-            {spine ? (
-              <button type="button" className="spine" onClick={() => keep(0)}>
-                <span className="visually-hidden">Torna a </span>
-                <span className="spine-title">{group?.[0]}</span>
-              </button>
-            ) : (
+            {
               <div className="console-body" data-alone={!Section || undefined}>
                 <div
                   className="library-main"
@@ -327,8 +325,8 @@ function Console({
                   />
                 )}
               </div>
-            )}
-          </section>
+            }
+          </AreaPanel>
           <SheetStack {...{ sheets, context, open, keep, content }} />
         </main>
       </div>

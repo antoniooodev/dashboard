@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { localEventDay, request, type TaskStatus } from "../../model";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
+import { Face } from "../person";
 import { fullDayLabel, timeLabel } from "../week";
 import { useAction, useResource, useWorkspace } from "../workspace";
 import { Guests } from "./guests";
@@ -128,20 +129,20 @@ export function PeopleSheet({ id }: { id: string }) {
           {data.changes.length > 0 && (
             <section>
               <h3>Ultime modifiche</h3>
-              <ul className="remarks">
+              <ul className="trail">
                 {data.changes.slice(0, 5).map((change) => (
                   <li key={change.revision}>
-                    <p>
+                    <strong>
                       {happened(
                         change,
                         nameOf(change.actor_id),
                         nameOf(change.member_id),
                       )}
-                    </p>
-                    <p className="quiet">
+                    </strong>
+                    <span>
                       {fullDayLabel(localEventDay(change.occurred_at, zone))},{" "}
                       {timeLabel(change.occurred_at, zone)}
-                    </p>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -166,7 +167,7 @@ function MemberRow({
   busy: boolean;
   save: Save;
 }) {
-  const { zone } = useWorkspace();
+  const { id: workspace, zone } = useWorkspace();
   const [asking, setAsking] = useState<"manager" | "remove" | null>(null);
   const { id, name, role, active, expires_at: until } = person;
   const manager = role === "delegate";
@@ -179,6 +180,7 @@ function MemberRow({
   }
   return (
     <li>
+      <Face person={person} workspace={workspace} />
       <div>
         <strong>{name}</strong>
         <span className="quiet">
@@ -198,7 +200,7 @@ function MemberRow({
           {lead && active && (
             <button
               type="button"
-              className="link"
+              className="button"
               onClick={() => setAsking("manager")}
             >
               {manager ? "Rinnova" : "Nomina manager"}
@@ -208,7 +210,7 @@ function MemberRow({
           {manager && (
             <button
               type="button"
-              className="link"
+              className="button"
               disabled={busy}
               onClick={() =>
                 void change(
@@ -223,7 +225,7 @@ function MemberRow({
           )}
           <button
             type="button"
-            className="link"
+            className="button"
             onClick={() => setAsking("remove")}
           >
             Togli dal progetto
@@ -232,7 +234,11 @@ function MemberRow({
         </div>
       )}
       {asking === "manager" && (
-        <div role="group" aria-label={"Durata dell’incarico di " + name}>
+        <div
+          className="confirm"
+          role="group"
+          aria-label={"Durata dell’incarico di " + name}
+        >
           <p>Per quanto tempo?</p>
           <div className="choices">
             {durations.map(([days, label]) => (
@@ -257,7 +263,7 @@ function MemberRow({
             ))}
             <button
               type="button"
-              className="link"
+              className="button"
               onClick={() => setAsking(null)}
             >
               Annulla
@@ -266,7 +272,7 @@ function MemberRow({
         </div>
       )}
       {asking === "remove" && (
-        <div role="group" aria-label={`Togliere ${name}?`}>
+        <div className="confirm" role="group" aria-label={`Togliere ${name}?`}>
           <p>
             Non vedrà più ciò che è riservato al progetto. Le attività condivise
             che segue tornano da affidare.
@@ -287,7 +293,7 @@ function MemberRow({
             </button>
             <button
               type="button"
-              className="button quiet-button"
+              className="button"
               onClick={() => setAsking(null)}
             >
               Annulla
@@ -318,7 +324,7 @@ function AddMember({
     );
   return (
     <form
-      className="with-button"
+      className="part with-button"
       onSubmit={(event) => {
         event.preventDefault();
         if (person)
@@ -387,7 +393,7 @@ function Assignments({
         ))}
       </ul>
       {followed.length > 0 && (
-        <button type="button" className="link" onClick={() => setAll(!all)}>
+        <button type="button" className="button" onClick={() => setAll(!all)}>
           {all
             ? "Nascondi quelle già affidate"
             : `Mostra quelle già affidate (${followed.length})`}

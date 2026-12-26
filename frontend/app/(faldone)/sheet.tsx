@@ -32,6 +32,7 @@ export function Sheet({
   object,
   wide = false,
   field,
+  foot,
   children,
 }: {
   title: string;
@@ -44,12 +45,19 @@ export function Sheet({
   wide?: boolean;
   /** Edits the title in place. The heading stays for assistive technology. */
   field?: React.ReactNode;
+  /** Buttons that stay in view below the text, whatever its length. */
+  foot?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const section = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const { spine, leaving, reopen, close } = useSheetFrame();
   useEffect(() => {
-    if (!spine) heading.current?.focus({ preventScroll: true });
+    if (spine) return;
+    // Something new starts from its title. Everything else is read first.
+    const first =
+      section.current?.querySelector<HTMLElement>("[data-first-field]");
+    (first ?? heading.current)?.focus({ preventScroll: true });
   }, [spine]);
   const picture = project ? (
     <ProjectSolid project={project} large={!spine} />
@@ -58,6 +66,7 @@ export function Sheet({
   );
   return (
     <section
+      ref={section}
       className={"panel sheet" + (wide ? " wide" : "")}
       aria-label={title}
       data-color={project?.color ?? "none"}
@@ -76,29 +85,32 @@ export function Sheet({
           <span className="spine-title">{title}</span>
         </button>
       ) : (
-        <div className="sheet-scroll">
-          <header className="sheet-head">
-            <div>{kind}</div>
-            <button
-              type="button"
-              className="sheet-close"
-              onClick={close}
-              aria-label={"Chiudi " + title}
-            >
-              <Icon name="close" />
-            </button>
-            <h2
-              ref={heading}
-              tabIndex={-1}
-              className={field ? "visually-hidden" : undefined}
-            >
-              {title}
-            </h2>
-            {field}
-            {picture}
-          </header>
-          <div className="sheet-body">{children}</div>
-        </div>
+        <>
+          <div className="sheet-scroll">
+            <header className="sheet-head">
+              <div>{kind}</div>
+              <button
+                type="button"
+                className="sheet-close"
+                onClick={close}
+                aria-label={"Chiudi " + title}
+              >
+                <Icon name="close" />
+              </button>
+              <h2
+                ref={heading}
+                tabIndex={-1}
+                className={field ? "visually-hidden" : undefined}
+              >
+                {title}
+              </h2>
+              {field}
+              {picture}
+            </header>
+            <div className="sheet-body">{children}</div>
+          </div>
+          {foot && <div className="actions sheet-foot">{foot}</div>}
+        </>
       )}
     </section>
   );

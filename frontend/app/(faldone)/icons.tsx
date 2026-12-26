@@ -4,6 +4,7 @@ const shapes = {
   forward: "M8 5l5 5-5 5",
   plus: "M10 4v12M4 10h12",
   minus: "M4 10h12",
+  filter: "M3.5 6h13M6 10h8M8.5 14h3",
   close: "M5 5l10 10M15 5L5 15",
   check: "M4.5 10.5l3.5 3.5 7.5-8",
   search: "M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM13 13l4 4",

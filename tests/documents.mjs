@@ -670,9 +670,7 @@ try {
 
   // Dark theme and phones.
   await page.goto(address());
-  await page.getByRole("button", { name: "Profilo di" }).click();
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
-  await page.keyboard.press("Escape");
   await row(/^TXT requisiti\.txt/).waitFor();
   await check(page, "documents-dark");
   await row(/Verbale/).click();

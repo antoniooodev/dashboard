@@ -7,6 +7,7 @@ import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { Areas, Rail } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
+import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { CreateSheet } from "../sheets/create-sheet";
@@ -166,23 +167,20 @@ function Projects({
           <Areas {...{ profile, workspace, overview }} current="Progetti" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-            <section
-              className="panel project"
-              aria-label={project?.name ?? "Progetti"}
-              data-color={project?.color ?? "none"}
-              data-spine={spine || undefined}
+            <AreaPanel
+              label={project?.name ?? "Progetti"}
+              project={project}
+              object="projects"
+              className="project"
+              spine={spine}
+              reopen={() => keep(0)}
             >
-              {spine ? (
-                <button type="button" className="spine" onClick={() => keep(0)}>
-                  <span className="visually-hidden">Torna a </span>
-                  <span className="spine-title">
-                    {project?.name ?? "Progetti"}
-                  </span>
-                </button>
-              ) : !overview.modules.projects ? (
-                <p className="project-wait">
-                  I progetti non sono attivi in questo workspace.
-                </p>
+              {!overview.modules.projects ? (
+                <ScreenHead
+                  object="projects"
+                  title="Progetti"
+                  summary="I progetti non sono attivi in questo workspace."
+                />
               ) : chosen && !project && chosen === awaited ? (
                 <div className="project-wait">
                   {stale ? (
@@ -217,7 +215,7 @@ function Projects({
               ) : (
                 <ProjectList stale={stale} />
               )}
-            </section>
+            </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}

@@ -8,6 +8,7 @@ import { PhoneNav } from "../phone-nav";
 import { Stale } from "../progetti/stale";
 import { Areas, Rail } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
+import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
@@ -216,18 +217,14 @@ function Administration({
           />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-            <section
-              className="panel library"
-              aria-label="Amministrazione"
-              data-color="none"
-              data-spine={spine || undefined}
+            <AreaPanel
+              label="Amministrazione"
+              object="administration"
+              className="library"
+              spine={spine}
+              reopen={() => keep(0)}
             >
-              {spine ? (
-                <button type="button" className="spine" onClick={() => keep(0)}>
-                  <span className="visually-hidden">Torna a </span>
-                  <span className="spine-title">Amministrazione</span>
-                </button>
-              ) : !section ? (
+              {!section ? (
                 <p className="project-wait">
                   In questo workspace non hai deleghe di amministrazione.
                 </p>
@@ -299,7 +296,7 @@ function Administration({
                   </div>
                 </div>
               )}
-            </section>
+            </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}

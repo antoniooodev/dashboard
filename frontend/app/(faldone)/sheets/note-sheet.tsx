@@ -80,7 +80,7 @@ function TitleField({
   return (
     <textarea
       ref={field}
-      className="title-field"
+      className="title-input"
       aria-label="Titolo della nota"
       rows={1}
       maxLength={noteTitleLimit}

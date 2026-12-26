@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { request } from "../../model";
 import { expenseScreen, meetingScreen, ScreenLink } from "../screen-link";
+import { TitleField } from "../form-parts";
 import { Problem, Sheet } from "../sheet";
 import { fullDayLabel, instant } from "../week";
 import { useAction, useReceipt, useWorkspace } from "../workspace";
@@ -30,6 +31,7 @@ export function CreateSheet({
   ];
   const [choice, setChoice] = useState<"task" | "event">();
   const kind = choice ?? kinds[0]?.[0];
+  const form = useId();
   const [title, setTitle] = useState("");
   const [detailed, setDetailed] = useState(false);
   const [start, setStart] = useState("09:00");
@@ -87,18 +89,45 @@ export function CreateSheet({
     );
   const place = project?.name ?? "Senza progetto";
   return (
-    <Sheet title="Nuova voce" kind={place} project={project} object="week">
+    <Sheet
+      title="Nuova voce"
+      kind={place + ", " + fullDayLabel(day)}
+      project={project}
+      object="week"
+      field={
+        kind && (
+          <TitleField
+            form={form}
+            placeholder="Che cosa aggiungi?"
+            value={title}
+            change={setTitle}
+          />
+        )
+      }
+      foot={
+        kind && (
+          <button
+            form={form}
+            className="button primary"
+            disabled={busy || !title.trim()}
+          >
+            Aggiungi
+          </button>
+        )
+      }
+    >
       {!kind ? (
         <p>Qui non puoi aggiungere voci con i tuoi permessi.</p>
       ) : (
         <form
+          id={form}
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
           {kinds.length > 1 && (
-            <div className="choices" role="group" aria-label="Tipo">
+            <div className="choices track" role="group" aria-label="Tipo">
               {kinds.map(([value, label]) => (
                 <button
                   key={value}
@@ -111,18 +140,8 @@ export function CreateSheet({
               ))}
             </div>
           )}
-          <label className="field">
-            Titolo
-            <input
-              className="input"
-              value={title}
-              maxLength={160}
-              required
-              onChange={(event) => setTitle(event.target.value)}
-            />
-          </label>
           {kind === "event" && (
-            <div className="actions">
+            <div className="when-fields">
               <label className="field">
                 Dalle
                 <input
@@ -146,8 +165,6 @@ export function CreateSheet({
             </div>
           )}
           <p className="quiet">
-            Progetto e giorno vengono dalla casella che hai scelto: {place},{" "}
-            {fullDayLabel(day)}.{" "}
             {kind === "task"
               ? "L’attività è assegnata a te."
               : project
@@ -155,11 +172,6 @@ export function CreateSheet({
                 : "Solo tu vedi questo evento."}
           </p>
           <Problem>{invalid || problem}</Problem>
-          <div className="actions">
-            <button className="button primary" disabled={busy || !title.trim()}>
-              Aggiungi
-            </button>
-          </div>
           {kind === "task" && (
             <p>
               <button

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import "@fontsource-variable/archivo/standard.css";
 import "./faldone.css";
+import "./styles/parts.css";
 import "./styles/week.css";
 import "./styles/tasks.css";
 import "./styles/projects.css";

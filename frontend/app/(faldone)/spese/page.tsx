@@ -9,6 +9,7 @@ import { PhoneNav } from "../phone-nav";
 import { Stale } from "../progetti/stale";
 import { Areas, Rail } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
+import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { NewExpenseSheet } from "../sheets/expense-sheet";
@@ -200,17 +201,14 @@ function Expenses({
           <Areas {...{ profile, workspace, overview }} current="Spese" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-            <section
-              className="panel ledger"
-              aria-label="Spese"
-              data-spine={spine || undefined}
+            <AreaPanel
+              label="Spese"
+              object="expenses"
+              className="ledger"
+              spine={spine}
+              reopen={() => keep(0)}
             >
-              {spine ? (
-                <button type="button" className="spine" onClick={() => keep(0)}>
-                  <span className="visually-hidden">Torna a </span>
-                  <span className="spine-title">Spese</span>
-                </button>
-              ) : !finance ? (
+              {!finance ? (
                 <p className="project-wait">
                   Le spese non sono attive in questo workspace.
                 </p>
@@ -222,7 +220,7 @@ function Expenses({
                   stale={stale}
                 />
               )}
-            </section>
+            </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}

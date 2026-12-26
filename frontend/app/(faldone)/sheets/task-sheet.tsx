@@ -9,6 +9,7 @@ import {
   type TaskDetails,
   type TaskStatus,
 } from "../../model";
+import { Icon } from "../icons";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { fullDayLabel, isDay, sentence } from "../week";
 import { durationLabel } from "../task/duration";
@@ -21,7 +22,8 @@ type Editable = Pick<
 > & {
   status?: TaskStatus;
 };
-const mainStatuses: TaskStatus[] = ["todo", "in_progress", "in_review", "done"];
+/** Finishing has its own button, at the end of the sheet. */
+const mainStatuses: TaskStatus[] = ["todo", "in_progress", "in_review"];
 
 export function TaskSheet({
   id,
@@ -126,6 +128,9 @@ export function TaskSheet({
     current?.status && !mainStatuses.includes(current.status)
       ? [current.status, ...mainStatuses]
       : mainStatuses;
+  const allowed = (status: TaskStatus) =>
+    Boolean(current?.status) &&
+    taskTransitionAllowed(overview.taskWorkflow, current!.status!, status);
   return (
     <Sheet
       title={current?.title ?? own?.title ?? "Attività"}
@@ -135,6 +140,41 @@ export function TaskSheet({
       }
       project={project}
       object="tasks"
+      foot={
+        own &&
+        current?.status && (
+          <>
+            <button
+              type="button"
+              className="button"
+              data-opens={"task-edit:" + id}
+              onClick={() => open("task-edit:" + id)}
+            >
+              Modifica
+            </button>
+            {current.status === "done" ? (
+              <button
+                type="button"
+                className="button"
+                disabled={busy || !allowed("todo")}
+                onClick={() => void save({ status: "todo" })}
+              >
+                Riapri
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="button primary"
+                disabled={busy || !allowed("done")}
+                onClick={() => void save({ status: "done" })}
+              >
+                <Icon name="check" size={18} />
+                Segna come fatta
+              </button>
+            )}
+          </>
+        )
+      }
     >
       {!current ? (
         <SheetStatus error={error} retry={retry} />
@@ -149,19 +189,13 @@ export function TaskSheet({
                     type="button"
                     aria-pressed={current.status === status}
                     disabled={
-                      busy ||
-                      (current.status !== status &&
-                        !taskTransitionAllowed(
-                          overview.taskWorkflow,
-                          current.status!,
-                          status,
-                        ))
+                      busy || (current.status !== status && !allowed(status))
                     }
                     onClick={() => {
                       if (current.status !== status) void save({ status });
                     }}
                   >
-                    {status === "done" ? "Fatta" : statusLabels[status]}
+                    {statusLabels[status]}
                   </button>
                 ))}
               </div>
@@ -255,18 +289,6 @@ export function TaskSheet({
                   </li>
                 ))}
               </ul>
-            )}
-            {own && (
-              <div className="actions">
-                <button
-                  type="button"
-                  className="button"
-                  data-opens={"task-edit:" + id}
-                  onClick={() => open("task-edit:" + id)}
-                >
-                  Modifica
-                </button>
-              </div>
             )}
           </div>
           <TaskPanels

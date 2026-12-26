@@ -27,58 +27,6 @@
 .access[data-state="revoked"] {
   color: var(--muted);
 }
-.settings-list {
-  border-top: 2px solid var(--ink);
-}
-.settings-list li {
-  /* Keeps hidden words inside, or they widen the page. */
-  position: relative;
-  padding: 12px 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px 20px;
-  border-bottom: 1px solid var(--line);
-}
-.settings-list li > :is(.confirm, .problem, [role="alert"], ul) {
-  grid-column: 1 / -1;
-}
-.settings-list :is(div, .settings-open) > :is(strong, span) {
-  display: block;
-  overflow-wrap: anywhere;
-}
-.settings-list strong {
-  font-size: 17px;
-}
-.settings-list :is(div, .settings-open) > span {
-  color: var(--muted);
-}
-.settings-open {
-  min-height: 44px;
-  padding: 0;
-  text-align: left;
-}
-.settings-open:hover strong {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.settings-list .settings-list {
-  margin-left: 28px;
-  border-top: 1px solid var(--line);
-}
-.settings-list .settings-list li:last-child {
-  border-bottom: 0;
-}
-.confirm {
-  padding: 14px 16px;
-  display: grid;
-  gap: 12px;
-  background: var(--ground);
-}
-.confirm .button:not(.quiet-button) {
-  background: var(--ink);
-  color: var(--paper);
-}
 .invite-form,
 .zone-form {
   max-width: 620px;

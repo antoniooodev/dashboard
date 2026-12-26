@@ -5,6 +5,8 @@ import {
   type TaskDetails,
   type TaskStatus,
 } from "../../model";
+import { AreaObject } from "../art";
+import { IconButton } from "../form-parts";
 import { usePages } from "../pages";
 import { Problem } from "../sheet";
 import { useTypedQuery } from "../typed-query";
@@ -150,6 +152,7 @@ export function TaskConnections({
             const sheet = "task:" + related.task_id;
             return (
               <li key={related.id}>
+                <AreaObject name="tasks" />
                 <button
                   type="button"
                   className="settings-open"
@@ -186,6 +189,15 @@ export function TaskConnections({
             const sheet = linkSheet(link);
             return (
               <li key={link.id}>
+                <AreaObject
+                  name={
+                    link.meeting_id
+                      ? "meetings"
+                      : link.kind === "event"
+                        ? "calendar"
+                        : "documents"
+                  }
+                />
                 <button
                   type="button"
                   className="settings-open"
@@ -230,10 +242,12 @@ function Detach({
   detach: () => void;
 }) {
   return (
-    <button type="button" className="button" disabled={busy} onClick={detach}>
-      Scollega
-      <span className="visually-hidden"> {title}</span>
-    </button>
+    <IconButton
+      icon="close"
+      label={"Scollega " + title}
+      disabled={busy}
+      onClick={detach}
+    />
   );
 }
 
@@ -259,7 +273,7 @@ function Connector({
   ];
   const [kind, setKind] = useState(kinds[0]);
   return (
-    <div className="confirm" role="group" aria-label="Collega all’attività">
+    <div className="part" role="group" aria-label="Collega all’attività">
       <label className="field">
         Che cosa
         <select

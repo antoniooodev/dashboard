@@ -18,6 +18,7 @@
   --line: #e0e1de;
   --edge-line: #85888e;
   --wash: rgb(23 24 27 / 6%);
+  --part: var(--paper);
   --shadow:
     0 1px 1px rgb(23 24 27 / 4%), 5px 14px 36px -16px rgb(23 24 27 / 18%);
   --lift: 0 1px 2px rgb(23 24 27 / 10%), 3px 8px 18px -8px rgb(23 24 27 / 22%);
@@ -37,6 +38,7 @@
   --line: #2f3136;
   --edge-line: #7d8087;
   --wash: rgb(255 255 255 / 8%);
+  --part: #33363c;
   --shadow:
     0 1px 0 rgb(255 255 255 / 4%) inset, 6px 18px 40px -16px rgb(0 0 0 / 70%);
   --lift:
@@ -528,6 +530,7 @@ input[type="checkbox"][role="switch"]:checked::after {
   position: absolute;
 }
 .solid {
+  background-repeat: no-repeat;
   width: 56px;
   aspect-ratio: 1;
   flex: none;
@@ -817,6 +820,9 @@ input[type="checkbox"][role="switch"]:checked::after {
 }
 /* The next appointment stands above every screen until somebody hides it. */
 .reminder {
+  /* The panels leave room for their objects, which reaches up to here. */
+  position: relative;
+  z-index: 2;
   grid-area: notice;
   margin: 0 20px 14px 0;
   padding: 8px 20px 8px 8px;
@@ -1058,7 +1064,7 @@ input[type="checkbox"][role="switch"]:checked::after {
   width: 132px;
   pointer-events: none;
 }
-.sheet-head:has(> :is(.solid, .object)) > :is(h2, form, label, .title-field) {
+.sheet-head:has(> :is(.solid, .object)) > :is(h2, form, label, .title-input) {
   margin-right: 112px;
 }
 .sheet-close {
@@ -1092,6 +1098,14 @@ input[type="checkbox"][role="switch"]:checked::after {
   flex-direction: column;
   gap: 20px;
 }
+.sheet-foot {
+  padding: 12px 24px 18px;
+  flex: none;
+  justify-content: flex-end;
+}
+.sheet-foot > .apart {
+  margin-right: auto;
+}
 .sheet-body h3 {
   font-size: 15px;
 }
@@ -1106,19 +1120,11 @@ input[type="checkbox"][role="switch"]:checked::after {
   min-height: 46px;
   padding: 6px 0;
 }
-.steps input:checked + span {
+.steps input:checked + span:not(.face) {
   color: var(--muted);
 }
 .linked-title {
   margin-bottom: 6px;
-}
-.remarks li {
-  padding: 12px 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.remarks li + li {
-  border-top: 1px solid var(--line);
 }
 .linked > li > * {
   width: 100%;
@@ -1433,6 +1439,14 @@ input[type="checkbox"][role="switch"]:checked::after {
   .phone-only {
     display: revert;
   }
+  /* The words stay for assistive technology, the icon stays for everyone. */
+  .phone-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   .shell {
     display: flex;
     flex-direction: column;
@@ -1577,6 +1591,12 @@ input[type="checkbox"][role="switch"]:checked::after {
   }
   .sheet-body > * {
     flex-basis: 100%;
+  }
+  .sheet-foot {
+    padding: 10px 20px calc(14px + env(safe-area-inset-bottom));
+  }
+  .sheet-foot > .button {
+    flex: 1 1 auto;
   }
   .phone-nav {
     position: absolute;
