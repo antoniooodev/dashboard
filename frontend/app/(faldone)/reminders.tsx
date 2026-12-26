@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { CalendarEvent, Overview, Profile } from "../model";
+import { rich, t } from "../text";
 import { AreaObject } from "./art";
 import { durationLabel } from "./attention";
 import { ScreenLink } from "./screen-link";
@@ -54,14 +55,16 @@ export function Reminders({
   const address = (path: string, parameters: Record<string, string> = {}) =>
     `${path}?${new URLSearchParams({ w: workspace, ...parameters })}`;
   return (
-    <section className="reminder night" aria-label="Promemoria">
+    <section className="reminder night" aria-label={t("Reminder")}>
       <AreaObject name="calendar" />
       {/* The countdown stays outside, so that only a new event is announced. */}
       <p role="status">
-        <strong>{next.title}</strong> alle{" "}
-        {timeLabel(next.starts_at, profile.timezone)}
+        {rich("{event} at {time}", {
+          event: <strong>{next.title}</strong>,
+          time: timeLabel(next.starts_at, profile.timezone),
+        })}
       </p>
-      <span>tra {durationLabel(minutes)}</span>
+      <span>{t("in {duration}", { duration: durationLabel(minutes) })}</span>
       <ScreenLink
         className="link"
         href={address("/settimana", {
@@ -69,7 +72,8 @@ export function Reminders({
           sheet: "event:" + next.id,
         })}
       >
-        Apri<span className="visually-hidden"> {next.title}</span>
+        {t("Open")}
+        <span className="visually-hidden"> {next.title}</span>
       </ScreenLink>
       <button
         type="button"
@@ -79,12 +83,13 @@ export function Reminders({
           setTick((count) => count + 1);
         }}
       >
-        Nascondi
+        {t("Hide")}
       </button>
       {others.length > 0 && (
         <ScreenLink className="link" href={address("/agenda")}>
-          {others.length === 1 ? "Un altro" : `Altri ${others.length}`} in
-          agenda
+          {others.length === 1
+            ? t("One more in the calendar")
+            : t("{count} more in the calendar", { count: others.length })}
         </ScreenLink>
       )}
     </section>

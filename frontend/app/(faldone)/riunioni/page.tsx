@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
+import { t } from "../../text";
 import { AreaObject } from "../art";
 import { localEventDay, type CalendarEvent } from "../../model";
 import { useAttention } from "../attention";
@@ -76,7 +77,11 @@ export default function MeetingsPage() {
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject="le riunioni">
+    <WorkspaceSession
+      wanted={wanted}
+      choose={choose}
+      subject={t("the meetings")}
+    >
       {(session) => (
         <Meetings key={session.workspace} {...session} address={address} />
       )}
@@ -173,20 +178,20 @@ function Meetings({
   return (
     <ScreenProvider value={context}>
       <div className="shell">
-        <Rail {...{ profile, workspace, overview }} current="Riunioni" />
+        <Rail {...{ profile, workspace, overview }} current="meetings" />
         {areas ? (
-          <Areas {...{ profile, workspace, overview }} current="Riunioni" />
+          <Areas {...{ profile, workspace, overview }} current="meetings" />
         ) : (
           <main className="shelf chat" data-thread={chosen ? true : undefined}>
             <section
               className="panel threads"
-              aria-label="Elenco delle riunioni"
+              aria-label={t("List of meetings")}
               data-spine={(!wide && sheets.length > 0) || undefined}
             >
               {!wide && sheets.length > 0 ? (
                 <button type="button" className="spine" onClick={() => keep(0)}>
                   <AreaObject name="meetings" />
-                  <span className="spine-title">Riunioni</span>
+                  <span className="spine-title">{t("Meetings")}</span>
                 </button>
               ) : (
                 <MeetingList
@@ -202,7 +207,7 @@ function Meetings({
                 />
               )}
             </section>
-            <section className="panel conversation" aria-label="Riunione">
+            <section className="panel conversation" aria-label={t("Meeting")}>
               {room ? (
                 <RoomView
                   key={room}
@@ -226,8 +231,8 @@ function Meetings({
                   <AreaObject name="meetings" />
                   <p role="status">
                     {list.data || list.error !== undefined
-                      ? "Scegli una riunione dall’elenco."
-                      : "Carico…"}
+                      ? t("Choose a meeting from the list.")
+                      : t("Loading…")}
                   </p>
                 </div>
               )}

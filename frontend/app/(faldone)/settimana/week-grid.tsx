@@ -1,3 +1,4 @@
+import { t } from "../../text";
 import { ProjectSolid, Solid } from "../art";
 import { Icon } from "../icons";
 import { projectScreen, ScreenLink } from "../screen-link";
@@ -44,7 +45,7 @@ export function WeekGrid({
   const entry = (item: WeekEntry, day: string, mark: boolean) => {
     const since = item.late && item.due && sinceLabel(item.due, today);
     const detail = since
-      ? "in ritardo da " + since
+      ? t("overdue since {since}", { since })
       : item.time && item.time + (item.until ? "–" + item.until : "");
     return (
       <button
@@ -58,7 +59,7 @@ export function WeekGrid({
         aria-expanded={sheets.includes(item.sheet)}
         aria-label={[
           item.title,
-          detail || (item.done && "fatta"),
+          detail || (item.done && t("done")),
           !since && fullDayLabel(day),
         ]
           .filter(Boolean)
@@ -77,7 +78,7 @@ export function WeekGrid({
     );
   };
   const cell = (row: WeekRow, day: string, past: boolean) => {
-    const name = row.project?.name ?? "Senza progetto";
+    const name = row.project?.name ?? t("No project");
     const sheet = `new:${row.id}/${day}`;
     const canAdd = row.project
       ? overview.modules.tasks ||
@@ -104,7 +105,10 @@ export function WeekGrid({
             type="button"
             className="add"
             data-opens={sheet}
-            aria-label={`Aggiungi in ${name}, ${fullDayLabel(day)}`}
+            aria-label={t("Add to {name}, {day}", {
+              name,
+              day: fullDayLabel(day),
+            })}
             onClick={() => open(sheet)}
           >
             <Icon name="plus" size={16} />
@@ -148,7 +152,7 @@ export function WeekGrid({
                 {dayNumber(column.days[0])}
               </>
             ) : column.today ? (
-              <b>Oggi, {shortDayLabel(column.days[0])}</b>
+              <b>{t("Today, {day}", { day: shortDayLabel(column.days[0]) })}</b>
             ) : (
               column.days.map(shortDayLabel).join(", ")
             )}
@@ -165,13 +169,16 @@ export function WeekGrid({
               <Solid shape="hourglass" />
             )}
             <span>
-              <h2>{row.project?.name ?? "Senza progetto"}</h2>
+              <h2>{row.project?.name ?? t("No project")}</h2>
               <span className="quiet">
                 {!row.project
-                  ? "Solo in agenda"
+                  ? t("Only in the calendar")
                   : progress?.total
-                    ? `${progress.completed} su ${progress.total} fatte`
-                    : "Nessuna attività"}
+                    ? t("{completed} of {total} done", {
+                        completed: progress.completed,
+                        total: progress.total,
+                      })
+                    : t("No tasks")}
               </span>
             </span>
           </>

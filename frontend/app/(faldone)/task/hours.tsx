@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { msg, t } from "../../text";
 import { usePages } from "../pages";
 import { FreshSignIn, Problem, SheetStatus } from "../sheet";
 import { fullDayLabel, isDay, sentence } from "../week";
@@ -25,10 +26,10 @@ interface WorkLogs {
   today: string;
 }
 const states = {
-  logged: "Registrate",
-  submitted: "In attesa di approvazione",
-  approved: "Approvate",
-  rejected: "Respinte",
+  logged: msg("Recorded"),
+  submitted: msg("Waiting for approval"),
+  approved: msg("Approved::hours"),
+  rejected: msg("Rejected::hours"),
 };
 
 /** Time spent on a task. Managers approve the hours sent to them. */
@@ -58,7 +59,11 @@ export function TaskHours({
           method: "PUT",
           body: JSON.stringify({ decision }),
         }),
-      { 409: "Queste ore sono già state decise. Ho ricaricato l’elenco." },
+      {
+        409: msg(
+          "These hours have already been decided. The list was loaded again.",
+        ),
+      },
     );
   return (
     <>
@@ -67,15 +72,18 @@ export function TaskHours({
           <p>
             {/* Later pages may hold more hours. */}
             <strong>
-              {durationLabel(total)}
-              {pager && " o più"}
+              {pager
+                ? t("{duration} or more", { duration: durationLabel(total) })
+                : durationLabel(total)}
             </strong>{" "}
             <span>
               {estimate
-                ? `su una stima di ${durationLabel(estimate)}`
-                : "in tutto"}
+                ? t("of an estimated {duration}", {
+                    duration: durationLabel(estimate),
+                  })
+                : t("in all")}
               {items.some(({ status }) => status === "rejected") &&
-                ", senza le ore respinte"}
+                ", " + t("without the rejected hours")}
             </span>
           </p>
           {estimate && (
@@ -93,15 +101,17 @@ export function TaskHours({
       <Problem>{problem}</Problem>
       {fresh && <FreshSignIn confirmed={clear} />}
       {items.length > 0 ? (
-        <ul className="settings-list" aria-label="Ore registrate">
+        <ul className="settings-list" aria-label={t("Recorded hours")}>
           {items.map((entry) => (
             <li key={entry.id} data-waiting={entry.can_decide || undefined}>
               <div>
                 <strong>{durationLabel(entry.minutes)}</strong>
                 <span>
                   {sentence(fullDayLabel(entry.worked_on))},{" "}
-                  {entry.own ? "tu" : (entry.author ?? "una persona uscita")}.{" "}
-                  {states[entry.status]}
+                  {entry.own
+                    ? "tu"
+                    : (entry.author ?? t("someone who has left"))}
+                  . {t(states[entry.status])}
                 </span>
               </div>
               {entry.can_decide && (
@@ -112,7 +122,7 @@ export function TaskHours({
                     disabled={busy}
                     onClick={() => void decide(entry, "approved")}
                   >
-                    Approva
+                    {t("Approve")}
                   </button>
                   <button
                     type="button"
@@ -120,7 +130,7 @@ export function TaskHours({
                     disabled={busy}
                     onClick={() => void decide(entry, "rejected")}
                   >
-                    Respingi
+                    {t("Reject")}
                   </button>
                 </div>
               )}
@@ -128,7 +138,7 @@ export function TaskHours({
           ))}
         </ul>
       ) : (
-        <p className="quiet">Non ci sono ore registrate.</p>
+        <p className="quiet">{t("There are no recorded hours.")}</p>
       )}
       {pager}
     </>
@@ -168,8 +178,8 @@ function LogForm({
     setMinutes(null);
     setDone(
       approval && submit
-        ? "Ore inviate a chi gestisce il progetto."
-        : "Ore registrate.",
+        ? t("Hours sent to the project managers.")
+        : t("Hours recorded."),
     );
   }
   return (
@@ -181,7 +191,7 @@ function LogForm({
       }}
     >
       <label className="field">
-        Giorno
+        {t("Day")}
         <input
           className="input"
           type="date"
@@ -192,7 +202,7 @@ function LogForm({
         />
       </label>
       <DurationField
-        legend="Tempo lavorato"
+        legend={t("Time worked")}
         value={minutes}
         change={setMinutes}
         required
@@ -204,17 +214,17 @@ function LogForm({
             checked={submit}
             onChange={({ target }) => setSubmit(target.checked)}
           />
-          <span>Chiedi l’approvazione a chi gestisce il progetto</span>
+          <span>{t("Ask the project managers for approval")}</span>
         </label>
       )}
       {minutes !== null && minutes > 1440 && (
-        <p role="status">Un giorno ha al massimo 24 ore.</p>
+        <p role="status">{t("A day has 24 hours at most.")}</p>
       )}
       <div role="status">{done && <p>{done}</p>}</div>
       <Problem>{problem}</Problem>
       <div className="actions">
         <button className="button primary" disabled={busy || !valid}>
-          Registra
+          {t("Record")}
         </button>
       </div>
     </form>

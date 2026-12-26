@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ApiError, request } from "../../model";
 import { photoToPng } from "../../photo-receipt";
+import { type Message, msg, t } from "../../text";
 import { readFile, sizeLabel } from "../documenti/files";
 import { AreaObject } from "../art";
 import { FileMark, IconButton } from "../form-parts";
@@ -22,11 +23,13 @@ interface ReceiptList {
 }
 const largest = 2097152;
 const accepted = /\.(pdf|png|txt)$/i;
-const failures: Record<number, string> = {
-  400: "File rifiutato: il contenuto non corrisponde al tipo, oppure l’antivirus l’ha bloccato.",
-  409: "Il file è cambiato durante il caricamento. Riprova.",
-  413: "Lo spazio del workspace è finito.",
-  503: "Il controllo antivirus non risponde. Riprova tra poco.",
+const failures: Record<number, Message> = {
+  400: msg(
+    "File refused: the content doesn’t match the type, or the antivirus blocked it.",
+  ),
+  409: msg("The file changed during the upload. Try again."),
+  413: msg("The workspace has no space left."),
+  503: msg("The antivirus check isn’t answering. Try again shortly."),
 };
 
 export const useReceipts = (path: string) =>
@@ -65,7 +68,7 @@ export function Receipts({
     } catch (reason) {
       const status = reason instanceof ApiError ? reason.status : 0;
       if (status === 401) return signIn();
-      setProblem(failures[status] ?? "Operazione non riuscita. Riprova.");
+      setProblem(t(failures[status] ?? msg("It didn’t work. Try again.")));
     } finally {
       setBusy(false);
       refresh();
@@ -74,7 +77,7 @@ export function Receipts({
   async function add(chosen: File) {
     const file = await prepare(chosen);
     if (!file || !file.size)
-      return setProblem("Scegli un PDF, una foto o un file TXT fino a 2 MB.");
+      return setProblem(t("Choose a PDF, a photo or a TXT file up to 2 MB."));
     // A retry of the same file completes the upload that was left waiting.
     const waiting = items.find(
       (item) =>
@@ -91,23 +94,23 @@ export function Receipts({
             data: await readFile(file),
           }),
         }),
-      file.name + " è allegato.",
+      t("{name} is attached.", { name: file.name }),
     );
   }
 
   if (error !== undefined && !data)
     return (
       <p className="problem" role="alert">
-        Non riesco a caricare i giustificativi.{" "}
+        {t("Couldn’t load the receipts.")}{" "}
         <button type="button" className="link" onClick={retry}>
-          Riprova
+          {t("Try again")}
         </button>
       </p>
     );
   if (!data?.enabled || (locked && !items.length)) return null;
   return (
     <section className="receipts">
-      <h3>Giustificativi</h3>
+      <h3>{t("Receipts")}</h3>
       {items.length > 0 && (
         <ul className="settings-list">
           {items.map((receipt) => (
@@ -128,18 +131,22 @@ export function Receipts({
                 <span className="quiet">
                   {receipt.ready
                     ? sizeLabel(Number(receipt.size_bytes))
-                    : "Caricamento non finito: scegli di nuovo il file oppure toglilo"}
+                    : t(
+                        "Upload not finished: choose the file again or remove it",
+                      )}
                 </span>
               </div>
               {data.removable && !locked && (
                 <IconButton
                   icon="close"
-                  label={"Togli " + receipt.filename}
+                  label={t("Remove {filename}", { filename: receipt.filename })}
                   disabled={busy}
                   onClick={() =>
                     void change(
                       () => request(base + receipt.id, { method: "DELETE" }),
-                      receipt.filename + " non è più allegato.",
+                      t("{filename} is no longer attached.", {
+                        filename: receipt.filename,
+                      }),
                     )
                   }
                 />
@@ -157,13 +164,15 @@ export function Receipts({
             disabled={busy}
             onClick={() => picker.current?.click()}
           >
-            {busy ? "Controllo e carico…" : "Allega ricevuta o foto"}
+            {busy
+              ? t("Checking and uploading…")
+              : t("Attach a receipt or photo")}
           </button>
           <input
             ref={picker}
             type="file"
             hidden
-            aria-label="Giustificativo da allegare"
+            aria-label={t("Receipt to attach")}
             accept=".pdf,.png,.txt,image/*"
             onChange={({ target }) => {
               const file = target.files?.[0];

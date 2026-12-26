@@ -3,10 +3,11 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import { localEventDay, type Overview } from "../../model";
+import { msg, t } from "../../text";
 import { AreaObject } from "../art";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
-import { PlaceChoice, Places } from "../places";
+import { PlaceChoice, Places, readGroups } from "../places";
 import { Stale } from "../progetti/stale";
 import { Areas, Rail } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
@@ -33,27 +34,27 @@ import { Workflow } from "./workflow";
 /** Every section needs its own delegation. The service checks it again. */
 const groups = [
   [
-    "Persone",
+    msg("People"),
     [
-      ["people", "Tutte le persone", "canReadMemberDirectory"],
-      ["invitations", "Inviti", "canManageInvitations"],
-      ["teams", "Team e reparti", "canManageWorkspaceTeams"],
+      ["people", msg("Everyone"), "canReadMemberDirectory"],
+      ["invitations", msg("Invitations"), "canManageInvitations"],
+      ["teams", msg("Teams and departments"), "canManageWorkspaceTeams"],
     ],
   ],
   [
-    "Workspace",
+    msg("Workspace"),
     [
-      ["modules", "Moduli", "canManageWorkspaceModules"],
-      ["publishers", "Eventi per tutti", "canManageCalendarPublishers"],
-      ["timezone", "Fuso orario", "canManageWorkspaceTimezone"],
-      ["workflow", "Passaggi delle attività", "taskWorkflow"],
+      ["modules", msg("Modules"), "canManageWorkspaceModules"],
+      ["publishers", msg("Events for everyone"), "canManageCalendarPublishers"],
+      ["timezone", msg("Time zone"), "canManageWorkspaceTimezone"],
+      ["workflow", msg("Task steps"), "taskWorkflow"],
     ],
   ],
   [
-    "Registro",
+    msg("Log"),
     [
-      ["access-log", "Accessi", "canReadMembershipAudit"],
-      ["settings-log", "Impostazioni", "canReadWorkspaceSettingsAudit"],
+      ["access-log", msg("Access::log"), "canReadMembershipAudit"],
+      ["settings-log", msg("Settings"), "canReadWorkspaceSettingsAudit"],
     ],
   ],
 ] as const;
@@ -133,7 +134,7 @@ export default function AdministrationPage() {
     <WorkspaceSession
       wanted={wanted}
       choose={choose}
-      subject="l’amministrazione"
+      subject={t("administration")}
     >
       {(session) => (
         <Administration
@@ -211,19 +212,23 @@ function Administration({
   return (
     <ScreenProvider value={context}>
       <div className="shell">
-        <Rail {...{ profile, workspace, overview }} current="Amministrazione" />
+        <Rail {...{ profile, workspace, overview }} current="administration" />
         {areas ? (
           <Areas
             {...{ profile, workspace, overview }}
-            current="Amministrazione"
+            current="administration"
           />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
             {section && !spine && (
-              <Places groups={available} current={section} choose={choose} />
+              <Places
+                groups={readGroups(available)}
+                current={section}
+                choose={choose}
+              />
             )}
             <AreaPanel
-              label="Amministrazione"
+              label={t("Administration")}
               object="administration"
               spine={spine}
               reopen={() => keep(0)}
@@ -231,7 +236,7 @@ function Administration({
             >
               {section && (
                 <PlaceChoice
-                  groups={available}
+                  groups={readGroups(available)}
                   current={section}
                   choose={choose}
                 />
@@ -241,7 +246,9 @@ function Administration({
                 <div className="empty">
                   <AreaObject name="administration" />
                   <p role="status">
-                    In questo workspace non hai deleghe di amministrazione.
+                    {t(
+                      "You have no administration delegations in this workspace.",
+                    )}
                   </p>
                 </div>
               )}

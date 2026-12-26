@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { request } from "../../model";
+import { t } from "../../text";
 import { AreaObject, ProjectSolid, Solid, type Area } from "../art";
 import { articleShape } from "../magazzino/model";
 import { ScreenLink } from "../screen-link";
@@ -158,8 +159,8 @@ export function ResultGroup({
   const items = arrange([...page.items, ...(more?.items ?? [])], query);
   const visible = whole ? items : items.slice(0, shown);
   return (
-    <section aria-label={name}>
-      <h2>{name}</h2>
+    <section aria-label={t(name)}>
+      <h2>{t(name)}</h2>
       <ul>
         {visible.map((match) => (
           <Result key={match.id} {...{ match, query, current }} />
@@ -167,7 +168,7 @@ export function ResultGroup({
       </ul>
       {!whole && (items.length > shown || next) && (
         <button type="button" className="link" onClick={choose}>
-          {all}
+          {t(all)}
           {next ? "" : `, ${items.length}`}
         </button>
       )}
@@ -178,12 +179,12 @@ export function ResultGroup({
           disabled={state === "busy"}
           onClick={() => void load()}
         >
-          {state === "busy" ? "Carico…" : "Mostra altri risultati"}
+          {state === "busy" ? t("Loading…") : t("Show more results")}
         </button>
       )}
       {state === "failed" && (
         <p className="problem" role="alert">
-          Non riesco a caricare gli altri. Riprova.
+          {t("Couldn’t load the others. Try again.")}
         </p>
       )}
     </section>

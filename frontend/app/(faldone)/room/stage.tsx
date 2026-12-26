@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Media, useMeetingMedia, type Tile } from "../../meeting-media";
 import { localEventDay, request } from "../../model";
+import { msg, rich, t } from "../../text";
 import { AreaObject, ProjectSolid } from "../art";
 import { IconButton } from "../form-parts";
 import { Icon } from "../icons";
@@ -70,10 +71,7 @@ function KeyStep({
   const [generated, setGenerated] = useState(false);
   const valid = keyShape.test(key.trim());
   return (
-    <section
-      className="stage stage-key night"
-      aria-label="Chiave della riunione"
-    >
+    <section className="stage stage-key night" aria-label={t("Meeting key")}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -81,13 +79,14 @@ function KeyStep({
         }}
       >
         <AreaObject name="meetings" />
-        <h1>Serve la chiave</h1>
+        <h1>{t("A key is needed")}</h1>
         <p>
-          Audio e video sono cifrati tra i partecipanti. Chi organizza comunica
-          la chiave fuori da Forma, su un canale riservato.
+          {t(
+            "Audio and video are encrypted between the participants. The organizer shares the key outside Forma, on a private channel.",
+          )}
         </p>
         <label className="field">
-          Chiave della riunione
+          {t("Meeting key")}
           <input
             autoFocus
             className="input"
@@ -101,7 +100,7 @@ function KeyStep({
         </label>
         <div className="actions">
           <button className="button primary" disabled={!valid}>
-            Entra
+            {t("Enter")}
           </button>
           {host && (
             <button
@@ -118,11 +117,11 @@ function KeyStep({
                 setGenerated(true);
               }}
             >
-              Genera una chiave
+              {t("Generate a key")}
             </button>
           )}
           <button type="button" className="button" onClick={cancel}>
-            Esci
+            {t("Leave")}
           </button>
         </div>
       </form>
@@ -130,7 +129,11 @@ function KeyStep({
   );
 }
 
-const panels = { minutes: "Verbale", chat: "Chat", people: "Persone" } as const;
+const panels = {
+  minutes: msg("Minutes"),
+  chat: msg("Chat"),
+  people: msg("People"),
+} as const;
 type Panel = keyof typeof panels;
 
 function Room({
@@ -192,11 +195,11 @@ function Room({
   });
   const gone =
     latest.error === 403 || latest.error === 404
-      ? "La riunione non è più disponibile."
+      ? t("The meeting is no longer available.")
       : meeting.access === "removed" && !host
-        ? "Chi organizza ti ha allontanato dalla sala."
+        ? t("The organizer removed you from the room.")
         : meetingPhase(meeting) !== "live"
-          ? "La riunione è finita."
+          ? t("The meeting is over.")
           : "";
   useEffect(() => {
     if (gone) finish.current(gone);
@@ -222,7 +225,7 @@ function Room({
       .map(({ id, label }) => ({
         id,
         name: label,
-        detail: ", ospite,",
+        detail: ", " + t("guest") + ",",
         admit: () => moderation.guest(id, "admit"),
         refuse: () => moderation.guest(id, "revoke"),
       })),
@@ -236,11 +239,11 @@ function Room({
     return (
       <>
         {sound}
-        <aside className="strip night" aria-label="Riunione in corso">
+        <aside className="strip night" aria-label={t("Meeting in progress")}>
           <button
             type="button"
             className="strip-room"
-            aria-label="Torna nella sala"
+            aria-label={t("Back to the room")}
             onClick={restore}
           >
             {project ? (
@@ -257,8 +260,10 @@ function Room({
               className="strip-waiting"
               aria-label={
                 waiting.length === 1
-                  ? waiting[0].name + " aspetta fuori"
-                  : waiting.length + " persone aspettano fuori"
+                  ? t("{name} is waiting outside", { name: waiting[0].name })
+                  : t("{count} people are waiting outside", {
+                      count: waiting.length,
+                    })
               }
               onClick={restore}
             >
@@ -283,7 +288,7 @@ function Room({
     <>
       {sound}
       <div className="stage night" data-panel={showPanel || undefined}>
-        <section className="stage-room" aria-label="Sala">
+        <section className="stage-room" aria-label={t("Room")}>
           <header className="stage-head">
             {project ? (
               <ProjectSolid project={project} />
@@ -295,20 +300,22 @@ function Room({
                 {meeting.title}
               </h1>
               <p>
-                In sala da <Elapsed since={since} />, finisce alle{" "}
-                {timeLabel(meeting.ends_at, zone)}
-                {e2ee && ", cifrata tra i partecipanti"}
+                {rich("In the room for {elapsed}, ends at {time}", {
+                  elapsed: <Elapsed since={since} />,
+                  time: timeLabel(meeting.ends_at, zone),
+                })}
+                {e2ee && ", " + t("encrypted between the participants")}
               </p>
             </div>
             {capture.active && (
               <p className="recording" role="status">
-                Registrazione in corso
+                {t("Recording in progress")}
               </p>
             )}
             <button type="button" className="button" onClick={() => work()}>
               <span>
-                Riduci
-                <span className="phone-hidden"> e continua a lavorare</span>
+                {t("Minimize")}
+                <span className="phone-hidden"> {t("and keep working")}</span>
               </span>
             </button>
           </header>
@@ -320,25 +327,27 @@ function Room({
                   <li key={person.id}>
                     <p>
                       <strong>{person.name}</strong>
-                      {person.detail} aspetta fuori.
+                      {t("{detail} is waiting outside.", {
+                        detail: person.detail,
+                      })}
                     </p>
                     <button
                       type="button"
                       className="button primary"
                       disabled={moderation.busy}
-                      aria-label={"Fai entrare " + person.name}
+                      aria-label={t("Let {name} in", { name: person.name })}
                       onClick={() => void person.admit()}
                     >
-                      Fai entrare
+                      {t("Let in")}
                     </button>
                     <button
                       type="button"
                       className="button"
                       disabled={moderation.busy}
-                      aria-label={"Rifiuta " + person.name}
+                      aria-label={t("Refuse {name}", { name: person.name })}
                       onClick={() => void person.refuse()}
                     >
-                      Rifiuta
+                      {t("Refuse")}
                     </button>
                   </li>
                 ))}
@@ -347,22 +356,22 @@ function Room({
           )}
           {phase === "disconnected" ? (
             <div className="stage-status" role="status">
-              <p>{media.error || "Audio e video non sono collegati."}</p>
+              <p>{media.error || t("Audio and video aren’t connected.")}</p>
               <button
                 type="button"
                 className="button"
                 disabled={ending.busy}
                 onClick={() => void ending.run(reconnect, mediaErrors)}
               >
-                Riprova
+                {t("Try again")}
               </button>
             </div>
           ) : (
             phase !== "connected" && (
               <p className="stage-status" role="status">
                 {phase === "connecting"
-                  ? "Collego la sala…"
-                  : "La connessione è caduta. Riprovo…"}
+                  ? t("Connecting to the room…")
+                  : t("The connection dropped. Trying again…")}
               </p>
             )
           )}
@@ -374,13 +383,13 @@ function Room({
           <RoomTiles media={media} {...{ people, workspace }} />
           {menu === "options" && <Options media={media} />}
           {menu === "leave" && (
-            <div className="stage-menu" role="group" aria-label="Uscita">
+            <div className="stage-menu" role="group" aria-label={t("Exit")}>
               <button
                 type="button"
                 className="button"
                 onClick={() => close("")}
               >
-                Esci solo tu
+                {t("Leave on your own")}
               </button>
               <button
                 type="button"
@@ -400,7 +409,7 @@ function Room({
                   )
                 }
               >
-                Termina per tutti
+                {t("End for everyone")}
               </button>
             </div>
           )}
@@ -418,11 +427,11 @@ function Room({
               aria-pressed={showPanel}
               onClick={() => setAsked(!showPanel)}
             >
-              Verbale e chat
+              {t("Minutes and chat")}
               {unread > 0 && !reading && (
                 <span className="unread">
                   {unread}
-                  <span className="visually-hidden"> messaggi nuovi</span>
+                  <span className="visually-hidden"> {t("new messages")}</span>
                 </span>
               )}
             </button>
@@ -434,14 +443,21 @@ function Room({
                 host ? setMenu(menu === "leave" ? null : "leave") : close("")
               }
             >
-              Esci
+              {t("Leave")}
             </button>
           </footer>
         </section>
         {showPanel && (
-          <aside className="stage-panel" aria-label="Verbale, chat e persone">
+          <aside
+            className="stage-panel"
+            aria-label={t("Minutes, chat and people")}
+          >
             <div className="stage-tabs">
-              <div className="choices track" role="group" aria-label="Pannello">
+              <div
+                className="choices track"
+                role="group"
+                aria-label={t("Panel")}
+              >
                 {(Object.keys(panels) as Panel[])
                   .filter((name) => name !== "chat" || !e2ee)
                   .map((name) => (
@@ -451,7 +467,7 @@ function Room({
                       aria-pressed={panel === name}
                       onClick={() => setPanel(name)}
                     >
-                      {panels[name]}
+                      {t(panels[name])}
                       {name === "chat" &&
                         unread > 0 &&
                         !reading &&
@@ -462,7 +478,7 @@ function Room({
               <span className="phone-only">
                 <IconButton
                   icon="close"
-                  label="Torna al video"
+                  label={t("Back to the video")}
                   onClick={() => setAsked(false)}
                 />
               </span>
@@ -533,8 +549,12 @@ export function Elapsed({ since }: { since: number }) {
 
 type RoomMedia = ReturnType<typeof useMeetingMedia>;
 const deviceLabels = {
-  microphone: ["Microfono", "Spegni il microfono", "Accendi il microfono"],
-  camera: ["Video", "Spegni il video", "Accendi il video"],
+  microphone: [
+    msg("Microphone"),
+    msg("Turn off the microphone"),
+    msg("Turn on the microphone"),
+  ],
+  camera: [msg("Video"), msg("Turn off the video"), msg("Turn on the video")],
 } as const;
 
 function DeviceButton({
@@ -554,11 +574,11 @@ function DeviceButton({
       className="tool"
       data-off={!on || undefined}
       disabled={media.phase !== "connected" || media.changingMedia}
-      aria-label={on ? turnOff : turnOn}
+      aria-label={t(on ? turnOff : turnOn)}
       onClick={() => void media.toggle(kind)}
     >
       <Icon name={on ? kind : `${kind}Off`} size={22} />
-      {!bare && <span>{label}</span>}
+      {!bare && <span>{t(label)}</span>}
     </button>
   );
 }
@@ -606,7 +626,7 @@ export function RoomTiles({
       </div>
       {!media.audioReady && media.phase === "connected" && (
         <button type="button" className="button" onClick={media.startAudio}>
-          Attiva l’audio della sala
+          {t("Turn on the room’s sound")}
         </button>
       )}
     </>
@@ -632,21 +652,21 @@ export function MediaTools({
         className="tool"
         disabled={media.phase !== "connected" || media.changingMedia}
         aria-pressed={media.controls.screen}
-        aria-label="Condividi lo schermo"
+        aria-label={t("Share your screen")}
         onClick={() => void media.toggle("screen")}
       >
         <Icon name="screen" size={22} />
-        <span>Schermo</span>
+        <span>{t("Screen")}</span>
       </button>
       <button
         type="button"
         className="tool"
         aria-expanded={options}
-        aria-label="Opzioni audio e video"
+        aria-label={t("Audio and video options")}
         onClick={toggleOptions}
       >
         <Icon name="options" size={20} />
-        <span>Opzioni</span>
+        <span>{t("Options")}</span>
       </button>
     </>
   );
@@ -680,7 +700,7 @@ function VideoTile({
         {tile.silent && <Icon name="microphoneOff" size={14} />}
         {tile.label}
         {tile.silent && (
-          <span className="visually-hidden">, microfono spento</span>
+          <span className="visually-hidden">, {t("microphone off")}</span>
         )}
         {person?.title && <span>{person.title}</span>}
       </figcaption>
@@ -691,13 +711,17 @@ function VideoTile({
 export function Options({ media }: { media: RoomMedia }) {
   const { controls, devices } = media;
   return (
-    <div className="stage-menu" role="group" aria-label="Opzioni audio e video">
+    <div
+      className="stage-menu"
+      role="group"
+      aria-label={t("Audio and video options")}
+    >
       {(["audioinput", "videoinput"] as const).map((kind) => {
         const options = devices.filter((device) => device.kind === kind);
         return (
           options.length > 0 && (
             <label key={kind} className="field">
-              {kind === "audioinput" ? "Microfono" : "Videocamera"}
+              {kind === "audioinput" ? t("Microphone") : t("Camera::meeting")}
               <select
                 className="input"
                 defaultValue={media.activeDevice(kind)}
@@ -706,11 +730,11 @@ export function Options({ media }: { media: RoomMedia }) {
                 }
               >
                 <option value="" disabled>
-                  Dispositivo predefinito
+                  {t("Default device")}
                 </option>
                 {options.map((device, index) => (
                   <option key={device.deviceId} value={device.deviceId}>
-                    {device.label || "Dispositivo " + (index + 1)}
+                    {device.label || t("Device {index}", { index: index + 1 })}
                   </option>
                 ))}
               </select>
@@ -726,7 +750,7 @@ export function Options({ media }: { media: RoomMedia }) {
             aria-pressed={media.mirrorPreview}
             onClick={() => media.setMirrorPreview(!media.mirrorPreview)}
           >
-            Specchia l’anteprima
+            {t("Mirror the preview")}
           </button>
           {media.blurSupported && (
             <button
@@ -736,12 +760,14 @@ export function Options({ media }: { media: RoomMedia }) {
               aria-pressed={media.blur}
               onClick={() => void media.toggleBlur()}
             >
-              Sfoca lo sfondo
+              {t("Blur the background")}
             </button>
           )}
         </>
       ) : (
-        <p>Accendi il video per sfocare lo sfondo o specchiare l’anteprima.</p>
+        <p>
+          {t("Turn on the video to blur the background or mirror the preview.")}
+        </p>
       )}
     </div>
   );

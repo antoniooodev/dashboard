@@ -1,3 +1,4 @@
+import { t } from "../../text";
 import { fullDayLabel, nearDayLabel, timeLabel } from "../week";
 import { useWorkspace } from "../workspace";
 import { itemState, itemsOn, type Item } from "./period";
@@ -17,7 +18,9 @@ export function DayList({
     .filter(({ entries }) => entries.length);
   if (!filled.length)
     return (
-      <p className="agenda-empty quiet">Nessun impegno in questo periodo.</p>
+      <p className="agenda-empty quiet">
+        {t("Nothing scheduled in this period.")}
+      </p>
     );
   return (
     <div className="day-list">
@@ -39,10 +42,10 @@ export function DayList({
                     {item.timed
                       ? item.from === day
                         ? `${timeLabel(item.timed.starts_at, zone)}–${timeLabel(item.timed.ends_at, zone)}`
-                        : "Continua"
+                        : t("Continue")
                       : item.kind === "task"
-                        ? "Scadenza"
-                        : "Tutto il giorno"}
+                        ? t("Due date")
+                        : t("All day")}
                   </span>
                   <span className="day-text">
                     <strong>{item.title}</strong>

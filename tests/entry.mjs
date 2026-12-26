@@ -3,9 +3,9 @@
 // replaced in the browser. tests/keycloak.mjs uses a real one.
 import assert from "node:assert/strict";
 import {
-  browser,
   check,
   finish,
+  newVisitor,
   origin,
   owner,
   problems,
@@ -62,8 +62,7 @@ try {
   );
 
   // Whoever leaves stays out until the next sign-in.
-  const leaving = await (await browser.newContext()).newPage();
-  leaving.setDefaultTimeout(10_000);
+  const leaving = await (await newVisitor()).newPage();
   await leaving.setViewportSize({ width: 1440, height: 900 });
   await leaving.goto(origin + "/progetti");
   await leaving.waitForURL(/\/progetti\?.*w=/);
@@ -91,8 +90,7 @@ try {
   await leaving.waitForURL(/\/profilo\?.*section=inbox/);
 
   // With an identity provider the browser leaves for its page.
-  const remote = await (await browser.newContext()).newPage();
-  remote.setDefaultTimeout(10_000);
+  const remote = await (await newVisitor()).newPage();
   await remote.route("**/api/v1/auth/mode", (route) =>
     route.fulfill({ json: { local: false, canRecoverAccount: true } }),
   );

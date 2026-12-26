@@ -1,3 +1,4 @@
+import { t } from "../text";
 import {
   AreaObject,
   EmblemObject,
@@ -46,7 +47,7 @@ export function AreaPanel({
           ) : (
             <AreaObject name={object} />
           )}
-          <span className="visually-hidden">Torna a </span>
+          <span className="visually-hidden">{t("Back to")} </span>
           <span className="spine-title">{title}</span>
         </button>
       ) : (

@@ -56,10 +56,10 @@ export async function proxy(request: NextRequest) {
         destination.searchParams.set("w", workspace_id);
         // Keep the canonical URL absolute even when Next's configured listen host matches it.
         const entry =
-          '<!doctype html><html lang="it"><meta charset="utf-8"><title>Forma</title>' +
+          '<!doctype html><html lang="en"><meta charset="utf-8"><title>Forma</title>' +
           '<main><h1>Forma</h1><a href="' +
           destination.href +
-          '">Apri workspace</a></main></html>';
+          '">Open workspace</a></main></html>';
         return new NextResponse(request.method === "HEAD" ? null : entry, {
           headers: {
             "Content-Type": "text/html; charset=utf-8",

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { msg, t } from "../../text";
 import { IconButton } from "../form-parts";
 import { Icon } from "../icons";
 import { Sheet } from "../sheet";
@@ -15,9 +16,9 @@ import { ArticleFinder, LineField, QuantityLine, usePlaces } from "./parts";
 
 /** Labels that shops sell in sheets, and the roll of a label printer. */
 const formats = {
-  a4: ["A4, 24 etichette", 24],
-  large: ["A4, 8 etichette grandi", 8],
-  roll: ["Rotolo, 62 x 29 mm", 1],
+  a4: [msg("A4, 24 labels"), 24],
+  large: [msg("A4, 8 large labels"), 8],
+  roll: [msg("Roll, 62 x 29 mm"), 1],
 } as const;
 type Format = keyof typeof formats;
 const previewed = 4;
@@ -81,8 +82,8 @@ export function LabelsSheet({ id }: { id: string }) {
   );
   return (
     <Sheet
-      title="Un foglio pronto da stampare"
-      kind="Etichette"
+      title={t("A sheet ready to print")}
+      kind={t("Labels")}
       object="label"
       foot={
         <button
@@ -92,16 +93,20 @@ export function LabelsSheet({ id }: { id: string }) {
           onClick={() => print()}
         >
           <Icon name="print" size={18} />
-          Stampa
+          {t("Print")}
         </button>
       }
     >
       <div>
-        <div className="choices track" role="group" aria-label="Etichette di">
+        <div
+          className="choices track"
+          role="group"
+          aria-label={t("Labels for")}
+        >
           {(
             [
-              ["articles", "Articoli"],
-              ["places", "Posti"],
+              ["articles", t("Items")],
+              ["places", t("Locations")],
             ] as const
           ).map(([choice, label]) => (
             <button
@@ -123,10 +128,17 @@ export function LabelsSheet({ id }: { id: string }) {
         )}
         <p role="status" className="quiet">
           {all.length
-            ? `${plural(all.length, "etichetta", "etichette")} su ${plural(pages.length, perPage > 1 ? "foglio" : "pezzo", perPage > 1 ? "fogli" : "pezzi")}.`
+            ? t("{labels} on {sheets}.", {
+                labels: plural(all.length, t("label"), t("labels")),
+                sheets: plural(
+                  pages.length,
+                  perPage > 1 ? t("sheet") : t("piece"),
+                  perPage > 1 ? t("sheets") : t("pieces"),
+                ),
+              })
             : kind === "articles"
-              ? "Scegli gli articoli da etichettare."
-              : "Prima crea almeno un posto."}
+              ? t("Choose the items to label.")
+              : t("Create at least one location first.")}
         </p>
         {kind === "articles" ? (
           <>
@@ -140,7 +152,7 @@ export function LabelsSheet({ id }: { id: string }) {
                     </div>
                     <IconButton
                       icon="close"
-                      label={"Togli " + item.name}
+                      label={t("Remove {name}", { name: item.name })}
                       onClick={() =>
                         setItems(items.filter((one) => one.id !== item.id))
                       }
@@ -150,13 +162,13 @@ export function LabelsSheet({ id }: { id: string }) {
               </ul>
             )}
             <ArticleFinder
-              label="Aggiungi un articolo"
+              label={t("Add an item")}
               without={items.map((item) => item.id)}
               choose={(item) => setItems([...items, item])}
             />
           </>
         ) : (
-          <LineField label="Scaffale">
+          <LineField label={t("Shelf")}>
             {(field) => (
               <select
                 id={field}
@@ -166,7 +178,9 @@ export function LabelsSheet({ id }: { id: string }) {
               >
                 {wanted === "place" && (
                   <option value={first}>
-                    Solo {places.find((place) => place.id === first)?.code}
+                    {t("Only {code}", {
+                      code: places.find((place) => place.id === first)!.code,
+                    })}
                   </option>
                 )}
                 {shelves.map((name) => (
@@ -178,7 +192,7 @@ export function LabelsSheet({ id }: { id: string }) {
             )}
           </LineField>
         )}
-        <LineField label="Formato">
+        <LineField label={t("Format")}>
           {(field) => (
             <select
               id={field}
@@ -188,14 +202,14 @@ export function LabelsSheet({ id }: { id: string }) {
             >
               {(Object.keys(formats) as Format[]).map((name) => (
                 <option key={name} value={name}>
-                  {formats[name][0]}
+                  {t(formats[name][0])}
                 </option>
               ))}
             </select>
           )}
         </LineField>
         <QuantityLine
-          label="Copie"
+          label={t("Copies")}
           value={copies}
           minimum={1}
           maximum={50}
@@ -203,17 +217,20 @@ export function LabelsSheet({ id }: { id: string }) {
         />
         {perPage > 1 && (
           <QuantityLine
-            label="Già usate"
+            label={t("Already used")}
             value={skip}
             maximum={perPage - 1}
             change={setSkip}
           />
         )}
         <p className="quiet">
-          {perPage > 1
-            ? "Se il foglio è già iniziato, dimmi quante etichette mancano. "
-            : ""}
-          Nella finestra di stampa tieni la grandezza al 100% e togli i margini.
+          {perPage > 1 &&
+            t(
+              "If the sheet is already started, say how many labels are gone.",
+            ) + " "}
+          {t(
+            "In the print window, keep the size at 100% and remove the margins.",
+          )}
         </p>
       </div>
       {createPortal(

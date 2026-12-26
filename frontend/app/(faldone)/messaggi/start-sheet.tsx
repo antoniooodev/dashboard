@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { msg, t } from "../../text";
 import { Face } from "../person";
 import { FreshSignIn, Problem, Sheet } from "../sheet";
 import { useAction, useReceipt, useWorkspace } from "../workspace";
@@ -44,14 +45,14 @@ export function StartSheet({ started }: { started: (thread: string) => void }) {
             ...content,
           }),
         }),
-      { 404: "Una delle persone scelte non è disponibile." },
+      { 404: msg("One of the chosen people isn’t available.") },
     );
     if (saved) started(saved.value.id);
   }
   return (
     <Sheet
-      title="Nuova conversazione"
-      kind="Messaggi"
+      title={t("New conversation")}
+      kind={t("Messages")}
       object="messages"
       foot={
         <button
@@ -60,10 +61,10 @@ export function StartSheet({ started }: { started: (thread: string) => void }) {
           disabled={busy || !chosen.length || (named && !title.trim())}
         >
           {channel
-            ? "Crea il canale"
+            ? t("Create the channel")
             : named
-              ? "Crea il gruppo"
-              : "Apri la conversazione"}
+              ? t("Create the group")
+              : t("Open the conversation")}
         </button>
       }
     >
@@ -74,10 +75,10 @@ export function StartSheet({ started }: { started: (thread: string) => void }) {
           void start();
         }}
       >
-        <div className="choices track" role="group" aria-label="Tipo">
+        <div className="choices track" role="group" aria-label={t("Type")}>
           {[
-            [false, "Persone"],
-            [true, "Canale privato"],
+            [false, t("People")],
+            [true, t("Private channel")],
           ].map(([value, name]) => (
             <button
               key={name as string}
@@ -92,7 +93,7 @@ export function StartSheet({ started }: { started: (thread: string) => void }) {
         </div>
         {named && (
           <label className="field">
-            {channel ? "Nome del canale" : "Nome del gruppo"}
+            {channel ? t("Channel name") : t("Group name")}
             <input
               className="input"
               value={title}
@@ -103,17 +104,17 @@ export function StartSheet({ started }: { started: (thread: string) => void }) {
           </label>
         )}
         <label className="field">
-          Con chi
+          {t("With whom")}
           <input
             className="input"
             type="search"
             value={query}
             maxLength={100}
-            placeholder="Cerca nel workspace"
+            placeholder={t("Search the workspace")}
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <ul className="steps people" aria-label="Persone">
+        <ul className="steps people" aria-label={t("People")}>
           {listed.map((person) => {
             const checked = chosen.some(({ id }) => id === person.id);
             return (
@@ -146,17 +147,19 @@ export function StartSheet({ started }: { started: (thread: string) => void }) {
           })}
         </ul>
         {people.error !== undefined ? (
-          <Problem>Non riesco a cercare le persone.</Problem>
+          <Problem>{t("Couldn’t search for people.")}</Problem>
         ) : (
           people.data &&
-          listed.length === 0 && (
-            <p className="quiet">Nessuna persona trovata.</p>
-          )
+          listed.length === 0 && <p className="quiet">{t("No one found.")}</p>
         )}
         <p className="quiet">
           {channel
-            ? "Decidi tu chi entra e chi esce. Chi entra legge anche i messaggi già scritti."
-            : "Con più persone nasce un gruppo, da cui ognuno può uscire."}
+            ? t(
+                "You decide who joins and who leaves. People who join can also read the messages already written.",
+              )
+            : t(
+                "With several people you create a group, which anyone can leave.",
+              )}
         </p>
         {fresh && <FreshSignIn confirmed={clear} />}
         <Problem>{problem}</Problem>

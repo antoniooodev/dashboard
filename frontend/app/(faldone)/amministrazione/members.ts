@@ -1,4 +1,5 @@
 import type { MembershipStatus } from "../../model";
+import { msg } from "../../text";
 import { useResource, useWorkspace } from "../workspace";
 
 export interface Member {
@@ -17,7 +18,7 @@ export interface MemberPage {
   members: Member[];
   next: string | null;
 }
-export const roleLabels = { user: "Utente", admin: "Admin" };
+export const roleLabels = { user: msg("Member"), admin: msg("Admin") };
 
 /** The identity that sorts just before this one. */
 export function previousId(id: string) {

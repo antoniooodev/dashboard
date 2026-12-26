@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { request } from "../../model";
 import { rememberReturn } from "../../sign-in";
+import { type Message, msg, t } from "../../text";
 import { EmblemObject, type Emblem } from "../art";
 import { Confirm, SectionStatus } from "../amministrazione/parts";
 import { RegisterDays } from "../amministrazione/register";
@@ -34,38 +35,41 @@ interface Security {
 const useSecurity = () =>
   useResource<Security>("me/security", useScreen().revision);
 
-const freshReason =
-  "Per questa modifica serve un accesso recente. Conferma, poi ripeti la scelta.";
+const freshReason = msg(
+  "For this change, you need a recent sign-in. Confirm, then make the choice again.",
+);
 
 type Credential = "password" | "authenticator" | "passkey" | "recovery-email";
-const credentials: [Credential, Emblem, string, string, string][] = [
+const credentials: [Credential, Emblem, Message, Message, Message][] = [
   [
     "password",
     "key",
-    "Password",
-    "La scegli tu. Nessuno del workspace può vederla.",
-    "Cambia la password",
+    msg("Password"),
+    msg("You choose it. No one in the workspace can see it."),
+    msg("Change the password"),
   ],
   [
     "authenticator",
     "phone",
-    "Doppia verifica",
-    "Un codice dal telefono, oltre alla password. Serve per amministrare.",
-    "Configura l’app dei codici",
+    msg("Two-step verification"),
+    msg(
+      "A code from your phone, besides the password. You need it to administer.",
+    ),
+    msg("Set up the code app"),
   ],
   [
     "passkey",
     "vault",
-    "Passkey",
-    "Entri con l’impronta, il volto o una chiave fisica.",
-    "Aggiungi una passkey",
+    msg("Passkey"),
+    msg("Sign in with your fingerprint, your face or a physical key."),
+    msg("Add a passkey"),
   ],
   [
     "recovery-email",
     "envelope",
-    "Email di recupero",
-    "Quella nuova vale solo dopo che apri il link di conferma.",
-    "Cambia l’email di recupero",
+    msg("Recovery email"),
+    msg("The new one counts only after you open the confirmation link."),
+    msg("Change the recovery email"),
   ],
 ];
 
@@ -92,7 +96,7 @@ export function Credentials() {
         request<{ authorizationUrl: string }>("me/security/actions/" + action, {
           method: "POST",
         }),
-      { 0: "Non riesco ad aprire la pagina di gestione. Riprova." },
+      { 0: msg("Couldn’t open the management page. Try again.") },
     );
     if (!started) return;
     // The provider comes back to the entrance, which reads this address.
@@ -102,8 +106,8 @@ export function Credentials() {
   return (
     <AreaSection
       object="key"
-      title="Accesso"
-      summary="Come entri nel tuo account"
+      title={t("Sign-in")}
+      summary={t("How you sign in to your account")}
     >
       {!data ? (
         <SectionStatus error={error} retry={retry} />
@@ -111,18 +115,24 @@ export function Credentials() {
         <>
           <p className={some ? "quiet" : undefined}>
             {some
-              ? "Queste modifiche si fanno nella pagina di accesso. Ti chiederà di entrare di nuovo, poi torni qui."
+              ? t(
+                  "These changes are made on the sign-in page. It asks you to sign in again, then you come back here.",
+                )
               : local
-                ? "Questa è una copia di prova: si entra senza password, quindi password, doppia verifica e passkey non esistono ancora. Compaiono quando Forma usa il servizio di accesso."
-                : "In questa installazione non si cambiano da qui. Rivolgiti a chi gestisce gli accessi."}
+                ? t(
+                    "This is a test copy: you enter without a password, so password, two-step verification and passkeys don’t exist yet. They appear when Forma uses the sign-in service.",
+                  )
+                : t(
+                    "In this installation they can’t be changed from here. Contact the people who manage sign-ins.",
+                  )}
           </p>
-          <ul className="settings-list" aria-label="Modi per entrare">
+          <ul className="settings-list" aria-label={t("Ways to sign in")}>
             {credentials.map(([action, object, name, detail, label]) => (
               <li key={action}>
                 <EmblemObject name={object} />
                 <div>
-                  <strong>{name}</strong>
-                  <span>{detail}</span>
+                  <strong>{t(name)}</strong>
+                  <span>{t(detail)}</span>
                 </div>
                 {available[action] ? (
                   <button
@@ -131,10 +141,10 @@ export function Credentials() {
                     disabled={busy}
                     onClick={() => void start(action)}
                   >
-                    {label}
+                    {t(label)}
                   </button>
                 ) : (
-                  <span className="quiet">Non attiva qui</span>
+                  <span className="quiet">{t("Not active here")}</span>
                 )}
               </li>
             ))}
@@ -147,7 +157,7 @@ export function Credentials() {
 }
 
 const browserName = ({ browser_family: family }: AccountSession) =>
-  family === "Unknown" ? "Browser non riconosciuto" : family;
+  family === "Unknown" ? t("Unrecognized browser") : family;
 
 export function Devices() {
   const { refresh } = useScreen();
@@ -161,9 +171,14 @@ export function Devices() {
     setDone("");
     const ended = await run(
       () => request("me/sessions/" + session.id, { method: "DELETE" }),
-      { 404: "Quel dispositivo era già uscito." },
+      { 404: msg("That device was already signed out.") },
     );
-    if (ended) setDone(`${browserName(session)} è uscito dal tuo account.`);
+    if (ended)
+      setDone(
+        t("{browser} is signed out of your account.", {
+          browser: browserName(session),
+        }),
+      );
   }
   async function endOthers() {
     setDone("");
@@ -177,35 +192,44 @@ export function Devices() {
     setAsking(false);
     setDone(
       revoked === 0
-        ? "Gli altri dispositivi erano già usciti."
+        ? t("The other devices were already signed out.")
         : revoked === 1
-          ? "Un dispositivo è uscito dal tuo account."
-          : revoked + " dispositivi sono usciti dal tuo account.",
+          ? t("One device was signed out of your account.")
+          : t("{count} devices were signed out of your account.", {
+              count: revoked,
+            }),
     );
   }
   return (
     <AreaSection
       object="laptop"
-      title="Dispositivi"
-      summary="Dove il tuo account è aperto adesso. Se non ne riconosci uno, fallo uscire e cambia la password."
+      title={t("Devices")}
+      summary={t(
+        "Where your account is open now. If you don’t recognize one, sign it out and change your password.",
+      )}
     >
       <div role="status">{done && <p>{done}</p>}</div>
       <Problem>{problem}</Problem>
       {!data ? (
         <SectionStatus error={error} retry={retry} />
       ) : (
-        <ul className="settings-list" aria-label="Dispositivi collegati">
+        <ul className="settings-list" aria-label={t("Connected devices")}>
           {data.sessions.map((session) => (
             <li key={session.id}>
               <EmblemObject name="laptop" />
               <div>
                 <strong>
                   {browserName(session)}
-                  {session.current && ", questo dispositivo"}
+                  {session.current && ", " + t("this device")}
                 </strong>
                 <span>
-                  Entrato il {moment(session.created_at)}. Senza attività esce
-                  il {moment(session.expires_at)}
+                  {t(
+                    "Signed in {moment}. Without activity, signs out {expiry}",
+                    {
+                      moment: moment(session.created_at),
+                      expiry: moment(session.expires_at),
+                    },
+                  )}
                 </span>
               </div>
               {!session.current && (
@@ -215,11 +239,13 @@ export function Devices() {
                   disabled={busy}
                   onClick={() => void end(session)}
                 >
-                  Fai uscire
+                  {t("Sign out::device")}
                   <span className="visually-hidden">
                     {" "}
-                    {browserName(session)}, entrato il{" "}
-                    {moment(session.created_at)}
+                    {t("{browser}, signed in {moment}", {
+                      browser: browserName(session),
+                      moment: moment(session.created_at),
+                    })}
                   </span>
                 </button>
               )}
@@ -229,9 +255,11 @@ export function Devices() {
       )}
       {asking ? (
         <Confirm
-          label="Far uscire tutti gli altri dispositivi?"
-          effect="Dovrai entrare di nuovo su ognuno. Questo resta collegato."
-          action="Fai uscire tutti gli altri"
+          label={t("Sign out all the other devices?")}
+          effect={t(
+            "You’ll have to sign in again on each one. This one stays connected.",
+          )}
+          action={t("Sign out all the others")}
           busy={busy}
           confirm={() => void endOthers()}
           cancel={() => {
@@ -250,14 +278,14 @@ export function Devices() {
                 setAsking(true);
               }}
             >
-              Fai uscire tutti gli altri
+              {t("Sign out all the others")}
             </button>
           </div>
         )
       )}
       {fresh && (
         <FreshSignIn
-          reason={freshReason}
+          reason={t(freshReason)}
           multifactor={false}
           confirmed={() => {
             clear();
@@ -284,7 +312,7 @@ function SignInRules() {
   return (
     <section aria-labelledby="sign-in-rules">
       <div className="list-head">
-        <h2 id="sign-in-rules">Regole per i nuovi accessi</h2>
+        <h2 id="sign-in-rules">{t("Rules for new sign-ins")}</h2>
       </div>
       {data ? (
         <PolicyForm policy={data} />
@@ -313,7 +341,9 @@ function PolicyForm({ policy }: { policy: Policy }) {
           body: JSON.stringify({ ...draft, revision: base.revision }),
         }),
       {
-        409: "Nel frattempo le regole sono cambiate da un’altra parte. Non ho salvato.",
+        409: msg(
+          "The rules have changed elsewhere meanwhile. Nothing was saved.",
+        ),
       },
     );
     if (!saved) return;
@@ -328,7 +358,7 @@ function PolicyForm({ policy }: { policy: Policy }) {
       }}
     >
       <label className="field">
-        Durata massima di un accesso
+        {t("Longest duration of a sign-in")}
         <select
           className="input"
           value={draft.session_hours}
@@ -338,7 +368,7 @@ function PolicyForm({ policy }: { policy: Policy }) {
         >
           {[2, 4, 8].map((hours) => (
             <option key={hours} value={hours}>
-              {hours} ore
+              {t("{hours} hours", { hours })}
             </option>
           ))}
         </select>
@@ -351,9 +381,9 @@ function PolicyForm({ policy }: { policy: Policy }) {
           onChange={({ target }) => change({ anomaly_notices: target.checked })}
         />
         <span>
-          Avvisami degli accessi insoliti
+          {t("Alert me about unusual sign-ins")}
           <span className="quiet">
-            Da un tipo di browser mai usato, o tanti in poco tempo
+            {t("From a kind of browser never used, or many in a short time")}
           </span>
         </span>
       </label>
@@ -361,18 +391,18 @@ function PolicyForm({ policy }: { policy: Policy }) {
       {outdated && <Outdated adopt={() => adopt()} />}
       {fresh && (
         <FreshSignIn
-          reason={freshReason}
+          reason={t(freshReason)}
           multifactor={false}
           confirmed={clear}
         />
       )}
-      <div role="status">{done && !dirty && <p>Salvato.</p>}</div>
+      <div role="status">{done && !dirty && <p>{t("Saved.")}</p>}</div>
       <div className="actions">
         <button
           className="button primary"
           disabled={busy || !dirty || outdated}
         >
-          Salva le regole
+          {t("Save the rules")}
         </button>
       </div>
     </form>
@@ -386,12 +416,12 @@ const eventObjects: Record<AccountEvent, Emblem> = {
   new_browser: "monitor",
   sign_in_burst: "bolt",
 };
-const counts: Record<AccountEvent, string> = {
-  signed_in: "accessi",
-  signed_out: "uscite",
-  session_revoked: "dispositivi fatti uscire",
-  new_browser: "nuovi tipi di browser",
-  sign_in_burst: "serie di accessi ravvicinati",
+const counts: Record<AccountEvent, Message> = {
+  signed_in: msg("sign-ins"),
+  signed_out: msg("sign-outs"),
+  session_revoked: msg("devices signed out"),
+  new_browser: msg("new kinds of browser"),
+  sign_in_burst: msg("bursts of sign-ins"),
 };
 
 export function AccountActivity() {
@@ -404,21 +434,21 @@ export function AccountActivity() {
     securityNotices,
     ({ items }) => items,
     "before",
-    "Mostra le voci precedenti",
+    t("Show earlier entries"),
   );
   return (
     <AreaSection
       object="numbers"
-      title="Attività dell’account"
-      summary="Accessi e uscite, con quello che è sembrato insolito"
+      title={t("Account activity")}
+      summary={t("Sign-ins and sign-outs, with what seemed unusual")}
     >
       <section aria-labelledby="activity-totals">
-        <h2 id="activity-totals">Ultimi 30 giorni</h2>
+        <h2 id="activity-totals">{t("Last 30 days")}</h2>
         {totals.data ? (
           <dl className="figures">
             {(Object.keys(counts) as AccountEvent[]).map((kind) => (
               <div key={kind}>
-                <dt>{counts[kind]}</dt>
+                <dt>{t(counts[kind])}</dt>
                 <dd>{totals.data?.[kind] ?? 0}</dd>
               </div>
             ))}

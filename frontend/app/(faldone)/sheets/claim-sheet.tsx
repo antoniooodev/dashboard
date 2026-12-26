@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { localEventDay, request } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import {
   formatAmount,
@@ -10,7 +11,7 @@ import {
   type ClaimState,
 } from "../spese/model";
 import { Receipts, useReceipts } from "../spese/receipts";
-import { fullDayLabel, nearDayLabel, timeLabel } from "../week";
+import { dayInSentence, fullDayLabel, nearDayLabel, timeLabel } from "../week";
 import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
 
 export interface Claim {
@@ -49,14 +50,16 @@ interface ClaimDetail extends Claim {
 }
 
 const outcome = {
-  submitted: "",
-  approved: "Approvata. Ora passa al rimborso.",
-  rejected: "Rifiutata. Chi l’ha inviata può correggerla e mandarla di nuovo.",
-  cancelled: "Annullata da chi l’ha inviata.",
-  reimbursed: "Rimborsata.",
+  submitted: null,
+  approved: msg("Approved. Now it goes to reimbursement."),
+  rejected: msg(
+    "Refused. The person who sent it can correct it and send it again.",
+  ),
+  cancelled: msg("Cancelled by the person who sent it."),
+  reimbursed: msg("Reimbursed."),
 };
-const historyLabels: Record<ClaimState, string> = {
-  submitted: "Inviata",
+const historyLabels: Record<ClaimState, Message> = {
+  submitted: msg("Sent::expense"),
   approved: stateLabels.approved,
   rejected: stateLabels.rejected,
   cancelled: stateLabels.cancelled,
@@ -87,7 +90,9 @@ export function ClaimSheet({ id }: { id: string }) {
           `${path}/claim${route}`,
           { method, headers: receipt(body), body },
         ),
-      { 422: "Le regole di spesa del workspace non consentono questa scelta." },
+      {
+        422: msg("The expense rules of the workspace don’t allow this choice."),
+      },
     );
   }
   async function decide(action: Action, reason: string) {
@@ -102,13 +107,13 @@ export function ClaimSheet({ id }: { id: string }) {
   const own = claim?.owner_id === profile.account_id;
   return (
     <Sheet
-      title={advanced ?? claim?.description ?? "Spesa"}
-      kind={own ? "Richiesta di rimborso" : "Spesa da rimborsare"}
+      title={advanced ?? claim?.description ?? t("Expense")}
+      kind={own ? t("Reimbursement request") : t("Expense to reimburse")}
       object="expenses"
     >
       {advanced !== null ? (
         <p className="when" role="status">
-          Primo livello approvato. Ora decide il secondo revisore.
+          {t("First level approved. Now the second reviewer decides.")}
         </p>
       ) : !claim ? (
         <SheetStatus error={error} retry={retry} />
@@ -119,62 +124,64 @@ export function ClaimSheet({ id }: { id: string }) {
               <dl className="facts">
                 {!own && claim.owner_name && (
                   <>
-                    <dt>Richiesta da</dt>
+                    <dt>{t("Requested by")}</dt>
                     <dd>{claim.owner_name}</dd>
                   </>
                 )}
                 {own && claim.approver_name && (
                   <>
-                    <dt>Decide</dt>
+                    <dt>{t("Decided by")}</dt>
                     <dd>{claim.approver_name}</dd>
                   </>
                 )}
                 {claim.approval_stage && (
                   <>
-                    <dt>Approvazione</dt>
-                    <dd>{claim.approval_stage} di 2</dd>
+                    <dt>{t("Approval")}</dt>
+                    <dd>
+                      {t("{level} of 2", { level: claim.approval_stage })}
+                    </dd>
                   </>
                 )}
-                <dt>Data</dt>
+                <dt>{t("Date")}</dt>
                 <dd>{fullDayLabel(claim.spent_on)}</dd>
-                <dt>Categoria</dt>
+                <dt>{t("Category")}</dt>
                 <dd>{claim.category}</dd>
                 {claim.cost_center_code && (
                   <>
-                    <dt>Centro di costo</dt>
+                    <dt>{t("Cost center")}</dt>
                     <dd>{claim.cost_center_code}</dd>
                   </>
                 )}
                 {claim.reconciliation && (
                   <>
-                    <dt>Pagata</dt>
+                    <dt>{t("Paid")}</dt>
                     <dd>{fullDayLabel(claim.reconciliation.paid_on)}</dd>
-                    <dt>Riferimento</dt>
+                    <dt>{t("Reference")}</dt>
                     <dd>{claim.reconciliation.reference}</dd>
                   </>
                 )}
               </dl>
               <p>
-                Totale
+                {t("Total")}
                 <strong>{formatAmount(claim.amount, claim.currency)}</strong>
               </p>
             </div>
-            <ol className="path" aria-label="Percorso">
+            <ol className="path" aria-label={t("Path")}>
               {[
-                "Inviata",
-                claim.status === "rejected" ? "Rifiutata" : "Approvata",
-                "Rimborsata",
+                t("Sent::expense"),
+                claim.status === "rejected" ? t("Refused") : t("Approved"),
+                t("Reimbursed"),
               ].map((label, index) => (
                 <li key={label} data-reached={index < step || undefined}>
                   {label}
                   {index >= step && (
-                    <span className="visually-hidden">, non ancora</span>
+                    <span className="visually-hidden">, {t("not yet")}</span>
                   )}
                 </li>
               ))}
             </ol>
             {outcome[claim.status] && (
-              <p role="status">{outcome[claim.status]}</p>
+              <p role="status">{t(outcome[claim.status]!)}</p>
             )}
           </div>
           <Receipts path={path} receipts={receipts} locked />
@@ -226,7 +233,7 @@ function Decision({
   return (
     <form className="decision" onSubmit={(event) => event.preventDefault()}>
       <label className="field">
-        Motivazione, resta nello storico
+        {t("Reason, stays in the history")}
         <input
           className="input"
           value={reason}
@@ -241,7 +248,7 @@ function Decision({
           disabled={blocked}
           onClick={() => void decide("approve", reason.trim())}
         >
-          Approva
+          {t("Approve")}
         </button>
         <button
           type="button"
@@ -249,7 +256,7 @@ function Decision({
           disabled={blocked}
           onClick={() => void decide("reject", reason.trim())}
         >
-          Rifiuta
+          {t("Refuse")}
         </button>
       </div>
     </form>
@@ -271,12 +278,12 @@ function Reimbursement({
         pay(reason.trim());
       }}
     >
-      <h3>Rimborso</h3>
+      <h3>{t("Reimbursement")}</h3>
       <p className="quiet">
-        Il pagamento avviene fuori da qui. Registralo quando è stato fatto.
+        {t("The payment happens outside this app. Record it once it’s done.")}
       </p>
       <label className="field">
-        Nota sul rimborso, resta nello storico
+        {t("Note on the reimbursement, stays in the history")}
         <input
           className="input"
           value={reason}
@@ -287,7 +294,7 @@ function Reimbursement({
       </label>
       <div className="actions">
         <button className="button primary" disabled={busy || !reason.trim()}>
-          Segna come rimborsata
+          {t("Mark as reimbursed")}
         </button>
       </div>
     </form>
@@ -313,10 +320,10 @@ function Reconciliation({
         save({ paid_on: paid, reference: reference.trim() });
       }}
     >
-      <h3>Dati del pagamento</h3>
-      <p className="quiet">Una volta registrati non si modificano.</p>
+      <h3>{t("Payment details")}</h3>
+      <p className="quiet">{t("Once recorded, they can’t be changed.")}</p>
       <label className="field">
-        Pagata il
+        {t("Paid on")}
         <input
           className="input"
           type="date"
@@ -327,20 +334,20 @@ function Reconciliation({
         />
       </label>
       <label className="field">
-        Riferimento del pagamento
+        {t("Payment reference")}
         <input
           className="input"
           required
           maxLength={120}
           pattern="[A-Za-z0-9][A-Za-z0-9._\/\-]*"
-          title="Lettere, numeri, punto, trattino, barra e trattino basso"
+          title={t("Letters, numbers, dot, hyphen, slash and underscore")}
           value={reference}
           onChange={(event) => setReference(event.target.value)}
         />
       </label>
       <div className="actions">
         <button className="button" disabled={busy || !reference.trim()}>
-          Registra il pagamento
+          {t("Record the payment")}
         </button>
       </div>
     </form>
@@ -353,13 +360,17 @@ function Withdrawal({ busy, cancel }: { busy: boolean; cancel: () => void }) {
     return (
       <div className="actions">
         <button type="button" className="button" onClick={() => setAsked(true)}>
-          Annulla la richiesta
+          {t("Cancel the request")}
         </button>
       </div>
     );
   return (
-    <div className="confirm" role="group" aria-label="Annullare la richiesta?">
-      <p>La annulli? Chi approva non la vedrà più tra quelle da decidere.</p>
+    <div className="confirm" role="group" aria-label={t("Cancel the request?")}>
+      <p>
+        {t(
+          "Cancel it? The people who approve will no longer see it among the ones to decide.",
+        )}
+      </p>
       <div className="actions">
         <button
           type="button"
@@ -367,7 +378,7 @@ function Withdrawal({ busy, cancel }: { busy: boolean; cancel: () => void }) {
           disabled={busy}
           onClick={cancel}
         >
-          Conferma l’annullamento
+          {t("Confirm the cancellation")}
         </button>
         <button
           type="button"
@@ -375,7 +386,7 @@ function Withdrawal({ busy, cancel }: { busy: boolean; cancel: () => void }) {
           disabled={busy}
           onClick={() => setAsked(false)}
         >
-          Lasciala inviata
+          {t("Leave it sent")}
         </button>
       </div>
     </div>
@@ -402,7 +413,9 @@ function Reopening({
           data-opens={"expense:" + next}
           onClick={() => open("expense:" + next)}
         >
-          {state.has_claim ? "Apri la nuova richiesta" : "Apri la nuova bozza"}
+          {state.has_claim
+            ? t("Open the new request")
+            : t("Open the new draft")}
         </button>
       </div>
     );
@@ -410,8 +423,9 @@ function Reopening({
   return (
     <div>
       <p className="quiet">
-        Puoi correggerla in una nuova bozza. Questa richiesta resta com’è, con i
-        suoi giustificativi.
+        {t(
+          "You can correct it in a new draft. This request stays as it is, with its receipts.",
+        )}
       </p>
       <div className="actions">
         <button
@@ -424,7 +438,7 @@ function Reopening({
             })
           }
         >
-          Correggi in una nuova bozza
+          {t("Correct in a new draft")}
         </button>
       </div>
     </div>
@@ -435,7 +449,7 @@ function History({ claim }: { claim: ClaimDetail }) {
   const { zone, today } = useWorkspace();
   return (
     <section>
-      <h3>Storico</h3>
+      <h3>{t("History::expense")}</h3>
       <ol className="trail">
         {claim.history.map((entry) => {
           const actor =
@@ -444,21 +458,18 @@ function History({ claim }: { claim: ClaimDetail }) {
               : claim.approver_name;
           // With two levels, only the current reviewer has a name here.
           const named = !entry.approval_advanced && actor;
-          const moment = nearDayLabel(
-            localEventDay(entry.occurred_at, zone),
-            today,
-          );
+          const day = localEventDay(entry.occurred_at, zone);
           return (
             <li key={entry.revision}>
               <strong>
                 {entry.approval_advanced
-                  ? "Primo livello approvato"
-                  : historyLabels[entry.status]}
+                  ? t("First level approved")
+                  : t(historyLabels[entry.status])}
               </strong>
               <span>
                 {[
                   named,
-                  `${named ? moment.toLowerCase() : moment}, ${timeLabel(entry.occurred_at, zone)}`,
+                  `${named ? dayInSentence(day, today) : nearDayLabel(day, today)}, ${timeLabel(entry.occurred_at, zone)}`,
                 ]
                   .filter(Boolean)
                   .join(", ")}

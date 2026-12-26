@@ -5,12 +5,13 @@ import {
   type TaskDetails,
   type TaskStatus,
 } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { AreaObject } from "../art";
 import { IconButton } from "../form-parts";
 import { usePages } from "../pages";
 import { Problem } from "../sheet";
 import { useTypedQuery } from "../typed-query";
-import { isDay, nearDayLabel } from "../week";
+import { dayInSentence, isDay } from "../week";
 import { useAction, useReceipt, useWorkspace } from "../workspace";
 
 interface TaskLink {
@@ -41,20 +42,20 @@ interface Candidates {
   next: string | null;
 }
 
-const relationLabels: Record<Relation, string> = {
-  parent: "Fa parte di questa",
-  child: "Sotto-attività",
-  prerequisite: "Da finire prima",
-  dependent: "Aspetta questa",
+const relationLabels: Record<Relation, Message> = {
+  parent: msg("Part of this one"),
+  child: msg("Subtask"),
+  prerequisite: msg("To finish first"),
+  dependent: msg("Waits for this one"),
 };
 const targets = {
-  note: "Nota",
-  event: "Appuntamento",
-  meeting: "Riunione",
-  file: "File",
-  prerequisite: "Attività da finire prima",
-  parent: "Attività principale",
-  child: "Nuova sotto-attività",
+  note: msg("Note"),
+  event: msg("Event"),
+  meeting: msg("Meeting"),
+  file: msg("Files"),
+  prerequisite: msg("Task to finish first"),
+  parent: msg("Main task"),
+  child: msg("New subtask"),
 } as const;
 type Target = keyof typeof targets;
 
@@ -120,7 +121,7 @@ export function TaskConnections({
             aria-expanded={adding}
             onClick={() => setAdding(!adding)}
           >
-            Collega
+            {t("Connect")}
           </button>
         </div>
       )}
@@ -128,26 +129,24 @@ export function TaskConnections({
         <Connector task={task} path={path} parent={parent ?? null} />
       )}
       <Problem>{problem}</Problem>
-      {loading && <p role="status">Carico…</p>}
+      {loading && <p role="status">{t("Loading…")}</p>}
       {failed.length > 0 && (
         <p className="problem" role="alert">
-          Non riesco a caricare tutti i collegamenti.{" "}
+          {t("Couldn’t load all the links.")}{" "}
           <button
             type="button"
             className="link"
             onClick={() => failed.forEach(({ retry }) => retry())}
           >
-            Riprova
+            {t("Try again")}
           </button>
         </p>
       )}
       {!loading && !failed.length && !tasks.length && !links.items.length && (
-        <p className="quiet">
-          Nessuna attività, nota, appuntamento o file collegato.
-        </p>
+        <p className="quiet">{t("No linked tasks, notes, events or files.")}</p>
       )}
       {tasks.length > 0 && (
-        <ul className="settings-list" aria-label="Attività collegate">
+        <ul className="settings-list" aria-label={t("Linked tasks")}>
           {tasks.map((related) => {
             const sheet = "task:" + related.task_id;
             return (
@@ -162,10 +161,10 @@ export function TaskConnections({
                   <strong>{related.title}</strong>
                   <span>
                     {related.kind === "parent"
-                      ? "Attività principale"
-                      : relationLabels[related.kind]}
-                    . {statusLabels[related.status]}, entro{" "}
-                    {nearDayLabel(related.due, today)}
+                      ? t("Main task")
+                      : t(relationLabels[related.kind])}
+                    . {t(statusLabels[related.status])},{" "}
+                    {t("by {day}", { day: dayInSentence(related.due, today) })}
                   </span>
                 </button>
                 {editable &&
@@ -184,7 +183,7 @@ export function TaskConnections({
       )}
       {relations.pager}
       {links.items.length > 0 && (
-        <ul className="settings-list" aria-label="Contenuti collegati">
+        <ul className="settings-list" aria-label={t("Linked content")}>
           {links.items.map((link) => {
             const sheet = linkSheet(link);
             return (
@@ -206,7 +205,7 @@ export function TaskConnections({
                 >
                   <strong>{link.title}</strong>
                   <span>
-                    {targets[link.meeting_id ? "meeting" : link.kind]}
+                    {t(targets[link.meeting_id ? "meeting" : link.kind])}
                   </span>
                 </button>
                 {editable && (
@@ -244,7 +243,7 @@ function Detach({
   return (
     <IconButton
       icon="close"
-      label={"Scollega " + title}
+      label={t("Unlink {title}", { title })}
       disabled={busy}
       onClick={detach}
     />
@@ -273,9 +272,9 @@ function Connector({
   ];
   const [kind, setKind] = useState(kinds[0]);
   return (
-    <div className="part" role="group" aria-label="Collega all’attività">
+    <div className="part" role="group" aria-label={t("Link to the task")}>
       <label className="field">
-        Che cosa
+        {t("What::filter")}
         <select
           className="input"
           value={kind}
@@ -283,7 +282,7 @@ function Connector({
         >
           {kinds.map((value) => (
             <option key={value} value={value}>
-              {targets[value]}
+              {t(targets[value])}
             </option>
           ))}
         </select>
@@ -347,19 +346,21 @@ function Finder({
             ? post("/relationships/dependencies", { task_id: id })
             : post("/links", { kind, resource_id: id }),
       {
-        409: "Le due attività si aspetterebbero a vicenda, oppure il collegamento è già cambiato.",
+        409: msg(
+          "The two tasks would wait for each other, or the link has already changed.",
+        ),
       },
     );
     if (!tied) return;
     // The same entry can be tied again after it was removed.
     receipt("");
-    setDone(`Collegata: ${title}.`.replace(/\.\.$/, "."));
+    setDone(t("Linked: {title}.", { title }).replace(/\.\.$/, "."));
   }
   const choices = items.filter(({ id }) => id !== parent?.task_id);
   return (
     <>
       <label className="field">
-        Cerca per titolo
+        {t("Search by title")}
         <input
           className="input"
           type="search"
@@ -371,7 +372,7 @@ function Finder({
       <div role="status">{done && <p>{done}</p>}</div>
       <Problem>{problem}</Problem>
       {choices.length > 0 ? (
-        <ul className="choice-list" aria-label={targets[kind]}>
+        <ul className="choice-list" aria-label={t(targets[kind])}>
           {choices.map((entry) => (
             <li key={entry.id}>
               <button
@@ -388,11 +389,11 @@ function Finder({
         <p className="quiet">
           {data
             ? query
-              ? "Niente corrisponde alla ricerca."
-              : "Non c’è nulla che puoi collegare."
+              ? t("Nothing matches the search.")
+              : t("There is nothing you can link.")
             : error === undefined
-              ? "Cerco…"
-              : "La ricerca non è disponibile ora."}
+              ? t("Searching…")
+              : t("Search isn’t available now.")}
         </p>
       )}
       {pager}
@@ -427,7 +428,7 @@ function NewStep({ task }: { task: TaskDetails }) {
     );
     if (!created) return;
     receipt("");
-    setDone("Sotto-attività aggiunta.");
+    setDone(t("Subtask added."));
     setTitle("");
   }
   return (
@@ -438,7 +439,7 @@ function NewStep({ task }: { task: TaskDetails }) {
       }}
     >
       <label className="field">
-        Titolo della sotto-attività
+        {t("Title of the subtask")}
         <input
           className="input"
           required
@@ -448,7 +449,7 @@ function NewStep({ task }: { task: TaskDetails }) {
         />
       </label>
       <label className="field">
-        Entro
+        {t("By::due")}
         <input
           className="input"
           type="date"
@@ -464,7 +465,7 @@ function NewStep({ task }: { task: TaskDetails }) {
           className="button"
           disabled={busy || !title.trim() || !isDay(due)}
         >
-          Aggiungi sotto-attività
+          {t("Add subtask")}
         </button>
       </div>
     </form>

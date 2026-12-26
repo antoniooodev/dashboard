@@ -1,25 +1,26 @@
+import { decimalMark, type Message, msg, numberFormat } from "../../text";
 import { useResource, useWorkspace } from "../workspace";
 
 export type ClaimState =
   "submitted" | "approved" | "rejected" | "cancelled" | "reimbursed";
 export type ExpenseState = "draft" | ClaimState;
 
-export const stateLabels: Record<ExpenseState, string> = {
-  draft: "Bozza",
-  submitted: "Da approvare",
-  approved: "Approvata",
-  rejected: "Rifiutata",
-  cancelled: "Annullata",
-  reimbursed: "Rimborsata",
+export const stateLabels: Record<ExpenseState, Message> = {
+  draft: msg("Draft::noun"),
+  submitted: msg("To approve"),
+  approved: msg("Approved"),
+  rejected: msg("Refused"),
+  cancelled: msg("Cancelled::expense"),
+  reimbursed: msg("Reimbursed"),
 };
 /** The same states for a group of expenses. */
-export const groupLabels: Record<ExpenseState, string> = {
-  draft: "Bozze",
-  submitted: "Da approvare",
-  approved: "Approvate",
-  rejected: "Rifiutate",
-  cancelled: "Annullate",
-  reimbursed: "Rimborsate",
+export const groupLabels: Record<ExpenseState, Message> = {
+  draft: msg("Drafts"),
+  submitted: msg("To approve"),
+  approved: msg("Approved::many"),
+  rejected: msg("Refused::many"),
+  cancelled: msg("Cancelled::many"),
+  reimbursed: msg("Reimbursed::many"),
 };
 
 export interface Expense {
@@ -52,21 +53,19 @@ export interface Categories {
 export const currencies = Intl.supportedValuesOf("currency");
 
 export const formatAmount = (amount: string, currency: string) =>
-  new Intl.NumberFormat("it-IT", { style: "currency", currency }).format(
+  numberFormat({ style: "currency", currency }).format(
     // Intl accepts decimal strings, which keeps large amounts exact.
     amount as unknown as number,
   );
 export const fractionDigits = (currency: string) =>
-  new Intl.NumberFormat("it-IT", {
-    style: "currency",
-    currency,
-  }).resolvedOptions().maximumFractionDigits ?? 2;
+  numberFormat({ style: "currency", currency }).resolvedOptions()
+    .maximumFractionDigits ?? 2;
 
-/** A saved amount the way people type it, for example 148,50. */
+/** A saved amount the way people type it, for example 148.50. */
 export function typedAmount(amount: string, currency: string) {
   const [whole, fraction = ""] = amount.split(".");
   const text = fraction.padEnd(fractionDigits(currency), "0");
-  return text ? whole + "," + text : whole;
+  return text ? whole + decimalMark() + text : whole;
 }
 
 /** API path of the expenses in the open workspace. */

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { localEventDay, request } from "../model";
+import { msg, t } from "../text";
 import { useMentions } from "./mentions";
 import { usePages } from "./pages";
 import { Face } from "./person";
@@ -28,7 +29,7 @@ export function Comments({
   const { data, items, pager, error, retry } = usePages<
     { items: Comment[]; next: string | null },
     Comment
-  >(comments, (page) => page.items, "before", "Mostra i precedenti");
+  >(comments, (page) => page.items, "before", t("Show earlier ones"));
   const mentions = useMentions({
     path: mention ? comments + "/mention-options" : null,
     value: text,
@@ -46,7 +47,9 @@ export function Comments({
     const sent = await run(
       () => request(comments, { method: "POST", headers: receipt(body), body }),
       {
-        422: "Una delle persone nominate non può più leggere la nota. Togli il suo nome e riprova.",
+        422: msg(
+          "One of the people you mentioned can no longer read the note. Remove their name and try again.",
+        ),
       },
     );
     if (!sent) return;
@@ -63,7 +66,7 @@ export function Comments({
         }}
       >
         <label className="field">
-          Scrivi un commento
+          {t("Write a comment")}
           <textarea
             ref={mentions.field}
             className="input"
@@ -76,24 +79,24 @@ export function Comments({
         {mentions.suggestions}
         {mention && (
           <p className="quiet">
-            Scrivi @ e un nome per avvisare chi può leggere la nota.
+            {t("Type @ and a name to alert someone who can read the note.")}
           </p>
         )}
         <div className="actions">
           <button className="button" disabled={busy || !text.trim()}>
-            Commenta
+            {t("Comment")}
           </button>
         </div>
       </form>
       <Problem>{problem}</Problem>
       {!data ? (
         error === undefined ? (
-          <p role="status">Carico i commenti…</p>
+          <p role="status">{t("Loading comments…")}</p>
         ) : (
           <p className="problem" role="alert">
-            Non riesco a caricare i commenti.{" "}
+            {t("Couldn’t load the comments.")}{" "}
             <button type="button" className="link" onClick={retry}>
-              Riprova
+              {t("Try again")}
             </button>
           </p>
         )
@@ -112,7 +115,7 @@ export function Comments({
           ))}
         </ul>
       ) : (
-        <p className="quiet">Non ci sono ancora commenti.</p>
+        <p className="quiet">{t("There are no comments yet.")}</p>
       )}
       {pager}
     </>

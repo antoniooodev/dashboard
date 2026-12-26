@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import {
   addDays,
-  browser,
   check,
   finish,
+  newVisitor,
   origin,
   owner,
   problems,
@@ -91,18 +91,16 @@ try {
   assert.equal(await page.getByText(shared).count(), 0);
 
   // The other pages need no account. Refused links are expected errors.
-  const outside = await browser.newContext({
+  const outside = await newVisitor({
     viewport: { width: 1440, height: 900 },
   });
-  outside.setDefaultTimeout(10_000);
   const door = await outside.newPage();
   const visit = async (path) => {
     // The same address with another hash would not load again.
     await door.goto("about:blank");
     await door.goto(origin + path);
   };
-  const newcomer = await browser.newContext();
-  newcomer.setDefaultTimeout(10_000);
+  const newcomer = await newVisitor();
   const entry = await newcomer.newPage();
   await entry.goto(origin + "/accessi-ospite");
   // The local service signs in by itself on the entry page.
@@ -187,7 +185,7 @@ try {
   await change("revoke");
   await door.getByRole("button", { name: "Entra nella sala" }).click();
   await door.getByText(/L’invito è scaduto/).waitFor();
-  const stranger = await browser.newPage();
+  const stranger = await (await newVisitor()).newPage();
   await stranger.goto(origin + invited.path);
   await stranger.getByText(/L’invito è scaduto/).waitFor();
 

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ApiError, localEventDay, request } from "../../model";
+import { t } from "../../text";
 import {
   acceptedFiles,
   fileProblem,
@@ -53,57 +54,68 @@ function Versions({
     return (
       <p className="quiet" role="status">
         {error === undefined
-          ? "Carico le versioni…"
-          : "Le versioni precedenti non sono disponibili ora."}
+          ? t("Loading versions…")
+          : t("Earlier versions aren’t available now.")}
       </p>
     );
   if (!data.items.length)
     return (
       <p className="quiet">
-        Questa è l’unica versione. Se sostituisci il file, la precedente resta
-        qui.
+        {t(
+          "This is the only version. If you replace the file, the earlier one stays here.",
+        )}
       </p>
     );
   return (
     <>
       <ul className="trail">
         <li>
-          <strong>Versione {file.file_revision}, adesso</strong>
+          <strong>
+            {t("Version {version}, now", { version: file.file_revision })}
+          </strong>
           <span>{sizeLabel(file.size_bytes)}</span>
         </li>
         {data.items.map(({ id, version_number, superseded_at }) => (
           <li key={id}>
-            <strong>Versione {version_number}</strong>
+            <strong>
+              {t("Version {version}", { version: version_number })}
+            </strong>
             <span>
-              Sostituita {fullDayLabel(localEventDay(superseded_at, zone))}
+              {t("Replaced {day}", {
+                day: fullDayLabel(localEventDay(superseded_at, zone)),
+              })}
             </span>
             <div className="actions">
               <a
                 className="button"
                 href={`/api/v1/${path}/versions/${id}`}
                 download={file.filename}
-                aria-label={`Scarica la versione ${version_number}`}
+                aria-label={t("Download version {version}", {
+                  version: version_number,
+                })}
               >
-                Scarica
+                {t("Download")}
               </a>
               <button
                 type="button"
                 className="button"
                 disabled={busy}
-                aria-label={`Ripristina la versione ${version_number}`}
+                aria-label={t("Restore version {version}", {
+                  version: version_number,
+                })}
                 onClick={() => void recover(id)}
               >
-                Ripristina
+                {t("Restore")}
               </button>
             </div>
           </li>
         ))}
       </ul>
       {data.next && (
-        <p className="quiet">Qui vedi le ultime 20 versioni conservate.</p>
+        <p className="quiet">{t("You see the last 20 versions kept here.")}</p>
       )}
       <Problem>
-        {failed ? "Non riesco a leggere questa versione. Riprova." : ""}
+        {failed ? t("Couldn’t read this version. Try again.") : ""}
       </Problem>
     </>
   );
@@ -168,8 +180,8 @@ export function FileSheet({
     if (done)
       setIndexing(
         done.value.indexed
-          ? "La ricerca ora trova anche il testo di questo file."
-          : "Questo file non contiene testo da cercare.",
+          ? t("Search now finds the text of this file too.")
+          : t("This file has no text to search."),
       );
   }
   const links = useFileLinks(
@@ -180,7 +192,12 @@ export function FileSheet({
   );
   if (!file || !folder)
     return (
-      <Sheet title="File" kind="File" project={project} object="documents">
+      <Sheet
+        title={t("Files")}
+        kind={t("File")}
+        project={project}
+        object="documents"
+      >
         <SheetStatus
           error={listing.error ?? directory.error ?? missing}
           retry={() => {
@@ -192,7 +209,7 @@ export function FileSheet({
     );
   const frame = {
     title: file.filename,
-    kind: folder.name + ", file",
+    kind: t("{folder}, file", { folder: folder.name }),
     project,
     object: "documents",
   } as const;
@@ -200,7 +217,7 @@ export function FileSheet({
     return (
       <Sheet {...frame}>
         <div>
-          <p>Questo file è nel cestino.</p>
+          <p>{t("This file is in the trash.")}</p>
           {folder.writable && (
             <div className="actions">
               <button
@@ -211,7 +228,7 @@ export function FileSheet({
                   void run(() => request(path + "/restore", { method: "POST" }))
                 }
               >
-                Ripristina
+                {t("Restore")}
               </button>
             </div>
           )}
@@ -222,13 +239,13 @@ export function FileSheet({
   if (!file.ready)
     return (
       <Sheet {...frame}>
-        <p>Il caricamento non è terminato.</p>
+        <p>{t("The upload isn’t finished.")}</p>
       </Sheet>
     );
   const tabs = [
-    ["facts", "Dettagli"],
-    ...(folder.writable ? ([["versions", "Versioni"]] as const) : []),
-    ...(links.data ? ([["links", "Link"]] as const) : []),
+    ["facts", t("Details")],
+    ...(folder.writable ? ([["versions", t("Versions")]] as const) : []),
+    ...(links.data ? ([["links", t("Link")]] as const) : []),
   ] as const;
   const shown = tabs.some(([name]) => name === tab) ? tab : "facts";
   return (
@@ -242,7 +259,7 @@ export function FileSheet({
               <span className="apart">
                 <IconButton
                   icon="remove"
-                  label="Sposta nel cestino"
+                  label={t("Move to the trash")}
                   bare={false}
                   disabled={busy}
                   onClick={() =>
@@ -257,13 +274,13 @@ export function FileSheet({
                 onClick={() => picker.current?.click()}
               >
                 <Icon name="swap" size={18} />
-                Sostituisci
+                {t("Replace")}
               </button>
               <input
                 ref={picker}
                 type="file"
                 hidden
-                aria-label="Nuova versione del file"
+                aria-label={t("New version of the file")}
                 accept={acceptedFiles}
                 onChange={(event) => {
                   const next = event.target.files?.[0];
@@ -275,7 +292,7 @@ export function FileSheet({
           )}
           <a className="button primary" href={href} download={file.filename}>
             <Icon name="download" size={18} />
-            Scarica
+            {t("Download")}
           </a>
         </>
       }
@@ -287,7 +304,11 @@ export function FileSheet({
       />
       <div>
         {tabs.length > 1 && (
-          <div className="choices track" role="group" aria-label="Sul file">
+          <div
+            className="choices track"
+            role="group"
+            aria-label={t("About the file")}
+          >
             {tabs.map(([name, label]) => (
               <button
                 key={name}
@@ -303,19 +324,19 @@ export function FileSheet({
         {shown === "facts" && (
           <>
             <dl className="facts">
-              <dt>Cartella</dt>
+              <dt>{t("Folder")}</dt>
               <dd>{folder.name}</dd>
-              <dt>Dimensione</dt>
+              <dt>{t("Size")}</dt>
               <dd>{sizeLabel(file.size_bytes)}</dd>
-              <dt>Versione</dt>
+              <dt>{t("Version")}</dt>
               <dd>{file.file_revision}</dd>
               {folder.classification !== "internal" && (
                 <>
-                  <dt>Livello</dt>
+                  <dt>{t("Level")}</dt>
                   <dd>
                     {folder.classification === "restricted"
-                      ? "Ristretto"
-                      : "Riservato"}
+                      ? t("Restricted")
+                      : t("Confidential")}
                   </dd>
                 </>
               )}
@@ -326,7 +347,7 @@ export function FileSheet({
               !indexing &&
               /\.(txt|md|pdf)$/i.test(file.filename) && (
                 <div className="part">
-                  <p>La ricerca trova questo file solo dal nome.</p>
+                  <p>{t("Search finds this file only by name.")}</p>
                   <div className="actions">
                     <button
                       type="button"
@@ -334,7 +355,7 @@ export function FileSheet({
                       disabled={busy}
                       onClick={() => void index()}
                     >
-                      Cerca anche nel testo
+                      {t("Search the text too")}
                     </button>
                   </div>
                 </div>
@@ -353,7 +374,7 @@ export function FileSheet({
           <FileLinks path={path + "/external-links"} links={links} />
         )}
         {(busy || indexing) && (
-          <p role="status">{busy ? "Un momento…" : indexing}</p>
+          <p role="status">{busy ? t("One moment…") : indexing}</p>
         )}
         <Problem>{refused || problem}</Problem>
       </div>

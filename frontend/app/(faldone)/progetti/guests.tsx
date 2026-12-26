@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { localEventDay, request } from "../../model";
+import { msg, t } from "../../text";
 import { FreshSignIn, Problem } from "../sheet";
 import { fullDayLabel, timeLabel } from "../week";
 import { useAction, useResource, useWorkspace } from "../workspace";
 
 const sections = {
-  tasks: "Attività condivise",
-  calendar: "Appuntamenti del responsabile",
-  notes: "Note condivise con il progetto",
+  tasks: msg("Shared tasks"),
+  calendar: msg("Events of the project lead"),
+  notes: msg("Notes shared with the project"),
 } as const;
 type Section = keyof typeof sections;
 interface Grant {
@@ -17,9 +18,9 @@ interface Grant {
   expires_at: string | null;
 }
 const durations = [
-  [1, "24 ore"],
-  [7, "7 giorni"],
-  [29, "29 giorni"],
+  [1, msg("24 hours")],
+  [7, msg("7 days")],
+  [29, msg("29 days")],
 ] as const;
 
 /** People outside the workspace who can read parts of the project for a while. */
@@ -55,35 +56,39 @@ export function Guests({ path }: { path: string }) {
           }),
         }),
       {
-        400: "Controlla il codice dell’account e che cosa può vedere.",
-        403: "Questo account non può ricevere un accesso ospite.",
-        404: "Non trovo questo account, oppure qui gli accessi ospite non sono attivi.",
+        400: msg("Check the account code and what they can see."),
+        403: msg("This account can’t receive guest access."),
+        404: msg(
+          "This account can’t be found, or guest access isn’t active here.",
+        ),
       },
     );
     if (!saved) return;
-    setDone(expires_at ? "Accesso concesso." : "Accesso tolto.");
+    setDone(expires_at ? t("Access granted.") : t("Access removed."));
     setAdding(false);
     setAccount("");
   }
 
   return (
     <section>
-      <h3>Ospiti esterni</h3>
+      <h3>{t("External guests")}</h3>
       {!data ? (
         error === undefined ? (
-          <p role="status">Carico…</p>
+          <p role="status">{t("Loading…")}</p>
         ) : (
           <p className="problem" role="alert">
-            Non riesco a caricare gli ospiti.{" "}
+            {t("Couldn’t load the guests.")}{" "}
             <button type="button" className="link" onClick={retry}>
-              Riprova
+              {t("Try again")}
             </button>
           </p>
         )
       ) : (
         <>
           {!current.length && (
-            <p className="quiet">Nessuno da fuori vede il progetto.</p>
+            <p className="quiet">
+              {t("No one from outside sees the project.")}
+            </p>
           )}
           <ul className="roster">
             {current.map((grant) => (
@@ -91,13 +96,13 @@ export function Guests({ path }: { path: string }) {
                 <div>
                   <strong>{grant.account_id}</strong>
                   <span className="quiet">
-                    Fino a{" "}
-                    {fullDayLabel(localEventDay(grant.expires_at!, zone))},{" "}
-                    {timeLabel(grant.expires_at!, zone)}.{" "}
-                    {grant.sections
-                      .map((section) => sections[section])
-                      .join(", ")}
-                    .
+                    {t("Until {day}, {time}. {names}.", {
+                      day: fullDayLabel(localEventDay(grant.expires_at!, zone)),
+                      time: timeLabel(grant.expires_at!, zone),
+                      names: grant.sections
+                        .map((section) => t(sections[section]))
+                        .join(", "),
+                    })}
                   </span>
                 </div>
                 <div className="actions">
@@ -109,10 +114,10 @@ export function Guests({ path }: { path: string }) {
                       void save(grant.account_id, null, grant.sections)
                     }
                   >
-                    Togli l’accesso
+                    {t("Remove access")}
                     <span className="visually-hidden">
                       {" "}
-                      a {grant.account_id}
+                      {t("for {id}", { id: grant.account_id })}
                     </span>
                   </button>
                 </div>
@@ -125,7 +130,9 @@ export function Guests({ path }: { path: string }) {
       <Problem>{problem}</Problem>
       {fresh && (
         <FreshSignIn
-          reason="Per gli accessi ospite serve un accesso recente con doppia verifica. Conferma, poi ripeti la modifica."
+          reason={t(
+            "For guest access, you need a recent sign-in with two-step verification. Confirm, then make the change again.",
+          )}
           confirmed={clear}
         />
       )}
@@ -136,7 +143,7 @@ export function Guests({ path }: { path: string }) {
             className="button"
             onClick={() => setAdding(true)}
           >
-            Fai entrare un ospite
+            {t("Let a guest in")}
           </button>
         </div>
       )}
@@ -153,23 +160,23 @@ export function Guests({ path }: { path: string }) {
           }}
         >
           <label className="field">
-            Codice dell’account
+            {t("Account code")}
             <input
               className="input"
               required
               maxLength={36}
               autoComplete="off"
               pattern="\s*[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\s*"
-              title="Il codice che l’ospite trova nel suo Centro sicurezza"
+              title={t("The code that guests find in their profile")}
               value={account}
               onChange={({ target }) => setAccount(target.value)}
             />
           </label>
           <p className="quiet">
-            L’ospite lo trova nel suo Centro sicurezza. Potrà solo leggere.
+            {t("Guests find it in their profile. They can only read.")}
           </p>
           <fieldset className="plain">
-            <legend>Che cosa vede</legend>
+            <legend>{t("What they see")}</legend>
             {(Object.keys(sections) as Section[]).map((section) => (
               <label key={section} className="check">
                 <input
@@ -184,11 +191,11 @@ export function Guests({ path }: { path: string }) {
                     )
                   }
                 />
-                <span>{sections[section]}</span>
+                <span>{t(sections[section])}</span>
               </label>
             ))}
           </fieldset>
-          <div className="choices" role="group" aria-label="Per quanto tempo">
+          <div className="choices" role="group" aria-label={t("For how long")}>
             {durations.map(([count, label]) => (
               <button
                 key={count}
@@ -196,20 +203,20 @@ export function Guests({ path }: { path: string }) {
                 aria-pressed={days === count}
                 onClick={() => setDays(count)}
               >
-                {label}
+                {t(label)}
               </button>
             ))}
           </div>
           <div className="actions">
             <button className="button" disabled={busy || !allowed.length}>
-              Concedi l’accesso
+              {t("Grant access")}
             </button>
             <button
               type="button"
               className="button"
               onClick={() => setAdding(false)}
             >
-              Annulla
+              {t("Cancel")}
             </button>
           </div>
         </form>

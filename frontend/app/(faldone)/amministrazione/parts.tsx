@@ -1,14 +1,16 @@
 import type { WorkspaceModule } from "../../model";
+import { msg, t } from "../../text";
 import type { Emblem } from "../art";
 import { FreshSignIn } from "../sheet";
 import { useScreen } from "../workspace";
 
-export const freshReason =
-  "Per amministrare serve un accesso recente con doppia verifica. Conferma, poi continua.";
+export const freshReason = msg(
+  "To administer, you need a recent sign-in with two-step verification. Confirm, then continue.",
+);
 export const stateLabels = {
-  active: "Attivo",
-  suspended: "Sospeso",
-  revoked: "Revocato",
+  active: msg("Active"),
+  suspended: msg("Suspended"),
+  revoked: msg("Revoked"),
 };
 export const moduleObjects: Record<WorkspaceModule, Emblem> = {
   calendar: "calendar",
@@ -21,7 +23,7 @@ export const moduleObjects: Record<WorkspaceModule, Emblem> = {
   tasks: "tasks",
   warehouse: "warehouse",
 };
-export const nobody = "Una persona non più disponibile";
+export const nobody = msg("Someone no longer available");
 
 /** Company resources that a departing member hands over. */
 export interface HandoverCounts {
@@ -31,15 +33,17 @@ export interface HandoverCounts {
   folders: number;
 }
 const resources = {
-  projects: ["progetto", "progetti"],
-  tasks: ["attività condivisa", "attività condivise"],
-  events: ["appuntamento", "appuntamenti"],
-  folders: ["cartella", "cartelle"],
+  projects: [msg("project"), msg("projects")],
+  tasks: [msg("shared task"), msg("shared tasks")],
+  events: [msg("event"), msg("events")],
+  folders: [msg("folder"), msg("folders")],
 } as const;
 export const handoverList = (counts: HandoverCounts) =>
   (Object.keys(resources) as (keyof HandoverCounts)[])
     .filter((kind) => counts[kind] > 0)
-    .map((kind) => `${counts[kind]} ${resources[kind][+(counts[kind] !== 1)]}`);
+    .map(
+      (kind) => `${counts[kind]} ${t(resources[kind][+(counts[kind] !== 1)]!)}`,
+    );
 
 /** What a section shows instead of its list. */
 export function SectionStatus({
@@ -50,18 +54,18 @@ export function SectionStatus({
   retry: () => void;
 }) {
   const { refresh } = useScreen();
-  if (error === undefined) return <p role="status">Carico…</p>;
+  if (error === undefined) return <p role="status">{t("Loading…")}</p>;
   if (error === 428)
-    return <FreshSignIn reason={freshReason} confirmed={refresh} />;
+    return <FreshSignIn reason={t(freshReason)} confirmed={refresh} />;
   const denied = error === 403 || error === 404;
   return (
     <p className="problem" role="alert">
       {denied
-        ? "Questa parte non è più disponibile con le tue deleghe."
-        : "Non riesco a caricare i dati."}{" "}
+        ? t("This part is no longer available with your delegations.")
+        : t("Couldn’t load the data.")}{" "}
       {!denied && (
         <button type="button" className="link" onClick={retry}>
-          Riprova
+          {t("Try again")}
         </button>
       )}
     </p>
@@ -73,7 +77,7 @@ export function Confirm({
   label,
   effect,
   action,
-  cancelLabel = "Annulla",
+  cancelLabel = t("Cancel"),
   busy,
   confirm,
   cancel,

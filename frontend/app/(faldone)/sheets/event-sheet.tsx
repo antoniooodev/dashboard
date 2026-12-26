@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { calendarAudience, request } from "../../model";
+import { msg, t } from "../../text";
 import { meetingScreen, ScreenLink } from "../screen-link";
 import { Face } from "../person";
 import { Problem, Sheet, SheetStatus } from "../sheet";
@@ -10,9 +11,9 @@ import { useAction, useResource, useWorkspace } from "../workspace";
 import type { EventDetail } from "./event-form";
 
 const answers = [
-  ["accepted", "Partecipo"],
-  ["tentative", "Forse"],
-  ["declined", "Non partecipo"],
+  ["accepted", msg("I’m going")],
+  ["tentative", msg("Maybe")],
+  ["declined", msg("I’m not going")],
 ] as const;
 
 /** Cancelling reaches everyone invited, so it asks once more. */
@@ -39,12 +40,14 @@ function Changes({ event }: { event: EventDetail }) {
         <div
           className="confirm"
           role="group"
-          aria-label="Annullare l’appuntamento?"
+          aria-label={t("Cancel the event?")}
         >
           <p>
             {event.visibility === "personal"
-              ? "Lo annulli? Non si può ripristinare."
-              : "Lo annulli? Chi è invitato riceve un avviso e non si può ripristinare."}
+              ? t("Cancel it? It can’t be restored.")
+              : t(
+                  "Cancel it? The people invited get an alert and it can’t be restored.",
+                )}
           </p>
           <div className="actions">
             <button
@@ -53,7 +56,7 @@ function Changes({ event }: { event: EventDetail }) {
               disabled={busy}
               onClick={() => void cancel(false)}
             >
-              {following ? "Annulla solo questo" : "Annulla l’appuntamento"}
+              {following ? t("Cancel only this one") : t("Cancel the event")}
             </button>
             {following && (
               <button
@@ -62,7 +65,7 @@ function Changes({ event }: { event: EventDetail }) {
                 disabled={busy}
                 onClick={() => void cancel(true)}
               >
-                Annulla questo e i successivi
+                {t("Cancel this and the following ones")}
               </button>
             )}
             <button
@@ -71,7 +74,7 @@ function Changes({ event }: { event: EventDetail }) {
               disabled={busy}
               onClick={() => setAsked(false)}
             >
-              Lascialo in agenda
+              {t("Leave it in the calendar")}
             </button>
           </div>
         </div>
@@ -83,14 +86,14 @@ function Changes({ event }: { event: EventDetail }) {
             data-opens={"event-edit:" + event.id}
             onClick={() => open("event-edit:" + event.id)}
           >
-            Modifica
+            {t("Edit")}
           </button>
           <button
             type="button"
             className="button"
             onClick={() => setAsked(true)}
           >
-            Annulla appuntamento
+            {t("Cancel event")}
           </button>
         </div>
       )}
@@ -142,10 +145,10 @@ export function EventSheet({ id }: { id: string }) {
   }
   return (
     <Sheet
-      title={event?.title ?? "Evento"}
+      title={event?.title ?? t("Event::outside")}
       kind={sentence(
         (project ? project.name + ", " : "") +
-          (event?.meeting_id ? "riunione" : "evento"),
+          (event?.meeting_id ? t("meeting") : t("event::outside")),
       )}
       project={project}
       object="calendar"
@@ -156,15 +159,15 @@ export function EventSheet({ id }: { id: string }) {
         <div>
           <p className="when">{sentence(when)}</p>
           {event.cancelled && (
-            <p className="problem">L’evento è stato annullato.</p>
+            <p className="problem">{t("The event was cancelled.")}</p>
           )}
           <dl className="facts">
-            <dt>Con</dt>
+            <dt>{t("With")}</dt>
             <dd>
               {event.external_provider ? (
-                "Calendario esterno collegato"
+                t("Connected external calendar")
               ) : event.visibility === "personal" ? (
-                "Solo tu"
+                t("Only you")
               ) : invited?.length ? (
                 <ul className="attendees">
                   {invited.map((person) => (
@@ -180,22 +183,25 @@ export function EventSheet({ id }: { id: string }) {
             </dd>
             {event.series_id && (
               <>
-                <dt>Si ripete</dt>
+                <dt>{t("Repeats")}</dt>
                 <dd>
-                  {event.series_ordinal} di {event.series_size}
+                  {t("{index} of {count}", {
+                    index: event.series_ordinal!,
+                    count: event.series_size!,
+                  })}
                 </dd>
               </>
             )}
             {event.starts_at && event.time_zone && event.time_zone !== zone && (
               <>
-                <dt>Fuso d’origine</dt>
+                <dt>{t("Original time zone")}</dt>
                 <dd>{event.time_zone.replaceAll("_", " ")}</dd>
               </>
             )}
           </dl>
           {event.description && (
             <div>
-              <h3 className="linked-title">Descrizione</h3>
+              <h3 className="linked-title">{t("Description")}</h3>
               <p className="prose">{event.description}</p>
             </div>
           )}
@@ -205,7 +211,7 @@ export function EventSheet({ id }: { id: string }) {
                 "choices track" + (event.response === "pending" ? " asked" : "")
               }
               role="group"
-              aria-label="La tua risposta"
+              aria-label={t("Your answer")}
             >
               {answers.map(([value, label]) => (
                 <button
@@ -215,7 +221,7 @@ export function EventSheet({ id }: { id: string }) {
                   disabled={busy}
                   onClick={() => void answer(value)}
                 >
-                  {label}
+                  {t(label)}
                 </button>
               ))}
             </div>
@@ -229,7 +235,7 @@ export function EventSheet({ id }: { id: string }) {
                   meeting: event.meeting_id,
                 })}
               >
-                Vai alla riunione
+                {t("Go to the meeting")}
               </ScreenLink>
             </div>
           )}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "./text";
 
 /**
  * Pre-join check: camera preview and a live microphone level, entirely
@@ -39,11 +40,13 @@ export function useDevicePreview() {
       })
       .catch(() =>
         setProblem(
-          "Il browser non concede fotocamera o microfono. Controlla i permessi del sito.",
+          t(
+            "The browser doesn’t give access to the camera or microphone. Check the permissions of the site.",
+          ),
         ),
       );
     if (!navigator.mediaDevices)
-      setProblem("Questo browser non offre l’accesso ai dispositivi.");
+      setProblem(t("This browser doesn’t offer access to devices."));
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);

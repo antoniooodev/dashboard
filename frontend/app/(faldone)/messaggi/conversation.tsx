@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { localEventDay } from "../../model";
+import { t } from "../../text";
 import { useDirectPresence } from "../../use-direct-presence";
 import { AreaObject } from "../art";
 import { Confirm } from "../amministrazione/parts";
@@ -195,7 +196,7 @@ export function Conversation({
     return (
       <div className="chat-wait">
         <button type="button" className="link phone-only" onClick={back}>
-          Torna alle conversazioni
+          {t("Back to conversations")}
         </button>
         <SheetStatus error={error} retry={retry} />
       </div>
@@ -214,7 +215,7 @@ export function Conversation({
         <button
           type="button"
           className="chat-back phone-only"
-          aria-label="Torna alle conversazioni"
+          aria-label={t("Back to conversations")}
           onClick={back}
         >
           <Icon name="back" size={20} />
@@ -239,8 +240,8 @@ export function Conversation({
             {shared
               ? thread.participants.join(", ")
               : presence.visible
-                ? "È qui adesso"
-                : (peer?.title ?? "Messaggio diretto")}
+                ? t("Here now")
+                : (peer?.title ?? t("Direct message"))}
           </p>
         </div>
         <div className="actions">
@@ -248,14 +249,14 @@ export function Conversation({
             <button
               type="button"
               className="button"
-              aria-label="Mostra che ci sono"
+              aria-label={t("Show that I’m here")}
               aria-pressed={presence.sharing}
               disabled={presence.starting}
-              title="Mostra che ci sono"
+              title={t("Show that I’m here")}
               onClick={() => void presence.toggle()}
             >
               <span className="presence-dot" aria-hidden="true" />
-              <span className="phone-hidden">Ci sono</span>
+              <span className="phone-hidden">{t("I’m here")}</span>
             </button>
           )}
           {overview.canScheduleMeeting && (
@@ -265,7 +266,7 @@ export function Conversation({
                 sheet: "new:" + (thread.project_id ?? ""),
               })}
             >
-              Riunione
+              {t("Meeting")}
             </ScreenLink>
           )}
           <button
@@ -274,13 +275,13 @@ export function Conversation({
             data-opens="about"
             onClick={() => open("about")}
           >
-            Dettagli
+            {t("Details")}
           </button>
         </div>
       </header>
       {!live && (
         <p className="chat-notice" role="status">
-          Connessione persa. Riprovo da solo…
+          {t("Connection lost. Retrying automatically…")}
         </p>
       )}
       {presence.issue && (
@@ -290,7 +291,7 @@ export function Conversation({
       )}
       {anchor && (
         <p className="chat-notice">
-          Stai leggendo un punto della cronologia.{" "}
+          {t("You’re reading an earlier point of the conversation.")}{" "}
           <button
             type="button"
             className="link"
@@ -300,14 +301,14 @@ export function Conversation({
               showLatest();
             }}
           >
-            Vai agli ultimi messaggi
+            {t("Go to the latest messages")}
           </button>
         </p>
       )}
       <div
         className="timeline"
         role="log"
-        aria-label={"Messaggi di " + thread.title}
+        aria-label={t("Messages of {title}", { title: thread.title })}
         tabIndex={0}
         ref={timeline}
         onScroll={({ currentTarget: node }) =>
@@ -324,14 +325,14 @@ export function Conversation({
               disabled={paging.busy}
               onClick={() => void more()}
             >
-              Messaggi precedenti
+              {t("Earlier messages")}
             </button>
           )}
           <Problem>{paging.problem}</Problem>
           {messages.length === 0 && (
             <div className="empty">
               <AreaObject name="messages" />
-              <p>Nessun messaggio. Scrivi il primo.</p>
+              <p>{t("No messages. Write the first one.")}</p>
             </div>
           )}
         </div>
@@ -339,7 +340,7 @@ export function Conversation({
           {messages.map((message) => {
             const sentDay = localEventDay(message.sent_at, zone);
             const newDay = sentDay !== day;
-            const speaker = message.own ? "Tu" : message.author;
+            const speaker = message.own ? t("You") : message.author;
             const first = newDay || speaker !== author;
             day = sentDay;
             author = speaker;
@@ -387,14 +388,16 @@ export function Conversation({
                     className="bubble"
                     data-removed={message.removed || undefined}
                   >
-                    {message.removed ? "Messaggio rimosso" : message.body}
+                    {message.removed ? t("Message removed") : message.body}
                   </p>
                   {actions && (
                     <button
                       type="button"
                       className="message-more"
                       aria-expanded={chosen === message.seq}
-                      aria-label={"Azioni sul messaggio di " + speaker}
+                      aria-label={t("Actions on the message by {speaker}", {
+                        speaker,
+                      })}
                       onClick={() =>
                         setChosen(chosen === message.seq ? null : message.seq)
                       }
@@ -406,18 +409,20 @@ export function Conversation({
                     <div
                       className="message-actions"
                       role="group"
-                      aria-label={"Azioni sul messaggio di " + speaker}
+                      aria-label={t("Actions on the message by {speaker}", {
+                        speaker,
+                      })}
                     >
                       {overview.modules.tasks &&
                         overview.projects.length > 0 && (
                           <button
                             type="button"
-                            title="Crea attività"
+                            title={t("Create task")}
                             data-opens={"from:" + message.seq}
                             onClick={() => open("from:" + message.seq)}
                           >
                             <Icon name="task" />
-                            <span>Crea attività</span>
+                            <span>{t("Create task")}</span>
                           </button>
                         )}
                       {canExchange &&
@@ -425,7 +430,7 @@ export function Conversation({
                           <button
                             key={code}
                             type="button"
-                            title={reactions[code][1]}
+                            title={t(reactions[code][1])}
                             disabled={busy}
                             aria-pressed={
                               message.reactions?.some(
@@ -444,7 +449,7 @@ export function Conversation({
                       {thread.can_manage_channel && (
                         <button
                           type="button"
-                          title="Rimuovi"
+                          title={t("Remove::message")}
                           onClick={() => {
                             setChosen(null);
                             removal.clear();
@@ -452,7 +457,7 @@ export function Conversation({
                           }}
                         >
                           <Icon name="remove" />
-                          <span>Rimuovi</span>
+                          <span>{t("Remove::message")}</span>
                         </button>
                       )}
                     </div>
@@ -461,9 +466,11 @@ export function Conversation({
                 {removing === message.seq && !message.removed && (
                   <div className="message-removal">
                     <Confirm
-                      label={"Rimuovere il messaggio di " + speaker + "?"}
-                      effect="Il testo sparisce per tutti da canale, ricerca e avvisi. Resta scritto che un messaggio è stato rimosso."
-                      action="Rimuovi per tutti"
+                      label={t("Remove the message by {speaker}?", { speaker })}
+                      effect={t(
+                        "The text disappears for everyone from the channel, search and alerts. A line still says that a message was removed.",
+                      )}
+                      action={t("Remove for everyone")}
                       busy={removal.busy}
                       confirm={() => void remove(message.seq)}
                       cancel={() => {
@@ -473,7 +480,9 @@ export function Conversation({
                     />
                     {removal.fresh && (
                       <FreshSignIn
-                        reason="Per rimuovere un messaggio serve un accesso recente con doppia verifica. Conferma, poi ripeti."
+                        reason={t(
+                          "To remove a message, you need a recent sign-in with two-step verification. Confirm, then try again.",
+                        )}
                         confirmed={removal.clear}
                       />
                     )}
@@ -498,7 +507,7 @@ export function Conversation({
                       <button
                         key={reaction.code}
                         type="button"
-                        title={reactions[reaction.code][1]}
+                        title={t(reactions[reaction.code][1])}
                         aria-pressed={reaction.mine}
                         disabled={busy || !canExchange}
                         onClick={() => void react(message, reaction.code)}
@@ -516,7 +525,7 @@ export function Conversation({
       </div>
       <Problem>{problem}</Problem>
       {error !== undefined && (
-        <Problem>La conversazione potrebbe non essere aggiornata.</Problem>
+        <Problem>{t("The conversation may not be up to date.")}</Problem>
       )}
       {canExchange ? (
         <Composer
@@ -531,8 +540,10 @@ export function Conversation({
       ) : (
         <p className="chat-notice" role="status">
           {contact?.blocked
-            ? "Hai bloccato questo contatto. Puoi ancora leggere la conversazione."
-            : "I messaggi diretti tra voi sono sospesi."}
+            ? t(
+                "You’ve blocked this contact. You can still read the conversation.",
+              )
+            : t("Direct messages between you are suspended.")}
         </p>
       )}
     </>

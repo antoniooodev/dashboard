@@ -5,6 +5,7 @@ import {
   type TaskStatus,
   type TaskWorkflow,
 } from "../../model";
+import { t } from "../../text";
 import { Outdated, useDraft } from "../draft";
 import { Icon } from "../icons";
 import { AreaSection } from "../places";
@@ -20,8 +21,10 @@ export function Workflow() {
   return (
     <AreaSection
       object="tasks"
-      title="Passaggi delle attività"
-      summary="Quelli evidenziati sono permessi. Tocca per bloccarli o riaprirli, per tutti."
+      title={t("Task steps")}
+      summary={t(
+        "Highlighted steps are allowed. Tap to block or reopen them, for everyone.",
+      )}
     >
       {overview.taskWorkflow && (
         <WorkflowForm workflow={overview.taskWorkflow} />
@@ -72,9 +75,11 @@ function WorkflowForm({ workflow }: { workflow: TaskWorkflow }) {
         <fieldset key={from}>
           <legend>
             <span className="visually-hidden">
-              Da “{statusLabels[from]}” può passare a
+              {t("From “{state}” it can move to", {
+                state: t(statusLabels[from]),
+              })}
             </span>
-            <span aria-hidden="true">{statusLabels[from]}</span>
+            <span aria-hidden="true">{t(statusLabels[from])}</span>
           </legend>
           <Icon name="forward" size={18} />
           <div className="choices">
@@ -98,20 +103,20 @@ function WorkflowForm({ workflow }: { workflow: TaskWorkflow }) {
                       });
                     }}
                   >
-                    {statusLabels[to]}
+                    {t(statusLabels[to])}
                   </button>
                 );
               })}
           </div>
         </fieldset>
       ))}
-      <div role="status">{done && <p>Passaggi salvati.</p>}</div>
+      <div role="status">{done && <p>{t("Steps saved.")}</p>}</div>
       <Problem>{problem}</Problem>
       {outdated && <Outdated adopt={() => adopt()} />}
-      {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
+      {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
       <div className="actions">
         <button className="button primary" disabled={busy || !dirty}>
-          Salva
+          {t("Save")}
         </button>
       </div>
     </form>

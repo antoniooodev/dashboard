@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { localEventDay } from "../../model";
+import { dateFormat, t } from "../../text";
 import { useAttention } from "../attention";
 import { IconButton } from "../form-parts";
 import { Icon } from "../icons";
@@ -121,7 +122,11 @@ export default function ExpensesPage() {
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject="le spese">
+    <WorkspaceSession
+      wanted={wanted}
+      choose={choose}
+      subject={t("the expenses")}
+    >
       {(session) => (
         <Expenses key={session.workspace} {...session} address={address} />
       )}
@@ -197,13 +202,13 @@ function Expenses({
   return (
     <ScreenProvider value={context}>
       <div className="shell">
-        <Rail {...{ profile, workspace, overview }} current="Spese" />
+        <Rail {...{ profile, workspace, overview }} current="expenses" />
         {areas ? (
-          <Areas {...{ profile, workspace, overview }} current="Spese" />
+          <Areas {...{ profile, workspace, overview }} current="expenses" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
             <AreaPanel
-              label="Spese"
+              label={t("Expenses")}
               object="expenses"
               className="ledger"
               spine={spine}
@@ -212,8 +217,8 @@ function Expenses({
               {!finance ? (
                 <ScreenHead
                   object="expenses"
-                  title="Spese"
-                  summary="Le spese non sono attive in questo workspace."
+                  title={t("Expenses")}
+                  summary={t("Expenses aren’t active in this workspace.")}
                 />
               ) : (
                 <Ledger
@@ -240,10 +245,8 @@ function Expenses({
   );
 }
 
-const monthName = new Intl.DateTimeFormat("it-IT", {
-  month: "long",
-  timeZone: "UTC",
-});
+const monthName = (first: Date) =>
+  dateFormat({ month: "long", timeZone: "UTC" }).format(first);
 function shiftMonth(month: string, count: number) {
   const first = new Date(month + "-01T00:00:00Z");
   first.setUTCMonth(first.getUTCMonth() + count);
@@ -277,7 +280,7 @@ function Ledger({
     ? address.month
     : current;
   const name =
-    monthName.format(new Date(month + "-01T00:00:00Z")) +
+    monthName(new Date(month + "-01T00:00:00Z")) +
     (month.slice(0, 4) === current.slice(0, 4) ? "" : " " + month.slice(0, 4));
   const create = "expense-new:" + (projects.has(project) ? project : "");
 
@@ -303,10 +306,10 @@ function Ledger({
         title={
           <span aria-live="polite">
             {assigned
-              ? "Assegnate a te"
+              ? t("Assigned to you")
               : all
-                ? "Tutte le spese"
-                : "Spese di " + name}
+                ? t("All expenses")
+                : t("Expenses of {name}", { name })}
           </span>
         }
       >
@@ -315,7 +318,7 @@ function Ledger({
             {!all && (
               <IconButton
                 icon="back"
-                label="Mese precedente"
+                label={t("Previous month")}
                 bare={false}
                 onClick={() => go({ month: shiftMonth(month, -1) })}
               />
@@ -324,7 +327,7 @@ function Ledger({
               <>
                 <IconButton
                   icon="forward"
-                  label="Mese successivo"
+                  label={t("Next month")}
                   bare={false}
                   onClick={() => go({ month: shiftMonth(month, 1) })}
                 />
@@ -333,7 +336,7 @@ function Ledger({
                   className="button"
                   onClick={() => go({ month: "all" })}
                 >
-                  Tutte
+                  {t("All::expenses")}
                 </button>
               </>
             )}
@@ -343,7 +346,7 @@ function Ledger({
                 className="button"
                 onClick={() => go({ month: "" })}
               >
-                Questo mese
+                {t("This month")}
               </button>
             )}
           </>
@@ -355,7 +358,7 @@ function Ledger({
           onClick={() => open(create)}
         >
           <Icon name="plus" size={18} />
-          Nuova spesa
+          {t("New expense")}
         </button>
       </ScreenHead>
       <div className="screen-body ledger-body">
@@ -364,25 +367,25 @@ function Ledger({
             <div
               className="choices track"
               role="group"
-              aria-label="Quali spese"
+              aria-label={t("Which expenses")}
             >
               <button
                 type="button"
                 aria-pressed={!assigned}
                 onClick={() => go({ assigned: false })}
               >
-                Le mie
+                {t("Mine")}
               </button>
               <button
                 type="button"
                 aria-pressed={assigned}
                 onClick={() => go({ assigned: true })}
               >
-                Assegnate a te
+                {t("Assigned to you")}
                 {waiting > 0 && (
                   <span className="ledger-count">
                     {" " + waiting}
-                    <span className="visually-hidden"> da decidere</span>
+                    <span className="visually-hidden"> {t("to decide")}</span>
                   </span>
                 )}
               </button>
@@ -395,7 +398,7 @@ function Ledger({
               data-opens="recurring:"
               onClick={() => open("recurring:")}
             >
-              Si ripetono
+              {t("Repeating")}
             </button>
             {reads && (
               <button
@@ -404,7 +407,7 @@ function Ledger({
                 data-opens="report:"
                 onClick={() => open("report:")}
               >
-                Report
+                {t("Report")}
               </button>
             )}
             {(reads || manages) && (
@@ -414,7 +417,7 @@ function Ledger({
                 data-opens="rules:"
                 onClick={() => open("rules:")}
               >
-                Regole
+                {t("Rules")}
               </button>
             )}
           </span>
@@ -424,7 +427,7 @@ function Ledger({
           options ? (
             <AssignedClaims />
           ) : (
-            <p role="status">Carico le spese…</p>
+            <p role="status">{t("Loading expenses…")}</p>
           )
         ) : (
           <OwnExpenses
@@ -451,8 +454,8 @@ function Ledger({
                   <Icon name="search" size={16} />
                   <input
                     type="search"
-                    aria-label="Cerca nelle spese"
-                    placeholder="Cerca per descrizione o categoria"
+                    aria-label={t("Search expenses")}
+                    placeholder={t("Search by description or category")}
                     maxLength={160}
                     value={text}
                     onChange={(event) => setText(event.target.value)}
@@ -460,33 +463,33 @@ function Ledger({
                 </label>
                 <select
                   className="filter"
-                  aria-label="Stato"
+                  aria-label={t("Status")}
                   value={state}
                   onChange={({ target }) =>
                     go({ state: target.value as ExpenseState | "" }, true)
                   }
                 >
-                  <option value="">Tutti gli stati</option>
+                  <option value="">{t("All states")}</option>
                   {Object.entries(groupLabels).map(([value, label]) => (
                     <option key={value} value={value}>
-                      {label}
+                      {t(label)}
                     </option>
                   ))}
                 </select>
                 {((choices?.length ?? 0) > 0 || project) && (
                   <select
                     className="filter"
-                    aria-label="Progetto"
+                    aria-label={t("Project")}
                     value={project}
                     onChange={({ target }) =>
                       go({ project: target.value }, true)
                     }
                   >
-                    <option value="">Tutti i progetti</option>
+                    <option value="">{t("All projects")}</option>
                     {project && !choices?.some(({ id }) => id === project) && (
                       <option value={project}>
                         {projects.get(project)?.name ??
-                          "Progetto non disponibile"}
+                          t("Project not available")}
                       </option>
                     )}
                     {choices?.map(({ id, name }) => (
@@ -499,13 +502,13 @@ function Ledger({
                 {(found.length > 1 || currency) && (
                   <select
                     className="filter"
-                    aria-label="Valuta"
+                    aria-label={t("Currency")}
                     value={currency}
                     onChange={({ target }) =>
                       go({ currency: target.value }, true)
                     }
                   >
-                    <option value="">Tutte le valute</option>
+                    <option value="">{t("All currencies")}</option>
                     {[
                       ...new Set([...found, ...(currency ? [currency] : [])]),
                     ].map((code) => (

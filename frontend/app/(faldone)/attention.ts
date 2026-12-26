@@ -1,4 +1,5 @@
 import type { CalendarEvent } from "../model";
+import { t } from "../text";
 import type { Claim } from "./sheets/claim-sheet";
 import { useResource } from "./workspace";
 
@@ -50,8 +51,12 @@ export function durationLabel(minutes: number) {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   const parts = [
-    ...(hours ? [hours === 1 ? "1 ora" : hours + " ore"] : []),
-    ...(rest ? [rest === 1 ? "1 minuto" : rest + " minuti"] : []),
+    ...(hours
+      ? [hours === 1 ? t("1 hour") : t("{hours} hours", { hours })]
+      : []),
+    ...(rest
+      ? [rest === 1 ? t("1 minute") : t("{minutes} minutes", { minutes: rest })]
+      : []),
   ];
-  return parts.join(" e ");
+  return parts.join(" ");
 }

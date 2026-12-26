@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { msg, t } from "../../text";
 import { Face } from "../person";
 import { FreshSignIn, Problem } from "../sheet";
 import { useAction, useResource } from "../workspace";
@@ -23,11 +24,11 @@ interface Settings {
   teams: Option[];
 }
 const scopes = {
-  private: "Solo tu",
-  named: "Persone scelte",
-  project: "Un progetto",
-  team: "Un team",
-  workspace: "Tutto il workspace",
+  private: msg("Only you"),
+  named: msg("Chosen people"),
+  project: msg("A project"),
+  team: msg("A team"),
+  workspace: msg("The whole workspace"),
 } as const;
 
 export function NoteAudience({
@@ -50,12 +51,12 @@ export function NoteAudience({
   });
   if (!data)
     return error === undefined ? (
-      <p role="status">Carico…</p>
+      <p role="status">{t("Loading…")}</p>
     ) : (
       <p className="problem" role="alert">
-        Non riesco a caricare chi può leggere la nota.{" "}
+        {t("Couldn’t load who can read the note.")}{" "}
         <button type="button" className="link" onClick={retry}>
-          Riprova
+          {t("Try again")}
         </button>
       </p>
     );
@@ -94,7 +95,7 @@ export function NoteAudience({
         void save();
       }}
     >
-      <div className="choices" role="group" aria-label="Chi può leggerla">
+      <div className="choices" role="group" aria-label={t("Who can read it")}>
         {(Object.keys(scopes) as Audience["scope"][]).map((scope) => (
           <button
             key={scope}
@@ -114,7 +115,7 @@ export function NoteAudience({
               })
             }
           >
-            {scopes[scope]}
+            {t(scopes[scope])}
           </button>
         ))}
       </div>
@@ -141,20 +142,22 @@ export function NoteAudience({
                   })
                 }
               >
-                <option value="">Non la vede</option>
-                <option value="read">Può leggere</option>
-                <option value="edit">Può scrivere</option>
+                <option value="">{t("Can’t see it")}</option>
+                <option value="read">{t("Can read::level")}</option>
+                <option value="edit">{t("Can write")}</option>
               </select>
             </li>
           ))}
           {!data.people.length && (
-            <li className="quiet">Nel workspace non c’è nessun altro.</li>
+            <li className="quiet">
+              {t("There is no one else in the workspace.")}
+            </li>
           )}
         </ul>
       )}
       {(access.scope === "project" || access.scope === "team") && (
         <label className="field">
-          {access.scope === "team" ? "Team" : "Progetto"}
+          {access.scope === "team" ? t("Team") : t("Project")}
           <select
             className="input"
             value={access[target] ?? ""}
@@ -162,7 +165,7 @@ export function NoteAudience({
               change({ [target]: event.target.value || null })
             }
           >
-            <option value="">Scegli</option>
+            <option value="">{t("Choose")}</option>
             {options.map((option) => (
               <option key={option.id} value={option.id}>
                 {option.name}
@@ -173,8 +176,9 @@ export function NoteAudience({
       )}
       {access.scope !== "named" && access.scope !== "private" && (
         <p className="quiet">
-          Potranno leggerla e commentarla. Per farci scrivere qualcuno, scegli
-          le persone una per una.
+          {t(
+            "They can read it and comment on it. To let someone write in it, choose people one by one.",
+          )}
         </p>
       )}
       <Problem>{problem}</Problem>
@@ -184,10 +188,10 @@ export function NoteAudience({
           className="button primary"
           disabled={busy || !draft || incomplete}
         >
-          Salva
+          {t("Save")}
         </button>
       </div>
-      {done && !draft && <p role="status">Salvato.</p>}
+      {done && !draft && <p role="status">{t("Saved.")}</p>}
     </form>
   );
 }

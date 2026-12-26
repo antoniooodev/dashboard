@@ -1,9 +1,10 @@
 import { localEventDay, statusLabels, type TaskStatus } from "../../model";
+import { compareText, msg, t } from "../../text";
 import { fileSheet } from "../documenti/files";
 import { measure } from "../magazzino/model";
 import { projectCode } from "../progetti/project-list";
 import { meetingScreen, projectScreen } from "../screen-link";
-import { dayMonthLabel, nearDayLabel, sentence, timeLabel } from "../week";
+import { dayInSentence, dayMonthLabel, nearDayLabel, timeLabel } from "../week";
 
 interface Common {
   id: string;
@@ -48,14 +49,14 @@ export interface Page {
 
 /** Kinds in the order of the page, with their name and their "all" label. */
 export const kinds = {
-  projects: ["Progetti", "Tutti i progetti"],
-  tasks: ["Attività", "Tutte le attività"],
-  notes: ["Note", "Tutte le note"],
-  files: ["File", "Tutti i file"],
-  events: ["Appuntamenti", "Tutti gli appuntamenti"],
-  meetings: ["Riunioni", "Tutte le riunioni"],
-  messages: ["Messaggi", "Tutti i messaggi"],
-  articles: ["Magazzino", "Tutti gli articoli"],
+  projects: [msg("Projects"), msg("All projects")],
+  tasks: [msg("Tasks"), msg("All tasks")],
+  notes: [msg("Notes"), msg("All notes")],
+  files: [msg("Files"), msg("All files")],
+  events: [msg("Events"), msg("All events")],
+  meetings: [msg("Meetings"), msg("All meetings")],
+  messages: [msg("Messages"), msg("All messages")],
+  articles: [msg("Warehouse"), msg("All items")],
 } as const;
 export type Kind = keyof typeof kinds;
 export type Groups = { groups: ({ type: Kind } & Page)[] };
@@ -95,7 +96,7 @@ export function arrange(items: Match[], query: string) {
       (a.kind === "message" ? 0 : place(a) - place(b)) ||
       done(a) - done(b) ||
       time(b).localeCompare(time(a)) ||
-      a.title.localeCompare(b.title, "it"),
+      compareText(a.title, b.title),
   );
 }
 
@@ -123,42 +124,45 @@ export function target(match: Match, workspace: string) {
 /** Facts that tell similar results apart. */
 export function facts(match: Match, today: string, zone: string) {
   const moment = (at: string) =>
-    `${sentence(nearDayLabel(localEventDay(at, zone), today))}, ${timeLabel(at, zone)}`;
+    `${nearDayLabel(localEventDay(at, zone), today)}, ${timeLabel(at, zone)}`;
   switch (match.kind) {
     case "project":
       return [projectCode(match)];
     case "task":
       return [
-        statusLabels[match.done ? "done" : match.status],
-        "entro il " + dayMonthLabel(match.due),
+        t(statusLabels[match.done ? "done" : match.status]),
+        t("due {day}", { day: dayMonthLabel(match.due) }),
       ];
     case "note":
-      return [match.owned ? "Tua" : "Di un’altra persona"];
+      return [match.owned ? t("Yours") : t("Someone else’s")];
     case "file":
       return [
         match.folder ??
-          (match.parent ? "Allegato a " + match.parent : "Allegato"),
+          (match.parent
+            ? t("Attached to {parent}", { parent: match.parent })
+            : t("Attachment")),
       ];
     case "meeting":
       return [moment(match.starts_at)];
     case "message":
       return [
         match.author,
-        moment(match.sent_at).toLowerCase(),
+        dayInSentence(localEventDay(match.sent_at, zone), today) +
+          ", " +
+          timeLabel(match.sent_at, zone),
         match.thread_title,
       ];
     case "article":
       return [
         match.code,
         match.place,
-        match.free > 0 ? measure(match.free, match.unit) : "Finito",
+        match.free > 0 ? measure(match.free, match.unit) : t("Out of stock"),
       ];
     case "event":
       return [
         match.starts_at
           ? moment(match.starts_at)
-          : sentence(nearDayLabel(match.event_day, today)) +
-            ", tutto il giorno",
+          : nearDayLabel(match.event_day, today) + ", " + t("all day"),
       ];
   }
 }

@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { request } from "../../model";
 import { moveDestinations } from "../../note-tree";
+import { type Message, msg, t } from "../../text";
 import { Solid } from "../art";
 import {
   ChoiceField,
@@ -24,10 +25,10 @@ import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
 type NoteTemplate = Pick<Note, "title" | "content" | "blocks" | "tags">;
 type Scope = "private" | "project" | "workspace";
 const starts = [
-  ["empty", "Pagina vuota", "book"],
-  ["template", "Da un modello", "puzzle"],
-  ["markdown", "Da Markdown", "envelope"],
-] as const satisfies readonly (readonly [string, string, Shape])[];
+  ["empty", msg("Blank page"), "book"],
+  ["template", msg("From a template"), "puzzle"],
+  ["markdown", msg("From Markdown"), "envelope"],
+] as const satisfies readonly (readonly [string, Message, Shape])[];
 type Start = (typeof starts)[number][0];
 
 /** Chooses how a note starts and who reads it, then opens it for writing. */
@@ -73,7 +74,11 @@ export function NewNoteSheet({
   async function pick(next: File) {
     setInvalid("");
     if (next.size > 65536)
-      return setInvalid("Il file Markdown supera 64 kB. Dividilo in più note.");
+      return setInvalid(
+        t(
+          "The Markdown file is larger than 64 kB. Split it into several notes.",
+        ),
+      );
     setFile({ name: next.name, markdown: await next.text() });
     if (!title.trim())
       setTitle(noteTitle(next.name.replace(/\.(md|markdown)$/i, "").trim()));
@@ -82,8 +87,8 @@ export function NewNoteSheet({
   async function submit() {
     setInvalid("");
     const labels = readTags(tags);
-    if (!labels) return setInvalid(tagsProblem);
-    const name = title.trim() || "Senza titolo";
+    if (!labels) return setInvalid(t(tagsProblem));
+    const name = title.trim() || t("Untitled");
     const fields = {
       parent_id: parent || null,
       title: name,
@@ -107,7 +112,7 @@ export function NewNoteSheet({
           headers: receipt(body),
           body,
         }),
-      { 400: "Il file non contiene un testo Markdown che si può importare." },
+      { 400: msg("The file has no Markdown text that can be imported.") },
     );
     if (!saved) return;
     const note = saved.value.id;
@@ -137,11 +142,16 @@ export function NewNoteSheet({
 
   if (unshared)
     return (
-      <Sheet title="La nota è pronta" kind="Nuova nota" object="documents">
+      <Sheet
+        title={t("The note is ready")}
+        kind={t("New note")}
+        object="documents"
+      >
         <div>
           <p>
-            Non sono riuscito a condividerla, quindi per ora la vedi solo tu.
-            Aprila e scegli chi la legge da “Chi la vede”.
+            {t(
+              "Sharing it didn’t work, so for now only you can see it. Open it and choose who reads it in “Who sees it”.",
+            )}
           </p>
           <div className="actions">
             <button
@@ -149,7 +159,7 @@ export function NewNoteSheet({
               className="button primary"
               onClick={() => created("note:" + unshared)}
             >
-              Apri la nota
+              {t("Open the note")}
             </button>
           </div>
         </div>
@@ -157,14 +167,14 @@ export function NewNoteSheet({
     );
   return (
     <Sheet
-      title="Nuova nota"
-      kind="Nuova nota"
+      title={t("New note")}
+      kind={t("New note")}
       project={project}
       object="documents"
       field={
         <TitleField
           form={form}
-          placeholder="Come si chiama?"
+          placeholder={t("What is it called?")}
           value={title}
           maxLength={noteTitleLimit}
           required={false}
@@ -177,7 +187,7 @@ export function NewNoteSheet({
           className="button primary"
           disabled={busy || waiting}
         >
-          Inizia a scrivere
+          {t("Start writing")}
         </button>
       }
     >
@@ -188,7 +198,11 @@ export function NewNoteSheet({
           void submit();
         }}
       >
-        <div className="tiles" role="group" aria-label="Da dove parti">
+        <div
+          className="tiles"
+          role="group"
+          aria-label={t("Where you start from")}
+        >
           {starts.map(([value, label, shape]) => (
             <button
               key={value}
@@ -197,7 +211,7 @@ export function NewNoteSheet({
               onClick={() => setStart(value)}
             >
               <Solid shape={shape} />
-              {label}
+              {t(label)}
             </button>
           ))}
         </div>
@@ -205,11 +219,15 @@ export function NewNoteSheet({
           (!templates.data ? (
             <p role="status">
               {templates.error === undefined
-                ? "Carico i modelli…"
-                : "I modelli non sono disponibili ora."}
+                ? t("Loading templates…")
+                : t("Templates aren’t available now.")}
             </p>
           ) : templates.data.length ? (
-            <div className="choices" role="group" aria-label="Modelli di nota">
+            <div
+              className="choices"
+              role="group"
+              aria-label={t("Note templates")}
+            >
               {templates.data.map(({ id, name, fields }) => (
                 <button
                   key={id}
@@ -226,8 +244,9 @@ export function NewNoteSheet({
             </div>
           ) : (
             <p className="quiet">
-              Non hai ancora modelli. Apri una nota e salvala come modello da
-              “Altro”.
+              {t(
+                "You have no templates yet. Open a note and save it as a template from “More”.",
+              )}
             </p>
           ))}
         {start === "markdown" && (
@@ -238,20 +257,20 @@ export function NewNoteSheet({
                 <strong>{file.name}</strong>
               </>
             ) : (
-              <span className="quiet">Un file .md, fino a 64 kB</span>
+              <span className="quiet">{t("A .md file, up to 64 kB")}</span>
             )}
             <button
               type="button"
               className="button"
               onClick={() => picker.current?.click()}
             >
-              {file ? "Scegli un altro file" : "Scegli il file"}
+              {file ? t("Choose another file") : t("Choose the file")}
             </button>
             <input
               ref={picker}
               type="file"
               hidden
-              aria-label="File Markdown da importare"
+              aria-label={t("Markdown file to import")}
               accept=".md,.markdown,text/markdown"
               onChange={(event) => {
                 const next = event.target.files?.[0];
@@ -262,14 +281,14 @@ export function NewNoteSheet({
           </div>
         )}
         <ChoiceField
-          label="La legge"
+          label={t("Who reads it")}
           value={scope}
           choices={[
-            ["private", "Solo tu"],
+            ["private", t("Only you")],
             ...(overview.projects.length
-              ? ([["project", "Un progetto"]] as const)
+              ? ([["project", t("A project")]] as const)
               : []),
-            ["workspace", "Tutto il workspace"],
+            ["workspace", t("The whole workspace")],
           ]}
           change={setScope}
         />
@@ -293,16 +312,16 @@ export function NewNoteSheet({
             parts={[
               {
                 id: "parent",
-                label: "Dentro un’altra nota",
+                label: t("Inside another note"),
                 content: (
                   <label className="field">
-                    Sta dentro
+                    {t("It sits inside")}
                     <select
                       className="input"
                       value={parent}
                       onChange={({ target }) => setParent(target.value)}
                     >
-                      <option value="">Nessuna nota</option>
+                      <option value="">{t("No note")}</option>
                       {moveDestinations(pages.data ?? [], "").map((page) => (
                         <option key={page.id} value={page.id}>
                           {page.title}
@@ -314,10 +333,10 @@ export function NewNoteSheet({
               },
               {
                 id: "tags",
-                label: "Etichette",
+                label: t("Tags"),
                 content: (
                   <label className="field">
-                    Etichette, separate da virgole
+                    {t("Tags, separated by commas")}
                     <input
                       className="input"
                       value={tags}

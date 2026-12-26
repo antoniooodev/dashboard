@@ -3,12 +3,14 @@ import {
   ApiError,
   isOpenTask,
   priorities,
+  priorityLabel,
   request,
   statusLabels,
-  taskTransitionAllowed,
   type Task,
   type TaskStatus,
+  taskTransitionAllowed,
 } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { AreaObject, ProjectSolid } from "../art";
 import { Problem } from "../sheet";
 import {
@@ -35,22 +37,27 @@ function groupTasks(tasks: Task[], today: string) {
     .filter((task) => !isOpenTask(task))
     .toSorted((a, b) => b.due.localeCompare(a.due));
   return [
-    ["In ritardo", open.filter((task) => isLate(task, today))],
-    ["Oggi", open.filter(({ due }) => due === today)],
+    ["late", t("Overdue"), open.filter((task) => isLate(task, today))],
+    ["today", t("Today"), open.filter(({ due }) => due === today)],
     [
-      "Questa settimana",
+      "week",
+      t("This week"),
       open.filter(({ due }) => due > today && due <= sunday),
     ],
-    ["Più avanti", open.filter(({ due }) => due > today && due > sunday)],
-    ["Chiuse", closed],
-  ] as [string, Task[]][];
+    [
+      "later",
+      t("Later"),
+      open.filter(({ due }) => due > today && due > sunday),
+    ],
+    ["closed", t("Closed::tasks"), closed],
+  ] as [string, string, Task[]][];
 }
 
-const reasons: Record<number, string> = {
-  409: "nel frattempo è cambiata",
-  422: "il passaggio non è permesso",
-  403: "non è più disponibile",
-  404: "non è più disponibile",
+const reasons: Record<number, Message> = {
+  409: msg("it has changed meanwhile"),
+  422: msg("this step isn’t allowed"),
+  403: msg("it’s no longer available"),
+  404: msg("it’s no longer available"),
 };
 
 /** Tasks of every project. Several can change state together. */
@@ -64,10 +71,10 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
     taskTransitionAllowed(overview.taskWorkflow, task.status, status);
 
   const groups = groupTasks(tasks, today).map(
-    ([name, items]) =>
+    ([group, name, items]) =>
       [
         name,
-        name === "Chiuse" && !allClosed ? items.slice(0, closedShown) : items,
+        group === "closed" && !allClosed ? items.slice(0, closedShown) : items,
         items.length,
       ] as const,
   );
@@ -101,11 +108,18 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
       done: !moved
         ? ""
         : moved === 1
-          ? `Un’attività spostata in “${statusLabels[status]}”.`
-          : `${moved} attività spostate in “${statusLabels[status]}”.`,
-      failed: failed.map(
-        ({ task, code }) =>
-          `“${task.title}” non è stata spostata: ${reasons[code] ?? "la richiesta non è riuscita"}.`,
+          ? t("One task moved to “{state}”.", {
+              state: t(statusLabels[status]),
+            })
+          : t("{count} tasks moved to “{state}”.", {
+              count: moved,
+              state: t(statusLabels[status]),
+            }),
+      failed: failed.map(({ task, code }) =>
+        t("“{title}” wasn’t moved: {reason}.", {
+          title: task.title,
+          reason: t(reasons[code] ?? msg("the request failed")),
+        }),
       ),
     });
     // The refused ones stay chosen for another attempt.
@@ -165,7 +179,7 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
                     }
                   />
                   <span>
-                    Scegli tutte
+                    {t("Select all")}
                     <span className="visually-hidden">: {name}</span>
                   </span>
                 </label>
@@ -184,7 +198,9 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
                       <label className="work-pick">
                         <input
                           type="checkbox"
-                          aria-label={"Scegli " + task.title}
+                          aria-label={t("Select {title}", {
+                            title: task.title,
+                          })}
                           checked={picked.has(task.id)}
                           onChange={({ target }) =>
                             pick([task.id], target.checked)
@@ -200,27 +216,33 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
                         <strong>{task.title}</strong>
                         <span className="with-solid">
                           {project && <ProjectSolid project={project} />}
-                          {project?.name ?? "Progetto non disponibile"}
-                          {task.milestone && ", traguardo"}
+                          {project?.name ?? t("Project not available")}
+                          {task.milestone && ", " + t("milestone")}
                         </span>
                       </button>
                       <span
                         className="work-priority"
                         data-priority={task.priority}
                       >
-                        <span className="visually-hidden">Priorità </span>
-                        {task.priority}
+                        <span className="visually-hidden">
+                          {t("Priority")}{" "}
+                        </span>
+                        {priorityLabel(task.priority)}
                       </span>
                       <time
                         dateTime={task.due}
                         title={fullDayLabel(task.due)}
                         data-late={isLate(task, today) || undefined}
                       >
-                        {task.due === today ? "Oggi" : dayMonthLabel(task.due)}
+                        {task.due === today
+                          ? t("Today")
+                          : dayMonthLabel(task.due)}
                       </time>
                       <select
                         className="filter"
-                        aria-label={"Stato di " + task.title}
+                        aria-label={t("Status of {title}", {
+                          title: task.title,
+                        })}
                         value={task.status}
                         disabled={busy}
                         onChange={({ target }) =>
@@ -235,7 +257,7 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
                               status !== task.status && !allowed(task, status)
                             }
                           >
-                            {statusLabels[status]}
+                            {t(statusLabels[status])}
                           </option>
                         ))}
                       </select>
@@ -249,7 +271,7 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
                   className="button"
                   onClick={() => setAllClosed(true)}
                 >
-                  Mostra tutte le {total} chiuse
+                  {t("Show all {total} closed tasks", { total })}
                 </button>
               )}
             </section>
@@ -259,14 +281,16 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
         <div
           className="work-choice night"
           role="group"
-          aria-label="Attività scelte"
+          aria-label={t("Selected tasks")}
         >
           <p role="status">
-            {chosen.length === 1 ? "Una scelta" : `${chosen.length} scelte`}
+            {chosen.length === 1
+              ? t("One selected")
+              : t("{count} selected", { count: chosen.length })}
           </p>
           <label>
             <span className="visually-hidden">
-              Sposta le attività scelte in
+              {t("Move the selected tasks to")}
             </span>
             <select
               className="filter"
@@ -277,7 +301,7 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
               }
             >
               <option value="" disabled>
-                Sposta in…
+                {t("Move to…")}
               </option>
               {statuses.map((status) => (
                 <option
@@ -285,7 +309,7 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
                   value={status}
                   disabled={!chosen.every((task) => allowed(task, status))}
                 >
-                  {statusLabels[status]}
+                  {t(statusLabels[status])}
                 </option>
               ))}
             </select>
@@ -296,7 +320,7 @@ export function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
             disabled={busy}
             onClick={() => setPicked(new Set())}
           >
-            Lascia stare
+            {t("Leave them")}
           </button>
         </div>
       )}

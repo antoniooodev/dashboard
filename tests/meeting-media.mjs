@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import {
   check,
   finish,
+  newVisitor,
   origin,
   owner,
   problems,
@@ -207,11 +208,13 @@ try {
       minutes: 60,
     },
   );
-  const outside = await call.newContext({
-    viewport: { width: 1440, height: 900 },
-    permissions: ["microphone", "camera"],
-  });
-  outside.setDefaultTimeout(10_000);
+  const outside = await newVisitor(
+    {
+      viewport: { width: 1440, height: 900 },
+      permissions: ["microphone", "camera"],
+    },
+    call,
+  );
   const visitor = await watch(outside);
   await visitor.goto(origin + path);
   await page.getByRole("button", { name: "Fai entrare Giorgia Neri" }).click();

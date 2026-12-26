@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { localEventDay, request } from "../../model";
+import { t } from "../../text";
 import { AreaObject, ProjectSolid, type Area } from "../art";
 import { useAttention } from "../attention";
 import { IconButton } from "../form-parts";
@@ -93,7 +94,7 @@ export default function SearchPage() {
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject="la ricerca">
+    <WorkspaceSession wanted={wanted} choose={choose} subject={t("the search")}>
       {(session) => (
         <Search
           key={session.workspace}
@@ -256,14 +257,14 @@ function Search({
   return (
     <ScreenProvider value={context}>
       <div className="shell" onKeyDown={move}>
-        <Rail {...{ profile, workspace, overview }} current="Cerca" />
+        <Rail {...{ profile, workspace, overview }} current="search" />
         {areas ? (
-          <Areas {...{ profile, workspace, overview }} current="Cerca" />
+          <Areas {...{ profile, workspace, overview }} current="search" />
         ) : (
           <main className="shelf">
             <AreaPanel
-              label="Risultati"
-              title="Cerca"
+              label={t("Results")}
+              title={t("Search")}
               object="search"
               aria-busy={Boolean(query) && results?.query !== query}
               spine={spine}
@@ -272,12 +273,12 @@ function Search({
               <header className="screen-head search-head">
                 <AreaObject name="search" />
                 <div className="screen-title">
-                  <h1 className="visually-hidden">Cerca</h1>
+                  <h1 className="visually-hidden">{t("Search")}</h1>
                   {profile.workspaces.length > 1 ? (
                     <label className="search-place">
-                      Cerca in
+                      {t("Search in")}
                       <select
-                        aria-label="Workspace in cui cercare"
+                        aria-label={t("Workspace to search")}
                         value={workspace}
                         onChange={({ target }) => choose(target.value)}
                       >
@@ -289,14 +290,18 @@ function Search({
                       </select>
                     </label>
                   ) : (
-                    <p>Cerca in {profile.workspaces[0]?.name}</p>
+                    <p>
+                      {t("Search in {name}", {
+                        name: profile.workspaces[0]?.name,
+                      })}
+                    </p>
                   )}
                   <input
                     ref={field}
                     type="text"
                     role="searchbox"
-                    aria-label="Cerca o crea"
-                    placeholder="Cerca o crea"
+                    aria-label={t("Search or create")}
+                    placeholder={t("Search or create")}
                     enterKeyHint="search"
                     autoComplete="off"
                     maxLength={160}
@@ -306,7 +311,7 @@ function Search({
                 </div>
                 <IconButton
                   icon="close"
-                  label="Chiudi"
+                  label={t("Close")}
                   bare={false}
                   onClick={leave}
                 />
@@ -314,13 +319,17 @@ function Search({
               <div className="screen-body found">
                 {stale && <Stale retry={refresh} />}
                 {results && (
-                  <div className="choices" role="group" aria-label="Che cosa">
+                  <div
+                    className="choices"
+                    role="group"
+                    aria-label={t("What::filter")}
+                  >
                     <button
                       type="button"
                       aria-pressed={!kind}
                       onClick={() => go({ kind: "" }, true)}
                     >
-                      Tutto
+                      {t("Everything")}
                     </button>
                     {(Object.keys(kinds) as Kind[]).map((type) => {
                       const group = results.data.groups.find(
@@ -334,7 +343,7 @@ function Search({
                             aria-pressed={kind === type}
                             onClick={() => go({ kind: type }, true)}
                           >
-                            {kinds[type][0]}{" "}
+                            {t(kinds[type][0])}{" "}
                             <span className="result-count">
                               {group.items.length}
                               {group.next && (
@@ -342,7 +351,7 @@ function Search({
                                   <span aria-hidden="true">+</span>
                                   <span className="visually-hidden">
                                     {" "}
-                                    o più
+                                    {t("or more")}
                                   </span>
                                 </>
                               )}
@@ -357,17 +366,17 @@ function Search({
                   <Projects />
                 ) : found.error !== undefined && !found.data ? (
                   <p className="problem" role="alert">
-                    La ricerca non risponde.{" "}
+                    {t("The search isn’t answering.")}{" "}
                     <button
                       type="button"
                       className="link"
                       onClick={found.retry}
                     >
-                      Riprova
+                      {t("Try again")}
                     </button>
                   </p>
                 ) : !results ? (
-                  <p role="status">Cerco…</p>
+                  <p role="status">{t("Searching…")}</p>
                 ) : (
                   <Results
                     query={results.query}
@@ -379,8 +388,9 @@ function Search({
                 )}
                 {text.trim() && <Create title={text.trim()} />}
                 <p className="quiet">
-                  Vedi solo ciò che puoi aprire. La cassaforte non compare mai
-                  qui: si cerca solo al suo interno.
+                  {t(
+                    "You see only what you can open. The vault never appears here: search it from inside.",
+                  )}
                 </p>
               </div>
             </AreaPanel>
@@ -434,13 +444,13 @@ function Results({
       <p role="status" className={total ? "visually-hidden" : "found-none"}>
         {total === 0
           ? kind
-            ? "Nessun risultato di questo tipo."
-            : "Nessun risultato."
+            ? t("No results of this kind.")
+            : t("No results.")
           : more
-            ? `${total} risultati o più.`
+            ? t("{total} results or more.", { total })
             : total === 1
-              ? "Un risultato."
-              : `${total} risultati.`}
+              ? t("One result.")
+              : t("{total} results.", { total })}
       </p>
       {visible.map((group) => (
         <ResultGroup
@@ -461,10 +471,10 @@ function Results({
 function Projects() {
   const { id, overview } = useWorkspace();
   if (!overview.modules.projects || !overview.projects.length)
-    return <p>Scrivi una parola: cerco nei titoli e nei testi.</p>;
+    return <p>{t("Type a word to search titles and texts.")}</p>;
   return (
-    <section aria-label="Vai a un progetto">
-      <h2>Vai a un progetto</h2>
+    <section aria-label={t("Go to a project")}>
+      <h2>{t("Go to a project")}</h2>
       <ul>
         {overview.projects.map((project) => (
           <li key={project.id} data-color={project.color}>
@@ -507,21 +517,21 @@ function Create({ title }: { title: string }) {
     open("note:" + created.value.id);
   }
   const forms = [
-    ["Progetto", "project-new:", overview.canCreateProject, "projects"],
-    ["Attività", "task-new:", modules.tasks && modules.projects, "tasks"],
-    ["Appuntamento", "appointment:", modules.calendar, "calendar"],
-    ["Riunione", "meeting-new:", overview.canScheduleMeeting, "meetings"],
-    ["Spesa", "expense-new:", modules.finance, "expenses"],
+    [t("Project"), "project-new:", overview.canCreateProject, "projects"],
+    [t("Tasks"), "task-new:", modules.tasks && modules.projects, "tasks"],
+    [t("Event"), "appointment:", modules.calendar, "calendar"],
+    [t("Meeting"), "meeting-new:", overview.canScheduleMeeting, "meetings"],
+    [t("Expense"), "expense-new:", modules.finance, "expenses"],
     [
-      "Articolo",
+      t("Item"),
       "article-new:",
       overview.warehouseLevel === "manage",
       "warehouse",
     ],
   ] as const satisfies [string, string, boolean | undefined, Area][];
   return (
-    <section aria-label="Crea">
-      <h2>Crea “{title}” come</h2>
+    <section aria-label={t("Create")}>
+      <h2>{t("Create “{title}” as", { title })}</h2>
       <div className="found-create">
         {forms.map(
           ([label, sheet, available, area]) =>
@@ -544,7 +554,7 @@ function Create({ title }: { title: string }) {
             onClick={() => void createNote()}
           >
             <AreaObject name="documents" />
-            Nota
+            {t("Note")}
           </button>
         )}
       </div>

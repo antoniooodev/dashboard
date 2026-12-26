@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { type Message as Phrase, msg, t } from "../../text";
 import type { Area } from "../art";
 import { request, statusLabels, type TaskStatus } from "../../model";
-import { eventDays, nearDayLabel, timeLabel } from "../week";
+import { dayInSentence, eventDays, nearDayLabel, timeLabel } from "../week";
 import type { PersonSummary } from "../person";
 import { useResource } from "../workspace";
 
@@ -52,9 +53,9 @@ export interface FileItem {
 }
 /** Emoji on screen, name for assistive technology and tooltips. */
 export const reactions = {
-  like: ["👍", "D’accordo"],
-  heart: ["❤️", "Cuore"],
-  celebrate: ["🎉", "Festeggia"],
+  like: ["👍", msg("Agree")],
+  heart: ["❤️", msg("Heart")],
+  celebrate: ["🎉", msg("Celebrate")],
 } as const;
 export type ReactionCode = keyof typeof reactions;
 export interface Reaction {
@@ -123,10 +124,10 @@ export function useChatSignals(workspace: string) {
   return state;
 }
 
-export const linkLabels: Record<LinkKind, string> = {
-  task: "Attività",
-  note: "Nota",
-  meeting: "Riunione",
+export const linkLabels: Record<LinkKind, Phrase> = {
+  task: msg("Tasks"),
+  note: msg("Note"),
+  meeting: msg("Meeting"),
 };
 /** Area whose object stands for a linked item. */
 export const linkAreas = {
@@ -140,8 +141,9 @@ export const linkSheet = ({ kind, id }: LinkedItem) =>
 
 export function linkDetail(item: LinkedItem, today: string, zone: string) {
   const parts: string[] = [];
-  if (item.status) parts.push(statusLabels[item.status]);
-  if (item.due) parts.push("scade " + near(item.due, today));
+  if (item.status) parts.push(t(statusLabels[item.status]));
+  if (item.due)
+    parts.push(t("due {day}::linked", { day: near(item.due, today) }));
   if (item.starts_at && item.ends_at) {
     const [day] = eventDays(
       {
@@ -154,15 +156,18 @@ export function linkDetail(item: LinkedItem, today: string, zone: string) {
     );
     parts.push(
       item.state === "cancelled"
-        ? "Annullata"
-        : `${nearDayLabel(day, today)} alle ${timeLabel(item.starts_at, zone)}`,
+        ? t("Cancelled::meeting")
+        : t("{day} at {time}", {
+            day: nearDayLabel(day, today),
+            time: timeLabel(item.starts_at, zone),
+          }),
     );
   }
-  if (item.private) parts.push(parts.length ? "solo tua" : "Solo tua");
+  if (item.private)
+    parts.push(parts.length ? t("only yours") : t("Only yours::one"));
   return parts.join(", ");
 }
-const near = (day: string, today: string) =>
-  nearDayLabel(day, today).toLowerCase();
+const near = (day: string, today: string) => dayInSentence(day, today);
 
 export const fileAddress = (
   workspace: string,
@@ -173,9 +178,13 @@ export const fileAddress = (
   `/api/v1/workspaces/${workspace}/chat/threads/${thread}/messages/${seq}/files/${file}`;
 
 export const chatErrors = {
-  409: "Nella conversazione non c’è più nessuno che possa leggere, oppure qualcosa è cambiato. Controlla e riprova.",
-  423: "I messaggi diretti tra voi sono sospesi.",
-  429: "Hai inviato molti messaggi in poco tempo. Riprova tra 30 secondi.",
+  409: msg(
+    "There is no one left in the conversation who can read, or something has changed. Check and try again.",
+  ),
+  423: msg("Direct messages between you are suspended."),
+  429: msg(
+    "You’ve sent many messages in a short time. Try again in 30 seconds.",
+  ),
 };
 
 /** The first sentence of a message is a good first title for a task. */

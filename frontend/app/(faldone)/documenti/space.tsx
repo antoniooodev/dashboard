@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { msg, t } from "../../text";
 import { Outdated, useDraft } from "../draft";
 import { sizeLabel } from "../piattaforma/parts";
 import { FreshSignIn, Problem, SheetStatus } from "../sheet";
@@ -26,10 +27,10 @@ interface Quota {
   revision: number;
 }
 const categories = {
-  library: "File nelle cartelle",
-  notes: "Allegati delle note",
-  tasks: "Allegati delle attività",
-  finance: "Ricevute delle spese",
+  library: msg("Files in folders"),
+  notes: msg("Attachments of notes"),
+  tasks: msg("Attachments of tasks"),
+  finance: msg("Expense receipts"),
 };
 const gigabyte = 1024 ** 3;
 
@@ -57,35 +58,42 @@ function UsageReport() {
       <section>
         <dl className="figures">
           <div>
-            <dt>Occupato</dt>
+            <dt>{t("Used::space")}</dt>
             <dd>{sizeLabel(data.used_bytes)}</dd>
           </div>
           <div>
-            <dt>Assegnato</dt>
+            <dt>{t("Assigned::space")}</dt>
             <dd>{sizeLabel(data.quota_bytes)}</dd>
           </div>
         </dl>
         {used >= quota ? (
           <p className="problem">
-            Lo spazio è finito: non si possono caricare altri file.
+            {t("There is no space left: no more files can be uploaded.")}
           </p>
         ) : (
           used * 5n >= quota * 4n && (
-            <p className="problem">È occupato più dell’80% dello spazio.</p>
+            <p className="problem">
+              {t("More than 80% of the space is used.")}
+            </p>
           )
         )}
       </section>
       <section>
-        <h2>Che cosa occupa spazio</h2>
+        <h2>{t("What takes up space")}</h2>
         <ul className="settings-list">
           {data.categories.map((row) => (
             <li key={row.category}>
               <div>
-                <strong>{categories[row.category]}</strong>
+                <strong>{t(categories[row.category])}</strong>
                 <span>
-                  {sizeLabel(row.trash_bytes)} nel cestino
+                  {t("{size} in the trash", {
+                    size: sizeLabel(row.trash_bytes),
+                  })}
                   {row.reserved_bytes !== "0" &&
-                    `, ${sizeLabel(row.reserved_bytes)} in caricamento`}
+                    ", " +
+                      t("{size} uploading", {
+                        size: sizeLabel(row.reserved_bytes),
+                      })}
                 </span>
               </div>
               <span>{sizeLabel(row.used_bytes)}</span>
@@ -95,9 +103,9 @@ function UsageReport() {
       </section>
       {data.days.length > 0 && (
         <section>
-          <h2>Ultimi 30 giorni</h2>
+          <h2>{t("Last 30 days")}</h2>
           <p className="quiet">
-            Spazio occupato alla fine dei giorni in cui è cambiato.
+            {t("Space used at the end of the days when it changed.")}
           </p>
           <ul className="settings-list">
             {data.days.map(({ day, used_bytes }) => (
@@ -119,10 +127,12 @@ function QuotaLimit() {
   const { data, error, retry } = useResource<Quota>(path, revision);
   return (
     <section>
-      <h2>Limite del workspace</h2>
+      <h2>{t("Workspace limit")}</h2>
       {error === 428 ? (
         <FreshSignIn
-          reason="Per vedere e cambiare il limite serve un accesso recente con doppia verifica."
+          reason={t(
+            "To see and change the limit, you need a recent sign-in with two-step verification.",
+          )}
           confirmed={refresh}
         />
       ) : data ? (
@@ -160,8 +170,10 @@ function QuotaForm({ path, quota }: { path: string; quota: Quota }) {
           }),
         }),
       {
-        409: "Il limite è cambiato nel frattempo. Controlla e riprova.",
-        422: `Il limite deve stare tra lo spazio già occupato e ${sizeLabel(quota.max_quota_bytes)}.`,
+        409: msg("The limit has changed meanwhile. Check it and try again."),
+        422: msg(
+          "The limit must be between the space already used and the highest one allowed.",
+        ),
       },
     );
     if (!saved) return;
@@ -181,11 +193,13 @@ function QuotaForm({ path, quota }: { path: string; quota: Quota }) {
       }}
     >
       <p className="quiet">
-        Puoi arrivare a {sizeLabel(quota.max_quota_bytes)}. Sono già occupati{" "}
-        {sizeLabel(quota.used_bytes)}.
+        {t("You can go up to {size}. {used} are already used.", {
+          size: sizeLabel(quota.max_quota_bytes),
+          used: sizeLabel(quota.used_bytes),
+        })}
       </p>
       <label className="field">
-        Limite in GB
+        {t("Limit in GB")}
         <input
           className="input"
           type="number"
@@ -205,7 +219,9 @@ function QuotaForm({ path, quota }: { path: string; quota: Quota }) {
       </label>
       {fresh && (
         <FreshSignIn
-          reason="Per cambiare il limite serve un accesso recente con doppia verifica. Conferma, poi salva di nuovo."
+          reason={t(
+            "To change the limit, you need a recent sign-in with two-step verification. Confirm, then save again.",
+          )}
           confirmed={clear}
         />
       )}
@@ -218,10 +234,10 @@ function QuotaForm({ path, quota }: { path: string; quota: Quota }) {
           }}
         />
       )}
-      {done && !dirty && <p role="status">Limite salvato.</p>}
+      {done && !dirty && <p role="status">{t("Limit saved.")}</p>}
       <div className="actions">
         <button className="button primary" disabled={busy || !dirty}>
-          Salva il limite
+          {t("Save the limit")}
         </button>
       </div>
     </form>

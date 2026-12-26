@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { t } from "../text";
 import { useResource } from "./workspace";
 
 interface Person {
@@ -100,7 +101,7 @@ export function useMentions({
         .slice(0, 10),
     clear: () => setPeople([]),
     suggestions: suggestions.length > 0 && (
-      <ul id={list} className="linker" role="listbox" aria-label="Persone">
+      <ul id={list} className="linker" role="listbox" aria-label={t("People")}>
         {suggestions.map((person, index) => (
           <li
             key={person.id}

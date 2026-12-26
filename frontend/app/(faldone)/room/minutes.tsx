@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ApiError, request } from "../../model";
+import { t } from "../../text";
 import { IconButton } from "../form-parts";
 import { Problem } from "../sheet";
 import { addDays, isDay } from "../week";
@@ -34,7 +35,7 @@ export function Agenda({ text }: { text: string }) {
   return (
     points.length > 0 && (
       <section>
-        <h3>Ordine del giorno</h3>
+        <h3>{t("Agenda")}</h3>
         <ol className="points numbered">
           {points.map((point, index) => (
             <li key={index}>{point.replace(/^(?:[-*•]|\d+[.)])\s+/, "")}</li>
@@ -140,8 +141,8 @@ export function MinutesPanel({
     return (
       <p role="status">
         {error === undefined
-          ? "Carico…"
-          : "Il verbale non è disponibile con i tuoi permessi."}
+          ? t("Loading…")
+          : t("The minutes aren’t available with your permissions.")}
       </p>
     );
   const editable = data.can_edit;
@@ -176,9 +177,9 @@ export function MinutesPanel({
       <div className="minutes-body">
         <Agenda text={agenda} />
         <section>
-          <h3>Da fare</h3>
+          <h3>{t("To do")}</h3>
           {data.actions.length === 0 && (
-            <p className="quiet">Ancora niente da fare.</p>
+            <p className="quiet">{t("Nothing to do yet.")}</p>
           )}
           <ul className="todo">
             {data.actions.map((action) => (
@@ -213,9 +214,9 @@ export function MinutesPanel({
           </ul>
         </section>
         <section>
-          <h3>Decisioni</h3>
+          <h3>{t("Decisions")}</h3>
           {decisions.length === 0 && (
-            <p className="quiet">Ancora nessuna decisione.</p>
+            <p className="quiet">{t("No decisions yet.")}</p>
           )}
           <ul className="points">
             {decisions.map((decision, index) => (
@@ -224,7 +225,7 @@ export function MinutesPanel({
                 {editable && (
                   <IconButton
                     icon="close"
-                    label={"Togli la decisione " + decision}
+                    label={t("Remove the decision {decision}", { decision })}
                     disabled={busy}
                     onClick={() =>
                       void run(() =>
@@ -243,12 +244,12 @@ export function MinutesPanel({
         </section>
         {(editable || data.summary) && (
           <section>
-            <h3>Riepilogo</h3>
+            <h3>{t("Summary")}</h3>
             {editable ? (
               <>
                 <textarea
                   className="input"
-                  aria-label="Riepilogo"
+                  aria-label={t("Summary")}
                   rows={3}
                   maxLength={12000}
                   value={summary ?? data.summary}
@@ -262,14 +263,14 @@ export function MinutesPanel({
                       disabled={busy}
                       onClick={() => void saveSummary()}
                     >
-                      Salva riepilogo
+                      {t("Save summary")}
                     </button>
                     <button
                       type="button"
                       className="button"
                       onClick={() => setSummary(null)}
                     >
-                      Annulla
+                      {t("Cancel")}
                     </button>
                   </div>
                 )}
@@ -281,7 +282,7 @@ export function MinutesPanel({
         )}
         {(editable || data.note_id) && (
           <section>
-            <h3>Nota collegata</h3>
+            <h3>{t("Linked note")}</h3>
             <div className="actions">
               {data.note_id && (
                 <button
@@ -290,7 +291,7 @@ export function MinutesPanel({
                   data-opens={"note:" + data.note_id}
                   onClick={() => open("note:" + data.note_id)}
                 >
-                  Apri la nota
+                  {t("Open the note")}
                 </button>
               )}
               {editable && (
@@ -305,7 +306,7 @@ export function MinutesPanel({
                       : setQuery(query === null ? "" : null)
                   }
                 >
-                  {data.note_id ? "Scollega" : "Collega una nota"}
+                  {data.note_id ? t("Disconnect") : t("Link a note")}
                 </button>
               )}
             </div>
@@ -315,8 +316,8 @@ export function MinutesPanel({
                   autoFocus
                   className="input"
                   type="search"
-                  aria-label="Cerca una nota"
-                  placeholder="Cerca una nota"
+                  aria-label={t("Search for a note")}
+                  placeholder={t("Search for a note")}
                   maxLength={160}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
@@ -335,14 +336,14 @@ export function MinutesPanel({
                   ))}
                 </ul>
                 {notes.data?.items.length === 0 && (
-                  <p className="quiet">Nessuna nota trovata.</p>
+                  <p className="quiet">{t("No notes found.")}</p>
                 )}
               </>
             )}
           </section>
         )}
         {!editable && !data.revision && (
-          <p className="quiet">Il verbale lo scrive chi organizza.</p>
+          <p className="quiet">{t("The organizer writes the minutes.")}</p>
         )}
         <Problem>{problem}</Problem>
       </div>
@@ -354,11 +355,11 @@ export function MinutesPanel({
             void add();
           }}
         >
-          <div className="choices track" role="group" aria-label="Tipo">
+          <div className="choices track" role="group" aria-label={t("Type")}>
             {(
               [
-                ["action", "Da fare"],
-                ["decision", "Decisione"],
+                ["action", t("To do")],
+                ["decision", t("Decision")],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -373,11 +374,11 @@ export function MinutesPanel({
           </div>
           <div className="quick-line">
             <input
-              aria-label="Scrivi nel verbale"
+              aria-label={t("Write in the minutes")}
               placeholder={
                 entry === "action"
-                  ? "Che cosa c’è da fare?"
-                  : "Che cosa avete deciso?"
+                  ? t("What needs doing?")
+                  : t("What did you decide?")
               }
               maxLength={160}
               value={text}
@@ -385,7 +386,7 @@ export function MinutesPanel({
             />
             <IconButton
               icon="plus"
-              label="Aggiungi"
+              label={t("Add")}
               type="submit"
               disabled={busy || !text.trim()}
             />
@@ -424,10 +425,10 @@ function ActionRow({
             data-opens={"task:" + task}
             onClick={() => open("task:" + task)}
           >
-            Apri l’attività
+            {t("Open the task")}
           </button>
         ) : (
-          <span>Attività creata</span>
+          <span>{t("Task created")}</span>
         )
       ) : (
         convertible &&
@@ -435,10 +436,10 @@ function ActionRow({
           <button
             type="button"
             className="button"
-            aria-label={"Crea attività: " + action.title}
+            aria-label={t("Create task: {title}", { title: action.title })}
             onClick={() => setDue(addDays(today, 1))}
           >
-            Crea attività
+            {t("Create task")}
           </button>
         ) : (
           <form
@@ -448,7 +449,7 @@ function ActionRow({
             }}
           >
             <label className="field">
-              Entro
+              {t("By::due")}
               <input
                 autoFocus
                 className="input"
@@ -460,14 +461,14 @@ function ActionRow({
             </label>
             <div className="actions">
               <button className="button primary" disabled={busy || !isDay(due)}>
-                Crea
+                {t("Create")}
               </button>
               <button
                 type="button"
                 className="button"
                 onClick={() => setDue(null)}
               >
-                Annulla
+                {t("Cancel")}
               </button>
             </div>
           </form>

@@ -1,7 +1,9 @@
+import { msg, rich, t } from "../../text";
 import { AreaObject } from "../art";
 import { IconButton } from "../form-parts";
 import { Icon } from "../icons";
 import { usePages } from "../pages";
+import { sentence } from "../week";
 import { useWorkspace } from "../workspace";
 import {
   articleSheet,
@@ -9,17 +11,34 @@ import {
   useRights,
   useWarehousePath,
   type ArticlePage,
+  type SearchFilter,
   type WarehouseOverview,
 } from "./model";
 import { ArticleRow } from "./parts";
 
-/** States that the search understands, one press away. */
+const stateNames = {
+  reorder: msg("to reorder"),
+  low: msg("low stock"),
+  out: msg("out of stock"),
+  coming: msg("arriving"),
+  lent: msg("on loan"),
+  free: msg("available::many"),
+};
+const filterName = (filter: SearchFilter) =>
+  typeof filter === "string"
+    ? t(stateNames[filter])
+    : "place" in filter
+      ? t("Location {code}", { code: filter.place })
+      : t("Shelf {shelf}", { shelf: filter.shelf });
+/** One press away. The search understands these words in every language. */
 const shortcuts = [
-  "da riordinare",
-  "esauriti",
-  "in arrivo",
-  "in prestito",
-] as const;
+  stateNames.reorder,
+  stateNames.out,
+  stateNames.coming,
+  stateNames.lent,
+];
+
+const plainWord = (text: string) => text.trim().toLowerCase();
 
 export function SearchField({
   label,
@@ -58,21 +77,25 @@ export function SearchField({
 export function Understood({ page }: { page: ArticlePage }) {
   return (
     <p className="understood" role="status">
-      <strong>{plural(page.total, "articolo", "articoli")}</strong>
-      {page.filters.map((filter) => (
-        <span key={filter} className="understood-filter">
-          {filter}
+      <strong>{plural(page.total, t("item"), t("items"))}</strong>
+      {page.filters.map(filterName).map((name) => (
+        <span key={name} className="understood-filter">
+          {name}
         </span>
       ))}
       {page.corrected.map(({ typed, read }) => (
         <span key={typed}>
-          Ho letto “{typed}” come <strong>{read}</strong>.
+          {rich("“{typed}” was read as {read}.", {
+            typed,
+            read: <strong>{read}</strong>,
+          })}
         </span>
       ))}
       {page.dropped.length > 0 && (
         <span>
-          Nessuno contiene <strong>{page.dropped.join(", ")}</strong>: ecco i
-          più vicini.
+          {rich("Nothing contains {words}: here are the closest.", {
+            words: <strong>{page.dropped.join(", ")}</strong>,
+          })}
         </span>
       )}
     </p>
@@ -102,18 +125,18 @@ export function Articles({
     query ? path + "?q=" + encodeURIComponent(query) : path,
     (page: ArticlePage) => page.items,
     "after",
-    "Mostra altri articoli",
+    t("Show more items"),
   );
   const reorder = overview?.reorder;
   if (overview?.articles === 0)
     return (
       <div className="empty">
         <AreaObject name="warehouse" />
-        <h2>Il magazzino è vuoto</h2>
+        <h2>{t("The warehouse is empty")}</h2>
         <p>
           {manages
-            ? "Aggiungi il primo articolo, oppure porta qui il foglio che usi adesso."
-            : "Chi lo gestisce non ha ancora aggiunto articoli."}
+            ? t("Add the first item, or bring in the sheet you use now.")
+            : t("The people who manage it haven’t added items yet.")}
         </p>
         {manages && (
           <div className="actions">
@@ -123,7 +146,7 @@ export function Articles({
               data-opens="article-new:"
               onClick={() => open("article-new:")}
             >
-              Aggiungi un articolo
+              {t("Add an item")}
             </button>
             <button
               type="button"
@@ -131,7 +154,7 @@ export function Articles({
               data-opens="stock-import:"
               onClick={() => open("stock-import:")}
             >
-              Importa da un file
+              {t("Import from a file")}
             </button>
           </div>
         )}
@@ -140,15 +163,15 @@ export function Articles({
   return (
     <>
       <SearchField
-        label="Cerca nel magazzino"
-        placeholder="Nome, codice, misura, posto"
+        label={t("Search the warehouse")}
+        placeholder={t("Name, code, size, location")}
         text={text}
         setText={setText}
       >
         {moves && (
           <IconButton
             icon="scan"
-            label="Scansiona un codice a barre"
+            label={t("Scan a barcode")}
             bare={false}
             data-opens="stock-scan:"
             onClick={() => open("stock-scan:")}
@@ -156,26 +179,28 @@ export function Articles({
         )}
       </SearchField>
       <div className="filters">
-        <div className="choices" role="group" aria-label="Mostra solo">
-          {shortcuts.map((state) => (
-            <button
-              key={state}
-              type="button"
-              aria-pressed={query.toLowerCase() === state}
-              onClick={() =>
-                setText(query.toLowerCase() === state ? "" : state)
-              }
-            >
-              {state[0].toUpperCase() + state.slice(1)}
-            </button>
-          ))}
+        <div className="choices" role="group" aria-label={t("Show only")}>
+          {shortcuts.map((state) => {
+            const word = t(state);
+            const pressed = plainWord(query) === plainWord(word);
+            return (
+              <button
+                key={word}
+                type="button"
+                aria-pressed={pressed}
+                onClick={() => setText(pressed ? "" : word)}
+              >
+                {sentence(word)}
+              </button>
+            );
+          })}
         </div>
         <span className="actions push">
           {(
             [
-              ["Importa", "stock-import:", manages],
-              ["Etichette", "stock-labels:", moves],
-              ["Permessi", "stock-roles:", overview?.role_admin],
+              [t("Import"), "stock-import:", manages],
+              [t("Labels"), "stock-labels:", moves],
+              [t("Permissions"), "stock-roles:", overview?.role_admin],
             ] as const
           ).map(
             ([label, sheet, available]) =>
@@ -197,12 +222,20 @@ export function Articles({
         <section className="decision stock-decision">
           <div>
             <h2>
-              {plural(reorder.articles, "articolo", "articoli")} da riordinare
+              {t("{items} to reorder", {
+                items: plural(reorder.articles, t("item"), t("items")),
+              })}
             </h2>
             <p>
               {reorder.suppliers
-                ? `Le proposte per ${plural(reorder.suppliers, "fornitore", "fornitori")} sono pronte.`
-                : "Manca il fornitore: sceglilo per preparare l’ordine."}
+                ? t("The proposals for {items} are ready.", {
+                    items: plural(
+                      reorder.suppliers,
+                      t("supplier"),
+                      t("suppliers"),
+                    ),
+                  })
+                : t("The supplier is missing: choose it to prepare the order.")}
             </p>
           </div>
           <button
@@ -210,27 +243,27 @@ export function Articles({
             className="button primary"
             onClick={() => show("orders")}
           >
-            Controlla gli ordini
+            {t("Check the orders")}
           </button>
         </section>
       )}
       {!data ? (
         error === undefined ? (
-          <p role="status">Cerco…</p>
+          <p role="status">{t("Searching…")}</p>
         ) : (
           <p className="problem" role="alert">
-            Non riesco a leggere il magazzino.{" "}
+            {t("Couldn’t read the warehouse.")}{" "}
             <button type="button" className="link" onClick={retry}>
-              Riprova
+              {t("Try again")}
             </button>
           </p>
         )
       ) : (
-        <section aria-label={query ? "Risultati" : "Articoli"}>
+        <section aria-label={query ? t("Results") : t("Items")}>
           {query ? (
             <Understood page={data} />
           ) : (
-            <h2 className="stock-title">I più usati</h2>
+            <h2 className="stock-title">{t("Most used")}</h2>
           )}
           {items.length > 0 ? (
             <ul className="stock-list">
@@ -248,8 +281,8 @@ export function Articles({
           ) : (
             <div className="empty">
               <AreaObject name="warehouse" />
-              <h2>Nessun articolo per “{query}”</h2>
-              <p>Prova con una parola sola, un codice o il posto.</p>
+              <h2>{t("No items for “{query}”", { query })}</h2>
+              <p>{t("Try a single word, a code or the location.")}</p>
               {manages && (
                 <button
                   type="button"
@@ -257,7 +290,7 @@ export function Articles({
                   onClick={() => open("article-new:" + query)}
                 >
                   <Icon name="plus" size={18} />
-                  Aggiungi come nuovo articolo
+                  {t("Add as a new item")}
                 </button>
               )}
             </div>

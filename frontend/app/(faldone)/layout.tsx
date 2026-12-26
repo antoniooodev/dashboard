@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import "@fontsource-variable/archivo/standard.css";
 import "./faldone.css";
 import "./styles/parts.css";
@@ -19,13 +19,15 @@ import "./styles/administration.css";
 import "./styles/profile.css";
 import "./styles/platform.css";
 import "./styles/entry.css";
+import { isLanguage, languageCookie, mainLanguage } from "../languages";
+import { TextProvider } from "../text-provider";
 import { themeScript } from "../theme";
 import { Tints } from "./art";
 import { CallProvider } from "./room/call";
 
 export const metadata: Metadata = {
   title: "Forma",
-  description: "Settimana, messaggi e lavoro del workspace",
+  description: "The week, messages and work of your workspace",
 };
 export const viewport: Viewport = {
   themeColor: [
@@ -40,8 +42,10 @@ export default async function FaldoneLayout({
   children: React.ReactNode;
 }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const wanted = (await cookies()).get(languageCookie)?.value;
+  const language = isLanguage(wanted) ? wanted : mainLanguage;
   return (
-    <html lang="it" suppressHydrationWarning>
+    <html lang={language} suppressHydrationWarning>
       <head>
         <script
           nonce={nonce}
@@ -50,7 +54,9 @@ export default async function FaldoneLayout({
       </head>
       <body>
         <Tints />
-        <CallProvider>{children}</CallProvider>
+        <TextProvider language={language}>
+          <CallProvider>{children}</CallProvider>
+        </TextProvider>
       </body>
     </html>
   );

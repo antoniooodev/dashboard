@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { t } from "../text";
 import { Solid } from "./art";
 import { Icon } from "./icons";
 import {
-  familyNames,
+  familyLabels,
   findShapes,
   projectColors,
   projectShape,
@@ -30,7 +31,7 @@ export function ShapeField({
   change: (shape: Shape) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [family, setFamily] = useState<Family | "">("Solidi");
+  const [family, setFamily] = useState<Family | "">("solids");
   // A search looks everywhere, whatever the family.
   const found = findShapes(
     query,
@@ -42,8 +43,8 @@ export function ShapeField({
         <Icon name="search" size={18} />
         <input
           type="search"
-          aria-label="Cerca una forma"
-          placeholder="Cerca: casa, energia, consegne"
+          aria-label={t("Search for a shape")}
+          placeholder={t("Search: house, energy, deliveries")}
           maxLength={40}
           value={query}
           onChange={({ target }) => setQuery(target.value)}
@@ -56,20 +57,22 @@ export function ShapeField({
         />
       </label>
       {!query.trim() && (
-        <div className="choices" role="group" aria-label="Famiglia">
-          {(["", ...familyNames] as const).map((name) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={family === name}
-              onClick={() => setFamily(name)}
-            >
-              {name || "Tutte"}
-            </button>
-          ))}
+        <div className="choices" role="group" aria-label={t("Family")}>
+          {(["", ...Object.keys(familyLabels)] as ("" | Family)[]).map(
+            (name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={family === name}
+                onClick={() => setFamily(name)}
+              >
+                {name ? t(familyLabels[name]) : t("All::shapes")}
+              </button>
+            ),
+          )}
         </div>
       )}
-      <div className="shapes" role="group" aria-label="Forma">
+      <div className="shapes" role="group" aria-label={t("Shape")}>
         {found.map(({ id, label }) => (
           <button
             key={id}
@@ -78,13 +81,12 @@ export function ShapeField({
             onClick={() => change(id)}
           >
             <Solid shape={id} color={color} />
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
       <p className="quiet" role="status">
-        {!found.length &&
-          "Nessuna forma con questo nome. Prova con un’idea vicina."}
+        {!found.length && t("No shape with this name. Try a similar idea.")}
       </p>
     </>
   );
@@ -100,9 +102,9 @@ export function LookField({
 }) {
   const colors = Object.keys(projectColors) as ProjectColor[];
   return (
-    <section className="look" aria-label="Forma e colore">
+    <section className="look" aria-label={t("Shape and color")}>
       <header>
-        <h3>Forma e colore</h3>
+        <h3>{t("Shape and color")}</h3>
         <button
           type="button"
           className="link"
@@ -110,17 +112,17 @@ export function LookField({
             change({ color: pick(colors), shape: pick(shapes).id })
           }
         >
-          Sorprendimi
+          {t("Surprise me")}
         </button>
       </header>
-      <div className="swatches" role="group" aria-label="Colore">
+      <div className="swatches" role="group" aria-label={t("Color")}>
         {colors.map((color) => (
           <button
             key={color}
             type="button"
             data-color={color}
-            aria-label={projectColors[color]}
-            title={projectColors[color]}
+            aria-label={t(projectColors[color])}
+            title={t(projectColors[color])}
             aria-pressed={value.color === color}
             onClick={() => change({ ...value, color })}
           />

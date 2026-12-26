@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { request } from "../../model";
 import { squarePhoto } from "../../photo-receipt";
+import { msg, t } from "../../text";
 import { AreaObject } from "../art";
 import { SectionStatus } from "../amministrazione/parts";
 import { Outdated, useDraft } from "../draft";
@@ -15,8 +16,9 @@ interface OwnCard {
   photo: number | null;
   version: number;
 }
-const conflict =
-  "Nel frattempo il profilo è cambiato da un’altra parte. Non ho salvato.";
+const conflict = msg(
+  "The profile has changed elsewhere meanwhile. Nothing was saved.",
+);
 
 /** What colleagues read when they open this person. */
 export function CardSection() {
@@ -25,8 +27,10 @@ export function CardSection() {
   return (
     <AreaSection
       object="profile"
-      title="Il tuo profilo"
-      summary="Lo vedono le persone dei tuoi workspace. Gli ospiti esterni no."
+      title={t("Your profile")}
+      summary={t(
+        "The people in your workspaces see it. External guests don’t.",
+      )}
     >
       {data ? (
         <CardForm card={data} />
@@ -70,7 +74,7 @@ function CardForm({ card }: { card: OwnCard }) {
     );
     if (!saved) return;
     adopt(stored(saved.value));
-    setDone("Salvato.");
+    setDone(t("Saved."));
   }
   async function changePhoto(png: string | null) {
     setDone("");
@@ -81,9 +85,11 @@ function CardForm({ card }: { card: OwnCard }) {
           body: JSON.stringify({ png, version: card.version }),
         }),
       {
-        400: "Questa immagine non si può usare. Provane un’altra.",
+        400: msg("This image can’t be used. Try another one."),
         409: conflict,
-        503: "Il controllo antivirus non è attivo, quindi per ora la foto non si può cambiare.",
+        503: msg(
+          "The antivirus check isn’t active, so the photo can’t be changed for now.",
+        ),
       },
     );
     if (!saved) return;
@@ -92,7 +98,7 @@ function CardForm({ card }: { card: OwnCard }) {
       adopt(stored(saved.value));
       if (dirty) setDraft({ ...draft, revision: saved.value.version });
     }
-    setDone(png ? "Foto aggiornata." : "Foto tolta.");
+    setDone(png ? t("Photo updated.") : t("Photo removed."));
   }
   async function choose(photo: File | undefined) {
     if (!photo) return;
@@ -104,7 +110,7 @@ function CardForm({ card }: { card: OwnCard }) {
   const place = profile.workspaces.find(({ id }) => id === workspace)?.name;
   return (
     <div className="own-card">
-      <section className="badge night" aria-label="Foto">
+      <section className="badge night" aria-label={t("Photo")}>
         {card.photo === null ? (
           <AreaObject name="profile" />
         ) : (
@@ -129,7 +135,7 @@ function CardForm({ card }: { card: OwnCard }) {
               disabled={picture.busy}
               onClick={() => file.current?.click()}
             >
-              {card.photo === null ? "Aggiungi una foto" : "Cambia foto"}
+              {card.photo === null ? t("Add a photo") : t("Change photo")}
             </button>
             <button
               type="button"
@@ -137,7 +143,7 @@ function CardForm({ card }: { card: OwnCard }) {
               data-opens="figure:"
               onClick={() => open("figure:")}
             >
-              Scegli una figura
+              {t("Choose a figure")}
             </button>
             {card.photo !== null && (
               <button
@@ -146,7 +152,7 @@ function CardForm({ card }: { card: OwnCard }) {
                 disabled={picture.busy}
                 onClick={() => void changePhoto(null)}
               >
-                Togli la foto
+                {t("Remove the photo")}
               </button>
             )}
           </div>
@@ -156,7 +162,7 @@ function CardForm({ card }: { card: OwnCard }) {
             accept="image/*"
             className="visually-hidden"
             tabIndex={-1}
-            aria-label="Foto del profilo"
+            aria-label={t("Profile photo")}
             onChange={({ target }) => {
               const photo = target.files?.[0];
               target.value = "";
@@ -164,11 +170,13 @@ function CardForm({ card }: { card: OwnCard }) {
             }}
           />
           <p className="quiet">
-            La ritaglio al centro e tolgo i dati nascosti, come il luogo.
+            {t(
+              "It’s cropped to the center and hidden data, such as the place, is removed.",
+            )}
           </p>
           <Problem>
             {unreadable
-              ? "Non riesco a leggere questa immagine. Provane un’altra."
+              ? t("Couldn’t read this image. Try another one.")
               : picture.problem}
           </Problem>
         </div>
@@ -180,12 +188,12 @@ function CardForm({ card }: { card: OwnCard }) {
         }}
       >
         <label className="field">
-          Di che cosa ti occupi
+          {t("What you do")}
           <input
             className="input"
             maxLength={80}
             autoComplete="organization-title"
-            placeholder="Per esempio: designer"
+            placeholder={t("For example: designer")}
             value={draft.title}
             onChange={({ target }) => {
               setDone("");
@@ -194,12 +202,14 @@ function CardForm({ card }: { card: OwnCard }) {
           />
         </label>
         <label className="field">
-          Qualcosa su di te
+          {t("Something about you")}
           <textarea
             className="input"
             rows={3}
             maxLength={280}
-            placeholder="Per esempio: quando trovarti, per che cosa cercarti"
+            placeholder={t(
+              "For example: when to find you, what to ask you about",
+            )}
             value={draft.about}
             onChange={({ target }) => {
               setDone("");
@@ -215,7 +225,7 @@ function CardForm({ card }: { card: OwnCard }) {
             className="button primary"
             disabled={busy || !dirty || outdated}
           >
-            Salva il profilo
+            {t("Save the profile")}
           </button>
         </div>
       </form>

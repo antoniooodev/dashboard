@@ -3,12 +3,14 @@
 import { Fragment, useState } from "react";
 import {
   priorities,
+  priorityLabel,
   request,
   statusLabels,
-  taskTransitionAllowed,
   type TaskDetails,
   type TaskStatus,
+  taskTransitionAllowed,
 } from "../../model";
+import { msg, t } from "../../text";
 import { Icon } from "../icons";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { fullDayLabel, isDay, sentence } from "../week";
@@ -85,8 +87,8 @@ export function TaskSheet({
               }),
             }),
       {
-        400: "La scadenza non può venire prima della data di inizio.",
-        422: "Il flusso di lavoro del workspace non consente questo passaggio.",
+        400: msg("The due date can’t come before the start date."),
+        422: msg("The workspace’s workflow doesn’t allow this step."),
       },
     );
     setPending(null);
@@ -97,22 +99,30 @@ export function TaskSheet({
   const facts: [string, string][] = current
     ? [
         ...(current.starts_on
-          ? [["Inizio", sentence(fullDayLabel(current.starts_on))] as const]
+          ? [[t("Start"), sentence(fullDayLabel(current.starts_on))] as const]
           : []),
         ...(current.estimated_minutes
-          ? [["Previsto", durationLabel(current.estimated_minutes)] as const]
+          ? [
+              [
+                t("Planned::time"),
+                durationLabel(current.estimated_minutes),
+              ] as const,
+            ]
           : []),
         ...(current.tags.length
-          ? [["Etichette", current.tags.join(", ")] as const]
+          ? [[t("Tags"), current.tags.join(", ")] as const]
           : []),
         ...(current.milestone
-          ? [["Traguardo", "Sì, del progetto"] as const]
+          ? [[t("Milestone"), t("Yes, of the project")] as const]
           : []),
         ...(current.series_ordinal
           ? [
               [
-                "Si ripete",
-                `${current.series_ordinal} di ${current.series_size}`,
+                t("Repeats"),
+                t("{index} of {count}", {
+                  index: current.series_ordinal,
+                  count: current.series_size!,
+                }),
               ] as const,
             ]
           : []),
@@ -133,11 +143,13 @@ export function TaskSheet({
     taskTransitionAllowed(overview.taskWorkflow, current!.status!, status);
   return (
     <Sheet
-      title={current?.title ?? own?.title ?? "Attività"}
-      kind={
-        (project ? project.name + ", attività" : "Attività") +
-        (late && own ? ", in ritardo" : "")
-      }
+      title={current?.title ?? own?.title ?? t("Tasks")}
+      kind={[
+        project ? t("{project}, task", { project: project.name }) : t("Tasks"),
+        late && own && t("overdue"),
+      ]
+        .filter(Boolean)
+        .join(", ")}
       project={project}
       object="tasks"
       foot={
@@ -150,7 +162,7 @@ export function TaskSheet({
               data-opens={"task-edit:" + id}
               onClick={() => open("task-edit:" + id)}
             >
-              Modifica
+              {t("Edit")}
             </button>
             {current.status === "done" ? (
               <button
@@ -159,7 +171,7 @@ export function TaskSheet({
                 disabled={busy || !allowed("todo")}
                 onClick={() => void save({ status: "todo" })}
               >
-                Riapri
+                {t("Reopen")}
               </button>
             ) : (
               <button
@@ -169,7 +181,7 @@ export function TaskSheet({
                 onClick={() => void save({ status: "done" })}
               >
                 <Icon name="check" size={18} />
-                Segna come fatta
+                {t("Mark as done")}
               </button>
             )}
           </>
@@ -182,7 +194,7 @@ export function TaskSheet({
         <>
           <div>
             {current.status && (
-              <div className="choices" role="group" aria-label="Stato">
+              <div className="choices" role="group" aria-label={t("Status")}>
                 {statuses.map((status) => (
                   <button
                     key={status}
@@ -195,7 +207,7 @@ export function TaskSheet({
                       if (current.status !== status) void save({ status });
                     }}
                   >
-                    {statusLabels[status]}
+                    {t(statusLabels[status])}
                   </button>
                 ))}
               </div>
@@ -204,7 +216,7 @@ export function TaskSheet({
             {own ? (
               <div className="facts">
                 <label className="quiet" htmlFor={"due-" + id}>
-                  Scadenza
+                  {t("Due date")}
                 </label>
                 <input
                   id={"due-" + id}
@@ -223,7 +235,7 @@ export function TaskSheet({
                   }}
                 />
                 <label className="quiet" htmlFor={"priority-" + id}>
-                  Priorità
+                  {t("Priority")}
                 </label>
                 <select
                   id={"priority-" + id}
@@ -235,20 +247,22 @@ export function TaskSheet({
                   }
                 >
                   {priorities.map((priority) => (
-                    <option key={priority}>{priority}</option>
+                    <option key={priority} value={priority}>
+                      {priorityLabel(priority)}
+                    </option>
                   ))}
                 </select>
               </div>
             ) : (
               <>
                 <p className="quiet">
-                  È assegnata a un’altra persona: puoi solo leggerla.
+                  {t("It’s assigned to someone else: you can only read it.")}
                 </p>
                 <dl className="facts">
-                  <dt>Scadenza</dt>
+                  <dt>{t("Due date")}</dt>
                   <dd>{sentence(fullDayLabel(current.due))}</dd>
-                  <dt>Priorità</dt>
-                  <dd>{current.priority}</dd>
+                  <dt>{t("Priority")}</dt>
+                  <dd>{priorityLabel(current.priority)}</dd>
                 </dl>
               </>
             )}
@@ -266,7 +280,7 @@ export function TaskSheet({
               <p className="prose">{current.description}</p>
             )}
             {current.checklist.length > 0 && (
-              <ul className="steps" aria-label="Passi">
+              <ul className="steps" aria-label={t("Steps")}>
                 {current.checklist.map((item) => (
                   <li key={item.id}>
                     <label>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Media, useMeetingMedia, type RoomGrant } from "../../meeting-media";
+import { rich, t } from "../../text";
 import { AreaObject } from "../art";
 import { Problem } from "../sheet";
 import { Elapsed, MediaTools, Options, RoomTiles } from "./stage";
@@ -28,34 +29,36 @@ export function GuestRoom({
       {media.audioTracks.map((track) => (
         <Media key={track.mediaStreamTrack.id} track={track} audio />
       ))}
-      <section className="stage-room" aria-label="Sala">
+      <section className="stage-room" aria-label={t("Room")}>
         <header className="stage-head">
           <AreaObject name="meetings" />
           <div>
-            <h1>Riunione</h1>
+            <h1>{t("Meeting")}</h1>
             <p>
-              Partecipi come ospite, in sala da <Elapsed since={since} />
+              {rich("You’re a guest, in the room for {elapsed}", {
+                elapsed: <Elapsed since={since} />,
+              })}
             </p>
           </div>
         </header>
         {phase === "disconnected" ? (
           <div className="stage-status" role="status">
-            <p>{media.error || "Audio e video non sono collegati."}</p>
+            <p>{media.error || t("Audio and video aren’t connected.")}</p>
             <button
               type="button"
               className="button"
               disabled={busy}
               onClick={reconnect}
             >
-              Riprova
+              {t("Try again")}
             </button>
           </div>
         ) : (
           phase !== "connected" && (
             <p className="stage-status" role="status">
               {phase === "connecting"
-                ? "Collego la sala…"
-                : "La connessione è caduta. Riprovo…"}
+                ? t("Connecting to the room…")
+                : t("The connection dropped. Trying again…")}
             </p>
           )
         )}
@@ -69,7 +72,7 @@ export function GuestRoom({
             toggleOptions={() => setOptions(!options)}
           />
           <button type="button" className="tool leave" onClick={leave}>
-            Esci dalla sala
+            {t("Leave the room")}
           </button>
         </footer>
       </section>

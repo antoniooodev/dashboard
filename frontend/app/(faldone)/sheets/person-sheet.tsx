@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { msg, t } from "../../text";
 import { chatRequest } from "../messaggi/chat";
 import { Face, type PersonSummary } from "../person";
 import { profileScreen, projectScreen, ScreenLink } from "../screen-link";
@@ -37,7 +38,7 @@ export function PersonSheet({ id }: { id: string }) {
             members: [id],
           }),
         }),
-      { 403: "Non puoi scrivere a questa persona." },
+      { 403: msg("You can’t write to this person.") },
     );
     if (started)
       router.push(
@@ -46,7 +47,11 @@ export function PersonSheet({ id }: { id: string }) {
       );
   }
   return (
-    <Sheet title={data?.name ?? "Persona"} kind="Profilo" object="profile">
+    <Sheet
+      title={data?.name ?? t("Person")}
+      kind={t("Profile")}
+      object="profile"
+    >
       {!data ? (
         <SheetStatus error={error} retry={retry} />
       ) : (
@@ -63,8 +68,8 @@ export function PersonSheet({ id }: { id: string }) {
               {!data.title && !data.about && (
                 <p className="quiet">
                   {data.own
-                    ? "Racconta ai colleghi di che cosa ti occupi."
-                    : "Non ha ancora aggiunto altro."}
+                    ? t("Tell your colleagues what you do.")
+                    : t("Nothing else added yet.")}
                 </p>
               )}
             </div>
@@ -75,7 +80,7 @@ export function PersonSheet({ id }: { id: string }) {
                 className="button"
                 href={profileScreen(workspace, { section: "card" })}
               >
-                Modifica
+                {t("Edit")}
               </ScreenLink>
             </div>
           ) : (
@@ -87,7 +92,7 @@ export function PersonSheet({ id }: { id: string }) {
                   disabled={busy}
                   onClick={() => void write()}
                 >
-                  Scrivi un messaggio
+                  {t("Write a message")}
                 </button>
               </div>
             )
@@ -95,7 +100,7 @@ export function PersonSheet({ id }: { id: string }) {
           <Problem>{problem}</Problem>
           {data.projects.length > 0 && (
             <section className="gathered">
-              <h3>{data.own ? "I tuoi progetti" : "Progetti in comune"}</h3>
+              <h3>{data.own ? t("Your projects") : t("Projects in common")}</h3>
               <ul>
                 {data.projects.map((project) => (
                   <li key={project.id} data-color={project.color}>
@@ -109,7 +114,7 @@ export function PersonSheet({ id }: { id: string }) {
           )}
           {data.teams.length > 0 && (
             <section className="gathered">
-              <h3>{data.own ? "I tuoi team" : "Team in comune"}</h3>
+              <h3>{data.own ? t("Your teams") : t("Teams in common")}</h3>
               <ul className="names">
                 {data.teams.map((team) => (
                   <li key={team}>{team}</li>

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { displayDay, request, type Overview } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { EmblemObject, type Emblem } from "../art";
 import { SectionStatus } from "../amministrazione/parts";
 import { AreaSection } from "../places";
@@ -34,43 +35,43 @@ export interface NoticePage {
   items: Notice[];
   next: string | null;
 }
-const kinds: Record<string, string> = {
-  invitation: "Invito",
-  updated: "Appuntamento modificato",
-  cancelled: "Appuntamento annullato",
-  assigned: "Attività assegnata",
-  due: "Scade oggi",
-  overdue: "Scadenza passata",
-  expense_submitted: "Da esaminare",
-  expense_approved: "Approvata",
-  expense_rejected: "Rifiutata",
-  expense_cancelled: "Annullata",
-  expense_reimbursed: "Rimborsata",
-  storage_warning: "Quasi esaurito",
-  storage_full: "Esaurito",
-  chat_message: "Messaggio",
-  chat_mention: "Ti hanno menzionato in un messaggio",
-  note_mention: "Ti hanno menzionato in una nota",
+const kinds: Record<string, Message> = {
+  invitation: msg("Invitation"),
+  updated: msg("Event changed"),
+  cancelled: msg("Event cancelled"),
+  assigned: msg("Task assigned"),
+  due: msg("Due today"),
+  overdue: msg("Past due"),
+  expense_submitted: msg("To review"),
+  expense_approved: msg("Approved"),
+  expense_rejected: msg("Refused"),
+  expense_cancelled: msg("Cancelled::expense"),
+  expense_reimbursed: msg("Reimbursed"),
+  storage_warning: msg("Almost used up"),
+  storage_full: msg("Used up"),
+  chat_message: msg("Message"),
+  chat_mention: msg("You were mentioned in a message"),
+  note_mention: msg("You were mentioned in a note"),
 };
 export type AccountEvent = keyof typeof accountEvents;
 const accountEvents = {
-  signed_in: "Accesso",
-  signed_out: "Uscita",
-  session_revoked: "Dispositivo fatto uscire",
-  new_browser: "Accesso da un nuovo tipo di browser",
-  sign_in_burst: "Tanti accessi in poco tempo",
+  signed_in: msg("Sign-in::alert"),
+  signed_out: msg("Sign-out"),
+  session_revoked: msg("Device signed out"),
+  new_browser: msg("Sign-in from a new kind of browser"),
+  sign_in_burst: msg("Many sign-ins in a short time"),
 };
 export const accountEvent = (kind: string) =>
-  accountEvents[kind as AccountEvent] ?? "Evento dell’account";
-const sourceLabels: Record<Source, string> = {
-  calendar: "Appuntamenti",
-  assignment: "Attività assegnate",
-  deadline: "Scadenze",
-  finance: "Rimborsi",
-  storage: "Spazio per i file",
-  chat: "Messaggi",
-  notes: "Note",
-  security: "Sicurezza dell’account",
+  t(accountEvents[kind as AccountEvent] ?? msg("Account event"));
+const sourceLabels: Record<Source, Message> = {
+  calendar: msg("Events"),
+  assignment: msg("Assigned tasks"),
+  deadline: msg("Due dates"),
+  finance: msg("Reimbursements"),
+  storage: msg("Space for files"),
+  chat: msg("Messages"),
+  notes: msg("Notes"),
+  security: msg("Account security"),
 };
 const sourceObjects: Record<Source, Emblem> = {
   calendar: "calendar",
@@ -136,7 +137,7 @@ export function Inbox({
     `${personal ? securityNotices : "me/notifications"}?${query}`,
     (page) => page.items,
     "before",
-    "Mostra i precedenti",
+    t("Show earlier ones"),
   );
   async function markRead(notice: Notice) {
     setDone("");
@@ -149,24 +150,24 @@ export function Inbox({
                 (personal ? "" : "?workspace=" + workspace),
           { method: "PUT" },
         ),
-      { 404: "L’avviso non è più disponibile." },
+      { 404: msg("The alert is no longer available.") },
     );
     if (!saved) return;
-    setDone("Segnato come letto.");
+    setDone(t("Marked as read."));
     // The button leaves the page with its notice.
     filter.current?.focus();
   }
   return (
     <AreaSection
       object="megaphone"
-      title="Avvisi ricevuti"
-      summary="Quello che aspetta una tua decisione è anche in «Tocca a te»"
+      title={t("Alerts received")}
+      summary={t("What waits for your decision is also in “Your turn”")}
     >
       <div className="filters">
         <div
           className="choices track"
           role="group"
-          aria-label="Avvisi da mostrare"
+          aria-label={t("Alerts to show")}
         >
           {[false, true].map((only) => (
             <button
@@ -176,21 +177,21 @@ export function Inbox({
               aria-pressed={only === unread}
               onClick={() => change({ unread: only })}
             >
-              {only ? "Da leggere" : "Tutti"}
+              {only ? t("Unread") : t("All::alerts")}
             </button>
           ))}
         </div>
         {workspace && (
           <select
             className="filter"
-            aria-label="Argomento"
+            aria-label={t("Topic")}
             value={source ?? ""}
             onChange={({ target }) => change({ source: target.value })}
           >
-            <option value="">Tutto il workspace</option>
+            <option value="">{t("The whole workspace")}</option>
             {sources.map((option) => (
               <option key={option} value={option}>
-                {sourceLabels[option]}
+                {t(sourceLabels[option])}
               </option>
             ))}
           </select>
@@ -202,7 +203,7 @@ export function Inbox({
         <SectionStatus error={error} retry={retry} />
       ) : items.length ? (
         <>
-          <ul className="settings-list" aria-label="Avvisi">
+          <ul className="settings-list" aria-label={t("Alerts")}>
             {items.map((notice) => (
               <li
                 key={notice.source + notice.id}
@@ -217,7 +218,7 @@ export function Inbox({
                     disabled={busy}
                     onClick={() => void markRead(notice)}
                   >
-                    Segna come letto
+                    {t("Mark as read")}
                     <span className="visually-hidden">
                       {" "}
                       {noticeTitle(notice)}
@@ -231,7 +232,7 @@ export function Inbox({
         </>
       ) : (
         <p role="status">
-          {unread ? "Hai letto tutto." : "Nessun avviso ricevuto."}
+          {unread ? t("You’ve read everything.") : t("No alerts received.")}
         </p>
       )}
     </AreaSection>
@@ -239,7 +240,9 @@ export function Inbox({
 }
 
 const noticeTitle = ({ source, kind, title }: Notice) =>
-  source === "security" ? accountEvent(kind) : (title ?? sourceLabels[source]);
+  source === "security"
+    ? accountEvent(kind)
+    : (title ?? t(sourceLabels[source]));
 
 function NoticeText({
   notice,
@@ -252,8 +255,8 @@ function NoticeText({
   const moment = useMoment();
   const { source, resource_id: resource } = notice;
   const facts = [
-    !notice.is_read && "Da leggere",
-    source !== "security" && (kinds[notice.kind] ?? sourceLabels[source]),
+    !notice.is_read && t("Unread"),
+    source !== "security" && t(kinds[notice.kind] ?? sourceLabels[source]),
     notice.due
       ? displayDay(notice.due)
       : notice.occurred_at && moment(notice.occurred_at),

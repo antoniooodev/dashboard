@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { calendarDateLabel } from "../../model";
+import { t } from "../../text";
 import { AreaObject } from "../art";
 import { FileMark } from "../form-parts";
 import { fileSheet } from "../documenti/files";
@@ -24,13 +25,20 @@ export interface ProjectOverview {
 /** The API returns at most this many items for each kind. */
 const pageLimit = 20;
 const shown = 4;
-function Group({ name, items }: { name: string; items: Item[] }) {
+function Group({
+  kind,
+  name,
+  items,
+}: {
+  kind: "note" | "event" | "file";
+  name: string;
+  items: Item[];
+}) {
   const { open } = useWorkspace();
   const [all, setAll] = useState(false);
   if (!items.length) return null;
-  const kind = name === "Note" ? "note:" : "event:";
   const mark = (item: Item) =>
-    name === "File" ? (
+    kind === "file" ? (
       <FileMark name={item.title} />
     ) : item.day ? (
       <span className="day-mark" aria-hidden="true">
@@ -44,21 +52,23 @@ function Group({ name, items }: { name: string; items: Item[] }) {
       <header className="list-head">
         <h2>
           {name}{" "}
-          <span>{items.length === pageLimit ? "20 o più" : items.length}</span>
+          <span>
+            {items.length === pageLimit ? t("20 or more") : items.length}
+          </span>
         </h2>
       </header>
       <ul>
         {items.slice(0, all ? undefined : shown).map((item) => {
           const sheet = item.downloadPath
             ? fileSheet(item.downloadPath)
-            : kind + item.id;
+            : kind + ":" + item.id;
           return (
             <li key={item.id}>
               {!sheet ? (
                 <a href={item.downloadPath} download={item.title}>
                   {mark(item)}
                   <strong>{item.title}</strong>
-                  <span>Scarica</span>
+                  <span>{t("Download")}</span>
                 </a>
               ) : (
                 <button
@@ -84,7 +94,7 @@ function Group({ name, items }: { name: string; items: Item[] }) {
       </ul>
       {items.length > shown && !all && (
         <button type="button" className="button" onClick={() => setAll(true)}>
-          Mostra gli altri {items.length - shown}
+          {t("Show the other {count}", { count: items.length - shown })}
         </button>
       )}
     </section>
@@ -102,14 +112,14 @@ export function Contents({
   const { id, today } = useWorkspace();
   if (!data)
     return (
-      <aside className="project-contents" aria-label="Nel faldone">
+      <aside className="project-contents" aria-label={t("In the project")}>
         {error === undefined ? (
-          <p role="status">Carico…</p>
+          <p role="status">{t("Loading…")}</p>
         ) : (
           <p className="problem" role="alert">
-            Non riesco a caricare il contenuto.{" "}
+            {t("Couldn’t load the content.")}{" "}
             <button type="button" className="link" onClick={retry}>
-              Riprova
+              {t("Try again")}
             </button>
           </p>
         )}
@@ -122,19 +132,19 @@ export function Contents({
   const totals = [...data.expenseTotals, ...data.claimTotals];
   const empty = !notes.length && !events.length && !files.length;
   return (
-    <aside className="project-contents" aria-label="Nel faldone">
+    <aside className="project-contents" aria-label={t("In the project")}>
       {empty && !totals.length && (
         <p className="quiet">
-          Qui compaiono note, appuntamenti, file e spese del progetto.
+          {t("Notes, events, files and expenses of the project appear here.")}
         </p>
       )}
-      <Group name="Note" items={notes} />
-      <Group name="Appuntamenti" items={[...next, ...past]} />
-      <Group name="File" items={files} />
+      <Group kind="note" name={t("Notes")} items={notes} />
+      <Group kind="event" name={t("Events")} items={[...next, ...past]} />
+      <Group kind="file" name={t("Files")} items={files} />
       {totals.length > 0 && (
         <section>
           <header className="list-head">
-            <h2>Le tue spese</h2>
+            <h2>{t("Your expenses")}</h2>
           </header>
           <ul>
             {totals.map(({ currency, amount, status }) => (
@@ -147,7 +157,7 @@ export function Contents({
                   })}
                 >
                   <strong>
-                    {groupLabels[(status ?? "draft") as ExpenseState]}
+                    {t(groupLabels[(status ?? "draft") as ExpenseState])}
                   </strong>
                   <span>{formatAmount(amount, currency)}</span>
                 </ScreenLink>

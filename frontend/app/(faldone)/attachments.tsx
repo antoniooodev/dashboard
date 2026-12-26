@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { request } from "../model";
+import { msg, t } from "../text";
 import { Confirm } from "./amministrazione/parts";
 import {
   acceptedAttachments,
@@ -63,7 +64,7 @@ export function AttachedFiles({
   const attempts = useRef(new Map<string, string>());
   if (!data) return <SheetStatus error={error} retry={retry} />;
   if (!data.enabled)
-    return <p className="quiet">I file non sono disponibili ora.</p>;
+    return <p className="quiet">{t("Files aren’t available now.")}</p>;
   const manages = (file: Attachment) =>
     kind === "task" ? file.can_manage === true : canUpload;
   const files = data.files.filter((file) => !file.trashed_at);
@@ -121,14 +122,14 @@ export function AttachedFiles({
             disabled={busy}
             onClick={() => picker.current?.click()}
           >
-            Aggiungi file
+            {t("Add files")}
           </button>
           <input
             ref={picker}
             type="file"
             hidden
             multiple
-            aria-label="File da allegare"
+            aria-label={t("Files to attach")}
             accept={acceptedAttachments}
             onChange={(event) => {
               const chosen = [...(event.target.files ?? [])];
@@ -138,7 +139,7 @@ export function AttachedFiles({
           />
         </div>
       )}
-      <div role="status">{busy && <p>Un momento…</p>}</div>
+      <div role="status">{busy && <p>{t("One moment…")}</p>}</div>
       {refused.length > 0 && (
         <div className="problem" role="alert">
           {refused.map((reason) => (
@@ -150,12 +151,14 @@ export function AttachedFiles({
       {fresh && (
         <FreshSignIn
           multifactor={false}
-          reason="Per cambiare chi vede un file, o per eliminarlo, serve un accesso recente. Conferma, poi ripeti."
+          reason={t(
+            "To change who sees a file, or to delete it, you need a recent sign-in. Confirm, then try again.",
+          )}
           confirmed={clear}
         />
       )}
       {files.length > 0 ? (
-        <ul className="settings-list" aria-label="File allegati">
+        <ul className="settings-list" aria-label={t("Attached files")}>
           {files.map((file) => {
             const shared =
               kind === "task" ? file.shared_with_task : file.shared_with_page;
@@ -178,14 +181,16 @@ export function AttachedFiles({
                   <div>
                     <strong>{file.filename}</strong>
                     <span>
-                      Caricamento non terminato. Aggiungilo di nuovo o toglilo.
+                      {t(
+                        "Upload not finished. Add the file again or remove it.",
+                      )}
                     </span>
                   </div>
                 )}
                 {mine && (
                   <IconButton
                     icon="remove"
-                    label={"Togli " + file.filename}
+                    label={t("Remove {filename}", { filename: file.filename })}
                     disabled={busy}
                     onClick={() =>
                       void run(() =>
@@ -206,7 +211,7 @@ export function AttachedFiles({
                       }
                     />
                     <span>
-                      Lo vede anche {audience}
+                      {t("Also visible to {audience}", { audience })}
                       <span className="visually-hidden">: {file.filename}</span>
                     </span>
                   </label>
@@ -216,12 +221,12 @@ export function AttachedFiles({
           })}
         </ul>
       ) : (
-        <p className="quiet">Non ci sono file.</p>
+        <p className="quiet">{t("There are no files.")}</p>
       )}
       {trashed.length > 0 && (
         <section>
-          <h3>Nel cestino</h3>
-          <ul className="settings-list" aria-label="File nel cestino">
+          <h3>{t("In the trash")}</h3>
+          <ul className="settings-list" aria-label={t("Files in the trash")}>
             {trashed.map((file) => (
               <li key={file.id}>
                 <FileMark name={file.filename} />
@@ -231,9 +236,11 @@ export function AttachedFiles({
                 </div>
                 {purging === file.id ? (
                   <Confirm
-                    label={`Eliminare per sempre ${file.filename}?`}
-                    effect="Il file non si potrà più recuperare."
-                    action="Elimina per sempre"
+                    label={t("Delete {filename} forever?", {
+                      filename: file.filename,
+                    })}
+                    effect={t("The file can’t be recovered.")}
+                    action={t("Delete forever")}
                     busy={busy}
                     confirm={() =>
                       void run(
@@ -243,7 +250,9 @@ export function AttachedFiles({
                             { method: "DELETE" },
                           ),
                         {
-                          409: "Non si può ancora eliminare: il workspace conserva i file nel cestino per un periodo minimo.",
+                          409: msg(
+                            "It can’t be deleted yet: the workspace keeps files in the trash for a minimum time.",
+                          ),
                         },
                       )
                     }
@@ -266,7 +275,7 @@ export function AttachedFiles({
                         )
                       }
                     >
-                      Ripristina
+                      {t("Restore")}
                       <span className="visually-hidden"> {file.filename}</span>
                     </button>
                     <button
@@ -275,10 +284,10 @@ export function AttachedFiles({
                       disabled={busy}
                       onClick={() => setPurging(file.id)}
                     >
-                      Elimina
+                      {t("Delete")}
                       <span className="visually-hidden">
                         {" "}
-                        per sempre {file.filename}
+                        {t("{filename} forever", { filename: file.filename })}
                       </span>
                     </button>
                   </div>

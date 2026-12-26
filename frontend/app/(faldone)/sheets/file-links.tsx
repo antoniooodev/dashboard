@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { localEventDay, request } from "../../model";
+import { msg, t } from "../../text";
 import { ChoiceField } from "../form-parts";
 import { LinkBox } from "../link-box";
 import { FreshSignIn, Problem } from "../sheet";
-import { nearDayLabel, timeLabel } from "../week";
+import { dayInSentence, timeLabel } from "../week";
 import { useAction, useResource, useWorkspace } from "../workspace";
 
 interface ExternalLink {
@@ -11,9 +12,9 @@ interface ExternalLink {
   expires_at: string;
 }
 const durations = [
-  ["15", "15 minuti"],
-  ["30", "30 minuti"],
-  ["60", "Un’ora"],
+  ["15", msg("15 minutes")],
+  ["30", msg("30 minutes")],
+  ["60", msg("One hour")],
 ] as const;
 
 /**
@@ -59,7 +60,7 @@ export function FileLinks({
           method: "PUT",
           body: JSON.stringify({ minutes: Number(minutes) }),
         }),
-      { 409: "Questo file ha già 30 link attivi. Revocane uno." },
+      { 409: msg("This file already has 30 active links. Revoke one.") },
     );
     if (saved?.value.url)
       setCreated({
@@ -69,10 +70,11 @@ export function FileLinks({
   }
   return (
     <section className="sheet-section">
-      <h3>Link per persone esterne</h3>
+      <h3>{t("Link for external people")}</h3>
       <p className="quiet">
-        Chi ha il link scarica il file senza un account. Il link smette di
-        valere anche se sostituisci il file.
+        {t(
+          "Anyone with the link downloads the file without an account. The link also stops working if you replace the file.",
+        )}
       </p>
       <form
         onSubmit={(event) => {
@@ -81,47 +83,54 @@ export function FileLinks({
         }}
       >
         <ChoiceField
-          label="Vale per"
+          label={t("Valid for")}
           value={minutes}
-          choices={durations}
+          choices={durations.map(([id, name]) => [id, t(name)] as const)}
           change={setMinutes}
         />
         <div className="actions">
           <button className="button primary" disabled={busy}>
-            Crea un link
+            {t("Create a link")}
           </button>
         </div>
       </form>
       {fresh && (
         <FreshSignIn
-          reason="Per far uscire un file dal workspace serve un accesso recente con doppia verifica. Conferma, poi ripeti."
+          reason={t(
+            "To let a file out of the workspace, you need a recent sign-in with two-step verification. Confirm, then try again.",
+          )}
           confirmed={clear}
         />
       )}
       <Problem>{problem}</Problem>
       {shown && <LinkBox key={shown.id} url={shown.url} />}
       {data.items.length > 0 && (
-        <ul className="settings-list" aria-label="Link attivi">
+        <ul className="settings-list" aria-label={t("Active links")}>
           {data.items.map(({ id, expires_at }) => {
-            const until = `${nearDayLabel(localEventDay(expires_at, zone), today).toLowerCase()} alle ${timeLabel(expires_at, zone)}`;
+            const until = t("{day} at {time}", {
+              day: dayInSentence(localEventDay(expires_at, zone), today),
+              time: timeLabel(expires_at, zone),
+            });
             return (
               <li key={id}>
                 <div>
-                  <strong>Scade {until}</strong>
-                  {id === shown?.id && <span>Appena creato</span>}
+                  <strong>{t("Expires {until}", { until })}</strong>
+                  {id === shown?.id && <span>{t("Just created")}</span>}
                 </div>
                 <button
                   type="button"
                   className="button"
                   disabled={busy}
-                  aria-label={"Revoca il link che scade " + until}
+                  aria-label={t("Revoke the link that expires {until}", {
+                    until,
+                  })}
                   onClick={() =>
                     void run(() =>
                       request(`${path}/${id}`, { method: "DELETE" }),
                     )
                   }
                 >
-                  Revoca
+                  {t("Revoke")}
                 </button>
               </li>
             );

@@ -13,6 +13,7 @@
     "lint": "oxlint desktop scripts tests && pnpm -C backend lint && pnpm -C frontend lint",
     "test": "pnpm -C backend test && node --test tests/*.test.mjs",
     "test:interface": "node tests/interface.mjs",
+    "test:languages": "node tests/languages.mjs",
     "test:entry": "node tests/entry.mjs",
     "test:numbers": "node tests/numbers.mjs",
     "test:week": "node tests/week.mjs",

@@ -1,4 +1,5 @@
 import { statusLabels } from "../../model";
+import { t } from "../../text";
 import { sentence, shortDayLabel } from "../week";
 import { useWorkspace } from "../workspace";
 import type { ProjectTask } from "./project-view";
@@ -14,11 +15,11 @@ export function States({ tasks }: { tasks: ProjectTask[] }) {
     pending.filter(({ status }) => statuses.includes(status));
   const done = by("done").toReversed();
   const columns = [
-    ["In ritardo", tasks.filter((task) => late(task, today)), "late"],
-    ["Da fare", by("backlog", "todo"), "todo"],
-    ["In corso", by("in_progress"), "active"],
-    ["In revisione", by("in_review"), "active"],
-    ["Fatte", done.slice(0, doneShown), "done"],
+    [t("Overdue"), tasks.filter((task) => late(task, today)), "late"],
+    [t("To do"), by("backlog", "todo"), "todo"],
+    [t("In progress"), by("in_progress"), "active"],
+    [t("In review"), by("in_review"), "active"],
+    [t("Done::tasks"), done.slice(0, doneShown), "done"],
   ] as const;
   return (
     <div className="states">
@@ -46,7 +47,7 @@ export function States({ tasks }: { tasks: ProjectTask[] }) {
                       <strong>{task.title}</strong>
                       <span>
                         {sentence(shortDayLabel(task.due))}
-                        {look === "late" && `, ${statusLabels[task.status]}`}
+                        {look === "late" && `, ${t(statusLabels[task.status])}`}
                         {task.assignee && `, ${task.assignee}`}
                         {task.place && `, ${task.place}`}
                       </span>
@@ -56,7 +57,9 @@ export function States({ tasks }: { tasks: ProjectTask[] }) {
               </ul>
               {look === "done" && done.length > doneShown && (
                 <p className="quiet">
-                  E altre {done.length - doneShown} fatte prima.
+                  {t("And {count} more done earlier.", {
+                    count: done.length - doneShown,
+                  })}
                 </p>
               )}
             </section>

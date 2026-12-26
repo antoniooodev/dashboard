@@ -1,8 +1,9 @@
+import { msg, t } from "../../text";
 const frequencies = {
-  daily: ["Ogni giorno", "giorni"],
-  weekly: ["Ogni settimana", "settimane"],
-  monthly: ["Ogni mese", "mesi"],
-  yearly: ["Ogni anno", "anni"],
+  daily: [msg("Every day"), msg("days")],
+  weekly: [msg("Every week"), msg("weeks")],
+  monthly: [msg("Every month"), msg("months")],
+  yearly: [msg("Every year"), msg("years")],
 } as const;
 type Frequency = keyof typeof frequencies;
 export interface Repeat {
@@ -28,7 +29,7 @@ export function RepeatFields({
   return (
     <>
       <label className="field">
-        Si ripete
+        {t("Repeats")}
         <select
           className="input"
           value={frequency}
@@ -36,10 +37,10 @@ export function RepeatFields({
             change({ ...value, frequency: target.value as Frequency | "" })
           }
         >
-          <option value="">Mai</option>
+          <option value="">{t("Never")}</option>
           {Object.entries(frequencies).map(([key, [label]]) => (
             <option key={key} value={key}>
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
@@ -47,7 +48,7 @@ export function RepeatFields({
       {frequency && (
         <div className="actions">
           <label className="field">
-            Ogni quanti {frequencies[frequency][1]}
+            {t("Every how many {unit}", { unit: t(frequencies[frequency][1]) })}
             <input
               className="input"
               type="number"
@@ -61,7 +62,7 @@ export function RepeatFields({
             />
           </label>
           <label className="field">
-            Quante volte in tutto
+            {t("How many times in all")}
             <input
               className="input"
               type="number"

@@ -325,6 +325,11 @@ textarea::placeholder {
   gap: 7px;
   font-weight: 560;
 }
+.field > small {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 460;
+}
 .input {
   width: 100%;
   min-height: 50px;

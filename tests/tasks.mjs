@@ -357,7 +357,7 @@ try {
   await supplier
     .getByRole("button", { name: "Elimina Guida sintetica" })
     .click();
-  await supplier.getByRole("button", { name: "Elimina modello" }).click();
+  await supplier.getByRole("button", { name: "Elimina il modello" }).click();
   await supplier.getByText("Modello eliminato.").waitFor();
 
   // Sharing states who gains access, and cannot happen by accident.
@@ -464,7 +464,7 @@ try {
   await source
     .getByRole("button", { name: "Ritira Collaudo sintetico" })
     .click();
-  await source.getByRole("button", { name: "Ritira modello" }).click();
+  await source.getByRole("button", { name: "Ritira il modello" }).click();
   await source.getByText("Modello ritirato.").waitFor();
   assert.deepEqual(
     (await ada.call("GET", base + "/templates/task/shared")).items,

@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { localEventDay } from "../../model";
+import { t } from "../../text";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { AreaPanel, ScreenHead } from "../screen-head";
@@ -64,7 +65,11 @@ export default function NumbersPage() {
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject="i numeri">
+    <WorkspaceSession
+      wanted={wanted}
+      choose={choose}
+      subject={t("the numbers")}
+    >
       {(session) => (
         <Numbers
           key={session.workspace}
@@ -106,7 +111,7 @@ function Numbers({
     refresh,
     open: () => undefined,
   };
-  const rail = { profile, workspace, overview, current: "Numeri" as const };
+  const rail = { profile, workspace, overview, current: "numbers" as const };
   return (
     <ScreenProvider value={context}>
       <div className="shell">
@@ -116,14 +121,14 @@ function Numbers({
         ) : (
           <main className="shelf">
             <AreaPanel
-              label="Numeri"
+              label={t("Numbers")}
               object="numbers"
               spine={false}
               reopen={() => undefined}
             >
               <ScreenHead
                 object="numbers"
-                title="Numeri"
+                title={t("Numbers")}
                 summary={<Updated />}
               />
               <div className="screen-body numbers">

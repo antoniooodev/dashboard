@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { localEventDay, type CalendarEvent } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { useAttention } from "../attention";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
@@ -77,6 +78,13 @@ function useAgendaAddress() {
   };
 }
 
+const steps: Record<View, { previous: Message; next: Message }> = {
+  day: { previous: msg("Previous day"), next: msg("Next day") },
+  week: { previous: msg("Previous week"), next: msg("Next week") },
+  month: { previous: msg("Previous month"), next: msg("Next month") },
+  list: { previous: msg("Previous period"), next: msg("Next period") },
+};
+
 export default function AgendaPage() {
   const { workspace: wanted, ...address } = useAgendaAddress();
   const { go } = address;
@@ -85,7 +93,11 @@ export default function AgendaPage() {
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject="l’agenda">
+    <WorkspaceSession
+      wanted={wanted}
+      choose={choose}
+      subject={t("the calendar")}
+    >
       {(session) => (
         <Agenda key={session.workspace} {...session} address={address} />
       )}
@@ -111,7 +123,7 @@ function Agenda({
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
   const day = isDay(address.day) ? address.day : today;
-  const { days, title, previous, next, unit } = useMemo(
+  const { days, title, previous, next } = useMemo(
     () => period(view, day),
     [view, day],
   );
@@ -215,14 +227,14 @@ function Agenda({
   return (
     <ScreenProvider value={context}>
       <div className="shell">
-        <Rail {...{ profile, workspace, overview }} current="Agenda" />
+        <Rail {...{ profile, workspace, overview }} current="calendar" />
         {areas ? (
-          <Areas {...{ profile, workspace, overview }} current="Agenda" />
+          <Areas {...{ profile, workspace, overview }} current="calendar" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
             <AreaPanel
-              label="Agenda"
-              title={<>Agenda, {title}</>}
+              label={t("Calendar")}
+              title={<>{t("Calendar, {title}", { title })}</>}
               object="calendar"
               className="agenda"
               data-view={view}
@@ -232,8 +244,8 @@ function Agenda({
               {!overview.modules.calendar && !overview.modules.tasks ? (
                 <ScreenHead
                   object="calendar"
-                  title="Agenda"
-                  summary="L’agenda non è attiva in questo workspace."
+                  title={t("Calendar")}
+                  summary={t("The calendar isn’t active in this workspace.")}
                 />
               ) : (
                 <>
@@ -242,16 +254,25 @@ function Agenda({
                     title={<span aria-live="polite">{title}</span>}
                     summary={
                       ready &&
-                      (appointments.length === 1
-                        ? "Un appuntamento"
-                        : `${appointments.length || "Nessun"} ${appointments.length ? "appuntamenti" : "appuntamento"}`) +
-                        (waiting ? `, ${waiting} da confermare` : "")
+                      [
+                        appointments.length === 0
+                          ? t("No events")
+                          : appointments.length === 1
+                            ? t("One event")
+                            : t("{count} events", {
+                                count: appointments.length,
+                              }),
+                        waiting > 0 &&
+                          t("{count} to confirm", { count: waiting }),
+                      ]
+                        .filter(Boolean)
+                        .join(", ")
                     }
                   >
                     <button
                       type="button"
                       className="square"
-                      aria-label={unit + " precedente"}
+                      aria-label={t(steps[view].previous)}
                       onClick={() => go({ day: previous })}
                     >
                       <Icon name="back" />
@@ -262,15 +283,12 @@ function Agenda({
                       disabled={day === today}
                       onClick={() => go({ day: today })}
                     >
-                      Oggi
+                      {t("Today")}
                     </button>
                     <button
                       type="button"
                       className="square"
-                      aria-label={
-                        unit +
-                        (unit === "Settimana" ? " successiva" : " successivo")
-                      }
+                      aria-label={t(steps[view].next)}
                       onClick={() => go({ day: next })}
                     >
                       <Icon name="forward" />
@@ -280,7 +298,7 @@ function Agenda({
                     <div
                       className="choices track"
                       role="group"
-                      aria-label="Vista"
+                      aria-label={t("View::noun")}
                     >
                       {views.map(([name, label]) => (
                         <button
@@ -290,7 +308,7 @@ function Agenda({
                           aria-pressed={view === name}
                           onClick={() => go({ view: name, day })}
                         >
-                          {label}
+                          {t(label)}
                         </button>
                       ))}
                     </div>
@@ -300,7 +318,7 @@ function Agenda({
                       popoverTarget="agenda-side"
                     >
                       <Icon name="filter" size={18} />
-                      Mostra
+                      {t("Show")}
                     </button>
                     <div id="agenda-side" popover="auto" className="agenda-pop">
                       {side}
@@ -313,7 +331,7 @@ function Agenda({
                           data-opens="calendars:"
                           onClick={() => open("calendars:")}
                         >
-                          Calendari
+                          {t("Calendars")}
                         </button>
                         <button
                           type="button"
@@ -322,15 +340,17 @@ function Agenda({
                           onClick={() => open(create)}
                         >
                           <Icon name="plus" size={18} />
-                          <span className="phone-hidden">
-                            Nuovo appuntamento
-                          </span>
+                          <span className="phone-hidden">{t("New event")}</span>
                         </button>
                       </>
                     )}
                   </div>
                   {view === "week" && (
-                    <div className="phone-day" role="group" aria-label="Giorno">
+                    <div
+                      className="phone-day"
+                      role="group"
+                      aria-label={t("Day")}
+                    >
                       {days.map((entry) => (
                         <button
                           key={entry}
@@ -348,13 +368,13 @@ function Agenda({
                   {stale && <Stale retry={refresh} />}
                   {calendar.error !== undefined && (
                     <p className="problem" role="alert">
-                      Gli appuntamenti non sono disponibili ora.{" "}
+                      {t("Events aren’t available now.")}{" "}
                       <button
                         type="button"
                         className="link"
                         onClick={calendar.retry}
                       >
-                        Riprova
+                        {t("Try again")}
                       </button>
                     </p>
                   )}
@@ -368,7 +388,7 @@ function Agenda({
                       <DayList {...{ days, items, sheets }} />
                     ) : (
                       <p className="agenda-empty" role="status">
-                        Carico gli impegni…
+                        {t("Loading the calendar…")}
                       </p>
                     )
                   ) : (
@@ -381,7 +401,10 @@ function Agenda({
               )}
             </AreaPanel>
             {!sheets.length && (
-              <aside className="agenda-side" aria-label="Mese e calendari">
+              <aside
+                className="agenda-side"
+                aria-label={t("Month and calendars")}
+              >
                 {side}
               </aside>
             )}

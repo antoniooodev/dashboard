@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { isOpenTask } from "../../model";
+import { msg, t } from "../../text";
 import { AreaObject, type Area } from "../art";
 import { IconButton } from "../form-parts";
 import { Icon } from "../icons";
@@ -25,7 +26,7 @@ type Attached =
   | { type: "file"; id: string; title: string };
 const limit = 5;
 const label = (item: Attached) =>
-  item.type === "file" ? "File" : linkLabels[item.kind];
+  item.type === "file" ? t("Files") : t(linkLabels[item.kind]);
 const area = (item: Attached): Area =>
   item.type === "file" ? "documents" : linkAreas[item.kind];
 
@@ -134,7 +135,9 @@ export function Composer({
         }),
       {
         ...chatErrors,
-        404: "Uno degli elementi collegati non è più disponibile. Toglilo e riprova.",
+        404: msg(
+          "One of the linked entries is no longer available. Remove it and try again.",
+        ),
       },
     );
     if (!saved) return;
@@ -151,14 +154,18 @@ export function Composer({
   return (
     <div className="composer">
       {linking && (
-        <div className="linker" role="group" aria-label="Collega al messaggio">
+        <div
+          className="linker"
+          role="group"
+          aria-label={t("Link to the message")}
+        >
           <div className="find">
             <Icon name="search" size={16} />
             <input
               autoFocus
               type="search"
-              aria-label="Cerca attività, note, riunioni e file"
-              placeholder="Cerca attività, note, riunioni e file"
+              aria-label={t("Search tasks, notes, meetings and files")}
+              placeholder={t("Search tasks, notes, meetings and files")}
               maxLength={100}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -187,26 +194,26 @@ export function Composer({
           </ul>
           <p role="status">
             {searching
-              ? "Cerco…"
+              ? t("Searching…")
               : links.error !== undefined
-                ? "La ricerca non è disponibile ora."
+                ? t("Search isn’t available now.")
                 : free.length === 0
                   ? term
-                    ? "Nessun risultato tra quello che puoi vedere."
-                    : "Scrivi per cercare."
+                    ? t("No results among what you can see.")
+                    : t("Type to search.")
                   : ""}
           </p>
         </div>
       )}
       {mentions.suggestions}
       {attached.length > 0 && (
-        <ul className="attached" aria-label="Collegati al messaggio">
+        <ul className="attached" aria-label={t("Linked to the message")}>
           {attached.map((item) => (
             <li key={item.type + item.id}>
               <span className="quiet">{label(item)}</span> {item.title}
               <IconButton
                 icon="close"
-                label={"Togli " + item.title}
+                label={t("Remove {title}", { title: item.title })}
                 onClick={() => {
                   setAttached((items) =>
                     items.filter((entry) => entry !== item),
@@ -221,8 +228,10 @@ export function Composer({
       {hidden.length > 0 && (
         <p className="quiet">
           {hidden.length === 1
-            ? `“${hidden[0].title}” è solo tua: gli altri non vedranno il collegamento.`
-            : "Alcuni elementi sono solo tuoi: gli altri non vedranno i collegamenti."}
+            ? t("“{title}” is only yours: the others won’t see the link.", {
+                title: hidden[0].title,
+              })
+            : t("Some entries are only yours: the others won’t see the links.")}
         </p>
       )}
       <Problem>{problem}</Problem>
@@ -235,15 +244,15 @@ export function Composer({
         <IconButton
           ref={opener}
           icon="clip"
-          label="Collega"
+          label={t("Connect")}
           aria-expanded={linking}
           onClick={() => setLinking(!linking)}
         />
         <textarea
           ref={text}
           rows={1}
-          aria-label="Scrivi un messaggio"
-          placeholder={"Scrivi a " + thread.title}
+          aria-label={t("Write a message")}
+          placeholder={t("Write to {title}", { title: thread.title })}
           maxLength={4000}
           {...mentions.properties}
           onKeyDown={(event) => {
@@ -262,7 +271,7 @@ export function Composer({
         />
         <IconButton
           icon="send"
-          label="Invia"
+          label={t("Send")}
           type="submit"
           className="square send"
           disabled={busy || !body}

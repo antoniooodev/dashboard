@@ -1,7 +1,9 @@
 import type { Overview } from "../../model";
+import { decimalMark, type Message, msg, numberFormat, t } from "../../text";
 import { isShape, type Shape } from "../shapes";
 import type { PersonSummary } from "../person";
 import { useResource, useWorkspace } from "../workspace";
+import { parseNumber } from "./csv";
 
 export type Level = NonNullable<Overview["warehouseLevel"]>;
 
@@ -29,9 +31,19 @@ export interface FoundArticle extends Article {
   marks?: string[];
   reason?: "barcode" | "code" | "synonym" | "similar";
 }
+/** A part of the search that narrows the list instead of being looked for. */
+export type SearchFilter =
+  | "reorder"
+  | "low"
+  | "out"
+  | "coming"
+  | "lent"
+  | "free"
+  | { place: string }
+  | { shelf: string };
 export interface ArticlePage {
   total: number;
-  filters: string[];
+  filters: SearchFilter[];
   dropped: string[];
   corrected: { typed: string; read: string }[];
   items: FoundArticle[];
@@ -227,73 +239,89 @@ export function useLook() {
   };
 }
 
-const numbers = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 3 });
-export const amount = (value: number) => numbers.format(value);
+export const amount = (value: number) =>
+  numberFormat({ maximumFractionDigits: 3 }).format(value);
 export const euro = (value: number) =>
-  value
-    .toLocaleString("it-IT", { style: "currency", currency: "EUR" })
+  numberFormat({ style: "currency", currency: "EUR" })
+    .format(value)
     .replace("-", "−");
-/** Reads a quantity as people write it, with a comma or a point. */
+/** Reads a quantity as people write it, and as the screens show it. */
 export function readNumber(text: string) {
-  const plain = text.replace(/\s/g, "").replace(",", ".");
-  return /^\d+(\.\d{1,3})?$/.test(plain) ? Number(plain) : null;
+  const value = parseNumber(text, decimalMark());
+  return value === null || Number.isNaN(value) ? null : value;
 }
 export const typed = (value: number | null | undefined) =>
-  value === null || value === undefined ? "" : String(value).replace(".", ",");
+  value === null || value === undefined
+    ? ""
+    : String(value).replace(".", decimalMark());
 
-const singular: Record<string, string> = {
-  pezzi: "pezzo",
-  scatole: "scatola",
-  confezioni: "confezione",
-  metri: "metro",
-  rotoli: "rotolo",
-  fogli: "foglio",
-  paia: "paio",
-  litri: "litro",
+/** Usual units, stored in Italian. Any other one stays as it was typed. */
+const unitNames: Record<string, [one: Message, many: Message]> = {
+  pezzi: [msg("piece"), msg("pieces")],
+  scatole: [msg("box"), msg("boxes")],
+  confezioni: [msg("pack"), msg("packs")],
+  metri: [msg("metre"), msg("metres")],
+  rotoli: [msg("roll"), msg("rolls")],
+  fogli: [msg("sheet"), msg("sheets")],
+  paia: [msg("pair"), msg("pairs")],
+  litri: [msg("litre"), msg("litres")],
 };
+export function unitLabel(unit: string, value = 2) {
+  const names = unitNames[unit];
+  return names ? t(names[value === 1 ? 0 : 1]) : unit;
+}
 export const shelfName = (shelf: string, rack: boolean) =>
-  rack ? "Scaffale " + shelf : shelf;
-export const ofShelf = (shelf: string, rack: boolean) =>
-  rack ? "dello scaffale " + shelf : "di " + shelf;
+  rack ? t("Shelf {shelf}", { shelf }) : shelf;
+
 export const measure = (value: number, unit: string) =>
-  `${amount(value)} ${value === 1 ? (singular[unit] ?? unit) : unit}`;
+  `${amount(value)} ${unitLabel(unit, value)}`;
 export const plural = (count: number, one: string, many: string) =>
   `${amount(count)} ${count === 1 ? one : many}`;
 
 /** What the reader has to know first about the stock of an article. */
 export function stateOf({ free, coming, minimum, lent }: Article) {
-  const arriving = coming > 0 ? `, ${amount(coming)} in arrivo` : "";
-  if (free <= 0) return "Finito" + arriving;
-  if (free < minimum) return "Sotto scorta" + arriving;
-  return lent > 0 ? `${amount(lent)} in prestito` : "Va bene";
+  const arriving =
+    coming > 0 ? ", " + t("{amount} arriving", { amount: amount(coming) }) : "";
+  if (free <= 0) return t("Out of stock") + arriving;
+  if (free < minimum) return t("Low stock") + arriving;
+  return lent > 0
+    ? t("{amount} on loan", { amount: amount(lent) })
+    : t("In stock");
 }
 
-export const kindLabels: Record<MovementKind, string> = {
-  in: "Entrata",
-  out: "Uscita",
-  move: "Spostamento",
-  loan: "Prestito",
-  return: "Rientro",
-  correct: "Correzione",
+export const kindLabels: Record<MovementKind, Message> = {
+  in: msg("Goods in"),
+  out: msg("Goods out"),
+  move: msg("Move::movement"),
+  loan: msg("Loan"),
+  return: msg("Return"),
+  correct: msg("Correction"),
 };
-const reasonLabels: Record<string, string> = {
-  back: "Reso",
-  sale: "Vendita",
-  broken: "Rotto",
-  import: "Importazione",
-  count: "Conta",
+const reasonLabels: Record<string, Message> = {
+  back: msg("Returned goods"),
+  sale: msg("Sale"),
+  broken: msg("Broken"),
+  import: msg("Imported"),
+  count: msg("Count"),
 };
 /** Why something moved, in a few words. */
 export function motive(movement: Movement) {
   const { reverses, order_number, supplier, project, person, kind, reason } =
     movement;
-  if (reverses) return "Annulla un movimento";
-  if (order_number !== null) return `Ordine ${order_number}, ${supplier}`;
+  if (reverses) return t("Undoes a movement");
+  if (order_number !== null)
+    return t("Order {number}, {supplier}", {
+      number: order_number,
+      supplier: supplier!,
+    });
   if (project) return project;
-  if (person) return (kind === "return" ? "Da " : "A ") + person.name;
+  if (person)
+    return kind === "return"
+      ? t("From {place}", { place: person.name })
+      : t("To {name}", { name: person.name });
   if (kind === "move" && movement.from_place)
-    return "Da " + movement.from_place;
-  return reasonLabels[reason] ?? "";
+    return t("From {place}", { place: movement.from_place });
+  return reasonLabels[reason] ? t(reasonLabels[reason]) : "";
 }
 /** The quantity with its direction. Something that only moves has none. */
 export function change({ kind, quantity, to_place, from_place }: Movement) {

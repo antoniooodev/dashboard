@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { lowered, t } from "../text";
 import { ProjectSolid, Solid } from "./art";
 import { Icon, type IconName } from "./icons";
 import type { Project } from "../model";
@@ -32,7 +33,7 @@ export function IconButton({
 /** The title of something new, written in the head of its sheet. */
 export function TitleField({
   form,
-  label = "Titolo",
+  label = t("Title"),
   placeholder,
   value,
   maxLength = 160,
@@ -72,7 +73,7 @@ export function TitleField({
 
 /** A project, chosen by name and shown with its solid. */
 export function ProjectField({
-  label = "Progetto",
+  label = t("Project"),
   value,
   choices,
   others = [],
@@ -116,7 +117,7 @@ export function ProjectField({
             </option>
           ))}
           {others.length > 0 && choices.length > 0 ? (
-            <optgroup label="Progetti">{options}</optgroup>
+            <optgroup label={t("Projects")}>{options}</optgroup>
           ) : (
             options
           )}
@@ -163,14 +164,14 @@ export const likelyDays = (today: string) =>
     const day = addDays(today, count);
     return [
       day,
-      ["Oggi", "Domani"][index] ?? sentence(shortDayLabel(day)),
+      [t("Today"), t("Tomorrow")][index] ?? sentence(shortDayLabel(day)),
     ] as const;
   });
 
 /** A day among the likely ones, or any other from the calendar. */
 export function DayField({
   label,
-  input = "Altra data",
+  input = t("Another date"),
   value,
   days,
   max,
@@ -242,13 +243,13 @@ export function Parts<T extends string>({
             {content}
             <IconButton
               icon="close"
-              label={"Togli " + label.toLowerCase()}
+              label={t("Remove {label}", { label: lowered(label) })}
               onClick={() => toggle(id)}
             />
           </div>
         ))}
       {waiting.length > 0 && (
-        <div className="choices more" role="group" aria-label="Aggiungi">
+        <div className="choices more" role="group" aria-label={t("Add")}>
           {waiting.map(({ id, label }) => (
             <button key={id} type="button" onClick={() => toggle(id)}>
               <Icon name="plus" size={15} />

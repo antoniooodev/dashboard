@@ -1,3 +1,4 @@
+import { compareText } from "./text";
 interface Page {
   id: string;
   parent_id: string | null;
@@ -22,8 +23,5 @@ export function moveDestinations<T extends Page>(items: T[], page: string) {
   }
   return owned
     .filter((item) => !item.archived && !subtree.has(item.id))
-    .sort(
-      (a, b) =>
-        a.title.localeCompare(b.title, "it") || a.id.localeCompare(b.id),
-    );
+    .sort((a, b) => compareText(a.title, b.title) || a.id.localeCompare(b.id));
 }

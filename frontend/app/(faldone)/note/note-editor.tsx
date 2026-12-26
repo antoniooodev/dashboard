@@ -14,30 +14,27 @@ import {
   type SlashQuery,
 } from "../../note-editor";
 import { noteSchema, validNoteLink } from "../../note-schema";
+import { type Message, msg, t } from "../../text";
 
 const { checklist, paragraph } = noteSchema.nodes;
-const command = Object.fromEntries(noteFormats);
-const short: Record<string, string> = {
-  "Elenco puntato": "Elenco",
-  "Elenco numerato": "Numerato",
+const command = Object.fromEntries(
+  noteFormats.map(([id, , action]) => [id, action]),
+);
+const short: Record<string, Message> = {
+  bullet_list: msg("List"),
+  ordered_list: msg("Numbered"),
 };
 
-/** Names of the formats around the cursor. */
+/** The formats around the cursor. */
 function activeFormats({ selection }: EditorState) {
   const { $from } = selection;
   const names = new Set<string>();
   for (let depth = $from.depth; depth > 0; depth--)
     names.add($from.node(depth).type.name);
-  const found = [
-    ["heading", "Titolo"],
-    ["bullet_list", "Elenco puntato"],
-    ["ordered_list", "Elenco numerato"],
-    ["checklist", "Checklist"],
-    ["blockquote", "Citazione"],
-    ["code_block", "Codice"],
-    ["table", "Tabella"],
-  ].flatMap(([type, name]) => (names.has(type) ? name : []));
-  return found.length ? found : ["Testo"];
+  const found = noteBlockFormats
+    .map(([id]) => id)
+    .filter((id) => names.has(id));
+  return found.length ? found : ["text"];
 }
 
 /** Enter continues a checklist, and leaves it from an empty item. */
@@ -85,14 +82,14 @@ export default function NoteEditor({
   const view = useRef<EditorView | null>(null);
   const first = useRef({ document, readOnly, start });
   const notify = useRef(edited);
-  const [active, setActive] = useState<string[]>(["Testo"]);
+  const [active, setActive] = useState(["text"]);
   const [slash, setSlash] = useState<SlashQuery | null>(null);
   const [choice, setChoice] = useState(0);
   const [link, setLink] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
   const matches = slash
-    ? noteBlockFormats.filter(([name]) =>
-        name.toLowerCase().includes(slash.query),
+    ? noteBlockFormats.filter(([, name]) =>
+        t(name).toLowerCase().includes(slash.query),
       )
     : [];
   const selected = Math.min(choice, Math.max(0, matches.length - 1));
@@ -103,7 +100,7 @@ export default function NoteEditor({
     setProblem(
       action(editor.state, editor.dispatch, editor)
         ? ""
-        : "Qui questo formato non si può usare.",
+        : t("This format can’t be used here."),
     );
     editor.focus();
   }
@@ -114,7 +111,7 @@ export default function NoteEditor({
     editor.dispatch(editor.state.tr.delete(slash.from, to));
     setSlash(null);
     setChoice(0);
-    run(matches[index][1]);
+    run(matches[index][2]);
   }
   function keyDown(event: KeyboardEvent) {
     const editor = view.current;
@@ -139,7 +136,7 @@ export default function NoteEditor({
     if (event.key !== "Enter" || event.isComposing || event.shiftKey)
       return false;
     if (event.metaKey || event.ctrlKey)
-      return command["Spunta voce"](editor.state, editor.dispatch, editor);
+      return command.check(editor.state, editor.dispatch, editor);
     return continueChecklist(editor.state, editor.dispatch, editor);
   }
   const keys = useRef(keyDown);
@@ -178,26 +175,26 @@ export default function NoteEditor({
     receiveNoteDocument(view.current, incoming);
   }, [incoming]);
 
-  const inTable = active.includes("Tabella");
+  const inTable = active.includes("table");
   const extras = [
-    ...(inTable ? ["Aggiungi riga", "Aggiungi colonna"] : []),
-    ...(active.includes("Checklist") ? ["Spunta voce"] : []),
+    ...(inTable ? ["add-row", "add-column"] : []),
+    ...(active.includes("checklist") ? ["check"] : []),
   ];
   return (
     <div className="note-editor">
       {!readOnly && (
-        <div className="note-tools" role="toolbar" aria-label="Formato">
-          {noteBlockFormats.map(([name, action]) => (
+        <div className="note-tools" role="toolbar" aria-label={t("Format")}>
+          {noteBlockFormats.map(([id, name, action]) => (
             <button
-              key={name}
+              key={id}
               type="button"
-              aria-label={name}
-              aria-pressed={active.includes(name)}
+              aria-label={t(name)}
+              aria-pressed={active.includes(id)}
               // Keeps the selection in the text.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => run(action)}
             >
-              {short[name] ?? name}
+              {t(short[id] ?? name)}
             </button>
           ))}
           <button
@@ -206,18 +203,20 @@ export default function NoteEditor({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => setLink(link === null ? "" : null)}
           >
-            Link
+            {t("Link")}
           </button>
-          {extras.map((name) => (
-            <button
-              key={name}
-              type="button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => run(command[name])}
-            >
-              {name}
-            </button>
-          ))}
+          {noteFormats
+            .filter(([id]) => extras.includes(id))
+            .map(([id, name, action]) => (
+              <button
+                key={id}
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => run(action)}
+              >
+                {t(name)}
+              </button>
+            ))}
         </div>
       )}
       {link !== null && (
@@ -226,7 +225,7 @@ export default function NoteEditor({
           onSubmit={(event) => {
             event.preventDefault();
             if (!validNoteLink(link)) {
-              setProblem("Scrivi un indirizzo che inizia con https://");
+              setProblem(t("Type an address that starts with https://"));
               return;
             }
             run(addNoteLink(link));
@@ -236,13 +235,13 @@ export default function NoteEditor({
           <input
             className="input"
             type="url"
-            aria-label="Indirizzo del link"
+            aria-label={t("Link address")}
             placeholder="https://"
             value={link}
             autoFocus
             onChange={(event) => setLink(event.target.value)}
           />
-          <button className="button">Collega</button>
+          <button className="button">{t("Connect")}</button>
         </form>
       )}
       {problem && <p role="status">{problem}</p>}
@@ -257,12 +256,12 @@ export default function NoteEditor({
         <ul
           className="note-slash"
           role="listbox"
-          aria-label="Inserisci un blocco"
+          aria-label={t("Insert a block")}
           style={{ top: slash.top, left: slash.left }}
         >
-          {matches.map(([name], index) => (
+          {matches.map(([id, name], index) => (
             <li
-              key={name}
+              key={id}
               role="option"
               aria-selected={index === selected}
               onMouseDown={(event) => {
@@ -270,7 +269,7 @@ export default function NoteEditor({
                 insert(index);
               }}
             >
-              {name}
+              {t(name)}
             </li>
           ))}
         </ul>

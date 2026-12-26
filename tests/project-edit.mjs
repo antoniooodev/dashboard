@@ -103,7 +103,7 @@ try {
   );
   await edit.getByRole("button", { name: "Elimina Lancio" }).click();
   await check(page, "project-templates");
-  await edit.getByRole("button", { name: "Elimina modello" }).click();
+  await edit.getByRole("button", { name: "Elimina il modello" }).click();
   await edit.getByText("Modello eliminato.").waitFor();
   await edit
     .getByRole("textbox", { name: "A che cosa serve" })
@@ -225,7 +225,7 @@ try {
   await plan.getByRole("alert").getByText("Scrivi le ore").waitFor();
   await plan.getByLabel("Ore").fill("7,5");
   await plan.getByRole("button", { name: "Salva il tempo" }).click();
-  await plan.getByText("In tutto 7 ore e 30 minuti.").waitFor();
+  await plan.getByText("In tutto 7 ore 30 minuti.").waitFor();
   await plan.getByLabel("Aspetta un altro progetto").selectOption({
     label: "Portale clienti",
   });
@@ -236,7 +236,7 @@ try {
     page.waitForEvent("download"),
     plan.getByRole("button", { name: "Attività in CSV" }).click(),
   ]);
-  assert.equal(file.suggestedFilename(), "attivita-faro-1.csv");
+  assert.equal(file.suggestedFilename().normalize(), "attività-faro-1.csv");
   assert.match(await readFile(await file.path(), "utf8"), /Accendere il faro/);
   const [whole] = await Promise.all([
     page.waitForEvent("download"),

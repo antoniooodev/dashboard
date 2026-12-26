@@ -5,6 +5,7 @@ import {
   statusLabels,
   type TaskStatus,
 } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { AreaObject, type Area } from "../art";
 import { fileSheet } from "../documenti/files";
 import { meetingScreen, ScreenLink } from "../screen-link";
@@ -44,74 +45,86 @@ interface Page {
   next: string | null;
 }
 
-const areas: Record<Entry["resource"]["kind"], [string, Area]> = {
-  task: ["Attività", "tasks"],
-  note: ["Note", "documents"],
-  event: ["Agenda", "calendar"],
-  file: ["File", "documents"],
-  message: ["Messaggi", "messages"],
-  claim: ["Spese", "expenses"],
-  meeting: ["Riunioni", "meetings"],
+const areas: Record<Entry["resource"]["kind"], [Message, Area]> = {
+  task: [msg("Tasks"), "tasks"],
+  note: [msg("Notes"), "documents"],
+  event: [msg("Calendar"), "calendar"],
+  file: [msg("Files"), "documents"],
+  message: [msg("Messages"), "messages"],
+  claim: [msg("Expenses"), "expenses"],
+  meeting: [msg("Meetings"), "meetings"],
 };
 
 function claimSentence(who: string, { status, amount, currency }: Detail) {
   const money = formatAmount(amount!, currency!);
-  if (status === "submitted") return `${who} ha chiesto ${money}`;
+  if (status === "submitted")
+    return t("{who} requested {money}", { who, money });
   if (status === "advanced")
-    return `${who} ha approvato ${money}. Ora decide un’altra persona`;
-  if (status === "approved") return `${who} ha approvato ${money}`;
-  if (status === "rejected") return `${who} ha rifiutato ${money}`;
-  if (status === "cancelled") return `${who} ha annullato la richiesta`;
-  return `${who} ha registrato il rimborso di ${money}`;
+    return t("{who} approved {money}. Now another person decides", {
+      who,
+      money,
+    });
+  if (status === "approved") return t("{who} approved {money}", { who, money });
+  if (status === "rejected") return t("{who} refused {money}", { who, money });
+  if (status === "cancelled") return t("{who} cancelled the request", { who });
+  return t("{who} recorded the reimbursement of {money}", { who, money });
 }
 
 function describe({ kind, actor, detail }: Entry) {
-  const who = actor ?? "Qualcuno";
+  const who = actor ?? t("Someone");
   switch (kind) {
     case "task_created":
-      return `${who} ha aggiunto l’attività`;
+      return t("{who} added the task", { who });
     case "task_status":
       return detail.to === "done"
-        ? `${who} ha completato l’attività`
-        : `${who} ha cambiato lo stato in “${statusLabels[detail.to!]}”`;
+        ? t("{who} completed the task", { who })
+        : t("{who} changed the state to “{state}”", {
+            who,
+            state: t(statusLabels[detail.to!]),
+          });
     case "task_assignment":
-      if (!detail.assignee) return `${who} ha tolto l’assegnazione`;
+      if (!detail.assignee) return t("{who} removed the assignment", { who });
       return detail.assignee === actor
-        ? `${who} ha preso l’attività`
-        : `${who} ha affidato l’attività a ${detail.assignee}`;
+        ? t("{who} took the task", { who })
+        : t("{who} assigned the task to {assignee}", {
+            who,
+            assignee: detail.assignee,
+          });
     case "task_comment":
       return `${who}: “${detail.excerpt}”`;
     case "note_updated":
-      return "Ultima modifica alla nota";
+      return t("Last change to the note");
     case "event_created":
-      return `${who} ha aggiunto l’appuntamento`;
+      return t("{who} added the event", { who });
     case "event_updated":
-      return `${who} ha modificato l’appuntamento. Ora è ${fullDayLabel(detail.day!)}`;
+      return t("{who} changed the event. It’s now {day}", {
+        who,
+        day: fullDayLabel(detail.day!),
+      });
     case "event_cancelled":
-      return `${who} ha annullato l’appuntamento`;
+      return t("{who} cancelled the event", { who });
     case "file_added":
-      return `${who} ha caricato il file`;
+      return t("{who} uploaded the file", { who });
     case "file_version":
-      return `${who} ha caricato la versione ${detail.version}`;
+      return t("{who} uploaded version {version}", {
+        who,
+        version: detail.version!,
+      });
     case "claim":
       return claimSentence(who, detail);
     case "meeting_minutes": {
       const actions =
         detail.actions === 1
-          ? "una cosa da fare"
+          ? t("one thing to do")
           : detail.actions
-            ? `${detail.actions} cose da fare`
+            ? t("{count} things to do", { count: detail.actions })
             : "";
-      return (
-        "Verbale salvato" +
-        (detail.decided || actions
-          ? " con " +
-            [detail.decided && "decisioni", actions].filter(Boolean).join(" e ")
-          : "")
-      );
+      return [t("Minutes saved"), detail.decided && t("decisions"), actions]
+        .filter(Boolean)
+        .join(", ");
     }
     default:
-      return "Modifica";
+      return t("Edit");
   }
 }
 
@@ -139,13 +152,16 @@ function Row({ entries, partial }: { entries: Entry[]; partial: boolean }) {
   const text = (
     <>
       <AreaObject name={areas[resource.kind][1]} />
-      <span className="visually-hidden">{areas[resource.kind][0]}: </span>
+      <span className="visually-hidden">{t(areas[resource.kind][0])}: </span>
       <span className="story-text">
         <strong>
           {entry.kind !== "message"
             ? resource.title
             : entries.length > 1
-              ? `${entries.length}${partial ? " o più" : ""} messaggi di ${people}`
+              ? t("{count} messages from {people}", {
+                  count: entries.length + (partial ? "+" : ""),
+                  people,
+                })
               : people}
         </strong>
         <span>
@@ -251,17 +267,17 @@ export function Story({ base }: { base: string }) {
 
   if (!first.data)
     return first.error === undefined ? (
-      <p role="status">Carico la storia del progetto…</p>
+      <p role="status">{t("Loading the story of the project…")}</p>
     ) : (
       <p className="problem" role="alert">
-        Non riesco a caricare la storia del progetto.{" "}
+        {t("Couldn’t load the story of the project.")}{" "}
         <button type="button" className="link" onClick={first.retry}>
-          Riprova
+          {t("Try again")}
         </button>
       </p>
     );
   if (!first.data.items.length)
-    return <p className="quiet">Qui non è ancora successo niente.</p>;
+    return <p className="quiet">{t("Nothing has happened here yet.")}</p>;
   return (
     <div className="story">
       {groupEntries(items, zone).map(({ day, rows }) => (
@@ -269,9 +285,9 @@ export function Story({ base }: { base: string }) {
           <header className="list-head">
             <h2>
               {day === today
-                ? "Oggi"
+                ? t("Today")
                 : day === addDays(today, -1)
-                  ? "Ieri"
+                  ? t("Yesterday")
                   : sentence(fullDayLabel(day)) +
                     (day.slice(0, 4) === today.slice(0, 4)
                       ? ""
@@ -297,12 +313,12 @@ export function Story({ base }: { base: string }) {
           disabled={state === "busy"}
           onClick={() => void more()}
         >
-          {state === "busy" ? "Carico…" : "Mostra prima"}
+          {state === "busy" ? t("Loading…") : t("Show earlier")}
         </button>
       )}
       {state === "failed" && (
         <p className="problem" role="alert">
-          Non riesco a caricare il resto. Riprova.
+          {t("Couldn’t load the rest. Try again.")}
         </p>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t } from "../text";
 
 /** A secret address that the reader copies once. It never enters the page address. */
 export function LinkBox({ url }: { url: string }) {
@@ -6,7 +7,7 @@ export function LinkBox({ url }: { url: string }) {
   return (
     <div className="with-button invite-form">
       <label className="field">
-        Link da mandare
+        {t("Link to send")}
         <input
           className="input"
           readOnly
@@ -19,12 +20,12 @@ export function LinkBox({ url }: { url: string }) {
         className="button"
         onClick={() =>
           void navigator.clipboard.writeText(url).then(
-            () => setCopied("Link copiato."),
-            () => setCopied("Seleziona il link e copialo."),
+            () => setCopied(t("Link copied.")),
+            () => setCopied(t("Select the link and copy it.")),
           )
         }
       >
-        Copia il link
+        {t("Copy the link")}
       </button>
       <p role="status">{copied}</p>
     </div>

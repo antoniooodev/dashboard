@@ -1,3 +1,4 @@
+import { t } from "../../text";
 import { FreshSignIn } from "../sheet";
 import { useResource, useWorkspace } from "../workspace";
 import { formatAmount, useExpensePath } from "./model";
@@ -25,9 +26,9 @@ export function BudgetPanel({ month, name }: { month: string; name: string }) {
   );
   const capped = data?.items.filter(({ cap }) => cap !== null) ?? [];
   return (
-    <aside className="budgets" aria-label="Budget per centro di costo">
+    <aside className="budgets" aria-label={t("Budget by cost center")}>
       <header>
-        <h2>Quanto resta a {name}</h2>
+        <h2>{t("What is left for {name}", { name })}</h2>
         {data?.can_manage && (
           <button
             type="button"
@@ -35,23 +36,25 @@ export function BudgetPanel({ month, name }: { month: string; name: string }) {
             data-opens="rules:budget"
             onClick={() => open("rules:budget")}
           >
-            Imposta i budget
+            {t("Set the budgets")}
           </button>
         )}
       </header>
       {error === 428 ? (
         <FreshSignIn
-          reason="Per vedere i budget serve un accesso recente con doppia verifica."
+          reason={t(
+            "To see the budgets, you need a recent sign-in with two-step verification.",
+          )}
           confirmed={retry}
         />
       ) : !data ? (
         error === undefined ? (
-          <p role="status">Carico i budget…</p>
+          <p role="status">{t("Loading budgets…")}</p>
         ) : (
           <p className="problem" role="alert">
-            Non riesco a caricare i budget.{" "}
+            {t("Couldn’t load the budgets.")}{" "}
             <button type="button" className="link" onClick={retry}>
-              Riprova
+              {t("Try again")}
             </button>
           </p>
         )
@@ -69,8 +72,12 @@ export function BudgetPanel({ month, name }: { month: string; name: string }) {
                   </strong>
                   <strong>
                     {over
-                      ? formatAmount(item.remaining!.slice(1), currency) +
-                        " in più"
+                      ? t("{amount} over", {
+                          amount: formatAmount(
+                            item.remaining!.slice(1),
+                            currency,
+                          ),
+                        })
                       : formatAmount(item.remaining ?? "0", currency)}
                   </strong>
                 </p>
@@ -86,15 +93,17 @@ export function BudgetPanel({ month, name }: { month: string; name: string }) {
                   />
                 </span>
                 <p className="quiet">
-                  {formatAmount(item.committed, currency)} impegnati su{" "}
-                  {formatAmount(item.cap!, currency)}
+                  {t("{amount} committed of {limit}", {
+                    amount: formatAmount(item.committed, currency),
+                    limit: formatAmount(item.cap!, currency),
+                  })}
                 </p>
               </li>
             );
           })}
         </ul>
       ) : (
-        <p className="quiet">Nessun budget per questo mese.</p>
+        <p className="quiet">{t("No budget for this month.")}</p>
       )}
     </aside>
   );

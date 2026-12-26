@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { request } from "../../model";
+import { locale, msg, t } from "../../text";
 import { TitleField } from "../form-parts";
 import { Icon } from "../icons";
 import { Face } from "../person";
@@ -45,8 +46,10 @@ function useDepartments() {
 }
 const peopleCount = (count: number) =>
   count === 1
-    ? "1 persona"
-    : `${count || "Nessuna"} person${count ? "e" : "a"}`;
+    ? t("1 person")
+    : count
+      ? t("{count} people", { count })
+      : t("No people");
 
 /** Teams gather people. Departments only describe the organization. */
 export function Teams() {
@@ -56,7 +59,7 @@ export function Teams() {
   const failed = teams.data ? departments : teams;
   if (!teams.data || !departments.data)
     return (
-      <AreaSection object="rings" title="Team e reparti">
+      <AreaSection object="rings" title={t("Teams and departments")}>
         <SectionStatus error={failed.error} retry={failed.retry} />
       </AreaSection>
     );
@@ -65,8 +68,10 @@ export function Teams() {
   return (
     <AreaSection
       object="rings"
-      title="Team e reparti"
-      summary="Un team riunisce persone. Un reparto descrive l’organizzazione e non dà permessi."
+      title={t("Teams and departments")}
+      summary={t(
+        "A team brings people together. A department describes the organization and gives no permissions.",
+      )}
       actions={
         <>
           <button
@@ -75,7 +80,7 @@ export function Teams() {
             data-opens="department:"
             onClick={() => open("department:")}
           >
-            Nuovo reparto
+            {t("New department")}
           </button>
           <button
             type="button"
@@ -84,14 +89,14 @@ export function Teams() {
             onClick={() => open("team:")}
           >
             <Icon name="plus" size={16} />
-            Nuovo team
+            {t("New team")}
           </button>
         </>
       }
     >
       <section aria-labelledby="teams-title">
         <div className="list-head">
-          <h2 id="teams-title">Team</h2>
+          <h2 id="teams-title">{t("Team")}</h2>
         </div>
         {teams.data.teams.length ? (
           <ul className="team-cards">
@@ -117,20 +122,21 @@ export function Teams() {
           </ul>
         ) : (
           <p className="quiet">
-            Nessun team. Un team si può scegliere nei progetti e per filtrare le
-            persone.
+            {t(
+              "No teams. You can choose a team in projects and use it to filter people.",
+            )}
           </p>
         )}
       </section>
       <section aria-labelledby="departments-title">
         <div className="list-head">
-          <h2 id="departments-title">Reparti</h2>
+          <h2 id="departments-title">{t("Departments")}</h2>
         </div>
         {departments.data.length ? (
           <Branch departments={departments.data} parent={null} />
         ) : (
           <p className="quiet">
-            Nessun reparto. Puoi metterli uno dentro l’altro.
+            {t("No departments. You can put one inside another.")}
           </p>
         )}
       </section>
@@ -191,7 +197,7 @@ export function TeamSheet({
   if (data && (team || !id))
     return <TeamForm directory={data} team={team} created={created} />;
   return (
-    <Sheet title="Team" kind="Team" object="rings">
+    <Sheet title={t("Team")} kind={t("Team")} object="rings">
       <SheetStatus error={data ? 404 : error} retry={retry} />
     </Sheet>
   );
@@ -230,8 +236,8 @@ function TeamForm({
   );
   const shown = people.filter(({ name }) =>
     name
-      .toLocaleLowerCase("it")
-      .includes(filter.trim().toLocaleLowerCase("it")),
+      .toLocaleLowerCase(locale())
+      .includes(filter.trim().toLocaleLowerCase(locale())),
   );
   function change(next: Partial<Team>) {
     setDraft({ ...draft, ...next });
@@ -250,9 +256,13 @@ function TeamForm({
           }),
         }),
       {
-        400: "Qualcuno nel team non ha più un accesso attivo. Controlla le persone e riprova.",
-        404: "Il reparto scelto non esiste più. Scegline un altro.",
-        409: "Il nome è già di un altro team, oppure qualcuno ha cambiato il team nel frattempo.",
+        400: msg(
+          "Someone in the team no longer has active access. Check the people and try again.",
+        ),
+        404: msg("The chosen department no longer exists. Choose another one."),
+        409: msg(
+          "Another team already has this name, or someone has changed the team meanwhile.",
+        ),
       },
     );
     if (!saved) return;
@@ -262,14 +272,14 @@ function TeamForm({
   }
   return (
     <Sheet
-      title={team?.name ?? "Nuovo team"}
-      kind="Team"
+      title={team?.name ?? t("New team")}
+      kind={t("Team")}
       object="rings"
       field={
         <TitleField
           form={form}
-          label="Nome"
-          placeholder="Come si chiama?"
+          label={t("Name")}
+          placeholder={t("What is it called?")}
           maxLength={100}
           value={draft.name}
           problem={duplicate ? warning : undefined}
@@ -282,7 +292,7 @@ function TeamForm({
           className="button primary"
           disabled={busy || !dirty || duplicate || !draft.name.trim()}
         >
-          {team ? "Salva le modifiche" : "Crea il team"}
+          {team ? t("Save the changes") : t("Create the team")}
         </button>
       }
     >
@@ -295,12 +305,12 @@ function TeamForm({
       >
         {duplicate && (
           <p id={warning} className="problem">
-            Un altro team si chiama già così.
+            {t("Another team already has this name.")}
           </p>
         )}
         {(departments.length > 0 || draft.department_id) && (
           <label className="line-field">
-            <span>Reparto</span>
+            <span>{t("Department")}</span>
             <select
               className="filter"
               value={draft.department_id ?? ""}
@@ -308,7 +318,7 @@ function TeamForm({
                 change({ department_id: target.value || null })
               }
             >
-              <option value="">Nessun reparto</option>
+              <option value="">{t("No department")}</option>
               {departments.map(({ id, name }) => (
                 <option key={id} value={id}>
                   {name}
@@ -318,13 +328,15 @@ function TeamForm({
           </label>
         )}
         <fieldset className="plain">
-          <legend>Persone ({draft.members.length - absent})</legend>
+          <legend>
+            {t("People ({count})", { count: draft.members.length - absent })}
+          </legend>
           {people.length > 8 && (
             <input
               type="search"
               className="input"
-              aria-label="Cerca tra le persone"
-              placeholder="Cerca per nome"
+              aria-label={t("Search people")}
+              placeholder={t("Search by name")}
               value={filter}
               onChange={({ target }) => setFilter(target.value)}
             />
@@ -345,7 +357,7 @@ function TeamForm({
                       {name}
                       {barred && (
                         <span className="quiet">
-                          Non puoi aggiungerti da te
+                          {t("You can’t add yourself")}
                         </span>
                       )}
                     </span>
@@ -366,21 +378,24 @@ function TeamForm({
               );
             })}
           </ul>
-          {!shown.length && (
-            <p role="status">Nessuna persona con questo nome.</p>
-          )}
+          {!shown.length && <p role="status">{t("No one with this name.")}</p>}
         </fieldset>
         {absent > 0 && (
           <p className="quiet">
             {absent === 1
-              ? "Una persona del team non ha più accesso: salvando esce dal team."
-              : `${absent} persone del team non hanno più accesso: salvando escono dal team.`}
+              ? t(
+                  "One person in the team no longer has access: saving removes them from the team.",
+                )
+              : t(
+                  "{count} people in the team no longer have access: saving removes them from the team.",
+                  { count: absent },
+                )}
           </p>
         )}
         <Problem>{problem}</Problem>
         {outdated && <Outdated adopt={() => adopt()} />}
-        {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
-        {done && !dirty && <p role="status">Salvato.</p>}
+        {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
+        {done && !dirty && <p role="status">{t("Saved.")}</p>}
       </form>
     </Sheet>
   );
@@ -400,7 +415,7 @@ export function DepartmentSheet({
       <DepartmentForm all={data} department={department} created={created} />
     );
   return (
-    <Sheet title="Reparto" kind="Reparto" object="building">
+    <Sheet title={t("Department")} kind={t("Department")} object="building">
       <SheetStatus error={data ? 404 : error} retry={retry} />
     </Sheet>
   );
@@ -460,8 +475,10 @@ function DepartmentForm({
           },
         ),
       {
-        404: "Il reparto superiore non esiste più. Scegline un altro.",
-        409: "Il nome è già di un altro reparto, oppure qualcuno ha cambiato l’organizzazione nel frattempo.",
+        404: msg("The parent department no longer exists. Choose another one."),
+        409: msg(
+          "Another department already has this name, or someone has changed the organization meanwhile.",
+        ),
       },
     );
     if (!saved) return;
@@ -471,14 +488,14 @@ function DepartmentForm({
   }
   return (
     <Sheet
-      title={department?.name ?? "Nuovo reparto"}
-      kind="Reparto"
+      title={department?.name ?? t("New department")}
+      kind={t("Department")}
       object="building"
       field={
         <TitleField
           form={form}
-          label="Nome"
-          placeholder="Come si chiama?"
+          label={t("Name")}
+          placeholder={t("What is it called?")}
           maxLength={100}
           value={draft.name}
           problem={duplicate ? warning : undefined}
@@ -491,7 +508,7 @@ function DepartmentForm({
           className="button primary"
           disabled={busy || !dirty || duplicate || !draft.name.trim()}
         >
-          {department ? "Salva le modifiche" : "Crea il reparto"}
+          {department ? t("Save the changes") : t("Create the department")}
         </button>
       }
     >
@@ -504,11 +521,11 @@ function DepartmentForm({
       >
         {duplicate && (
           <p id={warning} className="problem">
-            Un altro reparto si chiama già così.
+            {t("Another department already has this name.")}
           </p>
         )}
         <label className="line-field">
-          <span>Fa parte di</span>
+          <span>{t("Part of")}</span>
           <select
             className="filter"
             value={draft.parent_id ?? ""}
@@ -516,7 +533,7 @@ function DepartmentForm({
               change({ parent_id: target.value || null })
             }
           >
-            <option value="">Nessun reparto superiore</option>
+            <option value="">{t("No parent department")}</option>
             {possibleParents(all, draft.id).map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
@@ -526,8 +543,8 @@ function DepartmentForm({
         </label>
         <Problem>{problem}</Problem>
         {outdated && <Outdated adopt={() => adopt()} />}
-        {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
-        {done && !dirty && <p role="status">Salvato.</p>}
+        {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
+        {done && !dirty && <p role="status">{t("Saved.")}</p>}
       </form>
     </Sheet>
   );

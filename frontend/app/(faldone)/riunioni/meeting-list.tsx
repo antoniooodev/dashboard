@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { localEventDay, request } from "../../model";
+import { lowered, t } from "../../text";
 import { AreaObject, ProjectSolid } from "../art";
 import { IconButton } from "../form-parts";
 import {
@@ -12,7 +13,7 @@ import {
   type PermanentRoom,
 } from "../room/meeting";
 import { Problem } from "../sheet";
-import { shortDayLabel } from "../week";
+import { dayNumber, weekdayLabel } from "../week";
 import { useAction, useWorkspace } from "../workspace";
 
 export interface MeetingPage {
@@ -87,9 +88,7 @@ export function MeetingList({
           {meetings.map((meeting) => {
             const phase = meetingPhase(meeting);
             const project = projects.get(meeting.project_id ?? "");
-            const [weekday, number] = shortDayLabel(
-              localEventDay(meeting.starts_at, zone),
-            ).split(" ");
+            const day = localEventDay(meeting.starts_at, zone);
             return (
               <li key={meeting.id}>
                 <button
@@ -99,15 +98,15 @@ export function MeetingList({
                   onClick={() => choose("meeting", meeting.id)}
                 >
                   <span className="thread-day" aria-hidden="true">
-                    <span>{weekday}</span>
-                    {number}
+                    <span>{weekdayLabel(day)}</span>
+                    {dayNumber(day)}
                   </span>
                   <span className="thread-text">
                     <strong>{meeting.title}</strong>
                     <span>
                       {meetingTime(meeting, zone, today)}
                       {["missed", "cancelled"].includes(phase) &&
-                        ", " + phaseLabels[phase].toLowerCase()}
+                        ", " + lowered(t(phaseLabels[phase]))}
                     </span>
                   </span>
                   {project && <ProjectSolid project={project} />}
@@ -125,11 +124,11 @@ export function MeetingList({
         <span className="phone-only">
           <AreaObject name="meetings" />
         </span>
-        <h1>Riunioni</h1>
+        <h1>{t("Meetings")}</h1>
         {schedule && (
           <IconButton
             icon="plus"
-            label="Nuova riunione"
+            label={t("New meeting")}
             bare={false}
             data-opens="new"
             onClick={schedule}
@@ -139,29 +138,29 @@ export function MeetingList({
       {error !== undefined && (
         <p className="problem" role="alert">
           {error === 403
-            ? "Le riunioni non sono attive in questo workspace. "
-            : "L’elenco potrebbe non essere aggiornato. "}
+            ? t("Meetings aren’t active in this workspace.")
+            : t("The list may not be up to date.")}{" "}
           <button type="button" className="link" onClick={retry}>
-            Riprova
+            {t("Try again")}
           </button>
         </p>
       )}
-      {!page && error === undefined && <p role="status">Carico…</p>}
+      {!page && error === undefined && <p role="status">{t("Loading…")}</p>}
       {page && !items.length && !rooms.length && (
         <div className="empty">
           <AreaObject name="meetings" />
           <p>
             {schedule
-              ? "Nessuna riunione. Programma la prima."
-              : "Nessuna riunione. Qui trovi quelle a cui ti invitano."}
+              ? t("No meetings. Schedule the first one.")
+              : t("No meetings. The ones you’re invited to appear here.")}
           </p>
         </div>
       )}
-      {group("Adesso", live)}
-      {group("In programma", planned)}
+      {group(t("Now"), live)}
+      {group(t("Scheduled"), planned)}
       {rooms.length > 0 && (
-        <section aria-label="Sale permanenti">
-          <h2 className="list-title">Sale permanenti</h2>
+        <section aria-label={t("Permanent rooms")}>
+          <h2 className="list-title">{t("Permanent rooms")}</h2>
           <ul>
             {rooms.map((room) => (
               <li key={room.id}>
@@ -174,7 +173,9 @@ export function MeetingList({
                   <AreaObject name="meetings" />
                   <span className="thread-text">
                     <strong>{room.title}</strong>
-                    <span>{room.meeting_id ? "Aperta ora" : "Chiusa"}</span>
+                    <span>
+                      {room.meeting_id ? t("Open now") : t("Closed::room")}
+                    </span>
                   </span>
                 </button>
               </li>
@@ -182,7 +183,7 @@ export function MeetingList({
           </ul>
         </section>
       )}
-      {group("Passate", past)}
+      {group(t("Past"), past)}
       <Problem>{problem}</Problem>
       {next && (
         <button
@@ -191,7 +192,7 @@ export function MeetingList({
           disabled={busy}
           onClick={() => void more()}
         >
-          Riunioni precedenti
+          {t("Earlier meetings")}
         </button>
       )}
     </div>

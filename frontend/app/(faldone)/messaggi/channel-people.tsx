@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { msg, t } from "../../text";
 import { Confirm } from "../amministrazione/parts";
 import { PersonRow } from "../person";
 import { FreshSignIn, Problem, SheetStatus } from "../sheet";
@@ -57,7 +58,9 @@ export function ChannelPeople({
           body: JSON.stringify({ present, revision: expected }),
         }),
       {
-        409: "Le persone del canale sono cambiate, oppure sono già 20. Controlla e riprova.",
+        409: msg(
+          "The people in the channel have changed, or there are already 20. Check and try again.",
+        ),
       },
     );
     if (!saved) return;
@@ -65,17 +68,17 @@ export function ChannelPeople({
     setQuery("");
     setDone(
       present
-        ? `${person.name} fa parte del canale.`
-        : `${person.name} non fa più parte del canale.`,
+        ? t("{name} is in the channel.", { name: person.name })
+        : t("{name} is no longer in the channel.", { name: person.name }),
     );
   }
   return (
     <>
-      <ul className="settings-list" aria-label="Persone del canale">
+      <ul className="settings-list" aria-label={t("People in the channel")}>
         <li>
           <div>
-            <strong>Tu</strong>
-            <span>Decidi chi entra e chi esce</span>
+            <strong>{t("You")}</strong>
+            <span>{t("Decide who joins and who leaves")}</span>
           </div>
         </li>
         {items.map((person) => (
@@ -86,9 +89,14 @@ export function ChannelPeople({
             />
             {removing === person.id ? (
               <Confirm
-                label={`Togliere ${person.name} dal canale?`}
-                effect={`${person.name} non vedrà più i messaggi del canale, nemmeno quelli già letti.`}
-                action="Togli dal canale"
+                label={t("Remove {name} from the channel?", {
+                  name: person.name,
+                })}
+                effect={t(
+                  "{name} will no longer see the channel’s messages, not even the ones already read.",
+                  { name: person.name },
+                )}
+                action={t("Remove from the channel")}
                 busy={busy}
                 confirm={() => void change(person, false)}
                 cancel={() => {
@@ -106,36 +114,39 @@ export function ChannelPeople({
                   setRemoving(person.id);
                 }}
               >
-                Togli<span className="visually-hidden"> {person.name}</span>
+                {t("Remove")}
+                <span className="visually-hidden"> {person.name}</span>
               </button>
             )}
           </li>
         ))}
       </ul>
       <label className="field">
-        Aggiungi una persona
+        {t("Add a person")}
         <input
           className="input"
           type="search"
           value={query}
           maxLength={100}
-          placeholder="Cerca nel workspace"
+          placeholder={t("Search the workspace")}
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
-      <p className="quiet">Chi entra legge anche i messaggi già scritti.</p>
+      <p className="quiet">
+        {t("People who join can also read the messages already written.")}
+      </p>
       {search && (
         <>
           {found.error !== undefined ? (
-            <Problem>Non riesco a cercare le persone.</Problem>
+            <Problem>{t("Couldn’t search for people.")}</Problem>
           ) : (
             found.data &&
             others.length === 0 && (
-              <p className="quiet">Nessun’altra persona trovata.</p>
+              <p className="quiet">{t("No one else found.")}</p>
             )
           )}
           {others.length > 0 && (
-            <ul className="settings-list" aria-label="Persone trovate">
+            <ul className="settings-list" aria-label={t("People found")}>
               {others.map((person) => (
                 <li key={person.id}>
                   <PersonRow {...{ person, workspace, open }} />
@@ -145,7 +156,7 @@ export function ChannelPeople({
                     disabled={busy}
                     onClick={() => void change(person, true)}
                   >
-                    Aggiungi
+                    {t("Add")}
                     <span className="visually-hidden"> {person.name}</span>
                   </button>
                 </li>
@@ -157,7 +168,9 @@ export function ChannelPeople({
       <div role="status">{done && <p>{done}</p>}</div>
       {fresh && (
         <FreshSignIn
-          reason="Per cambiare le persone del canale serve un accesso recente con doppia verifica. Conferma, poi ripeti."
+          reason={t(
+            "To change the people in the channel, you need a recent sign-in with two-step verification. Confirm, then try again.",
+          )}
           confirmed={clear}
         />
       )}

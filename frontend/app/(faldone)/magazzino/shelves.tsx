@@ -1,3 +1,4 @@
+import { t } from "../../text";
 import { Solid } from "../art";
 import { useWorkspace } from "../workspace";
 import { SearchField, Understood } from "./articles";
@@ -57,8 +58,8 @@ function Cell({
   const hit = found && place.items.some(({ id }) => found.has(id));
   const [, column, level] = place.code.split("-");
   const kinds = place.items.length
-    ? plural(place.items.length, "articolo", "articoli")
-    : "libero";
+    ? plural(place.items.length, t("item"), t("items"))
+    : t("free");
   return (
     <button
       type="button"
@@ -67,7 +68,13 @@ function Cell({
       data-opens={"stock-place:" + place.id}
       data-found={found ? String(Boolean(hit)) : undefined}
       aria-current={current ? "true" : undefined}
-      aria-label={`Posto ${place.code}, ${kinds}${hit ? ", trovato" : ""}`}
+      aria-label={[
+        t("Location {code}", { code: place.code }),
+        kinds,
+        hit && t("found"),
+      ]
+        .filter(Boolean)
+        .join(", ")}
       onClick={() => open("stock-place:" + place.id)}
     >
       <span className="cell-name">
@@ -105,12 +112,12 @@ export function Shelves({
   );
   if (!data)
     return error === undefined ? (
-      <p role="status">Carico i posti…</p>
+      <p role="status">{t("Loading locations…")}</p>
     ) : (
       <p className="problem" role="alert">
-        Non riesco a leggere i posti.{" "}
+        {t("Couldn’t read the locations.")}{" "}
         <button type="button" className="link" onClick={retry}>
-          Riprova
+          {t("Try again")}
         </button>
       </p>
     );
@@ -118,10 +125,11 @@ export function Shelves({
     return (
       <div className="empty">
         <Solid shape="shelf" className="object" large />
-        <h2>Ancora nessun posto</h2>
+        <h2>{t("No locations yet")}</h2>
         <p>
-          Un posto è uno scaffale, un armadio, una stanza o un furgone. Serve a
-          sapere dove cercare.
+          {t(
+            "A location is a shelf, a cabinet, a room or a van. It tells you where to look.",
+          )}
         </p>
         {manages && (
           <button
@@ -129,7 +137,7 @@ export function Shelves({
             className="button primary"
             onClick={() => open("stock-place-new:")}
           >
-            Crea il primo posto
+            {t("Create the first location")}
           </button>
         )}
       </div>
@@ -141,16 +149,18 @@ export function Shelves({
   return (
     <>
       <SearchField
-        label="Cerca sugli scaffali"
-        placeholder="Che cosa cerchi sugli scaffali?"
+        label={t("Search the shelves")}
+        placeholder={t("What are you looking for on the shelves?")}
         text={text}
         setText={setText}
       />
       {query && search.data && <Understood page={search.data} />}
       {query && search.data?.next && (
         <p className="quiet">
-          Sugli scaffali vedi i primi {search.data.items.length}. Aggiungi una
-          parola per restringere.
+          {t(
+            "The shelves show the first {count}. Add a word to narrow it down.",
+            { count: search.data.items.length },
+          )}
         </p>
       )}
       <div className="racks">
@@ -165,8 +175,9 @@ export function Shelves({
             >
               <h2>{shelfName(shelf, columns > 0)}</h2>
               <p className="quiet">
-                {plural(places.length, "posto", "posti")}
-                {free > 0 && ", " + plural(free, "libero", "liberi")}
+                {plural(places.length, t("location"), t("locations"))}
+                {free > 0 &&
+                  ", " + plural(free, t("free"), t("free::locations"))}
               </p>
               {columns > 0 && (
                 <div className="rack">

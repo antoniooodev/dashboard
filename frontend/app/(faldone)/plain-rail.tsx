@@ -1,3 +1,4 @@
+import { t } from "../text";
 import { AreaObject, type Area } from "./art";
 import { SignOut } from "./sign-out";
 
@@ -14,7 +15,7 @@ export const PlainRail = ({
   <header className="plain-rail">
     <AreaObject name={object} />
     <span>{title}</span>
-    <nav aria-label="Dove andare">
+    <nav aria-label={t("Where to go")}>
       {children}
       <SignOut className="button" />
     </nav>

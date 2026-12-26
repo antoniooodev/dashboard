@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { msg, t } from "../../text";
 import { Solid } from "../art";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import {
@@ -33,7 +34,7 @@ interface Booking {
 }
 
 const kindLabel = (room: Room) =>
-  room.kind === "room" ? "Sala" : "Attrezzatura";
+  room.kind === "room" ? t("Room") : t("Equipment");
 const useCatalog = () => {
   const { id, revision } = useWorkspace();
   return useResource<Catalog>(`workspaces/${id}/calendar/resources`, revision);
@@ -75,10 +76,12 @@ function RoomRow({
         const text = !data
           ? error === undefined
             ? "…"
-            : "Non disponibile ora"
+            : t("Not available now")
           : taken.length
-            ? "Occupata " + taken.map(({ hours }) => hours).join(", ")
-            : "Libera";
+            ? t("Busy {names}", {
+                names: taken.map(({ hours }) => hours).join(", "),
+              })
+            : t("Free::room");
         const sheet = `room:${room.id}/${day}`;
         return (
           <button
@@ -112,7 +115,7 @@ export function RoomRows({
   if (!rooms.length && !data?.can_manage) return null;
   const listed = rooms.slice(0, 8);
   return (
-    <section className="rooms" aria-label="Disponibilità delle sale">
+    <section className="rooms" aria-label={t("Room availability")}>
       {listed.map((room) => (
         <RoomRow key={room.id} {...{ room, days, selected }} />
       ))}
@@ -124,8 +127,8 @@ export function RoomRows({
           onClick={() => open("rooms:")}
         >
           {rooms.length > listed.length
-            ? `Tutte le ${rooms.length} sale e risorse`
-            : "Sale e risorse"}
+            ? t("All {count} rooms and resources", { count: rooms.length })
+            : t("Rooms and resources")}
         </button>
       </p>
     </section>
@@ -136,7 +139,11 @@ export function RoomsSheet() {
   const { today, open } = useWorkspace();
   const { data, error, retry } = useCatalog();
   return (
-    <Sheet title="Sale e risorse" kind="Agenda" object="calendar">
+    <Sheet
+      title={t("Rooms and resources")}
+      kind={t("Calendar")}
+      object="calendar"
+    >
       {!data ? (
         <SheetStatus error={error} retry={retry} />
       ) : (
@@ -158,7 +165,7 @@ export function RoomsSheet() {
                       {[
                         kindLabel(room),
                         room.location,
-                        !room.active && "non prenotabile",
+                        !room.active && t("can’t be booked"),
                       ]
                         .filter(Boolean)
                         .join(", ")}
@@ -168,7 +175,7 @@ export function RoomsSheet() {
               ))}
             </ul>
           ) : (
-            <p className="quiet">Non ci sono ancora sale o attrezzature.</p>
+            <p className="quiet">{t("There are no rooms or equipment yet.")}</p>
           )}
           {data.can_manage && (
             <div className="actions">
@@ -178,7 +185,7 @@ export function RoomsSheet() {
                 data-opens="room-edit:new"
                 onClick={() => open("room-edit:new")}
               >
-                Aggiungi sala o attrezzatura
+                {t("Add a room or equipment")}
               </button>
             </div>
           )}
@@ -215,7 +222,7 @@ export function RoomSheet({ id, day: opened }: { id: string; day: string }) {
   const receipt = useReceipt();
   if (!room)
     return (
-      <Sheet title="Sala" kind="Agenda" object="calendar">
+      <Sheet title={t("Room")} kind={t("Calendar")} object="calendar">
         <SheetStatus
           error={catalog.error ?? (catalog.data ? 404 : undefined)}
           retry={catalog.retry}
@@ -229,28 +236,30 @@ export function RoomSheet({ id, day: opened }: { id: string; day: string }) {
     const ends = instant(end <= start ? addDays(day, 1) : day, end, zone);
     if (!starts || !ends)
       return setInvalid(
-        "Quest’ora non esiste o si ripete per il cambio dell’ora. Scegline un’altra.",
+        t(
+          "This time doesn’t exist or repeats because the clocks change. Choose another one.",
+        ),
       );
     if (Date.parse(starts) <= Date.now())
-      return setInvalid("La prenotazione deve iniziare nel futuro.");
+      return setInvalid(t("The booking must start in the future."));
     const body = JSON.stringify({ starts_at: starts, ends_at: ends });
     const saved = await run(
       () => request(path, { method: "POST", headers: receipt(body), body }),
-      { 409: "In quell’orario è già occupata. Scegline un altro." },
+      { 409: msg("It’s already busy at that time. Choose another one.") },
     );
     if (!saved) return;
     receipt("");
-    setDone("Prenotata.");
+    setDone(t("Booked."));
   }
   async function cancel(booking: string) {
     setDone("");
     const removed = await run(
       () => request(`${path}/${booking}`, { method: "DELETE" }),
-      { 409: "La prenotazione è già terminata." },
+      { 409: msg("The booking is already over.") },
     );
     if (!removed) return;
     setAsked("");
-    setDone("Prenotazione annullata.");
+    setDone(t("Booking cancelled."));
   }
   const taken = bookingsOn(bookings.data ?? [], day, zone);
   return (
@@ -261,7 +270,7 @@ export function RoomSheet({ id, day: opened }: { id: string; day: string }) {
     >
       <div>
         <label className="field">
-          Giorno
+          {t("Day")}
           <input
             className="input"
             type="date"
@@ -280,7 +289,7 @@ export function RoomSheet({ id, day: opened }: { id: string; day: string }) {
                 <span>
                   <strong>{hours}</strong>
                   <span className="quiet">
-                    {own ? "Prenotata da te" : "Occupata"}
+                    {own ? t("Booked by you") : t("Busy::room")}
                   </span>
                 </span>
                 {own &&
@@ -292,23 +301,23 @@ export function RoomSheet({ id, day: opened }: { id: string; day: string }) {
                       disabled={busy}
                       onClick={() => void cancel(own)}
                     >
-                      Conferma: annulla {hours}
+                      {t("Confirm: cancel {hours}", { hours })}
                     </button>
                   ) : (
                     <button
                       type="button"
                       className="button"
-                      aria-label={"Annulla la prenotazione " + hours}
+                      aria-label={t("Cancel the booking {hours}", { hours })}
                       onClick={() => setAsked(own)}
                     >
-                      Annulla
+                      {t("Cancel::booking")}
                     </button>
                   ))}
               </li>
             ))}
           </ul>
         ) : (
-          <p>{sentence(fullDayLabel(day))} è libera.</p>
+          <p>{t("{day} is free.", { day: sentence(fullDayLabel(day)) })}</p>
         )}
       </div>
       {room.active ? (
@@ -320,7 +329,7 @@ export function RoomSheet({ id, day: opened }: { id: string; day: string }) {
         >
           <div className="when-fields">
             <label className="field">
-              Dalle
+              {t("From::time")}
               <input
                 className="input"
                 type="time"
@@ -330,7 +339,7 @@ export function RoomSheet({ id, day: opened }: { id: string; day: string }) {
               />
             </label>
             <label className="field">
-              Alle
+              {t("To::time")}
               <input
                 className="input"
                 type="time"
@@ -347,12 +356,12 @@ export function RoomSheet({ id, day: opened }: { id: string; day: string }) {
               className="button primary"
               disabled={busy || !isDay(day) || !start || !end}
             >
-              Prenota
+              {t("Book")}
             </button>
           </div>
         </form>
       ) : (
-        <p>Ora non si può prenotare.</p>
+        <p>{t("It can’t be booked now.")}</p>
       )}
       {catalog.data?.can_manage && (
         <p>
@@ -362,7 +371,7 @@ export function RoomSheet({ id, day: opened }: { id: string; day: string }) {
             data-opens={"room-edit:" + id}
             onClick={() => open("room-edit:" + id)}
           >
-            Modifica nome, posizione o disponibilità
+            {t("Edit name, location or availability")}
           </button>
         </p>
       )}
@@ -384,9 +393,9 @@ export function RoomEditSheet({
   return (
     <Sheet
       title={
-        id === "new" ? "Nuova sala o attrezzatura" : (room?.name ?? "Sala")
+        id === "new" ? t("New room or equipment") : (room?.name ?? t("Room"))
       }
-      kind="Sale e risorse"
+      kind={t("Rooms and resources")}
       object="calendar"
     >
       {!data || missing ? (
@@ -421,7 +430,9 @@ function RoomForm({ room, saved }: { room?: Room; saved: () => void }) {
           },
         ),
       {
-        409: "Il nome è già in uso, i dati sono cambiati oppure ci sono prenotazioni ancora valide.",
+        409: msg(
+          "The name is already in use, the details have changed or there are bookings still to come.",
+        ),
       },
     );
     if (result) saved();
@@ -433,11 +444,11 @@ function RoomForm({ room, saved }: { room?: Room; saved: () => void }) {
         void save();
       }}
     >
-      <div className="choices" role="group" aria-label="Tipo">
+      <div className="choices" role="group" aria-label={t("Type")}>
         {(
           [
-            ["room", "Sala"],
-            ["equipment", "Attrezzatura"],
+            ["room", t("Room")],
+            ["equipment", t("Equipment")],
           ] as const
         ).map(([kind, label]) => (
           <button
@@ -451,7 +462,7 @@ function RoomForm({ room, saved }: { room?: Room; saved: () => void }) {
         ))}
       </div>
       <label className="field">
-        Nome
+        {t("Name")}
         <input
           className="input"
           required
@@ -461,7 +472,7 @@ function RoomForm({ room, saved }: { room?: Room; saved: () => void }) {
         />
       </label>
       <label className="field">
-        Dove si trova
+        {t("Where it is")}
         <input
           className="input"
           maxLength={200}
@@ -481,7 +492,7 @@ function RoomForm({ room, saved }: { room?: Room; saved: () => void }) {
               setDraft({ ...draft, active: event.target.checked })
             }
           />
-          <span>Si può prenotare</span>
+          <span>{t("It can be booked")}</span>
         </label>
       )}
       <Problem>{problem}</Problem>
@@ -491,7 +502,7 @@ function RoomForm({ room, saved }: { room?: Room; saved: () => void }) {
           className="button primary"
           disabled={busy || !draft.name.trim()}
         >
-          Salva
+          {t("Save")}
         </button>
       </div>
     </form>

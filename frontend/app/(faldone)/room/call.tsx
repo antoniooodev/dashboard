@@ -12,6 +12,7 @@ import {
 } from "react";
 import type { RoomGrant } from "../../meeting-media";
 import { request } from "../../model";
+import { t } from "../../text";
 import type { ProjectLook } from "../art";
 import { isScreen, meetingScreen } from "../screen-link";
 import type { Meeting } from "./meeting";
@@ -116,7 +117,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     );
     // A person put back outside waits in the lobby again.
     if (grant.status === "admitted") setCall({ ...call, grant });
-    else close("Per rientrare serve il permesso di chi organizza.");
+    else close(t("To come back in, you need the organizer’s permission."));
   }
   function work(sheet?: string) {
     if (!call) return;
@@ -158,7 +159,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
             className="button"
             onClick={() => setNotice("")}
           >
-            Ho capito
+            {t("Got it")}
           </button>
         </div>
       )}

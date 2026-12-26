@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, request } from "../../model";
+import { t } from "../../text";
 import { outlives } from "../../use-note-collaboration";
 import { SheetStatus } from "../sheet";
 import { signIn } from "../../sign-in";
@@ -91,7 +92,7 @@ function PadField({ path, first }: { path: string; first: Pad }) {
   return (
     <>
       <label className="field">
-        Appunti
+        {t("Scratchpad")}
         <textarea
           className="input"
           rows={8}
@@ -110,8 +111,9 @@ function PadField({ path, first }: { path: string; first: Pad }) {
       {state === "conflict" ? (
         <div className="problem" role="alert">
           <p>
-            Hai cambiato questi appunti anche altrove. Scegli quale testo
-            tenere: l’altro si perde.
+            {t(
+              "You’ve changed these notes elsewhere too. Choose which text to keep: the other is lost.",
+            )}
           </p>
           <div className="actions">
             <button
@@ -119,26 +121,28 @@ function PadField({ path, first }: { path: string; first: Pad }) {
               className="button"
               onClick={() => void settle(true)}
             >
-              Tieni questo
+              {t("Keep this one")}
             </button>
             <button
               type="button"
               className="button"
               onClick={() => void settle(false)}
             >
-              Usa l’altro
+              {t("Use the other")}
             </button>
           </div>
         </div>
       ) : (
         <p className="quiet" role="status">
           {state === "waiting"
-            ? "Salvo…"
+            ? t("Saving…")
             : state === "offline"
-              ? "Non riesco a salvare. Riprovo tra poco: tieni aperta la pagina."
+              ? t("Couldn’t save. Trying again shortly: keep the page open.")
               : state === "gone"
-                ? "Non puoi più salvare questi appunti. Copia il testo se ti serve."
-                : "Li vedi solo tu. Si salvano da soli."}
+                ? t(
+                    "You can no longer save these notes. Copy the text if you need it.",
+                  )
+                : t("Only you see them. They save themselves.")}
         </p>
       )}
     </>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { msg, t } from "../../text";
 import { PasswordReset } from "../amministrazione/member-sheet";
 import { Confirm, SectionStatus } from "../amministrazione/parts";
 import { AreaSection } from "../places";
@@ -19,7 +20,7 @@ interface Ownership {
   can_accept: boolean;
 }
 const path = "platform/ownership";
-const called = ({ id, name }: Account) => name ?? "Account " + id;
+const called = ({ id, name }: Account) => name ?? t("Account {id}", { id });
 
 /** The platform has one owner. Passing it on takes both people. */
 export function OwnershipSection() {
@@ -28,9 +29,13 @@ export function OwnershipSection() {
   const moment = useMoment();
   const receipt = useReceipt();
   const change = useChange({
-    404: "La persona scelta o la proposta non è più disponibile.",
-    409: "La successione è cambiata nel frattempo. Ho ricaricato i dati: controlla e riprova.",
-    422: "Questa persona non può diventare titolare. Controlla che il suo account sia attivo.",
+    404: msg("The chosen person or the proposal is no longer available."),
+    409: msg(
+      "The succession has changed meanwhile. The data was loaded again: check it and try again.",
+    ),
+    422: msg(
+      "This person can’t become the owner. Check that their account is active.",
+    ),
   });
   const [person, setPerson] = useState<Person | null>(null);
   const [asking, setAsking] = useState(false);
@@ -38,8 +43,10 @@ export function OwnershipSection() {
     return (
       <AreaSection
         object="crown"
-        title="Titolare"
-        summary="Chi assegna le deleghe. Non legge i contenuti dei workspace."
+        title={t("Owner")}
+        summary={t(
+          "The person who assigns delegations. They don’t read the content of workspaces.",
+        )}
       >
         <SectionStatus error={error} retry={retry} />
       </AreaSection>
@@ -67,40 +74,57 @@ export function OwnershipSection() {
   return (
     <AreaSection
       object="crown"
-      title="Titolare"
-      summary="Chi assegna le deleghe. Non legge i contenuti dei workspace."
+      title={t("Owner")}
+      summary={t(
+        "The person who assigns delegations. They don’t read the content of workspaces.",
+      )}
     >
       <div className="person">
         <Face person={{ name: called(owner) }} workspace="" />
         <span>
           <strong>{called(owner)}</strong>
-          <span>È titolare della piattaforma</span>
+          <span>{t("Owns the platform")}</span>
         </span>
       </div>
       {offer && (
         <p>
           {can_accept
-            ? "Ti ha proposto di subentrare"
-            : `Ha proposto di subentrare a ${called(offer.nominee)}`}
-          . La proposta scade il {moment(offer.expires_at)}.
+            ? t("Proposed you as the new owner.")
+            : t("Proposed {name} as the new owner.", {
+                name: called(offer.nominee),
+              })}{" "}
+          {t("The proposal expires on {moment}.", {
+            moment: moment(offer.expires_at),
+          })}
         </p>
       )}
       {change.feedback}
       {offer && (can_accept || can_cancel) ? (
         asking ? (
           <Confirm
-            label={can_accept ? "Diventa titolare" : "Ritira la proposta"}
+            label={
+              can_accept ? t("Become the owner") : t("Withdraw the proposal")
+            }
             effect={
               can_accept
-                ? `Diventi titolare al posto di ${called(owner)}, che perde subito questo ruolo. Per tornare indietro dovrai proporlo tu.`
-                : `${called(offer.nominee)} non potrà più accettare.`
+                ? t(
+                    "You become the owner in place of {called}, who loses this role right away. To go back, they need a new proposal from you.",
+                    { called: called(owner) },
+                  )
+                : t("{called} can no longer accept.", {
+                    called: called(offer.nominee),
+                  })
             }
-            action={can_accept ? "Accetta e subentra" : "Ritira la proposta"}
+            action={
+              can_accept
+                ? t("Accept and take over")
+                : t("Withdraw the proposal")
+            }
             busy={change.busy}
             confirm={() =>
               void (can_accept
-                ? send("accept", "Ora sei titolare della piattaforma.")
-                : send("cancel", "Proposta ritirata."))
+                ? send("accept", t("You’re now the platform owner."))
+                : send("cancel", t("Proposal withdrawn.")))
             }
             cancel={() => setAsking(false)}
           />
@@ -111,7 +135,7 @@ export function OwnershipSection() {
               className={"button" + (can_accept ? " primary" : "")}
               onClick={() => setAsking(true)}
             >
-              {can_accept ? "Diventa titolare" : "Ritira la proposta"}
+              {can_accept ? t("Become the owner") : t("Withdraw the proposal")}
             </button>
           </div>
         )
@@ -119,7 +143,7 @@ export function OwnershipSection() {
         can_offer && (
           <section>
             <div className="list-head">
-              <h2>Proponi un successore</h2>
+              <h2>{t("Propose a successor")}</h2>
             </div>
             <form
               onSubmit={(event) => {
@@ -128,7 +152,7 @@ export function OwnershipSection() {
               }}
             >
               <PersonField
-                label="Chi vorresti al tuo posto"
+                label={t("Who you’d like in your place")}
                 value={person}
                 change={(next) => {
                   setPerson(next);
@@ -137,19 +161,22 @@ export function OwnershipSection() {
               />
               {asking && person ? (
                 <Confirm
-                  label="Invia la proposta"
-                  effect={`Resti titolare finché ${person.name} non accetta. Puoi ritirare la proposta prima di allora.`}
-                  action="Invia la proposta"
+                  label={t("Send the proposal")}
+                  effect={t(
+                    "You remain the owner until {name} accepts. You can withdraw the proposal before then.",
+                    { name: person.name },
+                  )}
+                  action={t("Send the proposal")}
                   busy={change.busy}
                   confirm={() =>
-                    void send("offer", "Proposta inviata.", person.id)
+                    void send("offer", t("Proposal sent."), person.id)
                   }
                   cancel={() => setAsking(false)}
                 />
               ) : (
                 <div className="actions">
                   <button className="button" disabled={!person}>
-                    Prepara la proposta
+                    {t("Prepare the proposal")}
                   </button>
                 </div>
               )}
@@ -171,19 +198,22 @@ export function PasswordHelp() {
   return (
     <AreaSection
       object="key"
-      title="Password"
-      summary="Aiuta chi non riesce più a entrare. Non vedrai mai la sua password."
+      title={t("Password")}
+      summary={t(
+        "Help someone who can no longer sign in. You’ll never see their password.",
+      )}
     >
       {!access.data || access.error === 428 ? (
         <SectionStatus error={access.error} retry={access.retry} />
       ) : !access.data.enabled ? (
         <p>
-          L’invio dei link per cambiare la password non è configurato su questa
-          piattaforma.
+          {t(
+            "Sending links to change the password isn’t configured on this platform.",
+          )}
         </p>
       ) : (
         <div className="place-form">
-          <PersonField label="Persona" value={person} change={setPerson} />
+          <PersonField label={t("Person")} value={person} change={setPerson} />
           {person && (
             <PasswordReset
               key={person.id}

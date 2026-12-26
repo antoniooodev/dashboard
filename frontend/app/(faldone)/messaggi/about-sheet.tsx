@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { t } from "../../text";
 import { PersonRow } from "../person";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { useAction, useWorkspace } from "../workspace";
@@ -31,7 +32,7 @@ export function AboutSheet({
   const thread = data?.thread;
   const contact = thread?.contact;
   const project = projects.get(thread?.project_id ?? "");
-  const place = thread?.is_channel ? "canale" : "gruppo";
+  const place = thread?.is_channel ? t("channel") : t("group");
 
   async function leave() {
     if (
@@ -43,8 +44,8 @@ export function AboutSheet({
   }
   return (
     <Sheet
-      title={thread?.title ?? "Conversazione"}
-      kind="Dettagli della conversazione"
+      title={thread?.title ?? t("Conversation")}
+      kind={t("Conversation details")}
       project={project}
       object="messages"
       foot={
@@ -57,7 +58,9 @@ export function AboutSheet({
               disabled={exit.busy}
               onClick={() => (leaving ? void leave() : setLeaving(true))}
             >
-              {leaving ? "Conferma, esci" : "Esci dal " + place}
+              {leaving
+                ? t("Confirm, leave")
+                : t("Leave the {place}", { place })}
             </button>
             {leaving && (
               <button
@@ -65,7 +68,7 @@ export function AboutSheet({
                 className="button primary"
                 onClick={() => setLeaving(false)}
               >
-                Resta
+                {t("Stay")}
               </button>
             )}
           </>
@@ -83,7 +86,7 @@ export function AboutSheet({
               }
             >
               <h3>
-                Persone <span>{thread.participants.length}</span>
+                {t("People")} <span>{thread.participants.length}</span>
               </h3>
               {thread.can_manage_channel ? (
                 <ChannelPeople
@@ -107,8 +110,9 @@ export function AboutSheet({
             </section>
             {project && (
               <p className="quiet">
-                Partecipa chi fa parte del progetto. Le persone si gestiscono
-                dal progetto.
+                {t(
+                  "Everyone in the project takes part. People are managed from the project.",
+                )}
               </p>
             )}
             {contact && (
@@ -129,14 +133,16 @@ export function AboutSheet({
                     )
                   }
                 >
-                  {contact.blocked ? "Sblocca contatto" : "Blocca contatto"}
+                  {contact.blocked ? t("Unblock contact") : t("Block contact")}
                 </button>
               </div>
             )}
             {leaving && (
               <p role="status">
-                Uscendo dal {place} non vedrai più i messaggi. Per rientrare
-                serve un nuovo invito.
+                {t(
+                  "If you leave the {place}, you no longer see its messages. To come back, you need a new invitation.",
+                  { place },
+                )}
               </p>
             )}
             <Problem>{problem || exit.problem}</Problem>

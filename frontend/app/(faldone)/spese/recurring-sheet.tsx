@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { lowered, msg, t } from "../../text";
 import { ChoiceField } from "../form-parts";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { fullDayLabel } from "../week";
@@ -28,9 +29,9 @@ interface Page {
   next: string | null;
 }
 const frequencies = {
-  weekly: "Ogni settimana",
-  monthly: "Ogni mese",
-  yearly: "Ogni anno",
+  weekly: msg("Every week"),
+  monthly: msg("Every month"),
+  yearly: msg("Every year"),
 };
 
 /** Schedules that write one private draft on each due date. */
@@ -53,13 +54,22 @@ export function RecurringSheet() {
     );
     if (!stopped) return;
     setAsked("");
-    setDone(`${schedule.description} non si ripete più.`);
+    setDone(
+      t("{description} no longer repeats.", {
+        description: schedule.description,
+      }),
+    );
   }
   return (
-    <Sheet title="Spese che si ripetono" kind="Spese" object="expenses">
+    <Sheet
+      title={t("Repeating expenses")}
+      kind={t("Expenses")}
+      object="expenses"
+    >
       <p className="quiet">
-        A ogni scadenza trovi una bozza pronta tra le tue spese. Controllala,
-        poi chiedi il rimborso.
+        {t(
+          "On each due date you find a draft ready among your expenses. Check it, then ask for reimbursement.",
+        )}
       </p>
       {adding ? (
         <ScheduleForm
@@ -68,7 +78,7 @@ export function RecurringSheet() {
           saved={() => {
             setAdding(false);
             setAfter("");
-            setDone("Salvata.");
+            setDone(t("Saved.::expense"));
           }}
         />
       ) : (
@@ -81,7 +91,7 @@ export function RecurringSheet() {
               setAdding(true);
             }}
           >
-            Aggiungi una spesa che si ripete
+            {t("Add a repeating expense")}
           </button>
         </div>
       )}
@@ -97,15 +107,17 @@ export function RecurringSheet() {
                 <strong>{schedule.description}</strong>
                 <span>
                   {formatAmount(schedule.amount, schedule.currency)},{" "}
-                  {frequencies[schedule.frequency].toLowerCase()}
-                  {schedule.kind === "subscription" && ", abbonamento"}
+                  {lowered(t(frequencies[schedule.frequency]))}
+                  {schedule.kind === "subscription" && ", " + t("subscription")}
                 </span>
                 <span>
                   {schedule.next_on
-                    ? "Prossima bozza " + fullDayLabel(schedule.next_on)
+                    ? t("Next draft {day}", {
+                        day: fullDayLabel(schedule.next_on),
+                      })
                     : schedule.stopped_at
-                      ? "Interrotta"
-                      : "Conclusa"}
+                      ? t("Stopped")
+                      : t("Finished::expense")}
                 </span>
               </div>
               {schedule.next_on &&
@@ -116,7 +128,7 @@ export function RecurringSheet() {
                     disabled={busy}
                     onClick={() => void stop(schedule)}
                   >
-                    Conferma: interrompi
+                    {t("Confirm: stop")}
                     <span className="visually-hidden">
                       {" " + schedule.description}
                     </span>
@@ -127,7 +139,7 @@ export function RecurringSheet() {
                     className="button"
                     onClick={() => setAsked(schedule.id)}
                   >
-                    Interrompi
+                    {t("Stop")}
                     <span className="visually-hidden">
                       {" " + schedule.description}
                     </span>
@@ -137,7 +149,7 @@ export function RecurringSheet() {
           ))}
         </ul>
       ) : (
-        !adding && <p>Non ci sono ancora spese che si ripetono.</p>
+        !adding && <p>{t("There are no repeating expenses yet.")}</p>
       )}
       {(after || data?.next) && (
         <div className="actions">
@@ -147,7 +159,7 @@ export function RecurringSheet() {
               className="button"
               onClick={() => setAfter("")}
             >
-              Torna alle prime
+              {t("Back to the first ones")}
             </button>
           )}
           {data?.next && (
@@ -156,7 +168,7 @@ export function RecurringSheet() {
               className="button"
               onClick={() => setAfter(data.next!)}
             >
-              Mostra le successive
+              {t("Show the next ones")}
             </button>
           )}
         </div>
@@ -210,7 +222,9 @@ function ScheduleForm({
           }),
         }),
       {
-        400: "Controlla date, importo e valuta. La prima data può essere entro un anno.",
+        400: msg(
+          "Check dates, amount and currency. The first date can be within one year.",
+        ),
       },
     );
     if (result) saved();
@@ -223,10 +237,10 @@ function ScheduleForm({
         void save();
       }}
     >
-      <div className="choices track" role="group" aria-label="Tipo">
+      <div className="choices track" role="group" aria-label={t("Type")}>
         {[
-          ["expense", "Spesa"],
-          ["subscription", "Abbonamento"],
+          ["expense", t("Expense")],
+          ["subscription", t("Subscription")],
         ].map(([kind, label]) => (
           <button
             key={kind}
@@ -239,7 +253,7 @@ function ScheduleForm({
         ))}
       </div>
       <label className="field">
-        Per cosa
+        {t("What it’s for::expense")}
         <input
           className="input"
           required
@@ -254,14 +268,16 @@ function ScheduleForm({
         change={(category) => change({ category })}
       />
       <ChoiceField
-        label="Si ripete"
+        label={t("Repeats")}
         value={text.frequency}
-        choices={Object.entries(frequencies)}
+        choices={Object.entries(frequencies).map(
+          ([id, name]) => [id, t(name)] as const,
+        )}
         change={(frequency) => change({ frequency })}
       />
       <div className="when-fields" data-whole>
         <label className="field">
-          Dal
+          {t("From::day")}
           <input
             className="input"
             type="date"
@@ -272,7 +288,7 @@ function ScheduleForm({
           />
         </label>
         <label className="field">
-          Fino al, se finisce
+          {t("Until, if it ends")}
           <input
             className="input"
             type="date"
@@ -285,7 +301,7 @@ function ScheduleForm({
       <Problem>{invalid || problem}</Problem>
       <div className="actions">
         <button className="button primary" disabled={busy}>
-          Salva
+          {t("Save")}
         </button>
         <button
           type="button"
@@ -293,7 +309,7 @@ function ScheduleForm({
           disabled={busy}
           onClick={close}
         >
-          Lascia perdere
+          {t("Never mind")}
         </button>
       </div>
     </form>

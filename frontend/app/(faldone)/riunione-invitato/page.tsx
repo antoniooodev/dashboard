@@ -4,7 +4,9 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RoomGrant } from "../../meeting-media";
 import { ApiError, request } from "../../model";
+import { t } from "../../text";
 import { Icon } from "../icons";
+import { LanguageChoice } from "../language-choice";
 import { useLinkSecret } from "../link-secret";
 
 const GuestRoom = dynamic(
@@ -119,17 +121,23 @@ export default function GuestMeetingPage() {
   return (
     <main className="notice-page">
       <h1>
-        {step === "left" ? "Hai lasciato la sala" : "Ti aspettano in riunione"}
+        {step === "left"
+          ? t("You’ve left the room")
+          : t("They’re waiting for you in the meeting")}
       </h1>
-      {step === "checking" && <p role="status">Controllo l’invito…</p>}
+      {step === "checking" && (
+        <p role="status">{t("Checking the invitation…")}</p>
+      )}
       {step === "waiting" && (
         <p role="status" className="lobby-wait">
-          Chi organizza sa che ci sei. Entri appena ti apre.
+          {t(
+            "The organizer knows you’re here. You enter as soon as they let you in.",
+          )}
         </p>
       )}
       {step === "ready" && (
         <>
-          <p role="status">La sala è aperta per te.</p>
+          <p role="status">{t("The room is open for you.")}</p>
           <div className="actions">
             <button
               type="button"
@@ -137,7 +145,7 @@ export default function GuestMeetingPage() {
               disabled={busy}
               onClick={() => void enter()}
             >
-              Entra nella sala
+              {t("Enter the room")}
             </button>
             {(["microphone", "camera"] as const).map((kind) => (
               <button
@@ -148,8 +156,13 @@ export default function GuestMeetingPage() {
                 onClick={() => setStart({ ...start, [kind]: !start[kind] })}
               >
                 <Icon name={start[kind] ? kind : `${kind}Off`} size={18} />
-                {kind === "microphone" ? "Microfono" : "Video"}
-                {start[kind] ? " acceso" : " spento"}
+                {kind === "microphone"
+                  ? start[kind]
+                    ? t("Microphone on")
+                    : t("Microphone off")
+                  : start[kind]
+                    ? t("Video on")
+                    : t("Video off")}
               </button>
             ))}
           </div>
@@ -157,23 +170,26 @@ export default function GuestMeetingPage() {
       )}
       {step === "unknown" && (
         <p role="alert">
-          Apri il link completo che hai ricevuto da chi organizza.
+          {t("Open the full link you received from the organizer.")}
         </p>
       )}
       {step === "gone" && (
         <p role="alert">
-          L’invito è scaduto o non è più disponibile. Chiedine un altro a chi
-          organizza.
+          {t(
+            "The invitation has expired or is no longer available. Ask the organizer for another one.",
+          )}
         </p>
       )}
       {step === "offline" && (
-        <p role="alert">Non riesco a raggiungere la sala.</p>
+        <p role="alert">{t("Couldn’t reach the room.")}</p>
       )}
       {(step === "offline" || step === "left") && (
         <button type="button" className="button" onClick={again}>
-          {step === "left" ? "Torna alla porta" : "Riprova"}
+          {step === "left" ? t("Back to the door") : t("Try again")}
         </button>
       )}
+      {/* The invitation works once, so it returns only while it is unused. */}
+      <LanguageChoice secret={step === "offline" ? secret : null} />
     </main>
   );
 }

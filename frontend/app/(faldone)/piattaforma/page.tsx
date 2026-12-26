@@ -2,7 +2,9 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { useAccountLanguage } from "../../language";
 import { localEventDay, type Profile } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { AreaObject } from "../art";
 import { SectionTabs } from "../places";
 import { Stale } from "../progetti/stale";
@@ -39,48 +41,57 @@ import { CustomRoleSheet, RolesSheet, RoleWorkspaces } from "./roles";
 const isOwner = (profile: Profile) =>
   profile.platform_ownership_role === "owner";
 /** Every section needs its own grant. The service checks it again. */
-const groups: [string, [string, string, (profile: Profile) => unknown][]][] = [
+const groups: [Message, [string, Message, (profile: Profile) => unknown][]][] =
   [
-    "Workspace",
     [
-      ["workspaces", "Workspace", (own) => own.can_manage_platform_workspaces],
-      ["holdings", "Holding", (own) => own.can_manage_platform_holdings],
-      ["defaults", "Valori iniziali", isOwner],
-    ],
-  ],
-  [
-    "Ruoli e deleghe",
-    [
-      ["delegations", "Deleghe", isOwner],
+      msg("Workspace"),
       [
-        "roles",
-        "Ruoli nei workspace",
-        (own) => isOwner(own) || own.delegated_workspaces?.length,
-      ],
-      ["handover", "Passaggio di consegne", isOwner],
-      ["ownership", "Titolare", (own) => own.platform_ownership_role],
-      ["passwords", "Password", isOwner],
-    ],
-  ],
-  [
-    "Salute e ripristini",
-    [
-      ["health", "Salute", isOwner],
-      [
-        "backups",
-        "Backup e verifiche",
-        (own) => own.can_read_platform_recovery,
+        [
+          "workspaces",
+          msg("Workspaces"),
+          (own) => own.can_manage_platform_workspaces,
+        ],
+        [
+          "holdings",
+          msg("Holdings"),
+          (own) => own.can_manage_platform_holdings,
+        ],
+        ["defaults", msg("Starting values"), isOwner],
       ],
     ],
-  ],
-  [
-    "Registro",
     [
-      ["log", "Piattaforma", isOwner],
-      ["logs", "Affidati a te", (own) => own.can_read_platform_audit],
+      msg("Roles and delegations"),
+      [
+        ["delegations", msg("Delegations"), isOwner],
+        [
+          "roles",
+          msg("Roles in workspaces"),
+          (own) => isOwner(own) || own.delegated_workspaces?.length,
+        ],
+        ["handover", msg("Handover"), isOwner],
+        ["ownership", msg("Owner"), (own) => own.platform_ownership_role],
+        ["passwords", msg("Password"), isOwner],
+      ],
     ],
-  ],
-];
+    [
+      msg("Health and restores"),
+      [
+        ["health", msg("Health"), isOwner],
+        [
+          "backups",
+          msg("Backups and checks"),
+          (own) => own.can_read_platform_recovery,
+        ],
+      ],
+    ],
+    [
+      msg("Log"),
+      [
+        ["log", msg("Platform"), isOwner],
+        ["logs", msg("Entrusted to you"), (own) => own.can_read_platform_audit],
+      ],
+    ],
+  ];
 const sections: Record<string, React.ComponentType> = {
   workspaces: () => <Places kind="workspace" />,
   holdings: () => <Places kind="holding" />,
@@ -129,6 +140,7 @@ export default function PlatformPage() {
     return () => window.removeEventListener("focus", refresh);
   }, [refresh]);
   const { data, error, retry } = useResource<Profile>("me", revision);
+  useAccountLanguage(data);
   if (data)
     return (
       <Console
@@ -140,12 +152,12 @@ export default function PlatformPage() {
   return (
     <main className="notice-page">
       {error === undefined ? (
-        <p role="status">Carico la console…</p>
+        <p role="status">{t("Loading the console…")}</p>
       ) : (
         <>
-          <p role="alert">Non riesco a caricare la console.</p>
+          <p role="alert">{t("Couldn’t load the console.")}</p>
           <button type="button" className="button" onClick={retry}>
-            Riprova
+            {t("Try again")}
           </button>
         </>
       )}
@@ -243,7 +255,7 @@ function Console({
   const reviewing = profile.can_review_platform_operations;
   const nominee = profile.platform_ownership_role === "nominee";
   const tabs = group && group[1].length > 1 && (
-    <nav className="choices section-tabs" aria-label={group[0]}>
+    <nav className="choices section-tabs" aria-label={t(group[0])}>
       {group[1].map(([id, label]) => (
         <button
           key={id}
@@ -251,7 +263,7 @@ function Console({
           aria-pressed={id === section?.[0]}
           onClick={() => choose(id)}
         >
-          {label}
+          {t(label)}
         </button>
       ))}
     </nav>
@@ -261,17 +273,17 @@ function Console({
       <div className="shell plain night">
         <header className="plain-rail">
           <AreaObject name="platform" />
-          <span>Piattaforma</span>
+          <span>{t("Platform")}</span>
           {available.length > 0 && (
-            <nav className="choices track" aria-label="Console">
+            <nav className="choices track" aria-label={t("Console")}>
               {available.map(([title, list]) => (
                 <button
-                  key={title}
+                  key={t(title)}
                   type="button"
                   aria-current={title === group?.[0] ? "page" : undefined}
                   onClick={() => choose(list[0][0])}
                 >
-                  {title}
+                  {t(title)}
                 </button>
               ))}
             </nav>
@@ -280,15 +292,15 @@ function Console({
             className="button"
             href={profile.workspaces.length ? "/settimana" : "/"}
           >
-            Esci dalla console
+            {t("Leave the console")}
           </ScreenLink>
         </header>
         <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
           {/* Somebody who only signs sees nothing else. */}
           {(Section || !reviewing) && (
             <AreaPanel
-              label="Piattaforma"
-              title={group?.[0]}
+              label={t("Platform")}
+              title={group && t(group[0])}
               object="platform"
               spine={spine}
               reopen={() => keep(0)}
@@ -302,18 +314,27 @@ function Console({
               ) : (
                 <div className="empty">
                   <AreaObject name="platform" />
-                  <p role="status">Non hai deleghe sulla piattaforma.</p>
+                  <p role="status">
+                    {t("You have no delegations on the platform.")}
+                  </p>
                 </div>
               )}
             </AreaPanel>
           )}
           {reviewing && awaiting.error === 428 ? (
-            <aside className="signatures" aria-label="Aspetta la tua firma">
+            <aside
+              className="signatures"
+              aria-label={t("Waiting for your signature")}
+            >
               <div className="queue-card">
                 <p>
                   {Section
-                    ? "Conferma l’accesso per vedere se c’è qualcosa da firmare."
-                    : "Per vedere che cosa c’è da firmare serve un accesso recente con doppia verifica."}
+                    ? t(
+                        "Confirm your sign-in to see if there is anything to sign.",
+                      )
+                    : t(
+                        "To see what there is to sign, you need a recent sign-in with two-step verification.",
+                      )}
                 </p>
                 {!Section && <FreshSignIn reason="" confirmed={refresh} />}
               </div>

@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import { localEventDay } from "../../model";
+import { t } from "../../text";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { Areas, Rail } from "../rail";
@@ -73,7 +74,11 @@ export default function ProjectsPage() {
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject="i progetti">
+    <WorkspaceSession
+      wanted={wanted}
+      choose={choose}
+      subject={t("the projects")}
+    >
       {(session) => (
         <Projects key={session.workspace} {...session} address={address} />
       )}
@@ -162,13 +167,13 @@ function Projects({
   return (
     <ScreenProvider value={context}>
       <div className="shell">
-        <Rail {...{ profile, workspace, overview }} current="Progetti" />
+        <Rail {...{ profile, workspace, overview }} current="projects" />
         {areas ? (
-          <Areas {...{ profile, workspace, overview }} current="Progetti" />
+          <Areas {...{ profile, workspace, overview }} current="projects" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
             <AreaPanel
-              label={project?.name ?? "Progetti"}
+              label={project?.name ?? t("Projects")}
               project={project}
               object="projects"
               className="project"
@@ -178,29 +183,30 @@ function Projects({
               {!overview.modules.projects ? (
                 <ScreenHead
                   object="projects"
-                  title="Progetti"
-                  summary="I progetti non sono attivi in questo workspace."
+                  title={t("Projects")}
+                  summary={t("Projects aren’t active in this workspace.")}
                 />
               ) : chosen && !project && chosen === awaited ? (
                 <div className="project-wait">
                   {stale ? (
                     <Stale retry={refresh} />
                   ) : (
-                    <p role="status">Apro il progetto…</p>
+                    <p role="status">{t("Opening the project…")}</p>
                   )}
                 </div>
               ) : chosen && !project ? (
                 <div className="project-wait">
                   <p role="alert">
-                    Questo progetto non è disponibile con i tuoi permessi,
-                    oppure non esiste più.
+                    {t(
+                      "This project isn’t available with your permissions, or it no longer exists.",
+                    )}
                   </p>
                   <button
                     type="button"
                     className="button"
                     onClick={() => go({ project: null, sheets: [] })}
                   >
-                    Vedi tutti i progetti
+                    {t("See all projects")}
                   </button>
                 </div>
               ) : project ? (

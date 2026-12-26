@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { lowered, msg, t } from "../../text";
 import { Solid } from "../art";
 import { IconButton } from "../form-parts";
 import { Icon } from "../icons";
@@ -55,10 +56,10 @@ export const Marked = ({ item }: { item: FoundArticle }) =>
     : item.name;
 
 const reasons = {
-  barcode: "Stesso codice a barre",
-  code: "Stesso codice",
-  synonym: "Si chiama anche così",
-  similar: "Scritto in modo simile",
+  barcode: msg("Same barcode"),
+  code: msg("Same code"),
+  synonym: msg("Also called this"),
+  similar: msg("Similar spelling"),
 } as const;
 
 /** One article in a list. The whole row opens it. */
@@ -88,7 +89,7 @@ export function ArticleRow({
           <Marked item={item} />
         </strong>
         <span>{place}</span>
-        {item.reason && <span>{reasons[item.reason]}</span>}
+        {item.reason && <span>{t(reasons[item.reason])}</span>}
       </span>
       <span className="stock-level">
         <LevelBar item={item} />
@@ -96,7 +97,7 @@ export function ArticleRow({
       </span>
       <span className="stock-number">
         {amount(item.free)}
-        <span className="visually-hidden"> disponibili</span>
+        <span className="visually-hidden"> {t("available::many")}</span>
       </span>
     </button>
   );
@@ -138,7 +139,7 @@ export function QuantityField({
     >
       <IconButton
         icon="minus"
-        label={"Togli, " + label.toLowerCase()}
+        label={t("Remove, {label}", { label: lowered(label) })}
         disabled={number !== null && number <= minimum}
         onClick={() => move(-step)}
       />
@@ -155,7 +156,7 @@ export function QuantityField({
       />
       <IconButton
         icon="plus"
-        label={"Aggiungi, " + label.toLowerCase()}
+        label={t("Add, {label}", { label: lowered(label) })}
         disabled={maximum !== undefined && (number ?? 0) >= maximum}
         onClick={() => move(step)}
       />
@@ -192,7 +193,7 @@ export const QuantityLine = (
 export const usePlaces = () => useStock<{ places: Place[] }>("/places");
 
 export function PlaceField({
-  label = "Posto",
+  label = t("Location"),
   value,
   places,
   none,
@@ -217,7 +218,7 @@ export function PlaceField({
         >
           {(none !== undefined || !value) && (
             <option value="" disabled={none === undefined}>
-              {none ?? "Scegli"}
+              {none ?? t("Choose")}
             </option>
           )}
           {places.map(({ id: place, code, note }) => (
@@ -235,7 +236,7 @@ export function PlaceField({
 const shown = 6;
 /** Finds an article by name, code or a barcode reader, and hands it over. */
 export function ArticleFinder({
-  label = "Cerca un articolo",
+  label = t("Search for an item"),
   without = [],
   choose,
 }: {
@@ -264,7 +265,7 @@ export function ArticleFinder({
         <input
           type="search"
           aria-label={label}
-          placeholder="Nome o codice"
+          placeholder={t("Name or code")}
           autoComplete="off"
           maxLength={160}
           value={text}
@@ -286,7 +287,7 @@ export function ArticleFinder({
         ))}
       </ul>
       <p role="status" className="quiet">
-        {query && data && !items.length && "Nessun articolo con questo nome."}
+        {query && data && !items.length && t("No items with this name.")}
       </p>
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "../text";
 import { AreaObject } from "./art";
 import { CreateButton } from "./create-menu";
 import { ScreenLink, SearchLink } from "./screen-link";
@@ -28,23 +29,23 @@ export function PhoneNav({
   const waiting = (
     <>
       <span className="queue-count">{count} </span>
-      Tocca a te
+      {t("Your turn")}
     </>
   );
   const day = (
     <>
       <AreaObject name="week" />
-      Oggi
+      {t("Today")}
     </>
   );
   const find = (
     <>
       <AreaObject name="search" />
-      Cerca
+      {t("Search")}
     </>
   );
   return (
-    <nav className="phone-nav" aria-label="Principale">
+    <nav className="phone-nav" aria-label={t("Main")}>
       {today ? (
         <button
           type="button"
@@ -62,7 +63,7 @@ export function PhoneNav({
         onClick={areas}
       >
         <AreaObject name="projects" />
-        Aree
+        {t("Areas")}
       </button>
       <CreateButton phone />
       {search ? (

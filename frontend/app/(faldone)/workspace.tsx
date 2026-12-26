@@ -17,6 +17,7 @@ import {
   type Project,
 } from "../model";
 import { signIn } from "../sign-in";
+import { type Message, t } from "../text";
 
 /** What every screen provides, inside a workspace or not. */
 export interface ScreenContext {
@@ -104,7 +105,7 @@ export function useAction(refresh: () => void) {
   const running = useRef(false);
   async function run<T>(
     operation: () => Promise<T>,
-    messages: Record<number, string> = {},
+    messages: Record<number, Message> = {},
   ): Promise<{ value: T } | null> {
     if (running.current) return null;
     running.current = true;
@@ -125,14 +126,17 @@ export function useAction(refresh: () => void) {
         problem:
           status === 401 || (status === 428 && !messages[428])
             ? ""
-            : (messages[status] ??
-              (status === 409
-                ? "Nel frattempo è cambiata. Ho ricaricato i dati: controlla e riprova."
+            : messages[status]
+              ? t(messages[status])
+              : status === 409
+                ? t(
+                    "It has changed meanwhile. The data was loaded again: check it and try again.::sheet",
+                  )
                 : changed
-                  ? "Non è più disponibile con i tuoi permessi."
+                  ? t("It’s no longer available with your permissions.")
                   : status === 0
-                    ? "Connessione non riuscita. Riprova."
-                    : "Operazione non riuscita. Controlla i dati e riprova.")),
+                    ? t("Connection failed. Try again.")
+                    : t("It didn’t work. Check the details and try again."),
       });
       if (changed) refresh();
       return null;

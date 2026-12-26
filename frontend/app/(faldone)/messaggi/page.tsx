@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
+import { t } from "../../text";
 import { AreaObject } from "../art";
 import { localEventDay } from "../../model";
 import { useAttention } from "../attention";
@@ -82,7 +83,11 @@ export default function MessagesPage() {
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject="i messaggi">
+    <WorkspaceSession
+      wanted={wanted}
+      choose={choose}
+      subject={t("the messages")}
+    >
       {(session) => (
         <Messages key={session.workspace} {...session} address={address} />
       )}
@@ -198,14 +203,14 @@ function Messages({
   return (
     <ScreenProvider value={context}>
       <div className="shell">
-        <Rail {...{ profile, workspace, overview }} current="Messaggi" />
+        <Rail {...{ profile, workspace, overview }} current="messages" />
         {areas ? (
-          <Areas {...{ profile, workspace, overview }} current="Messaggi" />
+          <Areas {...{ profile, workspace, overview }} current="messages" />
         ) : (
           <main className="shelf chat" data-thread={chosen ? true : undefined}>
             <section
               className="panel threads"
-              aria-label="Conversazioni"
+              aria-label={t("Conversations")}
               data-spine={(!wide && sheets.length > 0) || undefined}
             >
               {!wide && sheets.length > 0 ? (
@@ -215,7 +220,7 @@ function Messages({
                   onClick={() => go({ sheets: [] })}
                 >
                   <AreaObject name="messages" />
-                  <span className="spine-title">Messaggi</span>
+                  <span className="spine-title">{t("Messages")}</span>
                 </button>
               ) : (
                 <ThreadList
@@ -231,7 +236,10 @@ function Messages({
                 />
               )}
             </section>
-            <section className="panel conversation" aria-label="Conversazione">
+            <section
+              className="panel conversation"
+              aria-label={t("Conversation")}
+            >
               {thread ? (
                 <Conversation
                   key={thread}
@@ -248,8 +256,8 @@ function Messages({
                   <AreaObject name="messages" />
                   <p role="status">
                     {list.data
-                      ? "Scegli una conversazione o iniziane una."
-                      : "Carico…"}
+                      ? t("Choose a conversation or start one.")
+                      : t("Loading…")}
                   </p>
                 </div>
               )}
@@ -258,9 +266,9 @@ function Messages({
             {wide && thread && sheets.length === 0 && (
               <aside
                 className="panel gather"
-                aria-label="In questa conversazione"
+                aria-label={t("In this conversation")}
               >
-                <h2>In questa conversazione</h2>
+                <h2>{t("In this conversation")}</h2>
                 <ResourceList resources={resources.data} thread={thread} />
               </aside>
             )}

@@ -5,6 +5,7 @@ import {
   type Project,
   type ProjectDetails,
 } from "../../model";
+import { msg, t } from "../../text";
 import { Parts, TitleField, type Part } from "../form-parts";
 import { LookField } from "../shape-picker";
 import { projectColors, type ProjectColor } from "../shapes";
@@ -56,8 +57,8 @@ const bodyOf = (fields: Fields) => ({
   ends_on: fields.ends_on || null,
 });
 const messages = {
-  400: "Controlla nome, area, codice e date.",
-  404: "Il progetto o il team scelto non è più disponibile.",
+  400: msg("Check name, area, code and dates."),
+  404: msg("The chosen project or team is no longer available."),
 };
 
 /** The color that the fewest open projects use tells the new one apart. */
@@ -109,23 +110,23 @@ export function NewProjectSheet({
         }),
       {
         ...messages,
-        403: "Non hai più il permesso di creare progetti qui.",
-        409: "Questo codice è già di un altro progetto.",
+        403: msg("You no longer have permission to create projects here."),
+        409: msg("Another project already has this code."),
       },
     );
     if (saved) created(saved.value.id);
   }
   return (
     <Sheet
-      title="Nuovo progetto"
-      kind="Nuovo progetto"
+      title={t("New project")}
+      kind={t("New project")}
       project={text}
       field={
         overview.canCreateProject && (
           <TitleField
             form={form}
-            label="Nome"
-            placeholder="Come si chiama?"
+            label={t("Name")}
+            placeholder={t("What is it called?")}
             maxLength={100}
             value={text.name}
             change={(name) => setText({ ...text, name })}
@@ -135,7 +136,7 @@ export function NewProjectSheet({
       foot={
         overview.canCreateProject && (
           <button form={form} className="button primary" disabled={busy}>
-            Crea il progetto
+            {t("Create the project")}
           </button>
         )
       }
@@ -164,12 +165,12 @@ export function NewProjectSheet({
           />
           <ProjectFields value={text} change={setText} />
           <p className="quiet">
-            Sarai responsabile del progetto. Dopo puoi aggiungere le persone.
+            {t("You’ll be the project lead. You can add people later.")}
           </p>
           <Problem>{problem}</Problem>
         </form>
       ) : (
-        <p>Qui non hai il permesso di creare progetti.</p>
+        <p>{t("You don’t have permission to create projects here.")}</p>
       )}
     </Sheet>
   );
@@ -183,13 +184,13 @@ export function EditProjectSheet({ id }: { id: string }) {
   const project = projects.get(id);
   return (
     <Sheet
-      title="Dettagli del progetto"
-      kind={project?.name ?? "Progetto"}
+      title={t("Project details")}
+      kind={project?.name ?? t("Project")}
       project={project}
       object="projects"
     >
       {data ? (
-        <p>Solo chi è responsabile del progetto può modificarlo.</p>
+        <p>{t("Only the project lead can edit it.")}</p>
       ) : (
         <SheetStatus error={error} retry={retry} />
       )}
@@ -241,8 +242,10 @@ function EditForm({ path, latest }: { path: string; latest: ProjectDetails }) {
         }),
       {
         ...messages,
-        403: "Solo chi è responsabile del progetto può modificarlo.",
-        409: "Il codice è già di un altro progetto, oppure la scheda è cambiata altrove.",
+        403: msg("Only the project lead can edit it."),
+        409: msg(
+          "Another project already has this code, or the details have changed elsewhere.",
+        ),
       },
     );
     if (!saved) return;
@@ -252,13 +255,13 @@ function EditForm({ path, latest }: { path: string; latest: ProjectDetails }) {
   }
   return (
     <Sheet
-      title="Dettagli del progetto"
-      kind="Dettagli del progetto"
+      title={t("Project details")}
+      kind={t("Project details")}
       project={text}
       field={
         <TitleField
           form={form}
-          label="Nome"
+          label={t("Name")}
           maxLength={100}
           value={text.name}
           change={(name) => update({ ...text, name })}
@@ -270,7 +273,7 @@ function EditForm({ path, latest }: { path: string; latest: ProjectDetails }) {
           className="button primary"
           disabled={busy || !dirty}
         >
-          Salva le modifiche
+          {t("Save the changes")}
         </button>
       }
     >
@@ -292,11 +295,11 @@ function EditForm({ path, latest }: { path: string; latest: ProjectDetails }) {
         {outdated && (
           <p>
             <button type="button" className="link" onClick={adopt}>
-              Carica la versione aggiornata e lascia le mie modifiche
+              {t("Load the updated version and drop my changes")}
             </button>
           </p>
         )}
-        {done && !dirty && <p role="status">Salvato.</p>}
+        {done && !dirty && <p role="status">{t("Saved.")}</p>}
       </form>
       {overview.canCreateProject && (
         <TemplateManager
@@ -355,10 +358,10 @@ function ProjectFields({
   const parts: Part<Detail>[] = [
     {
       id: "description",
-      label: "A che cosa serve",
+      label: t("What it’s for::project"),
       content: (
         <label className="field">
-          A che cosa serve
+          {t("What it’s for::project")}
           <textarea
             className="input"
             rows={4}
@@ -371,11 +374,11 @@ function ProjectFields({
     },
     {
       id: "dates",
-      label: "Date",
+      label: t("Dates"),
       content: (
         <div className="when-fields">
           <label className="field">
-            Dal
+            {t("From::day")}
             <input
               className="input"
               type="date"
@@ -384,7 +387,7 @@ function ProjectFields({
             />
           </label>
           <label className="field">
-            Al
+            {t("To::day")}
             <input
               className="input"
               type="date"
@@ -398,17 +401,17 @@ function ProjectFields({
     },
     {
       id: "code",
-      label: "Codice",
+      label: t("Code"),
       content: (
         <label className="field">
-          Codice
+          {t("Code")}
           <input
             className="input"
             required={!generated}
             maxLength={36}
             pattern="[A-Za-z0-9][A-Za-z0-9_\-]*"
-            title="Lettere, numeri e trattini, senza spazi"
-            placeholder="Per esempio FARO-1"
+            title={t("Letters, numbers and hyphens, without spaces")}
+            placeholder={t("For example BEACON-1")}
             autoComplete="off"
             value={value.code}
             onChange={({ target }) => set({ code: target.value })}
@@ -425,14 +428,14 @@ function ProjectFields({
     <>
       <LookField value={value} change={set} />
       <div className="line-field">
-        <label htmlFor={category}>Area</label>
+        <label htmlFor={category}>{t("Area::project")}</label>
         <input
           id={category}
           className="input"
           required
           maxLength={60}
           list={areas}
-          placeholder="Per esempio Marketing"
+          placeholder={t("For example Marketing")}
           value={value.category}
           onChange={({ target }) => set({ category: target.value })}
         />
@@ -446,7 +449,7 @@ function ProjectFields({
       </div>
       {edit && (
         <div className="line-field">
-          <label htmlFor={status}>Stato</label>
+          <label htmlFor={status}>{t("Status")}</label>
           <select
             id={status}
             className="filter"
@@ -457,7 +460,7 @@ function ProjectFields({
           >
             {Object.entries(projectStatusLabels).map(([name, label]) => (
               <option key={name} value={name}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </select>
@@ -465,22 +468,22 @@ function ProjectFields({
       )}
       {teams.error !== undefined && !teams.data ? (
         <p>
-          Non riesco a caricare i team.{" "}
+          {t("Couldn’t load the teams.")}{" "}
           <button type="button" className="link" onClick={teams.retry}>
-            Riprova
+            {t("Try again")}
           </button>
         </p>
       ) : (
         options.length > 0 && (
           <div className="line-field">
-            <label htmlFor={group}>Team</label>
+            <label htmlFor={group}>{t("Team")}</label>
             <select
               id={group}
               className="filter"
               value={value.team}
               onChange={({ target }) => set({ team: target.value })}
             >
-              <option value="">Nessuno</option>
+              <option value="">{t("None::team")}</option>
               {options.map((option) => (
                 <option key={option.id} value={option.id}>
                   {option.name}

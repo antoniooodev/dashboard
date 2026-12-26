@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { lowered, msg, t } from "../../text";
 import { Confirm } from "../amministrazione/parts";
 import { IconButton } from "../form-parts";
 import { usePages } from "../pages";
@@ -21,19 +22,19 @@ import {
 import { ArticleSolid } from "./parts";
 
 export const movementGroups = {
-  "": "Tutti",
-  in: "Entrate",
-  out: "Uscite",
-  moves: "Spostamenti",
-  loans: "Prestiti",
-  corrections: "Correzioni",
+  "": msg("All::movements"),
+  in: msg("Goods in::many"),
+  out: msg("Goods out::many"),
+  moves: msg("Moves"),
+  loans: msg("Loans"),
+  corrections: msg("Corrections"),
 } as const;
 export type MovementGroup = keyof typeof movementGroups;
 const periods = [
-  ["7", "Ultimi 7 giorni"],
-  ["30", "Ultimi 30 giorni"],
-  ["365", "Ultimo anno"],
-  ["", "Da sempre"],
+  ["7", msg("Last 7 days")],
+  ["30", msg("Last 30 days")],
+  ["365", msg("Last year")],
+  ["", msg("All time")],
 ] as const;
 
 export interface MovementFilters {
@@ -63,7 +64,9 @@ export function useReversal() {
           headers: receipt(id),
         }),
       {
-        409: "Non si può annullare: è già annullato, oppure i pezzi non sono più lì.",
+        409: msg(
+          "It can’t be undone: it’s already undone, or the pieces are no longer there.",
+        ),
       },
     );
     if (saved) setAsked("");
@@ -90,10 +93,12 @@ export function ReversalQuestion({
   return (
     <>
       <Confirm
-        label="Annulla il movimento"
-        effect="Registro un movimento contrario. Nel registro restano tutti e due."
-        action="Registra il contrario"
-        cancelLabel="Lascia così"
+        label={t("Undo the movement")}
+        effect={t(
+          "An opposite movement is recorded. Both stay in the register.",
+        )}
+        action={t("Record the opposite")}
+        cancelLabel={t("Leave it")}
         busy={busy}
         confirm={() => void reverse(movement)}
         cancel={() => setAsked("")}
@@ -120,14 +125,14 @@ export function Movements({
     chosen ? path + "?" + chosen : path,
     (page: { items: Movement[]; next: string | null }) => page.items,
     "before",
-    "Mostra i precedenti",
+    t("Show earlier ones"),
   );
   const reversible = useReversible();
   const reversal = useReversal();
   return (
     <>
       <div className="filters">
-        <div className="choices track" role="group" aria-label="Movimenti">
+        <div className="choices track" role="group" aria-label={t("Movements")}>
           {(Object.keys(movementGroups) as MovementGroup[]).map((kind) => (
             <button
               key={kind}
@@ -135,7 +140,7 @@ export function Movements({
               aria-pressed={filters.kind === kind}
               onClick={() => apply({ kind })}
             >
-              {movementGroups[kind]}
+              {t(movementGroups[kind])}
             </button>
           ))}
         </div>
@@ -143,11 +148,11 @@ export function Movements({
           {people && (
             <select
               className="filter"
-              aria-label="Persona"
+              aria-label={t("Person")}
               value={filters.person}
               onChange={({ target }) => apply({ person: target.value })}
             >
-              <option value="">Tutte le persone</option>
+              <option value="">{t("Everyone")}</option>
               {people.map(({ id, name }) => (
                 <option key={id} value={id}>
                   {name}
@@ -157,13 +162,13 @@ export function Movements({
           )}
           <select
             className="filter"
-            aria-label="Periodo"
+            aria-label={t("Period")}
             value={filters.days}
             onChange={({ target }) => apply({ days: target.value })}
           >
             {periods.map(([days, label]) => (
               <option key={days} value={days}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </select>
@@ -171,27 +176,27 @@ export function Movements({
       </div>
       {!data ? (
         error === undefined ? (
-          <p role="status">Carico i movimenti…</p>
+          <p role="status">{t("Loading movements…")}</p>
         ) : (
           <p className="problem" role="alert">
-            Non riesco a leggere i movimenti.{" "}
+            {t("Couldn’t read the movements.")}{" "}
             <button type="button" className="link" onClick={retry}>
-              Riprova
+              {t("Try again")}
             </button>
           </p>
         )
       ) : items.length === 0 ? (
-        <p className="quiet">Nessun movimento con questi filtri.</p>
+        <p className="quiet">{t("No movements with these filters.")}</p>
       ) : (
-        <section aria-label="Registro">
+        <section aria-label={t("Register")}>
           <div className="movement-heads" aria-hidden="true">
             <span />
-            <span>Articolo</span>
-            <span>Movimento</span>
-            <span>Posto</span>
-            <span>Per</span>
-            <span>Chi e quando</span>
-            <span>Quantità</span>
+            <span>{t("Item")}</span>
+            <span>{t("Movement")}</span>
+            <span>{t("Location")}</span>
+            <span>{t("For")}</span>
+            <span>{t("Who and when")}</span>
+            <span>{t("Quantity")}</span>
             <span />
           </div>
           <ul className="movements">
@@ -215,8 +220,8 @@ export function Movements({
                     <strong>{movement.item.name}</strong>
                   </button>
                   <span className="movement-kind">
-                    {kindLabels[movement.kind]}
-                    {movement.reversed && ", annullato"}
+                    {t(kindLabels[movement.kind])}
+                    {movement.reversed && ", " + t("undone")}
                   </span>
                   <span className="movement-place">
                     {movementPlace(movement)}
@@ -228,8 +233,8 @@ export function Movements({
                   <span className="movement-who">
                     <span>
                       {movement.own
-                        ? "Tu"
-                        : (movement.actor?.name ?? "Ex membro")}
+                        ? t("You")
+                        : (movement.actor?.name ?? t("Former member"))}
                     </span>
                     <time dateTime={movement.occurred_at}>{when}</time>
                   </span>
@@ -237,7 +242,10 @@ export function Movements({
                   {reversible(movement) ? (
                     <IconButton
                       icon="undo"
-                      label={`Annulla ${kindLabels[movement.kind].toLowerCase()} di ${movement.item.name}`}
+                      label={t("Undo {kind} of {article}", {
+                        kind: lowered(t(kindLabels[movement.kind])),
+                        article: movement.item.name,
+                      })}
                       onClick={() => reversal.setAsked(movement.id)}
                     />
                   ) : (
@@ -252,8 +260,9 @@ export function Movements({
           </ul>
           {pager}
           <p className="quiet stock-foot">
-            I movimenti restano per sempre. Per rimediare a un errore se ne
-            registra uno contrario, e si vedono tutti e due.
+            {t(
+              "Movements stay forever. To fix a mistake, record the opposite one: both remain visible.",
+            )}
           </p>
         </section>
       )}

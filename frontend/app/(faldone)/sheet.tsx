@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { request } from "../model";
+import { t } from "../text";
 import {
   EmblemObject,
   ProjectSolid,
@@ -84,7 +85,7 @@ export function Sheet({
           type="button"
           className="spine"
           onClick={reopen}
-          aria-label={"Torna a " + title}
+          aria-label={t("Back to {title}", { title })}
         >
           {picture}
           <span className="spine-title">{title}</span>
@@ -98,7 +99,7 @@ export function Sheet({
                 type="button"
                 className="sheet-close"
                 onClick={close}
-                aria-label={"Chiudi " + title}
+                aria-label={t("Close {title}", { title })}
               >
                 <Icon name="close" />
               </button>
@@ -128,19 +129,21 @@ export function SheetStatus({
   error: number | undefined;
   retry: () => void;
 }) {
-  if (error === undefined) return <p role="status">Carico…</p>;
+  if (error === undefined) return <p role="status">{t("Loading…")}</p>;
   const unavailable = error === 403 || error === 404;
   return (
     <div>
       <p role="alert" className="problem">
         {unavailable
-          ? "Non è disponibile con i tuoi permessi, oppure non esiste più."
-          : "Non riesco a caricare questo foglio."}
+          ? t(
+              "It isn’t available with your permissions, or it no longer exists.",
+            )
+          : t("Couldn’t load this sheet.")}
       </p>
       {!unavailable && (
         <div className="actions">
           <button type="button" className="button" onClick={retry}>
-            Riprova
+            {t("Try again")}
           </button>
         </div>
       )}
@@ -162,7 +165,9 @@ export function Problem({ children }: { children: string }) {
  */
 export function FreshSignIn({
   confirmed,
-  reason = "Per decidere serve un accesso recente con doppia verifica. Conferma, poi ripeti la scelta.",
+  reason = t(
+    "To decide, you need a recent sign-in with two-step verification. Confirm, then make the choice again.",
+  ),
   multifactor = true,
 }: {
   confirmed: () => void;
@@ -186,7 +191,7 @@ export function FreshSignIn({
     <div role="alert">
       <p>{reason}</p>
       {failed ? (
-        <p>La conferma non è disponibile. Riprova tra poco.</p>
+        <p>{t("The confirmation isn’t available. Try again shortly.")}</p>
       ) : local === null ? null : local ? (
         <button
           type="button"
@@ -198,7 +203,7 @@ export function FreshSignIn({
             )
           }
         >
-          Conferma accesso
+          {t("Confirm sign-in")}
         </button>
       ) : (
         <div className="actions">
@@ -211,10 +216,10 @@ export function FreshSignIn({
             target="_blank"
             rel="noopener"
           >
-            Conferma accesso in una nuova scheda
+            {t("Confirm sign-in in a new tab")}
           </a>
           <button type="button" className="button" onClick={confirmed}>
-            Ho confermato
+            {t("I’ve confirmed")}
           </button>
         </div>
       )}

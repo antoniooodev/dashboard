@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { localEventDay } from "../../model";
+import { msg } from "../../text";
 import type { PersonSummary } from "../person";
 import { nearDayLabel, sentence, timeLabel } from "../week";
 
@@ -51,11 +52,11 @@ export function meetingPhase(meeting: Meeting) {
   return meeting.state;
 }
 export const phaseLabels = {
-  live: "In corso",
-  scheduled: "In programma",
-  missed: "Non avviata",
-  ended: "Terminata",
-  cancelled: "Annullata",
+  live: msg("In progress"),
+  scheduled: msg("Scheduled::meeting"),
+  missed: msg("Not started"),
+  ended: msg("Ended"),
+  cancelled: msg("Cancelled::meeting"),
 };
 
 export function meetingTime(
@@ -86,7 +87,11 @@ export function usePulse(milliseconds: number, active = true) {
 }
 
 export const mediaErrors = {
-  400: "Controlla orari, progetto e invitati.",
-  409: "La riunione è cambiata nel frattempo. Ho ricaricato i dati: controlla e riprova.",
-  503: "Il server delle chiamate è spento o non risponde, quindi la sala non si apre. Riprova tra poco o avvisa chi gestisce Forma.",
+  400: msg("Check times, project and people invited."),
+  409: msg(
+    "The meeting has changed meanwhile. The data was loaded again: check it and try again.",
+  ),
+  503: msg(
+    "The call server is off or isn’t answering, so the room can’t open. Try again shortly or tell the people who run Forma.",
+  ),
 };

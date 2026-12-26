@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { dateFormat, lowered, msg, numberFormat, t } from "../../text";
 import { download } from "../download";
 import { FreshSignIn, Problem, Sheet } from "../sheet";
 import { sentence } from "../week";
@@ -26,11 +27,9 @@ interface Report {
 }
 const monthLabel = (month: string) =>
   sentence(
-    new Intl.DateTimeFormat("it-IT", {
-      month: "long",
-      year: "numeric",
-      timeZone: "UTC",
-    }).format(new Date(month + "-01T00:00:00Z")),
+    dateFormat({ month: "long", year: "numeric", timeZone: "UTC" }).format(
+      new Date(month + "-01T00:00:00Z"),
+    ),
   );
 
 /** Amounts by state for delegates. It never names people or expenses. */
@@ -48,9 +47,13 @@ export function ReportSheet() {
   // Reading changes nothing, so there is nothing to refresh.
   const { run, busy, problem, fresh, clear } = useAction(() => undefined);
   const messages = {
-    400: "Scegli un periodo di un anno al massimo e fino a 11 altri workspace.",
-    403: "Per questo report serve una delega attiva in ogni workspace scelto.",
-    422: "Il periodo contiene troppi dati. Accorcialo.",
+    400: msg(
+      "Choose a period of one year at most and up to 11 other workspaces.",
+    ),
+    403: msg(
+      "For this report, you need an active delegation in each chosen workspace.",
+    ),
+    422: msg("The period has too much data. Shorten it."),
   };
   const choices =
     others.data?.filter((choice) => choice.id !== workspace) ?? [];
@@ -95,14 +98,18 @@ export function ReportSheet() {
       () =>
         download(
           `${path}/monthly-report?${report!.query}&format=${format}`,
-          `rimborsi-${from}-${to}.${format}`,
+          `${lowered(t("Reimbursements"))}-${from}-${to}.${format}`,
         ),
       messages,
     );
   }
   const months = [...new Set(report?.months.map(({ month }) => month))];
   return (
-    <Sheet title="Report dei rimborsi" kind="Spese" object="expenses">
+    <Sheet
+      title={t("Reimbursement report")}
+      kind={t("Expenses")}
+      object="expenses"
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -110,12 +117,13 @@ export function ReportSheet() {
         }}
       >
         <p className="quiet">
-          Totali delle richieste per data della spesa, senza nomi né singole
-          spese.
+          {t(
+            "Totals of the requests by date of the expense, without names or single expenses.",
+          )}
         </p>
         <div className="when-fields" data-whole>
           <label className="field">
-            Dal
+            {t("From::day")}
             <input
               className="input"
               type="date"
@@ -125,7 +133,7 @@ export function ReportSheet() {
             />
           </label>
           <label className="field">
-            Al
+            {t("To::day")}
             <input
               className="input"
               type="date"
@@ -138,7 +146,7 @@ export function ReportSheet() {
         </div>
         {choices.length > 0 && (
           <fieldset className="plain">
-            <legend>Aggiungi altri workspace ai mesi</legend>
+            <legend>{t("Add other workspaces to the months")}</legend>
             {choices.map(({ id, name }) => (
               <label key={id} className="check">
                 <input
@@ -161,14 +169,16 @@ export function ReportSheet() {
         )}
         {fresh && (
           <FreshSignIn
-            reason="Per leggere il report serve un accesso recente con doppia verifica."
+            reason={t(
+              "To read the report, you need a recent sign-in with two-step verification.",
+            )}
             confirmed={() => void load()}
           />
         )}
         <Problem>{problem}</Problem>
         <div className="actions">
           <button className="button primary" disabled={busy}>
-            {busy ? "Preparo…" : "Prepara il report"}
+            {busy ? t("Preparing…") : t("Prepare the report")}
           </button>
         </div>
       </form>
@@ -177,7 +187,7 @@ export function ReportSheet() {
           <>
             {report.totals.length > 0 && (
               <ReportTable
-                caption="In tutto il periodo, in questo workspace"
+                caption={t("Over the whole period, in this workspace")}
                 rows={report.totals}
               />
             )}
@@ -187,7 +197,10 @@ export function ReportSheet() {
                 caption={
                   monthLabel(month) +
                   (report.workspaces > 1
-                    ? `, ${report.workspaces} workspace insieme`
+                    ? ", " +
+                      t("{count} workspaces together", {
+                        count: report.workspaces,
+                      })
                     : "")
                 }
                 rows={report.months.filter((row) => row.month === month)}
@@ -202,13 +215,15 @@ export function ReportSheet() {
                   disabled={busy}
                   onClick={() => void save(format)}
                 >
-                  Scarica i mesi in {format.toUpperCase()}
+                  {t("Download the months as {format}", {
+                    format: format.toUpperCase(),
+                  })}
                 </button>
               ))}
             </div>
           </>
         ) : (
-          <p role="status">Nessuna richiesta in questo periodo.</p>
+          <p role="status">{t("No requests in this period.")}</p>
         ))}
     </Sheet>
   );
@@ -220,16 +235,16 @@ function ReportTable({ caption, rows }: { caption: string; rows: Total[] }) {
       <caption>{caption}</caption>
       <thead>
         <tr>
-          <th scope="col">Stato</th>
-          <th scope="col">Richieste</th>
-          <th scope="col">Totale</th>
+          <th scope="col">{t("Status")}</th>
+          <th scope="col">{t("Requests")}</th>
+          <th scope="col">{t("Total")}</th>
         </tr>
       </thead>
       <tbody>
         {rows.map(({ currency, status, count, amount }) => (
           <tr key={currency + status}>
-            <th scope="row">{groupLabels[status]}</th>
-            <td>{BigInt(count).toLocaleString("it-IT")}</td>
+            <th scope="row">{t(groupLabels[status])}</th>
+            <td>{numberFormat().format(BigInt(count))}</td>
             <td>{formatAmount(amount, currency)}</td>
           </tr>
         ))}

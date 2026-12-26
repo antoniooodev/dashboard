@@ -2,8 +2,15 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
-import { isOpenTask, localEventDay, priorities, type Task } from "../../model";
+import {
+  isOpenTask,
+  localEventDay,
+  priorities,
+  priorityLabel,
+  type Task,
+} from "../../model";
 import { parseQuickTask, type QuickTask } from "../../quick-parse";
+import { locale, lowered, msg, t } from "../../text";
 import { useAttention } from "../attention";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
@@ -33,9 +40,17 @@ import {
 } from "../workspace";
 import { TaskList } from "./task-list";
 
-const views = { list: "Elenco", states: "Per stato", time: "Nel tempo" };
+const views = {
+  list: msg("List"),
+  states: msg("By state"),
+  time: msg("Over time"),
+};
 type View = keyof typeof views;
-const states = { open: "Aperte", closed: "Chiuse", all: "Tutte" };
+const states = {
+  open: msg("Open::tasks"),
+  closed: msg("Closed::tasks"),
+  all: msg("All::tasks"),
+};
 type State = keyof typeof states;
 
 interface Filters {
@@ -105,7 +120,7 @@ export default function TasksPage() {
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject="le attività">
+    <WorkspaceSession wanted={wanted} choose={choose} subject={t("the tasks")}>
       {(session) => (
         <Tasks key={session.workspace} {...session} address={address} />
       )}
@@ -184,7 +199,7 @@ function Tasks({
   };
 
   const spine = sheets.length > (wide ? 1 : 0);
-  const rail = { profile, workspace, overview, current: "Attività" as const };
+  const rail = { profile, workspace, overview, current: "tasks" as const };
   return (
     <ScreenProvider value={context}>
       <div className="shell">
@@ -194,7 +209,7 @@ function Tasks({
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
             <AreaPanel
-              label="Attività"
+              label={t("Tasks")}
               object="tasks"
               className="library"
               spine={spine}
@@ -203,8 +218,8 @@ function Tasks({
               {!overview.modules.tasks ? (
                 <ScreenHead
                   object="tasks"
-                  title="Attività"
-                  summary="Le attività non sono attive in questo workspace."
+                  title={t("Tasks")}
+                  summary={t("Tasks aren’t active in this workspace.")}
                 />
               ) : (
                 <Workbench {...{ filters, go, create, stale }} />
@@ -245,12 +260,12 @@ function Workbench({
   const [line, setLine] = useState("");
   const parsed = parseQuickTask(line, overview.projects, today);
 
-  const wanted = query.toLocaleLowerCase("it");
+  const wanted = query.toLocaleLowerCase(locale());
   const matching = overview.tasks.filter(
     (task) =>
       (!project || task.project_id === project) &&
       (!priority || task.priority === priority) &&
-      task.title.toLocaleLowerCase("it").includes(wanted),
+      task.title.toLocaleLowerCase(locale()).includes(wanted),
   );
   const listed = matching.filter(
     (task) => state === "all" || isOpenTask(task) === (state === "open"),
@@ -278,13 +293,21 @@ function Workbench({
     <>
       <ScreenHead
         object="tasks"
-        title="Attività"
-        summary={
-          (openTasks === 1 ? "1 aperta" : openTasks + " aperte") +
-          (late ? `, ${late} in ritardo` : "")
-        }
+        title={t("Tasks")}
+        summary={[
+          openTasks === 1
+            ? t("1 open")
+            : t("{count} open", { count: openTasks }),
+          late > 0 && t("{count} overdue", { count: late }),
+        ]
+          .filter(Boolean)
+          .join(", ")}
       >
-        <div className="choices track" role="group" aria-label="Vista">
+        <div
+          className="choices track"
+          role="group"
+          aria-label={t("View::noun")}
+        >
           {(Object.keys(views) as View[]).map((name) => (
             <button
               key={name}
@@ -292,7 +315,7 @@ function Workbench({
               aria-pressed={view === name}
               onClick={() => go({ view: name }, true)}
             >
-              {views[name]}
+              {t(views[name])}
             </button>
           ))}
         </div>
@@ -308,24 +331,27 @@ function Workbench({
           }}
         >
           <input
-            aria-label="Scrivi una nuova attività"
+            aria-label={t("Write a new task")}
             maxLength={160}
-            placeholder="Nuova attività, per esempio: chiamare Ada domani !alta"
+            placeholder={t("New task: call Ada tomorrow !high")}
             value={line}
             onChange={({ target }) => setLine(target.value)}
           />
           <button
             className="square"
             data-opens="task-new:"
-            aria-label={line.trim() ? "Continua" : "Nuova attività"}
+            aria-label={line.trim() ? t("Continue") : t("New task")}
           >
             <Icon name="plus" />
           </button>
           <p role="status">
             {[
               projects.get(parsed.projectId ?? "")?.name,
-              parsed.priority && "priorità " + parsed.priority.toLowerCase(),
-              parsed.due && "entro " + fullDayLabel(parsed.due),
+              parsed.priority &&
+                t("{priority} priority", {
+                  priority: lowered(priorityLabel(parsed.priority)),
+                }),
+              parsed.due && t("by {day}", { day: fullDayLabel(parsed.due) }),
             ]
               .filter(Boolean)
               .join(", ")}
@@ -336,8 +362,8 @@ function Workbench({
             <Icon name="search" size={18} />
             <input
               type="search"
-              aria-label="Cerca nei titoli"
-              placeholder="Cerca nei titoli"
+              aria-label={t("Search titles")}
+              placeholder={t("Search titles")}
               maxLength={160}
               value={text}
               onChange={({ target }) => setText(target.value)}
@@ -345,11 +371,11 @@ function Workbench({
           </label>
           <select
             className="filter"
-            aria-label="Progetto"
+            aria-label={t("Project")}
             value={project}
             onChange={({ target }) => go({ project: target.value }, true)}
           >
-            <option value="">Tutti i progetti</option>
+            <option value="">{t("All projects")}</option>
             {overview.projects
               .filter(({ id }) => used.has(id) || id === project)
               .map(({ id, name }) => (
@@ -360,20 +386,22 @@ function Workbench({
           </select>
           <select
             className="filter"
-            aria-label="Priorità"
+            aria-label={t("Priority")}
             value={priority}
             onChange={({ target }) => go({ priority: target.value }, true)}
           >
-            <option value="">Ogni priorità</option>
+            <option value="">{t("Any priority")}</option>
             {priorities.map((name) => (
-              <option key={name}>{name}</option>
+              <option key={name} value={name}>
+                {priorityLabel(name)}
+              </option>
             ))}
           </select>
           {view === "list" && (
             <div
               className="choices track"
               role="group"
-              aria-label="Quali attività"
+              aria-label={t("Which tasks")}
             >
               {(Object.keys(states) as State[]).map((name) => (
                 <button
@@ -382,7 +410,7 @@ function Workbench({
                   aria-pressed={state === name}
                   onClick={() => go({ state: name }, true)}
                 >
-                  {states[name]}
+                  {t(states[name])}
                 </button>
               ))}
             </div>
@@ -397,15 +425,17 @@ function Workbench({
             tasks={listed}
             empty={
               filtered
-                ? "Nessuna attività corrisponde ai filtri."
+                ? t("No tasks match the filters.")
                 : state === "open"
-                  ? "Non hai attività aperte."
-                  : "Non ci sono ancora attività qui."
+                  ? t("You have no open tasks.")
+                  : t("There are no tasks here yet.")
             }
           />
         )}
         <p className="quiet">
-          Qui trovi le attività assegnate a te e quelle che vedi solo tu.
+          {t(
+            "Here you find the tasks assigned to you and the ones only you can see.",
+          )}
         </p>
       </div>
     </>

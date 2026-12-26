@@ -1,3 +1,4 @@
+import { t } from "../../text";
 import { dayNumber, fullDayLabel, timeLabel, weekdayLabel } from "../week";
 import { useWorkspace } from "../workspace";
 import { itemContext, itemsOn, type Item } from "./period";
@@ -31,10 +32,10 @@ export function MonthGrid({
           const entries = itemsOn(items, day);
           const count =
             entries.length === 1
-              ? "1 impegno"
+              ? t("1 entry")
               : entries.length
-                ? entries.length + " impegni"
-                : "libero";
+                ? t("{count} entries", { count: entries.length })
+                : t("free");
           return (
             <li
               key={day}
@@ -88,10 +89,13 @@ export function MonthGrid({
                   <button
                     type="button"
                     className="link"
-                    aria-label={`Altri ${entries.length - shown} impegni, ${fullDayLabel(day)}`}
+                    aria-label={t("{count} more entries, {day}", {
+                      count: entries.length - shown,
+                      day: fullDayLabel(day),
+                    })}
                     onClick={() => showDay(day)}
                   >
-                    Altri {entries.length - shown}
+                    {t("{count} more", { count: entries.length - shown })}
                   </button>
                 )}
               </div>

@@ -1,3 +1,4 @@
+import { msg, numberFormat, t } from "../../text";
 export interface Folder {
   id: string;
   name: string;
@@ -30,22 +31,22 @@ export interface StoredFile {
 /** Who sees a folder and what they do there, in words. */
 export function folderFacts(
   { scope, access_mode, classification }: Folder,
-  project = "Un progetto",
+  project = t("A project"),
 ) {
   const readers =
     scope === "personal"
-      ? "Solo tu"
+      ? t("Only you")
       : scope === "project"
         ? project
-        : "Tutto il workspace";
+        : t("The whole workspace");
   return [
     readers,
     scope !== "personal" &&
       (access_mode === "edit"
-        ? "gli altri caricano file"
-        : "gli altri leggono"),
-    classification === "confidential" && "riservata",
-    classification === "restricted" && "ristretta",
+        ? t("others can upload files")
+        : t("others can read")),
+    classification === "confidential" && t("confidential"),
+    classification === "restricted" && t("restricted"),
   ]
     .filter(Boolean)
     .join(", ");
@@ -67,21 +68,24 @@ export const acceptedFiles = ".txt,.md,.png,.pdf";
 /** Notes and tasks do not accept Markdown files. */
 export const acceptedAttachments = ".txt,.png,.pdf";
 export const uploadMessages = {
-  400: "File rifiutato: il contenuto non corrisponde al tipo, oppure l’antivirus l’ha bloccato.",
-  413: "Lo spazio del workspace è finito.",
-  503: "Il controllo antivirus non risponde. Riprova tra poco.",
+  400: msg(
+    "File refused: the content doesn’t match the type, or the antivirus blocked it.",
+  ),
+  413: msg("The workspace has no space left."),
+  503: msg("The antivirus check isn’t answering. Try again shortly."),
 };
 const sizeLimit = 2 * 1024 * 1024;
 
 /** Says why the service would refuse a file, or returns nothing. */
 export function fileProblem(file: File, attachment = false) {
   if (!/\.(txt|md|png|pdf)$/i.test(file.name))
-    return "Si possono caricare solo file TXT, MD, PNG e PDF.";
+    return t("You can upload only TXT, MD, PNG and PDF files.");
   if (attachment && /\.md$/i.test(file.name))
-    return "Qui si possono caricare solo file TXT, PNG e PDF.";
-  if (!file.size) return "Il file è vuoto.";
-  if (file.size > sizeLimit) return "Il file supera 2 MB.";
-  if (file.name.length > 120) return "Il nome supera 120 caratteri.";
+    return t("Here you can upload only TXT, PNG and PDF files.");
+  if (!file.size) return t("The file is empty.");
+  if (file.size > sizeLimit) return t("The file is larger than 2 MB.");
+  if (file.name.length > 120)
+    return t("The name is longer than 120 characters.");
   return "";
 }
 
@@ -95,10 +99,12 @@ export function readFile(file: File) {
   });
 }
 
-const amount = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 });
 export function sizeLabel(bytes: number) {
-  if (bytes < 1000) return bytes === 1 ? "1 byte" : bytes + " byte";
+  if (bytes < 1000)
+    return bytes === 1 ? t("1 byte") : t("{bytes} bytes", { bytes });
   return bytes < 1e6
-    ? Math.round(bytes / 1000) + " kB"
-    : amount.format(bytes / 1e6) + " MB";
+    ? t("{size} kB", { size: Math.round(bytes / 1000) })
+    : t("{size} MB", {
+        size: numberFormat({ maximumFractionDigits: 1 }).format(bytes / 1e6),
+      });
 }

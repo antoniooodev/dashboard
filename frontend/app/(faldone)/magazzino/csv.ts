@@ -55,14 +55,20 @@ export function decode(content: ArrayBuffer) {
   }
 }
 
-/** "1.234,5", "1,234.5" and "12,5" are numbers. "dodici" is not. */
-export function parseNumber(text: string) {
-  const plain = text.replace(/[\s€]/g, "");
+/**
+ * "1.234,5", "1,234.5" and "12,5" are numbers. "dodici" is not. The decimal
+ * mark of the reader's language settles what "1.234" means.
+ */
+export function parseNumber(text: string, decimalMark: "." | "," = ",") {
+  let plain = text.replace(/[\s€]/g, "");
+  // Below, the comma keeps decimals. English writes the two marks the other way.
+  if (decimalMark === ".")
+    plain = plain.replace(/[.,]/g, (mark) => (mark === "." ? "," : "."));
   if (!plain) return null;
   const decimal = Math.max(plain.lastIndexOf(","), plain.lastIndexOf("."));
   const mark = plain[decimal];
   const others = mark === "," ? "." : ",";
-  // Italian sheets group thousands with points and keep the comma for decimals.
+  // One mark with three digits after it groups thousands, unless it is the decimal mark.
   const grouped =
     !plain.includes(others) &&
     (/^[1-9]\d{0,2}(\.\d{3})+$/.test(plain) ||
@@ -78,34 +84,37 @@ export function parseNumber(text: string) {
     : NaN;
 }
 
-export const columns = {
-  name: "Articolo",
-  code: "Codice",
-  barcode: "Codice a barre",
-  quantity: "Quantità",
-  unit: "Unità",
-  place: "Posto",
-  category: "Categoria",
-  brand: "Marca",
-  minimum: "Scorta minima",
-  supplier: "Fornitore",
-  unit_cost: "Costo",
-  note: "Nota",
-} as const;
-export type Column = keyof typeof columns;
+const columns = [
+  "name",
+  "code",
+  "barcode",
+  "quantity",
+  "unit",
+  "place",
+  "category",
+  "brand",
+  "minimum",
+  "supplier",
+  "unit_cost",
+  "note",
+] as const;
+export type Column = (typeof columns)[number];
+/** Usual heads in every language of the interface, without accents. */
 const guesses: Record<Column, RegExp> = {
-  name: /^(nome|articolo|descrizione|prodotto|name|description|item)/,
-  code: /^(cod(ice)?\.?( (articolo|interno))?|sku|rif(erimento)?\.?)$/,
-  barcode: /(barre|ean|barcode|gtin|upc)/,
-  quantity: /^(q\.?t|quantit|giac|esistenz|stock|pezzi|disponibil)/,
-  unit: /^(unit|um$|u\.m|misura)/,
-  place: /^(posto|posizione|ubicazione|scaffale|location)/,
-  category: /^(categoria|gruppo|reparto|category|tipo)/,
-  brand: /^(marca|marchio|brand|produttore)/,
-  minimum: /(minim|sottoscorta|riordino)/,
-  supplier: /^(fornitore|supplier|vendor)/,
-  unit_cost: /^(costo|prezzo|cost|price)/,
-  note: /^(note|nota|osservazioni|commenti)/,
+  name: /^(nome|articolo|descrizione|prodotto|name|item|article|product|description|nombre|articulo|descripcion|nom|designation|produit|artikel|bezeichnung|beschreibung)/,
+  code: /^((codice?|code|codigo|artikelnummer|art\.?-?nr)\.?( (articolo|interno|interne|interno))?|cod\.?|sku|ref\.?|rif\.?|(rif|ref)erimento|referen(ce|cia)|referenz)$/,
+  barcode: /(barre|barras|ean|barcode|strichcode|gtin|upc)/,
+  quantity:
+    /^(q\.?t|quantit|cantidad|menge|anzahl|giac|esistenz|existencia|stock|bestand|pezzi|pieces|disponib)/,
+  unit: /^(unit|unidad|einheit|um$|u\.m|misura|medida|me$)/,
+  place:
+    /^(posto|posizione|ubicazione|scaffale|location|place|shelf|ubicacion|estante|emplacement|rayon|lagerplatz|lagerort|regal)/,
+  category: /^(categor|kategorie|gruppo|group|reparto|tipo|type)/,
+  brand: /^(marca|marchio|brand|marque|marke|produttore|hersteller)/,
+  minimum: /(minim|mindest|sottoscorta|riordino|reorder)/,
+  supplier: /^(fornitore|supplier|vendor|proveedor|fournisseur|lieferant)/,
+  unit_cost: /^(costo|coste|prezzo|cost|price|precio|cout|prix|kosten|preis)/,
+  note: /^(not|osservazioni|commenti|comment|observac|remarque|bemerkung)/,
 };
 const plain = (text: string) =>
   text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").trim();
@@ -115,11 +124,7 @@ export function guessColumns(heads: string[]) {
   const taken = new Set<number>();
   const found: Partial<Record<Column, number>> = {};
   // The barcode comes before the code, which it would otherwise lose.
-  for (const column of [
-    "barcode",
-    "minimum",
-    ...Object.keys(columns),
-  ] as Column[]) {
+  for (const column of ["barcode", "minimum", ...columns] as const) {
     if (column in found) continue;
     const at = names.findIndex(
       (name, index) => !taken.has(index) && guesses[column].test(name),
@@ -141,6 +146,7 @@ const numeric = new Set<Column>(["quantity", "minimum", "unit_cost"]);
 export function readRows(
   { rows }: Table,
   chosen: Partial<Record<Column, number>>,
+  decimalMark: "." | "," = ",",
 ) {
   const problems: RowProblem[] = [];
   const read = rows.map((cells, row) => {
@@ -152,7 +158,7 @@ export function readRows(
         result[column] = text;
         continue;
       }
-      const value = parseNumber(text);
+      const value = parseNumber(text, decimalMark);
       if (value === null) continue;
       if (Number.isNaN(value)) problems.push({ row, field: column });
       else result[column] = value;

@@ -1,4 +1,5 @@
 import { localEventDay, type Overview, type Profile } from "../model";
+import { t } from "../text";
 import { AreaObject, type Area } from "./art";
 import { Icon } from "./icons";
 import { ScreenLink } from "./screen-link";
@@ -12,7 +13,7 @@ export const CreateButton = ({ phone = false }: { phone?: boolean }) =>
       type="button"
       className="phone-create"
       popoverTarget={menu}
-      aria-label="Crea"
+      aria-label={t("Create")}
     >
       <Icon name="plus" size={24} />
     </button>
@@ -23,7 +24,7 @@ export const CreateButton = ({ phone = false }: { phone?: boolean }) =>
       popoverTarget={menu}
     >
       <Icon name="plus" />
-      Crea
+      {t("Create")}
     </button>
   );
 
@@ -40,44 +41,44 @@ export function CreateMenu({
   const { modules } = overview;
   const today = localEventDay(new Date().toISOString(), profile.timezone);
   const kinds: [string, Area, string, string, boolean | undefined][] = [
-    ["Attività", "tasks", "/attivita", "task-new:", modules.tasks],
+    [t("Tasks"), "tasks", "/attivita", "task-new:", modules.tasks],
     [
-      "Appuntamento",
+      t("Event"),
       "calendar",
       "/agenda",
       `appointment:${today}//`,
       modules.calendar,
     ],
-    ["Nota", "documents", "/documenti", "note-new:", modules.notes],
-    ["Spesa", "expenses", "/spese", "expense-new:/", modules.finance],
+    [t("Note"), "documents", "/documenti", "note-new:", modules.notes],
+    [t("Expense"), "expenses", "/spese", "expense-new:/", modules.finance],
     [
-      "Riunione",
+      t("Meeting"),
       "meetings",
       "/riunioni",
       "new:/",
       modules.meetings && overview.canScheduleMeeting,
     ],
     [
-      "Progetto",
+      t("Project"),
       "projects",
       "/progetti",
       "project-new:",
       modules.projects && overview.canCreateProject,
     ],
     [
-      "Articolo",
+      t("Item"),
       "warehouse",
       "/magazzino",
       "article-new:",
       overview.warehouseLevel === "manage",
     ],
-    ["File", "documents", "/documenti", "upload:", modules.storage],
-    ["Messaggio", "messages", "/messaggi", "start:", modules.chat],
+    [t("Files"), "documents", "/documenti", "upload:", modules.storage],
+    [t("Message"), "messages", "/messaggi", "start:", modules.chat],
   ];
   return (
     <div id={menu} popover="auto" className="drawer right create-menu">
-      <h2>Crea</h2>
-      <nav className="create-kinds" aria-label="Che cosa creare">
+      <h2>{t("Create")}</h2>
+      <nav className="create-kinds" aria-label={t("What to create")}>
         {kinds
           .filter(([, , , , available]) => available)
           .map(([label, area, path, sheet]) => (

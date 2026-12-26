@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { keepChosenLanguage } from "../language";
 import { ApiError, request, type Profile } from "../model";
 import {
   allowSignIn,
@@ -9,7 +10,9 @@ import {
   rememberReturn,
   takeReturn,
 } from "../sign-in";
+import { t } from "../text";
 import { linkedScreen } from "./entry-link";
+import { LanguageChoice } from "./language-choice";
 import { isScreen } from "./screen-link";
 import { Problem } from "./sheet";
 
@@ -42,6 +45,7 @@ async function enter(): Promise<Entry> {
       profile = await request<Profile>("me");
     }
     allowSignIn();
+    await keepChosenLanguage(profile);
     const saved = takeReturn();
     const returning = isScreen(saved) ? saved : "";
     const sync = address.get("calendar_sync");
@@ -113,27 +117,29 @@ export default function EntryPage() {
       <div className="front-door">
         <p className="front-name">Forma</p>
         {entry === undefined ? (
-          <p role="status">Apro il tuo lavoro…</p>
+          <p role="status">{t("Opening your work…")}</p>
         ) : entry === "failed" ? (
           <>
-            <h1>Non riesco ad aprire Forma</h1>
-            <p role="alert">Il servizio non risponde. Riprova tra poco.</p>
+            <h1>{t("Couldn’t open Forma")}</h1>
+            <p role="alert">
+              {t("The service isn’t answering. Try again shortly.")}
+            </p>
             <button
               type="button"
               className="button primary large"
               onClick={() => location.reload()}
             >
-              Riprova
+              {t("Try again")}
             </button>
           </>
         ) : (
           <>
-            <h1>Accedi a Forma</h1>
+            <h1>{t("Sign in to Forma")}</h1>
             {partial && (
               <p role="status">
-                Hai lasciato Forma, ma il servizio di accesso non risponde e
-                potrebbe tenere aperta la tua sessione. Su un computer condiviso
-                chiudi anche il browser.
+                {t(
+                  "You’ve left Forma, but the sign-in service isn’t answering and may keep your session open. On a shared computer, close the browser too.",
+                )}
               </p>
             )}
             <button
@@ -142,16 +148,17 @@ export default function EntryPage() {
               disabled={busy}
               onClick={() => void start()}
             >
-              Accedi
+              {t("Sign in")}
             </button>
             {"mode" in entry && entry.mode.canRecoverAccount && (
               <a className="link" href="/api/v1/auth/recovery">
-                Hai dimenticato la password?
+                {t("Forgot your password?")}
               </a>
             )}
             <Problem>
-              {problem ? "Non riesco ad avviare l’accesso. Riprova." : ""}
+              {problem ? t("Couldn’t start the sign-in. Try again.") : ""}
             </Problem>
+            <LanguageChoice />
           </>
         )}
       </div>

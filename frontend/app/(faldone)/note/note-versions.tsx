@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { localEventDay } from "../../model";
+import { t } from "../../text";
 import { fullDayLabel, sentence, timeLabel } from "../week";
 import { useResource, useWorkspace } from "../workspace";
 import type { Note } from "./model";
@@ -35,12 +36,12 @@ export function NoteVersions({
   );
   if (!data)
     return error === undefined ? (
-      <p role="status">Carico le versioni…</p>
+      <p role="status">{t("Loading versions…")}</p>
     ) : (
       <p className="problem" role="alert">
-        Non riesco a caricare le versioni.{" "}
+        {t("Couldn’t load the versions.")}{" "}
         <button type="button" className="link" onClick={retry}>
-          Riprova
+          {t("Try again")}
         </button>
       </p>
     );
@@ -48,7 +49,7 @@ export function NoteVersions({
   return (
     <>
       {!earlier.length && !from && (
-        <p className="quiet">Non ci sono versioni precedenti.</p>
+        <p className="quiet">{t("There are no earlier versions.")}</p>
       )}
       <ul className="revisions">
         {earlier.map(({ version, title, updated_at }) => (
@@ -74,21 +75,21 @@ export function NoteVersions({
                     <div
                       className="choices track"
                       role="group"
-                      aria-label="Come mostrarla"
+                      aria-label={t("How to show it")}
                     >
                       <button
                         type="button"
                         aria-pressed={!compared}
                         onClick={() => setCompared(null)}
                       >
-                        Testo
+                        {t("Text")}
                       </button>
                       <button
                         type="button"
                         aria-pressed={compared !== null}
                         onClick={() => setCompared(now())}
                       >
-                        Differenze da ora
+                        {t("Differences from now")}
                       </button>
                     </div>
                     {compared ? (
@@ -106,7 +107,7 @@ export function NoteVersions({
                             setChosen(null);
                           }}
                         >
-                          Ripristina questa versione
+                          {t("Restore this version")}
                         </button>
                       </div>
                     )}
@@ -114,8 +115,8 @@ export function NoteVersions({
                 ) : (
                   <p role="status">
                     {revision.error === undefined
-                      ? "Carico…"
-                      : "Questa versione non è disponibile."}
+                      ? t("Loading…")
+                      : t("This version isn’t available.")}
                   </p>
                 )}
               </div>
@@ -131,7 +132,7 @@ export function NoteVersions({
               className="button"
               onClick={() => setBefore(before.slice(0, -1))}
             >
-              Più recenti
+              {t("Newer")}
             </button>
           )}
           {data.next && (
@@ -140,7 +141,7 @@ export function NoteVersions({
               className="button"
               onClick={() => setBefore([...before, data.next!])}
             >
-              Più vecchie
+              {t("Older")}
             </button>
           )}
         </div>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { msg, t } from "../../text";
 import { Confirm } from "../amministrazione/parts";
 import { useResource, useScreen } from "../workspace";
 import { News, useChange, useField } from "./parts";
@@ -18,7 +19,7 @@ export function DomainSheet({ workspace }: { workspace: string }) {
   const resource = useResource<Domain>(path, revision);
   return (
     <SubjectSheet
-      title="Dominio"
+      title={t("Domain")}
       object="globe"
       workspace={workspace}
       resource={resource}
@@ -30,11 +31,15 @@ export function DomainSheet({ workspace }: { workspace: string }) {
 
 function DomainForm({ path, domain }: { path: string; domain: Domain }) {
   const change = useChange({
-    400: "Scrivi un indirizzo completo, per esempio lavoro.esempio.it.",
-    409: "Questo dominio è già in uso, oppure la configurazione è cambiata nel frattempo.",
+    400: msg("Type a full address, for example work.example.com."),
+    409: msg(
+      "This domain is already in use, or the configuration has changed meanwhile.",
+    ),
   });
   const verification = useChange({
-    409: "Non trovo ancora il record. Dopo averlo aggiunto può servire qualche ora.",
+    409: msg(
+      "The record can’t be found yet. After you add it, it may take a few hours.",
+    ),
   });
   const field = useField(domain.hostname ?? "");
   const [removing, setRemoving] = useState(false);
@@ -60,12 +65,12 @@ function DomainForm({ path, domain }: { path: string; domain: Domain }) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void save(typed, "Dominio salvato. Ora dimostra che è tuo.");
+          void save(typed, t("Domain saved. Now prove that it’s yours."));
         }}
       >
         <div className="with-button">
           <label className="field">
-            Dominio
+            {t("Domain")}
             <input
               className="input"
               required
@@ -73,7 +78,7 @@ function DomainForm({ path, domain }: { path: string; domain: Domain }) {
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
-              placeholder="lavoro.esempio.it"
+              placeholder={t("work.example.com")}
               value={field.value}
               onChange={({ target }) => field.change(target.value)}
             />
@@ -82,28 +87,32 @@ function DomainForm({ path, domain }: { path: string; domain: Domain }) {
             className="button"
             disabled={change.busy || !typed || typed === domain.hostname}
           >
-            Salva il dominio
+            {t("Save the domain")}
           </button>
         </div>
         {field.news && (
-          <News value={domain.hostname ?? "Nessuno"} adopt={field.reset} />
+          <News value={domain.hostname ?? t("None")} adopt={field.reset} />
         )}
         {change.feedback}
       </form>
       {domain.hostname && (
         <section>
-          <h3>{domain.verified_at ? "Verificato" : "Da verificare"}</h3>
+          <h3>{domain.verified_at ? t("Verified") : t("To verify")}</h3>
           {domain.verified_at ? (
-            <p>Hai dimostrato che {domain.hostname} è tuo.</p>
+            <p>
+              {t("You’ve proved that {hostname} is yours.", {
+                hostname: domain.hostname,
+              })}
+            </p>
           ) : (
             <>
-              <p>Aggiungi questo record TXT dove gestisci il dominio.</p>
+              <p>{t("Add this TXT record where you manage the domain.")}</p>
               <dl className="facts dns-record">
-                <dt>Nome</dt>
+                <dt>{t("Name")}</dt>
                 <dd>
                   <code>_forma.{domain.hostname}</code>
                 </dd>
-                <dt>Valore</dt>
+                <dt>{t("Value")}</dt>
                 <dd>
                   <code>forma-domain={domain.challenge}</code>
                 </dd>
@@ -113,11 +122,13 @@ function DomainForm({ path, domain }: { path: string; domain: Domain }) {
           {verification.feedback}
           {removing ? (
             <Confirm
-              label={`Togli ${domain.hostname}?`}
-              effect="Non si potrà più entrare da questo indirizzo. Per rimetterlo servirà una nuova verifica."
-              action="Togli il dominio"
+              label={t("Remove {hostname}?", { hostname: domain.hostname })}
+              effect={t(
+                "No one can enter from this address any more. To put it back, you’ll need to verify it again.",
+              )}
+              action={t("Remove the domain")}
               busy={change.busy}
-              confirm={() => void save(null, "Dominio tolto.")}
+              confirm={() => void save(null, t("Domain removed."))}
               cancel={() => setRemoving(false)}
             />
           ) : (
@@ -134,11 +145,11 @@ function DomainForm({ path, domain }: { path: string; domain: Domain }) {
                           method: "POST",
                           body: JSON.stringify({ revision: domain.revision }),
                         }),
-                      "Dominio verificato.",
+                      t("Domain verified."),
                     )
                   }
                 >
-                  Verifica il record
+                  {t("Verify the record")}
                 </button>
               )}
               <button
@@ -146,7 +157,7 @@ function DomainForm({ path, domain }: { path: string; domain: Domain }) {
                 className="button"
                 onClick={() => setRemoving(true)}
               >
-                Togli il dominio
+                {t("Remove the domain")}
               </button>
             </div>
           )}

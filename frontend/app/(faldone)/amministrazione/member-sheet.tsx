@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request, type MembershipStatus } from "../../model";
+import { msg, t } from "../../text";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import {
   useAction,
@@ -14,21 +15,23 @@ import type { TeamDirectory } from "./teams";
 
 const changes = {
   active: {
-    label: "Riattiva l’accesso",
-    effect: "Potrà entrare di nuovo in questo workspace.",
-    done: "Accesso riattivato.",
+    label: msg("Restore access"),
+    effect: msg("They will be able to enter this workspace again."),
+    done: msg("Access restored."),
   },
   suspended: {
-    label: "Sospendi l’accesso",
-    effect:
-      "Non potrà più entrare in questo workspace finché non riattivi l’accesso. Ciò che ha creato resta dov’è.",
-    done: "Accesso sospeso.",
+    label: msg("Suspend access"),
+    effect: msg(
+      "They won’t be able to enter this workspace until you restore access. What they created stays where it is.",
+    ),
+    done: msg("Access suspended."),
   },
   revoked: {
-    label: "Revoca l’accesso",
-    effect:
-      "Non farà più parte del workspace, dei suoi progetti e dei suoi team. Una revoca non si può annullare.",
-    done: "Accesso revocato.",
+    label: msg("Revoke access"),
+    effect: msg(
+      "They will no longer be part of the workspace, its projects and its teams. Revoking can’t be undone.",
+    ),
+    done: msg("Access revoked."),
   },
 };
 
@@ -43,7 +46,11 @@ export function MemberSheet({ id }: { id: string }) {
     revision,
   ).data?.teams.filter(({ members }) => members.includes(id));
   return (
-    <Sheet title={member?.name ?? "Persona"} kind="Persona" object="profile">
+    <Sheet
+      title={member?.name ?? t("Person")}
+      kind={t("Person")}
+      object="profile"
+    >
       {member ? (
         <Access member={member} teams={teams} />
       ) : (
@@ -81,28 +88,30 @@ function Access({
           body: JSON.stringify({ status: next, revision }),
         }),
       {
-        422: "Ha ancora responsabilità da passare a qualcuno. Per revocare l’accesso serve la delega al passaggio di consegne.",
+        422: msg(
+          "They still have responsibilities to hand over. To revoke access, you need the delegation for handovers.",
+        ),
       },
     );
     if (!saved) return;
     setAsking(null);
-    setDone(changes[next].done);
+    setDone(t(changes[next].done));
   }
   return (
     <>
       <section>
         <dl className="facts">
-          <dt>Accesso</dt>
+          <dt>{t("Access")}</dt>
           <dd>
             <span className="access" data-state={status}>
-              {stateLabels[status]}
+              {t(stateLabels[status])}
             </span>
           </dd>
-          <dt>Ruolo</dt>
-          <dd>{roleLabels[role]}</dd>
+          <dt>{t("Role")}</dt>
+          <dd>{t(roleLabels[role])}</dd>
           {teams && (
             <>
-              <dt>Team</dt>
+              <dt>{t("Team")}</dt>
               <dd>
                 {teams.length
                   ? teams.map((team, index) => (
@@ -118,19 +127,22 @@ function Access({
                         </button>
                       </span>
                     ))
-                  : "Nessuno"}
+                  : t("None::team")}
               </dd>
             </>
           )}
         </dl>
         <div role="status">{done && <p>{done}</p>}</div>
         <Problem>{problem}</Problem>
-        {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
+        {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
         {asking && offered.includes(asking) ? (
           <Confirm
-            label={`${changes[asking].label} di ${name}`}
-            effect={changes[asking].effect}
-            action={changes[asking].label}
+            label={t("{action} for {name}", {
+              action: t(changes[asking].label),
+              name,
+            })}
+            effect={t(changes[asking].effect)}
+            action={t(changes[asking].label)}
             busy={busy}
             confirm={() => void save(asking)}
             cancel={() => setAsking(null)}
@@ -148,7 +160,7 @@ function Access({
                     setAsking(next);
                   }}
                 >
-                  {changes[next].label}
+                  {t(changes[next].label)}
                 </button>
               ))}
               {member.canOffboard && (
@@ -158,7 +170,7 @@ function Access({
                   data-opens={"handover:" + id}
                   onClick={() => open("handover:" + id)}
                 >
-                  Passa le consegne e revoca
+                  {t("Hand over and revoke")}
                 </button>
               )}
             </div>
@@ -169,7 +181,7 @@ function Access({
           !member.canResetCredentials &&
           status !== "revoked" && (
             <p className="quiet">
-              Non hai una delega per cambiare l’accesso di questa persona.
+              {t("You don’t have a delegation to change this person’s access.")}
             </p>
           )}
       </section>
@@ -185,11 +197,12 @@ function Access({
 }
 
 const outcomes = {
-  accepted: "Il link è partito verso l’indirizzo verificato della persona.",
-  rejected: "Il servizio di accesso ha rifiutato la richiesta.",
-  sending: "L’invio è in corso.",
-  delivery_unknown:
-    "Il link potrebbe essere già partito, ma l’esito non è confermato.",
+  accepted: msg("The link is on its way to the person’s verified address."),
+  rejected: msg("The sign-in service refused the request."),
+  sending: msg("Sending."),
+  delivery_unknown: msg(
+    "The link may already be on its way, but the outcome isn’t confirmed.",
+  ),
 };
 
 /** The identity provider sends the link. Nobody here sees a password. */
@@ -216,7 +229,9 @@ export function PasswordReset({
           headers: receipt(id),
         }),
       {
-        409: "C’è già una richiesta recente per questa persona. Aspetta prima di farne un’altra.",
+        409: msg(
+          "There is already a recent request for this person. Wait before making another one.",
+        ),
       },
     );
     if (!sent) return;
@@ -225,15 +240,17 @@ export function PasswordReset({
   }
   return (
     <section>
-      <h3>Password</h3>
-      <div role="status">{outcome && <p>{outcomes[outcome]}</p>}</div>
+      <h3>{t("Password")}</h3>
+      <div role="status">{outcome && <p>{t(outcomes[outcome])}</p>}</div>
       <Problem>{problem}</Problem>
-      {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
+      {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
       {asking ? (
         <Confirm
-          label={"Nuova password per " + name}
-          effect="Riceverà via email un link per scegliere una nuova password. Tu non vedrai né il link né la password."
-          action="Invia il link"
+          label={t("New password for {name}", { name })}
+          effect={t(
+            "They will get a link by email to choose a new password. You won’t see the link or the password.",
+          )}
+          action={t("Send the link")}
           busy={busy}
           confirm={() => void send()}
           cancel={() => setAsking(false)}
@@ -245,7 +262,7 @@ export function PasswordReset({
             className="button"
             onClick={() => setAsking(true)}
           >
-            Invia un link per la password
+            {t("Send a password link")}
           </button>
         </div>
       ) : (
@@ -257,7 +274,7 @@ export function PasswordReset({
               disabled={busy}
               onClick={() => void send()}
             >
-              Controlla l’esito
+              {t("Check the outcome")}
             </button>
           </div>
         )

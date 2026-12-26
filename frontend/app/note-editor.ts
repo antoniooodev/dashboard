@@ -19,6 +19,7 @@ import {
 } from "prosemirror-tables";
 import { noteSchema as schema } from "./note-schema";
 import { changedNoteBlocks } from "./note-block-merge";
+import { type Message, msg, t } from "./text";
 
 /** A block name typed after "/" at the start of an empty block. */
 export interface SlashQuery {
@@ -31,7 +32,7 @@ export interface SlashQuery {
 const attributes = (readOnly: boolean) => ({
   role: "textbox",
   "aria-multiline": "true",
-  "aria-label": "Contenuto a blocchi",
+  "aria-label": t("Content in blocks"),
   "aria-readonly": String(readOnly),
 });
 
@@ -155,10 +156,12 @@ export const addNoteLink =
     return true;
   };
 
-export const noteFormats: [string, Command][] = [
-  ["Testo", setBlockType(schema.nodes.paragraph)],
+/** Blocks are named after their node in the schema. */
+export const noteFormats: [id: string, name: Message, action: Command][] = [
+  ["text", msg("Text"), setBlockType(schema.nodes.paragraph)],
   [
-    "Aggiungi paragrafo",
+    "add-paragraph",
+    msg("Add paragraph"),
     (state, dispatch) => {
       const tr = state.tr.insert(
         state.doc.content.size,
@@ -168,12 +171,17 @@ export const noteFormats: [string, Command][] = [
       return true;
     },
   ],
-  ["Titolo", setBlockType(schema.nodes.heading, { level: 2 })],
-  ["Elenco puntato", wrapInList(schema.nodes.bullet_list)],
-  ["Elenco numerato", wrapInList(schema.nodes.ordered_list)],
-  ["Checklist", setBlockType(schema.nodes.checklist, { checked: false })],
+  ["heading", msg("Title"), setBlockType(schema.nodes.heading, { level: 2 })],
+  ["bullet_list", msg("Bulleted list"), wrapInList(schema.nodes.bullet_list)],
+  ["ordered_list", msg("Numbered list"), wrapInList(schema.nodes.ordered_list)],
   [
-    "Spunta voce",
+    "checklist",
+    msg("Checklist"),
+    setBlockType(schema.nodes.checklist, { checked: false }),
+  ],
+  [
+    "check",
+    msg("Check item"),
     (state, dispatch) => {
       const { $from } = state.selection;
       if ($from.parent.type !== schema.nodes.checklist) return false;
@@ -185,10 +193,11 @@ export const noteFormats: [string, Command][] = [
       return true;
     },
   ],
-  ["Citazione", wrapIn(schema.nodes.blockquote)],
-  ["Codice", setBlockType(schema.nodes.code_block)],
+  ["blockquote", msg("Quote"), wrapIn(schema.nodes.blockquote)],
+  ["code_block", msg("Code"), setBlockType(schema.nodes.code_block)],
   [
-    "Tabella",
+    "table",
+    msg("Table"),
     (state, dispatch) => {
       const row = (cellType: "table_header" | "table_cell") =>
         schema.nodes.table_row.create(
@@ -203,20 +212,11 @@ export const noteFormats: [string, Command][] = [
       return true;
     },
   ],
-  ["Aggiungi riga", addRowAfter],
-  ["Aggiungi colonna", addColumnAfter],
+  ["add-row", msg("Add row"), addRowAfter],
+  ["add-column", msg("Add column"), addColumnAfter],
 ];
 
 /** Formats that turn the current block into another kind. */
-export const noteBlockFormats = noteFormats.filter(([name]) =>
-  [
-    "Testo",
-    "Titolo",
-    "Elenco puntato",
-    "Elenco numerato",
-    "Checklist",
-    "Citazione",
-    "Codice",
-    "Tabella",
-  ].includes(name),
+export const noteBlockFormats = noteFormats.filter(
+  ([id]) => id === "text" || id === "table" || id in schema.nodes,
 );

@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { type Message, t } from "../text";
 import type { Emblem } from "./art";
 import { ScreenHead } from "./screen-head";
 
@@ -7,6 +8,18 @@ type Groups<Id extends string> = readonly (readonly [
   string,
   readonly (readonly [Id, string, ...unknown[]])[],
 ])[];
+/** Sections kept in a constant, in the language of the reader. */
+export const readGroups = <Id extends string>(
+  groups: readonly (readonly [
+    Message,
+    readonly (readonly [Id, Message, ...unknown[]])[],
+  ])[],
+): Groups<Id> =>
+  groups.map(
+    ([title, list]) =>
+      [t(title), list.map(([id, name]) => [id, t(name)] as const)] as const,
+  );
+
 interface Choice<Id extends string> {
   groups: Groups<Id>;
   current: Id | undefined;
@@ -15,7 +28,7 @@ interface Choice<Id extends string> {
 
 /** The sections of an area. They stay on the ground, beside its panel. */
 export function Places<Id extends string>({
-  label = "Sezioni",
+  label = t("Sections"),
   groups,
   current,
   choose,
@@ -23,7 +36,7 @@ export function Places<Id extends string>({
   return (
     <nav className="places" aria-label={label}>
       {groups.map(([title, list]) => (
-        <section key={title}>
+        <section key={list[0]?.[0]}>
           <h2>{title}</h2>
           <ul>
             {list.map(([id, name]) => (
@@ -46,7 +59,7 @@ export function Places<Id extends string>({
 
 /** The same sections in one field, where the list has no room. */
 export function PlaceChoice<Id extends string>({
-  label = "Sezione",
+  label = t("Section"),
   groups,
   current,
   choose,
@@ -61,11 +74,11 @@ export function PlaceChoice<Id extends string>({
       >
         {current === undefined && (
           <option value="" disabled>
-            Scegli
+            {t("Choose")}
           </option>
         )}
         {groups.map(([title, list]) => (
-          <optgroup key={title} label={title}>
+          <optgroup key={list[0]?.[0]} label={title}>
             {list.map(([id, name]) => (
               <option key={id} value={id}>
                 {name}

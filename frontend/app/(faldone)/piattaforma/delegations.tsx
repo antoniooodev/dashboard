@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { lowered, type Message, msg, t } from "../../text";
 import { Confirm, SectionStatus } from "../amministrazione/parts";
 import { AreaSection } from "../places";
 import { usePages } from "../pages";
@@ -20,43 +21,43 @@ import {
 
 export const delegationKinds = {
   workspace_operator: {
-    name: "Gestire un workspace",
+    name: msg("Manage a workspace"),
     scope: "workspace",
-    effect: "Può rinominarlo, attivarlo, sospenderlo o archiviarlo.",
+    effect: msg("They can rename, activate, suspend or archive it."),
   },
   workspace_audit_reader: {
-    name: "Leggere il registro di un workspace",
+    name: msg("Read the log of a workspace"),
     scope: "workspace",
-    effect: "Legge chi ha cambiato stato, nome e holding.",
+    effect: msg("They read who changed state, name and holding."),
   },
   workspace_recovery_reader: {
-    name: "Controllare i backup di un workspace",
+    name: msg("Check the backups of a workspace"),
     scope: "workspace",
-    effect: "Legge l’esito dei backup e delle verifiche di ripristino.",
+    effect: msg("They read the outcome of backups and restore checks."),
   },
   holding_operator: {
-    name: "Gestire una holding",
+    name: msg("Manage a holding"),
     scope: "holding",
-    effect: "Può rinominarla, attivarla, sospenderla o archiviarla.",
+    effect: msg("They can rename, activate, suspend or archive it.::holding"),
   },
   holding_audit_reader: {
-    name: "Leggere il registro di una holding",
+    name: msg("Read the log of a holding"),
     scope: "holding",
-    effect: "Legge chi ha cambiato stato e nome.",
+    effect: msg("They read who changed state and name."),
   },
   workspace_provisioner: {
-    name: "Creare workspace",
+    name: msg("Create workspaces"),
     scope: null,
-    effect: "Può creare nuovi workspace e gestirli.",
+    effect: msg("They can create new workspaces and manage them."),
   },
   holding_provisioner: {
-    name: "Creare holding",
+    name: msg("Create holdings"),
     scope: null,
-    effect: "Può creare nuove holding e gestirle.",
+    effect: msg("They can create new holdings and manage them."),
   },
 } satisfies Record<
   string,
-  { name: string; scope: Kind | null; effect: string }
+  { name: Message; scope: Kind | null; effect: Message }
 >;
 export type DelegationKind = keyof typeof delegationKinds;
 
@@ -71,10 +72,14 @@ interface DelegationPage {
   next: string | null;
 }
 const messages = {
-  403: "Non puoi assegnare una delega a te.",
-  404: "La persona o l’ambito scelto non è più disponibile.",
-  409: "La delega è cambiata nel frattempo. Ho ricaricato l’elenco: controlla e riprova.",
-  422: "Questa persona non può ricevere la delega. Controlla che il suo account sia attivo.",
+  403: msg("You can’t give a delegation to yourself."),
+  404: msg("The person or scope you chose is no longer available."),
+  409: msg(
+    "The delegation has changed meanwhile. The list was loaded again: check it and try again.",
+  ),
+  422: msg(
+    "This person can’t receive the delegation. Check that their account is active.",
+  ),
 };
 
 export function Delegations() {
@@ -88,12 +93,14 @@ export function Delegations() {
   return (
     <AreaSection
       object="flag"
-      title="Deleghe"
-      summary="Governano la piattaforma per un tempo limitato. Non danno accesso ai contenuti."
+      title={t("Delegations")}
+      summary={t(
+        "They govern the platform for a limited time. They don’t give access to content.",
+      )}
     >
       <div className="place-form">
         <label className="field">
-          Che cosa permette
+          {t("What it allows")}
           <select
             className="input"
             value={kind}
@@ -101,12 +108,12 @@ export function Delegations() {
           >
             {Object.entries(delegationKinds).map(([value, { name }]) => (
               <option key={value} value={value}>
-                {name}
+                {t(name)}
               </option>
             ))}
           </select>
         </label>
-        <p className="quiet">{effect}</p>
+        <p className="quiet">{t(effect)}</p>
         {domain && (
           <ScopeField
             key={domain}
@@ -144,7 +151,7 @@ function Delegated({
     path + (scope ? "?scope_id=" + scope.id : ""),
     (page) => page.items,
     "after",
-    "Mostra altre deleghe",
+    t("Show more delegations"),
   );
   function put(account: string, expires_at: string | null, message: string) {
     const current = items.find(({ account_id }) => account_id === account);
@@ -170,12 +177,13 @@ function Delegated({
     <>
       <section>
         <div className="list-head">
-          <h2>Chi ha questa delega</h2>
+          <h2>{t("Who has this delegation")}</h2>
         </div>
         {items.length ? (
           <ul className="settings-list">
             {items.map(({ account_id, account_name, expires_at }) => {
-              const name = account_name ?? "Account " + account_id;
+              const name =
+                account_name ?? t("Account {id}", { id: account_id });
               const expired =
                 expires_at !== null && Date.parse(expires_at) <= Date.now();
               return (
@@ -185,21 +193,24 @@ function Delegated({
                     <strong>{name}</strong>
                     <span>
                       {expires_at === null
-                        ? "Revocata"
-                        : `${expired ? "Scaduta il" : "Fino al"} ${moment(expires_at)}`}
+                        ? t("Revoked::delegation")
+                        : `${expired ? t("Expired on") : t("Until::day")} ${moment(expires_at)}`}
                     </span>
                   </div>
                   {asking === account_id ? (
                     <Confirm
-                      label={`Revoca la delega di ${name}`}
-                      effect={`Non potrà più: ${delegationKinds[kind].name.toLowerCase()}. Ciò che ha già fatto resta.`}
-                      action="Revoca la delega"
+                      label={t("Revoke the delegation of {name}", { name })}
+                      effect={t(
+                        "They can no longer: {delegation}. What they have already done stays.",
+                        { delegation: lowered(t(delegationKinds[kind].name)) },
+                      )}
+                      action={t("Revoke the delegation")}
                       busy={change.busy}
                       confirm={() =>
                         void put(
                           account_id,
                           null,
-                          `Delega revocata: ${name}.`,
+                          t("Delegation revoked: {name}.", { name }),
                         ).then((saved) => saved && setAsking(""))
                       }
                       cancel={() => setAsking("")}
@@ -215,7 +226,8 @@ function Delegated({
                           setAsking(account_id);
                         }}
                       >
-                        Revoca<span className="visually-hidden"> {name}</span>
+                        {t("Revoke")}
+                        <span className="visually-hidden"> {name}</span>
                       </button>
                     )
                   )}
@@ -224,14 +236,14 @@ function Delegated({
             })}
           </ul>
         ) : (
-          <p>Nessuno, per ora.</p>
+          <p>{t("No one, for now.")}</p>
         )}
         {pager}
       </section>
       {change.feedback}
       <section>
         <div className="list-head">
-          <h2>Assegna o rinnova</h2>
+          <h2>{t("Assign or renew")}</h2>
         </div>
         <form
           onSubmit={(event) => {
@@ -240,18 +252,18 @@ function Delegated({
             void put(
               person.id,
               expiryIn(days),
-              `Delega assegnata: ${person.name}.`,
+              t("Delegation assigned: {name}.", { name: person.name }),
             ).then((saved) => saved && setPerson(null));
           }}
         >
-          <PersonField label="Persona" value={person} change={setPerson} />
+          <PersonField label={t("Person")} value={person} change={setPerson} />
           <DurationField days={days} change={setDays} />
           <div className="actions">
             <button
               className="button primary"
               disabled={change.busy || !person}
             >
-              Assegna la delega
+              {t("Assign the delegation")}
             </button>
           </div>
         </form>
@@ -269,8 +281,10 @@ export function HandoverDelegation() {
   return (
     <AreaSection
       object="trolley"
-      title="Passaggio di consegne"
-      summary="Affida a qualcuno l’uscita di una sola persona, con i suoi progetti, attività condivise, appuntamenti e cartelle."
+      title={t("Handover")}
+      summary={t(
+        "Entrust someone with the departure of a single person, with their projects, shared tasks, events and folders.",
+      )}
     >
       <div className="place-form">
         <ScopeField
@@ -286,21 +300,21 @@ export function HandoverDelegation() {
           <>
             <PersonField
               key={"operator" + scope.id}
-              label="Chi se ne occupa"
+              label={t("Who takes care of it")}
               workspace={scope.id}
               value={operator}
               change={setOperator}
             />
             <PersonField
               key={"member" + scope.id}
-              label="Chi lascia il workspace"
+              label={t("Who leaves the workspace")}
               workspace={scope.id}
               value={member}
               change={setMember}
             />
           </>
         )}
-        {same && <p>Scegli due persone diverse.</p>}
+        {same && <p>{t("Choose two different people.")}</p>}
       </div>
       {scope && operator && member && !same && (
         <Handover
@@ -328,7 +342,9 @@ function Handover({
   const receipt = useReceipt();
   const change = useChange({
     ...messages,
-    422: "Chi se ne occupa deve già poter amministrare le persone del workspace, almeno fino alla scadenza scelta.",
+    422: msg(
+      "The person who takes care of it must already be able to administer the people of the workspace, at least until the chosen expiry.",
+    ),
   });
   const { data, error, retry } = useResource<{
     expires_at: string | null;
@@ -360,24 +376,34 @@ function Handover({
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        void put(expiryIn(days), "Delega assegnata.");
+        void put(expiryIn(days), t("Delegation assigned."));
       }}
     >
       <p>
         {active
-          ? `${operator} può passare le consegne di ${member} fino al ${moment(data.expires_at!)}.`
-          : `${operator} non ha una delega per ${member}.`}
+          ? t("{operator} can hand over the work of {member} until {moment}.", {
+              operator,
+              member,
+              moment: moment(data.expires_at!),
+            })
+          : t("{operator} has no delegation for {member}.", {
+              operator,
+              member,
+            })}
       </p>
       <DurationField days={days} change={setDays} />
       {change.feedback}
       {asking && active ? (
         <Confirm
-          label="Revoca la delega"
-          effect={`${operator} non potrà più passare le consegne di ${member}.`}
-          action="Revoca la delega"
+          label={t("Revoke the delegation")}
+          effect={t(
+            "{operator} will no longer be able to hand over the work of {member}.",
+            { operator, member },
+          )}
+          action={t("Revoke the delegation")}
           busy={change.busy}
           confirm={() =>
-            void put(null, "Delega revocata.").then(
+            void put(null, t("Delegation revoked.")).then(
               (saved) => saved && setAsking(false),
             )
           }
@@ -386,7 +412,7 @@ function Handover({
       ) : (
         <div className="actions">
           <button className="button primary" disabled={change.busy}>
-            {active ? "Rinnova la delega" : "Assegna la delega"}
+            {active ? t("Renew the delegation") : t("Assign the delegation")}
           </button>
           {active && (
             <button
@@ -394,7 +420,7 @@ function Handover({
               className="button"
               onClick={() => setAsking(true)}
             >
-              Revoca
+              {t("Revoke")}
             </button>
           )}
         </div>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { usePages } from "../pages";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import { useTypedQuery } from "../typed-query";
@@ -17,20 +18,28 @@ interface Preview {
 }
 type Successor = Pick<Member, "id" | "name">;
 
-const blockers: Record<string, string> = {
-  successor_unavailable: "Chi riceve deve avere un accesso attivo.",
-  project_membership:
-    "Chi riceve deve far parte di tutti i progetti coinvolti.",
-  calendar_participation:
-    "Chi riceve deve partecipare agli appuntamenti da passare.",
-  calendar_project_manager:
-    "Chi riceve deve poter gestire gli appuntamenti dei progetti coinvolti.",
-  calendar_publisher:
-    "Chi riceve deve poter pubblicare gli eventi per tutto il workspace.",
-  modules_unavailable:
-    "Uno dei moduli coinvolti è disattivato. Riattivalo prima di continuare.",
-  finance_approvals:
-    "Ci sono spese che questa persona deve ancora approvare. Vanno decise prima.",
+const blockers: Record<string, Message> = {
+  successor_unavailable: msg(
+    "The person who takes over must have active access.",
+  ),
+  project_membership: msg(
+    "The person who takes over must be in all the projects involved.",
+  ),
+  calendar_participation: msg(
+    "The person who takes over must attend the events to hand over.",
+  ),
+  calendar_project_manager: msg(
+    "The person who takes over must be able to manage the events of the projects involved.",
+  ),
+  calendar_publisher: msg(
+    "The person who takes over must be able to publish events for the whole workspace.",
+  ),
+  modules_unavailable: msg(
+    "One of the modules involved is off. Turn it on before you continue.",
+  ),
+  finance_approvals: msg(
+    "This person still has expenses to approve. They need a decision first.",
+  ),
 };
 
 /** Hands company work over to somebody else and revokes the access. */
@@ -55,7 +64,7 @@ export function HandoverSheet({ id }: { id: string }) {
   const [counts, setCounts] = useState<HandoverCounts | null>(null);
   if (plan.data && plan.data.counts !== counts) setCounts(plan.data.counts);
   const list = counts ? handoverList(counts) : [];
-  const name = member?.name ?? "questa persona";
+  const name = member?.name ?? t("this person");
   const ready =
     plan.data &&
     plan.data.blockers.length === 0 &&
@@ -76,7 +85,9 @@ export function HandoverSheet({ id }: { id: string }) {
           body,
         }),
       {
-        409: "Nel frattempo qualcosa è cambiato. Controlla di nuovo che cosa passa, poi conferma.",
+        409: msg(
+          "Something has changed meanwhile. Check again what is handed over, then confirm.",
+        ),
       },
     );
     if (saved) setResult(handoverList(saved.value.counts));
@@ -84,29 +95,32 @@ export function HandoverSheet({ id }: { id: string }) {
 
   return (
     <Sheet
-      title="Passaggio di consegne"
-      kind={member?.name ?? "Persona"}
+      title={t("Handover")}
+      kind={member?.name ?? t("Person")}
       object="key"
     >
       {result ? (
         <div role="status">
-          <p>L’accesso di {name} è revocato.</p>
+          <p>{t("{name}’s access is revoked.", { name })}</p>
           {result.length > 0 && successor && (
             <p>
-              {successor.name} ha ricevuto {result.join(", ")}.
+              {t("{name} has received {names}.", {
+                name: successor.name,
+                names: result.join(", "),
+              })}
             </p>
           )}
         </div>
       ) : plan.error === 428 ? (
-        <FreshSignIn reason={freshReason} confirmed={refresh} />
+        <FreshSignIn reason={t(freshReason)} confirmed={refresh} />
       ) : plan.error === 409 ? (
-        <p>L’accesso di questa persona è già stato revocato.</p>
+        <p>{t("This person’s access was already revoked.")}</p>
       ) : !counts || (plan.error !== undefined && !plan.data) ? (
         <SheetStatus error={plan.error} retry={plan.retry} />
       ) : (
         <>
           <section>
-            <h3>Che cosa passa</h3>
+            <h3>{t("What is handed over")}</h3>
             {list.length ? (
               <ul className="handed">
                 {list.map((item) => (
@@ -114,20 +128,25 @@ export function HandoverSheet({ id }: { id: string }) {
                 ))}
               </ul>
             ) : (
-              <p>Non ha lavoro del workspace da passare.</p>
+              <p>{t("There is no workspace work to hand over.")}</p>
             )}
             <p className="quiet">
-              Le note e le attività private non si trasferiscono e non diventano
-              visibili a nessuno.
+              {t(
+                "Private notes and tasks aren’t transferred and don’t become visible to anyone.",
+              )}
             </p>
             {plan.data && plan.data.blockers.length > 0 && (
               <div className="problem">
-                <p>Prima di continuare:</p>
+                <p>{t("Before you continue:")}</p>
                 <ul>
                   {plan.data.blockers.map((blocker) => (
                     <li key={blocker}>
-                      {blockers[blocker] ??
-                        "Serve un altro intervento prima del passaggio."}
+                      {t(
+                        blockers[blocker] ??
+                          msg(
+                            "Something else needs to be done before the handover.",
+                          ),
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -146,20 +165,25 @@ export function HandoverSheet({ id }: { id: string }) {
               />
             )}
             <Problem>{problem}</Problem>
-            {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
+            {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
             {!plan.data
               ? successor && (
-                  <p role="status">Controllo se può ricevere tutto…</p>
+                  <p role="status">
+                    {t("Checking that they can receive everything…")}
+                  </p>
                 )
               : ready && (
                   <>
                     <p>
-                      {successor
-                        ? `Tutto passa a ${successor.name} (codice ${successor.id.slice(-8)}). `
-                        : ""}
-                      {name} non farà più parte del workspace, dei suoi progetti
-                      e dei suoi team. Gli inviti che ha mandato smettono di
-                      valere. Non si può annullare.
+                      {successor &&
+                        t("Everything goes to {name} (code {code}).", {
+                          name: successor.name,
+                          code: successor.id.slice(-8),
+                        }) + " "}
+                      {t(
+                        "{name} will no longer be part of the workspace, its projects and its teams. The invitations they sent stop working. This can’t be undone.",
+                        { name },
+                      )}
                     </p>
                     <div className="actions">
                       <button
@@ -169,8 +193,8 @@ export function HandoverSheet({ id }: { id: string }) {
                         onClick={() => void complete()}
                       >
                         {list.length
-                          ? "Passa tutto e revoca l’accesso"
-                          : "Revoca l’accesso"}
+                          ? t("Hand everything over and revoke access")
+                          : t("Revoke access")}
                       </button>
                     </div>
                   </>
@@ -199,16 +223,16 @@ function Successors({
       new URLSearchParams({ q: query, status: "active", role: "all" }),
     ({ members }) => members.filter(({ id }) => id !== departing),
     "after",
-    "Mostra altre persone",
+    t("Show more people"),
   );
   return (
     <>
       <label className="field">
-        Chi riceve
+        {t("Who takes over")}
         <input
           type="search"
           className="input"
-          placeholder="Cerca per nome"
+          placeholder={t("Search by name")}
           maxLength={160}
           value={text}
           onChange={({ target }) => setText(target.value)}
@@ -217,7 +241,11 @@ function Successors({
       {!data ? (
         <SheetStatus error={error} retry={retry} />
       ) : items.length ? (
-        <div className="choices" role="group" aria-label="Scegli chi riceve">
+        <div
+          className="choices"
+          role="group"
+          aria-label={t("Choose who takes over")}
+        >
           {items.map(({ id, name }) => (
             <button
               key={id}
@@ -232,7 +260,7 @@ function Successors({
           ))}
         </div>
       ) : (
-        <p role="status">Nessun’altra persona attiva con questo nome.</p>
+        <p role="status">{t("No other active person with this name.")}</p>
       )}
       {data && pager}
     </>

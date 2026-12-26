@@ -3,9 +3,9 @@
 // check then covers everything around audio and video.
 import assert from "node:assert/strict";
 import {
-  browser,
   check,
   finish,
+  newVisitor,
   origin,
   owner,
   problems,
@@ -183,8 +183,7 @@ try {
   await panel.getByRole("button", { name: "1 ora" }).click();
   await panel.getByRole("button", { name: "Crea il link" }).click();
   const link = await panel.getByLabel("Link da mandare").inputValue();
-  const visitor = await browser.newContext();
-  visitor.setDefaultTimeout(10_000);
+  const visitor = await newVisitor();
   const visit = await visitor.newPage();
   await visit.goto(link);
   await stage.getByText("Giorgia Neri, ospite, aspetta fuori").waitFor();

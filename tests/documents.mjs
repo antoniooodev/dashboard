@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
-  browser,
   check,
   finish,
+  newVisitor,
   origin,
   owner,
   problems,
@@ -570,7 +570,7 @@ try {
   await check(page, "documents-links");
   assert.ok(!page.url().includes(link.split("#")[1]));
   const [linkWorkspace, linkToken] = link.split("#")[1].split(".");
-  const outside = await browser.newContext();
+  const outside = await newVisitor();
   const fetchShared = () =>
     outside.request.post(origin + "/api/v1/storage/shared-download", {
       headers: { Origin: origin },
