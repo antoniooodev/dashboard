@@ -116,8 +116,11 @@ export async function check(page, name) {
 /** Opens a page whose errors fail the check at the end. */
 export async function watch(context) {
   const page = await context.newPage();
-  // WebKit reports same-origin requests cut by a page change in this way.
-  const cut = (text) => text.endsWith("due to access control checks.");
+  // WebKit reports requests cut by a page change in this way. The second one
+  // comes from the vault in its frame.
+  const cut = (text) =>
+    text.endsWith("due to access control checks.") ||
+    text.startsWith("ClientFetchError: Load failed.");
   page.on("pageerror", (error) => {
     if (!cut(String(error))) problems.push(String(error));
   });

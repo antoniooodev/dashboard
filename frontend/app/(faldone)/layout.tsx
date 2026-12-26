@@ -23,6 +23,7 @@ import { isLanguage, languageCookie, mainLanguage } from "../languages";
 import { TextProvider } from "../text-provider";
 import { themeScript } from "../theme";
 import { Tints } from "./art";
+import { VaultProvider } from "./cassaforte/frame";
 import { CallProvider } from "./room/call";
 
 export const metadata: Metadata = {
@@ -55,7 +56,9 @@ export default async function FaldoneLayout({
       <body>
         <Tints />
         <TextProvider language={language}>
-          <CallProvider>{children}</CallProvider>
+          <CallProvider>
+            <VaultProvider>{children}</VaultProvider>
+          </CallProvider>
         </TextProvider>
       </body>
     </html>

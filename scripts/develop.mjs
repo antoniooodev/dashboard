@@ -133,7 +133,7 @@ const env = {
   NEXT_TELEMETRY_DISABLED: "1",
 };
 delete env.CHAT_DATABASE_URL;
-const previewOrigin = "http://localhost:55336";
+const previewOrigin = "http://localhost:" + (env.VAULT_PREVIEW_PORT ?? 55336);
 // The Vault saves its address after a first complete start. From then on it
 // starts with the application, unless a copy already answers.
 let startVault = false;

@@ -27,7 +27,8 @@ const waitsAfter = (page, control, path) =>
       for (const node of document.querySelectorAll(".notice-page, .loading"))
         if (visible(node)) waits.add(node.textContent);
       const arrived = path
-        ? location.pathname === path && document.querySelector(".panel h1")
+        ? location.pathname === path &&
+          document.querySelector(".panel h1, iframe.vault-frame:not([hidden])")
         : document.querySelector(".sheet h2");
       if (!arrived) continue;
       there ||= performance.now();
@@ -39,7 +40,10 @@ const waitsAfter = (page, control, path) =>
 
 try {
   const reader = await signIn();
-  const { workspaces } = await reader.call("GET", "me");
+  const { workspaces, personal_vault_preview_url: vault } = await reader.call(
+    "GET",
+    "me",
+  );
   const workspace = workspaces.find(({ name }) => name === "Studio Atlas").id;
   const base = "workspaces/" + workspace;
   const { projects, modules } = await reader.call("GET", base + "/overview");
@@ -61,6 +65,8 @@ try {
   const requests = [];
   let last = Date.now();
   page.on("request", (request) => {
+    // The vault loads its own pages in a frame.
+    if (new URL(request.url()).origin !== origin) return;
     last = Date.now();
     requests.push(request);
   });
@@ -85,6 +91,11 @@ try {
   await page.waitForTimeout(400);
   await quiet();
   const ready = new Set(reads());
+  if (vault)
+    await page.frameLocator("iframe.vault-frame").locator(".gate h2").waitFor({
+      state: "attached",
+      timeout: 60_000,
+    });
 
   // Each area opens with its content, without new code and without a wait.
   const areas = [
@@ -97,6 +108,7 @@ try {
     "numeri",
     modules.chat && "messaggi",
     modules.meetings && "riunioni",
+    vault && "cassaforte",
     "settimana",
   ].filter(Boolean);
   for (const area of areas) {
