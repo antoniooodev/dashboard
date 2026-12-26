@@ -70,6 +70,14 @@ export function createNoteEditor(
     attributes: attributes(options.readOnly),
     editable: () => !options.readOnly,
     handleKeyDown: (_, event) => options.keyDown(event),
+    handleDOMEvents: {
+      // The editor would keep Escape for itself, but it closes the sheet too.
+      keydown(_, event) {
+        if (event.key !== "Escape") return false;
+        options.keyDown(event);
+        return true;
+      },
+    },
     dispatchTransaction(tr) {
       const result = editor.state.applyTransaction(tr);
       editor.updateState(result.state);

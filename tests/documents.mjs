@@ -89,6 +89,12 @@ try {
   );
   await page.keyboard.type("Una sola pagina per tutti.");
   await page.keyboard.press("Enter");
+  // Escape closes the list of formats first, and the sheet stays open.
+  await page.keyboard.type("/tit");
+  await page.locator(".note-slash").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".note-slash").waitFor({ state: "detached" });
+  for (const _ of "/tit") await page.keyboard.press("Backspace");
   await page.keyboard.type("/check");
   await page.getByRole("option", { name: "Checklist" }).waitFor();
   await page.keyboard.press("Enter");
