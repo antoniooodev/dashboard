@@ -19,6 +19,7 @@ const checks = [
   "task-list",
   "project",
   "entry",
+  "instant",
   "numbers",
   "search",
 ];

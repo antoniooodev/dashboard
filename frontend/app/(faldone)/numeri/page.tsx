@@ -1,15 +1,25 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { localEventDay } from "../../model";
 import { t } from "../../text";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { AreaPanel, ScreenHead } from "../screen-head";
 import { Stale } from "../progetti/stale";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
+import { SheetStack } from "../sheet-stack";
+import { ResourceSheet } from "../sheets";
+import {
+  maximumSheets,
+  showSheets,
+  splitSheet,
+  useFocusReturn,
+  useShelfKeys,
+  useWide,
+} from "../shelf";
 import { isDay } from "../week";
 import { ScreenProvider, type WorkspaceContext } from "../workspace";
 import { Counts, Updated } from "./counts";
@@ -55,11 +65,12 @@ function useNumbersAddress() {
     days: periods.includes(days) ? days : initial.days,
     view: parameters.get("view") === "table" ? "table" : "",
   };
-  return { workspace: parameters.get("w"), scope, go };
+  const sheets = parameters.getAll("sheet").slice(0, maximumSheets);
+  return { workspace: parameters.get("w"), scope, sheets, go };
 }
 
 export default function NumbersPage() {
-  const { workspace: wanted, scope, go } = useNumbersAddress();
+  const { workspace: wanted, scope, sheets, go } = useNumbersAddress();
   const choose = useCallback(
     (workspace: string) => go({ ...initial, workspace }),
     [go],
@@ -74,7 +85,7 @@ export default function NumbersPage() {
         <Numbers
           key={session.workspace}
           {...session}
-          scope={scope}
+          {...{ scope, sheets }}
           change={go}
         />
       )}
@@ -90,15 +101,26 @@ function Numbers({
   revision,
   refresh,
   scope,
+  sheets,
   change,
-}: Session & { scope: Scope; change: (next: Partial<Scope>) => void }) {
-  const [areas, setAreas] = useState(false);
+}: Session & {
+  scope: Scope;
+  sheets: string[];
+  change: (next: Partial<Scope>) => void;
+}) {
+  const wide = useWide();
+  const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const projects = useMemo(
     () => new Map(overview.projects.map((project) => [project.id, project])),
     [overview.projects],
   );
+  const open = (sheet: string, after = -1) =>
+    showSheets([...sheets.slice(0, after + 1), sheet].slice(-maximumSheets));
+  const keep = (count: number) => showSheets(sheets.slice(0, count));
+  useFocusReturn(sheets);
+  useShelfKeys(workspace, sheets, keep);
   const context: WorkspaceContext = {
     id: workspace,
     profile,
@@ -109,8 +131,12 @@ function Numbers({
     today: localEventDay(new Date().toISOString(), zone),
     revision,
     refresh,
-    open: () => undefined,
+    open,
   };
+  function content(sheet: string) {
+    const [kind, id] = splitSheet(sheet);
+    return <ResourceSheet kind={kind} id={id} />;
+  }
   const rail = { profile, workspace, overview, current: "numbers" as const };
   return (
     <ScreenProvider value={context}>
@@ -119,12 +145,12 @@ function Numbers({
         {areas ? (
           <Areas {...rail} />
         ) : (
-          <main className="shelf">
+          <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
             <AreaPanel
               label={t("Numbers")}
               object="numbers"
-              spine={false}
-              reopen={() => undefined}
+              spine={sheets.length > (wide ? 1 : 0)}
+              reopen={() => keep(0)}
             >
               <ScreenHead
                 object="numbers"
@@ -139,14 +165,17 @@ function Numbers({
                 )}
               </div>
             </AreaPanel>
+            <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        <PhoneNav
-          workspace={workspace}
-          count={attention.data?.total ?? 0}
-          current={areas ? "areas" : null}
-          areas={() => setAreas(!areas)}
-        />
+        {(areas || sheets.length === 0) && (
+          <PhoneNav
+            workspace={workspace}
+            count={attention.data?.total ?? 0}
+            current={areas ? "areas" : null}
+            areas={() => setAreas(!areas)}
+          />
+        )}
       </div>
     </ScreenProvider>
   );

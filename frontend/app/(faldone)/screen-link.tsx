@@ -31,7 +31,14 @@ export function screenBeforeSearch(workspace: string) {
   const path = sessionStorage.getItem(searchOrigin) ?? "";
   return isScreen(path) ? path : "/settimana?w=" + workspace;
 }
-/** Every link to the search. It keeps the way back. */
+export const finderSignal = "forma-finder";
+/** Opens the search over the screen. False when the screen does not hold it. */
+export const openFinder = () =>
+  !window.dispatchEvent(new Event(finderSignal, { cancelable: true }));
+/**
+ * Every link to the search. It opens over the screen, and another tab or a
+ * screen without it gets the page of the search, which keeps the way back.
+ */
 export function SearchLink({
   workspace,
   ...rest
@@ -39,7 +46,11 @@ export function SearchLink({
   return (
     <ScreenLink
       href={searchScreen(workspace)}
-      onClick={rememberScreen}
+      onClick={(event) => {
+        const elsewhere = event.metaKey || event.ctrlKey || event.shiftKey;
+        if (!elsewhere && openFinder()) event.preventDefault();
+        else rememberScreen();
+      }}
       {...rest}
     />
   );

@@ -301,7 +301,7 @@ try {
   );
 
   // Sharing needs a recent sign-in, and the form keeps what was typed.
-  await page.goto(`${origin}/cerca?w=${workspace}&sheet=task-new:`);
+  await page.goto(`${origin}/cerca?w=${workspace}&sheet=create:task//`);
   await form.getByLabel("Titolo").fill("Condividere la guida");
   await part("Descrizione");
   await form
@@ -337,7 +337,7 @@ try {
   await guide.getByRole("button", { name: "Salva come modello" }).click();
   await guide.getByText("Modello salvato.").waitFor();
   await check(page, "task-more");
-  await page.goto(`${origin}/cerca?w=${workspace}&sheet=task-new:`);
+  await page.goto(`${origin}/cerca?w=${workspace}&sheet=create:task//`);
   await form.getByLabel("Parti da un modello").selectOption("Guida sintetica");
   await form.getByRole("textbox", { name: "Passo 2" }).waitFor();
   assert.equal(
@@ -451,7 +451,7 @@ try {
   await source.getByLabel("Rendilo disponibile a tutto il workspace").check();
   await source.getByRole("button", { name: "Salva come modello" }).click();
   await source.getByText("Modello pubblicato").waitFor();
-  await page.goto(`${origin}/cerca?w=${workspace}&sheet=task-new:`);
+  await page.goto(`${origin}/cerca?w=${workspace}&sheet=create:task//`);
   await form
     .getByLabel("Parti da un modello")
     .selectOption("Collaudo sintetico");

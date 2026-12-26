@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useRouter } from "next/navigation";
-import { rememberScreen, searchScreen } from "./screen-link";
+import { openFinder, rememberScreen, searchScreen } from "./screen-link";
 
 export const maximumSheets = 8;
 const wideScreen = "(min-width: 1100px)";
@@ -23,6 +23,16 @@ export function useWide() {
     () => matchMedia(wideScreen).matches,
     () => true,
   );
+}
+
+/** Puts these sheets in the address, which every screen reads. */
+export function showSheets(sheets: string[], replace = false) {
+  const address = new URLSearchParams(location.search);
+  // The week gives the room of its queue to the sheets.
+  for (const name of ["sheet", "queue"]) address.delete(name);
+  for (const sheet of sheets) address.append("sheet", sheet);
+  if (replace) history.replaceState(null, "", "?" + address);
+  else history.pushState(null, "", "?" + address);
 }
 
 /** Keeps a closed sheet on the shelf while it slides out. */
@@ -80,11 +90,12 @@ export function useShelfKeys(
       if ((event.metaKey || event.ctrlKey) && event.key === "k") {
         event.preventDefault();
         if (search) return search.focus();
+        if (openFinder()) return;
         rememberScreen();
         router.push(searchScreen(workspace));
       } else if (
         event.key === "Escape" &&
-        !document.querySelector(":popover-open")
+        !document.querySelector(":popover-open, dialog[open]")
       ) {
         if (sheets.length) close(sheets.length - 1);
         else search?.leave();

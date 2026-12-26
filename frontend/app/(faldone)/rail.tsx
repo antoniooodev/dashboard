@@ -6,6 +6,7 @@ import type { Overview, Profile } from "../model";
 import { language, msg, t } from "../text";
 import { AreaObject, type Area } from "./art";
 import { CreateButton, CreateMenu } from "./create-menu";
+import { Finder } from "./finder";
 import { Icon } from "./icons";
 import { Face } from "./person";
 import { usePreload } from "./preload";
@@ -262,7 +263,6 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
             <kbd aria-hidden="true">⌘K</kbd>
           </SearchLink>
           <CreateButton />
-          <CreateMenu {...{ profile, workspace, overview }} />
           <ThemeButton />
           <button type="button" className="avatar" popoverTarget="account-menu">
             <Face
@@ -282,6 +282,9 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
           </div>
         </div>
       </header>
+      <CreateMenu {...{ workspace, overview }} />
+      {/* The page of the search has its own field. */}
+      {current !== "search" && <Finder {...{ profile, workspace, overview }} />}
       <Reminders {...{ profile, workspace, overview }} />
     </>
   );

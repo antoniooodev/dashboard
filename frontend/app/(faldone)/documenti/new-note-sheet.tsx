@@ -33,9 +33,11 @@ type Start = (typeof starts)[number][0];
 
 /** Chooses how a note starts and who reads it, then opens it for writing. */
 export function NewNoteSheet({
+  title: typed = "",
   project: proposed,
   created,
 }: {
+  title?: string;
   /** The project on screen, proposed for its readers. */
   project: string;
   created: (sheet: string) => void;
@@ -43,7 +45,7 @@ export function NewNoteSheet({
   const { id: workspace, overview, projects, refresh } = useWorkspace();
   const notes = `workspaces/${workspace}/notes`;
   const form = useId();
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(typed);
   const [start, setStart] = useState<Start>("empty");
   const [template, setTemplate] = useState<string>("");
   const [file, setFile] = useState<{ name: string; markdown: string }>();

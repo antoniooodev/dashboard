@@ -15,6 +15,7 @@
     "test:interface": "node tests/interface.mjs",
     "test:languages": "node tests/languages.mjs",
     "test:entry": "node tests/entry.mjs",
+    "test:instant": "node tests/instant.mjs",
     "test:numbers": "node tests/numbers.mjs",
     "test:week": "node tests/week.mjs",
     "test:messages": "node tests/messages.mjs",

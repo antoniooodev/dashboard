@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
 /** Keeps the typed text and applies it after a short pause. */
-export function useTypedQuery(query: string, apply: (query: string) => void) {
+export function useTypedQuery(
+  query: string,
+  apply: (query: string) => void,
+  pause = 250,
+) {
   const [text, setText] = useState(query);
   const typed = useRef(query);
   const latest = useRef(apply);
@@ -17,8 +21,8 @@ export function useTypedQuery(query: string, apply: (query: string) => void) {
     const timer = setTimeout(() => {
       typed.current = text.trim();
       latest.current(typed.current);
-    }, 250);
+    }, pause);
     return () => clearTimeout(timer);
-  }, [text]);
+  }, [text, pause]);
   return [text, setText] as const;
 }

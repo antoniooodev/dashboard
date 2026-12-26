@@ -17,6 +17,8 @@ export interface SheetFrame {
   leaving: boolean;
   reopen: () => void;
   close: () => void;
+  /** A finished form gives its place to what it made, also for the Back button. */
+  replace: (sheet: string) => void;
 }
 const Frame = createContext<SheetFrame | null>(null);
 export const SheetFrameProvider = Frame.Provider;
@@ -129,7 +131,12 @@ export function SheetStatus({
   error: number | undefined;
   retry: () => void;
 }) {
-  if (error === undefined) return <p role="status">{t("Loading…")}</p>;
+  if (error === undefined)
+    return (
+      <p role="status" className="loading">
+        {t("Loading…")}
+      </p>
+    );
   const unavailable = error === 403 || error === 404;
   return (
     <div>
