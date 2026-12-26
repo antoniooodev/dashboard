@@ -61,8 +61,22 @@ type ProjectInput = {
   starts_on?: unknown;
   ends_on?: unknown;
   workspace_team_id?: unknown;
+  shape?: unknown;
   version?: unknown;
 };
+
+const colors = [
+  "blue",
+  "violet",
+  "teal",
+  "amber",
+  "rose",
+  "sky",
+  "green",
+  "earth",
+];
+/** The interface owns the catalog of solids. Only the form of a name is fixed. */
+const shapeName = /^[a-z][a-z0-9-]{0,23}$/;
 
 export function projectFields(body: ProjectInput, editing = false) {
   const name = field(body, "name", 100);
@@ -74,8 +88,10 @@ export function projectFields(body: ProjectInput, editing = false) {
   const start = date(body.starts_on);
   const end = date(body.ends_on);
   const workspaceTeam = body.workspace_team_id;
+  const shape = body.shape;
   if (
-    !["violet", "teal", "blue", "amber"].includes(color) ||
+    !colors.includes(color) ||
+    (shape != null && (typeof shape !== "string" || !shapeName.test(shape))) ||
     [name, category].some(
       (text) => text.includes("\0") || /\p{Surrogate}/u.test(text),
     ) ||
@@ -105,6 +121,8 @@ export function projectFields(body: ProjectInput, editing = false) {
       typeof workspaceTeam === "string"
         ? workspaceTeam.toLowerCase()
         : workspaceTeam,
+    // Undefined keeps what the project has, null goes back to the default.
+    shape: shape as string | null | undefined,
   };
 }
 
@@ -154,6 +172,7 @@ export class ProjectsController {
       start,
       end,
       workspaceTeam,
+      shape,
     } = projectFields(body);
     const fingerprint = [name, category, color];
     if (code || description || status !== "active" || start || end)
@@ -161,6 +180,7 @@ export class ProjectsController {
         JSON.stringify({ code, description, status, start, end }),
       );
     if (workspaceTeam) fingerprint.push("workspace_team_id", workspaceTeam);
+    if (shape) fingerprint.push("shape", shape);
     return inWorkspace(
       session(req),
       workspace,
@@ -197,7 +217,7 @@ export class ProjectsController {
         if (!replay)
           await db
             .query(
-              "INSERT INTO projects(workspace_id,id,name,category,color,code,description,status,starts_on,ends_on,workspace_team_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+              "INSERT INTO projects(workspace_id,id,name,category,color,code,description,status,starts_on,ends_on,workspace_team_id,shape) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
               [
                 workspace,
                 id,
@@ -210,6 +230,7 @@ export class ProjectsController {
                 start,
                 end,
                 workspaceTeam ?? null,
+                shape ?? null,
               ],
             )
             .catch(projectWriteError);
@@ -505,6 +526,7 @@ export class ProjectsController {
       start,
       end,
       workspaceTeam,
+      shape,
     } = projectFields(body, true);
     const version = body.version;
     if (
@@ -528,7 +550,8 @@ export class ProjectsController {
         } = await db
           .query(
             `UPDATE projects SET code=$3,name=$4,category=$5,color=$6,description=$7,status=$8,starts_on=$9,ends_on=$10,
-               workspace_team_id=CASE WHEN $13 THEN $14::uuid ELSE workspace_team_id END
+               workspace_team_id=CASE WHEN $13 THEN $14::uuid ELSE workspace_team_id END,
+               shape=CASE WHEN $15 THEN $16::text ELSE shape END
          WHERE workspace_id=$1 AND id=$2 AND details_version=$11 AND lead_id=$12 RETURNING details_version AS version`,
             [
               workspace,
@@ -545,6 +568,8 @@ export class ProjectsController {
               user,
               workspaceTeam !== undefined,
               workspaceTeam ?? null,
+              shape !== undefined,
+              shape ?? null,
             ],
           )
           .catch(projectWriteError);

@@ -167,7 +167,7 @@ export async function readProjectDetails(
   project: string,
 ) {
   const { rows } = await db.query(
-    `SELECT p.id,p.code,p.name,p.category,p.color,p.description,p.status,p.starts_on,p.ends_on,
+    `SELECT p.id,p.code,p.name,p.category,p.color,p.shape,p.description,p.status,p.starts_on,p.ends_on,
       p.details_version AS version,i.name AS lead_name,coalesce(p.lead_id=app_user_id(),false) AS can_edit,
       CASE WHEN t.id IS NOT NULL THEN json_build_object('id',t.id,'name',t.name) END AS workspace_team
      FROM projects p LEFT JOIN identities i ON i.id=p.lead_id

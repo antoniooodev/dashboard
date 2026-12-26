@@ -109,7 +109,7 @@ function definition(kind: string, value: unknown) {
       estimated_minutes: data.estimatedMinutes ?? null,
     };
   }
-  const { name, category, color, description } = projectFields({
+  const { name, category, color, description, shape } = projectFields({
     ...value,
     code: undefined,
     starts_on: null,
@@ -117,7 +117,7 @@ function definition(kind: string, value: unknown) {
     workspace_team_id: null,
     status: "planned",
   });
-  return { name, category, color, description };
+  return { name, category, color, description, ...(shape && { shape }) };
 }
 
 @Controller("workspaces/:workspace/templates/:kind")

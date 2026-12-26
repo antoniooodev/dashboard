@@ -5395,6 +5395,7 @@ test("PROJ-01 · project details preserve legacy creation and require the curren
     ...core,
     ...metadata,
     code: "QA_17",
+    shape: null,
     version: 1,
     lead_name: "Studio",
     workspace_team: null,
@@ -5462,6 +5463,44 @@ test("PROJ-01 · project details preserve legacy creation and require the curren
   assert.deepEqual(
     [final.starts_on, final.ends_on, final.version],
     [null, null, 3],
+  );
+  // The solid is optional. Leaving it out of a change keeps it.
+  for (const [change, expected] of [
+    [
+      { color: "rose", shape: "sales-chart", version: 3 },
+      ["rose", "sales-chart"],
+    ],
+    [{ color: "earth", version: 4 }, ["earth", "sales-chart"]],
+    [{ color: "sky", shape: null, version: 5 }, ["sky", null]],
+  ]) {
+    assert.equal((await write(change)).status, 200);
+    const { color, shape } = await get();
+    assert.deepEqual([color, shape], expected);
+  }
+  for (const invalid of [
+    { color: "yellow" },
+    { shape: "" },
+    { shape: "Portal" },
+    { shape: "../portal" },
+    { shape: ["portal"] },
+  ])
+    assert.equal((await write({ version: 6, ...invalid })).status, 400);
+  const shapedKey = randomUUID();
+  const shaped = { ...core, name: "Shaped project", shape: "portal" };
+  const { id: shapedId } = await (await create(shaped, shapedKey)).json();
+  assert.deepEqual(await (await create(shaped, shapedKey)).json(), {
+    id: shapedId,
+  });
+  assert.equal(
+    (await create({ ...shaped, shape: "ring" }, shapedKey)).status,
+    409,
+  );
+  const listed = await (
+    await api("workspaces/" + home.id + "/overview", lead)
+  ).json();
+  assert.equal(
+    listed.projects.find((project) => project.id === shapedId).shape,
+    "portal",
   );
   assert.equal((await (await api(team + "/team", lead)).json()).version, 1);
 });
