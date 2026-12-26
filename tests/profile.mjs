@@ -272,6 +272,22 @@ try {
   await button(profile, "Togli la foto").click();
   await said("Foto tolta.");
 
+  // A solid can take the place of a photo, and is stored like one.
+  await button(profile, "Scegli una figura").click();
+  const figure = page.getByRole("region", { name: "La tua figura" });
+  await figure.getByLabel("Cerca una forma").fill("chiave");
+  await figure.getByRole("button", { name: "Chiave", exact: true }).click();
+  await check(page, "profile-figure");
+  await button(figure, "Usa questa figura").click();
+  await figure.getByText("Ora è la tua figura.").waitFor();
+  await profile.locator(".badge .face img").waitFor();
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll(".face img")].every((img) => img.complete),
+  );
+  await figure.getByRole("button", { name: /^Chiudi/ }).click();
+  await button(profile, "Togli la foto").click();
+  await said("Foto tolta.");
+
   // Credentials belong to the provider, which comes back to this section.
   await section("Accesso");
   // Without a provider the screen names every way to sign in and says why.

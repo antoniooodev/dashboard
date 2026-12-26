@@ -3,10 +3,12 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { localEventDay, type Profile } from "../../model";
+import { AreaObject } from "../art";
+import { SectionTabs } from "../places";
 import { Stale } from "../progetti/stale";
 import { ScreenLink } from "../screen-link";
 import { FreshSignIn } from "../sheet";
-import { AreaPanel, ScreenHead } from "../screen-head";
+import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import {
   maximumSheets,
@@ -240,93 +242,92 @@ function Console({
   const spine = sheets.length > (wide ? 1 : 0);
   const reviewing = profile.can_review_platform_operations;
   const nominee = profile.platform_ownership_role === "nominee";
+  const tabs = group && group[1].length > 1 && (
+    <nav className="choices section-tabs" aria-label={group[0]}>
+      {group[1].map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={id === section?.[0]}
+          onClick={() => choose(id)}
+        >
+          {label}
+        </button>
+      ))}
+    </nav>
+  );
   return (
     <ScreenProvider value={context}>
-      <div className="shell console">
-        <header className="console-rail">
-          <span className="console-name">Piattaforma</span>
-          <nav aria-label="Console">
-            {available.map(([title, list]) => (
-              <button
-                key={title}
-                type="button"
-                aria-current={title === group?.[0] ? "page" : undefined}
-                onClick={() => choose(list[0][0])}
-              >
-                {title}
-              </button>
-            ))}
-          </nav>
+      <div className="shell plain night">
+        <header className="plain-rail">
+          <AreaObject name="platform" />
+          <span>Piattaforma</span>
+          {available.length > 0 && (
+            <nav className="choices track" aria-label="Console">
+              {available.map(([title, list]) => (
+                <button
+                  key={title}
+                  type="button"
+                  aria-current={title === group?.[0] ? "page" : undefined}
+                  onClick={() => choose(list[0][0])}
+                >
+                  {title}
+                </button>
+              ))}
+            </nav>
+          )}
           <ScreenLink
-            className="console-exit"
+            className="button"
             href={profile.workspaces.length ? "/settimana" : "/"}
           >
             Esci dalla console
           </ScreenLink>
         </header>
         <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-          <AreaPanel
-            label="Piattaforma"
-            title={group?.[0]}
-            object="platform"
-            className="library"
-            spine={spine}
-            reopen={() => keep(0)}
-          >
-            {
-              <div className="console-body" data-alone={!Section || undefined}>
-                <div
-                  className="library-main"
-                  hidden={!Section && reviewing}
-                  // A section of plain text still scrolls with the keyboard.
-                  tabIndex={group && group[1].length > 1 ? undefined : 0}
-                >
-                  {stale && <Stale retry={refresh} />}
-                  {group && group[1].length > 1 && (
-                    <nav className="choices" aria-label={group[0]}>
-                      {group[1].map(([id, label]) => (
-                        <button
-                          key={id}
-                          type="button"
-                          aria-pressed={id === section?.[0]}
-                          onClick={() => choose(id)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </nav>
-                  )}
-                  {Section ? (
-                    <Section key={section[0]} />
-                  ) : (
-                    !reviewing && <p>Non hai deleghe sulla piattaforma.</p>
-                  )}
+          {/* Somebody who only signs sees nothing else. */}
+          {(Section || !reviewing) && (
+            <AreaPanel
+              label="Piattaforma"
+              title={group?.[0]}
+              object="platform"
+              spine={spine}
+              reopen={() => keep(0)}
+              key={section?.[0]}
+            >
+              {stale && <Stale retry={refresh} />}
+              {Section ? (
+                <SectionTabs value={tabs}>
+                  <Section />
+                </SectionTabs>
+              ) : (
+                <div className="empty">
+                  <AreaObject name="platform" />
+                  <p role="status">Non hai deleghe sulla piattaforma.</p>
                 </div>
-                {reviewing && awaiting.error === 428 ? (
-                  <aside
-                    className="signatures"
-                    aria-label="Aspetta la tua firma"
-                  >
-                    <p>
-                      {Section
-                        ? "Conferma l’accesso per vedere se c’è qualcosa da firmare."
-                        : "Per vedere che cosa c’è da firmare serve un accesso recente con doppia verifica."}
-                    </p>
-                    {!Section && <FreshSignIn reason="" confirmed={refresh} />}
-                  </aside>
-                ) : (
-                  <Signatures
-                    items={awaiting.data?.items ?? []}
-                    offer={
-                      nominee && section?.[0] !== "ownership"
-                        ? () => choose("ownership")
-                        : undefined
-                    }
-                  />
-                )}
+              )}
+            </AreaPanel>
+          )}
+          {reviewing && awaiting.error === 428 ? (
+            <aside className="signatures" aria-label="Aspetta la tua firma">
+              <div className="queue-card">
+                <p>
+                  {Section
+                    ? "Conferma l’accesso per vedere se c’è qualcosa da firmare."
+                    : "Per vedere che cosa c’è da firmare serve un accesso recente con doppia verifica."}
+                </p>
+                {!Section && <FreshSignIn reason="" confirmed={refresh} />}
               </div>
-            }
-          </AreaPanel>
+            </aside>
+          ) : (
+            <Signatures
+              items={awaiting.data?.items ?? []}
+              offer={
+                nominee && section?.[0] !== "ownership"
+                  ? () => choose("ownership")
+                  : undefined
+              }
+            />
+          )}
           <SheetStack {...{ sheets, context, open, keep, content }} />
         </main>
       </div>

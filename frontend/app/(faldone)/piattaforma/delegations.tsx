@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { request } from "../../model";
 import { Confirm, SectionStatus } from "../amministrazione/parts";
+import { AreaSection } from "../places";
 import { usePages } from "../pages";
+import { Face } from "../person";
 import { useReceipt, useResource, useScreen } from "../workspace";
 import {
   DurationField,
@@ -84,13 +86,12 @@ export function Delegations() {
   const { scope: domain, effect } = delegationKinds[kind];
   const scope = domain && scopes[domain];
   return (
-    <>
-      <h1>Deleghe</h1>
-      <p className="quiet">
-        Permettono di governare la piattaforma per un tempo limitato. Non danno
-        accesso ai contenuti.
-      </p>
-      <div className="zone-form">
+    <AreaSection
+      object="flag"
+      title="Deleghe"
+      summary="Governano la piattaforma per un tempo limitato. Non danno accesso ai contenuti."
+    >
+      <div className="place-form">
         <label className="field">
           Che cosa permette
           <select
@@ -118,7 +119,7 @@ export function Delegations() {
       {(!domain || scope) && (
         <Delegated key={kind + (scope?.id ?? "")} kind={kind} scope={scope} />
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -168,7 +169,9 @@ function Delegated({
   return (
     <>
       <section>
-        <h2>Chi ha questa delega</h2>
+        <div className="list-head">
+          <h2>Chi ha questa delega</h2>
+        </div>
         {items.length ? (
           <ul className="settings-list">
             {items.map(({ account_id, account_name, expires_at }) => {
@@ -177,6 +180,7 @@ function Delegated({
                 expires_at !== null && Date.parse(expires_at) <= Date.now();
               return (
                 <li key={account_id}>
+                  <Face person={{ name }} workspace="" />
                   <div>
                     <strong>{name}</strong>
                     <span>
@@ -226,9 +230,10 @@ function Delegated({
       </section>
       {change.feedback}
       <section>
-        <h2>Assegna o rinnova</h2>
+        <div className="list-head">
+          <h2>Assegna o rinnova</h2>
+        </div>
         <form
-          className="zone-form"
           onSubmit={(event) => {
             event.preventDefault();
             if (!person) return;
@@ -262,13 +267,12 @@ export function HandoverDelegation() {
   const [member, setMember] = useState<Person | null>(null);
   const same = operator !== null && operator.id === member?.id;
   return (
-    <>
-      <h1>Passaggio di consegne</h1>
-      <p className="quiet">
-        Affida a qualcuno l’uscita di una sola persona: passerà i suoi progetti,
-        le attività condivise, gli appuntamenti e le cartelle.
-      </p>
-      <div className="zone-form">
+    <AreaSection
+      object="trolley"
+      title="Passaggio di consegne"
+      summary="Affida a qualcuno l’uscita di una sola persona, con i suoi progetti, attività condivise, appuntamenti e cartelle."
+    >
+      <div className="place-form">
         <ScopeField
           kind="workspace"
           value={scope}
@@ -306,7 +310,7 @@ export function HandoverDelegation() {
           member={member.name}
         />
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -354,7 +358,6 @@ function Handover({
   }
   return (
     <form
-      className="zone-form"
       onSubmit={(event) => {
         event.preventDefault();
         void put(expiryIn(days), "Delega assegnata.");

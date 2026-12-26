@@ -271,7 +271,7 @@ export function AttachedFiles({
                     </button>
                     <button
                       type="button"
-                      className="button quiet-button"
+                      className="button"
                       disabled={busy}
                       onClick={() => setPurging(file.id)}
                     >

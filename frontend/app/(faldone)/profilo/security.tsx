@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { request } from "../../model";
 import { rememberReturn } from "../../sign-in";
+import { EmblemObject, type Emblem } from "../art";
 import { Confirm, SectionStatus } from "../amministrazione/parts";
 import { RegisterDays } from "../amministrazione/register";
 import { Outdated, useDraft } from "../draft";
+import { AreaSection } from "../places";
 import { usePages } from "../pages";
 import { useMoment } from "../piattaforma/parts";
 import { FreshSignIn, Problem } from "../sheet";
@@ -36,27 +38,31 @@ const freshReason =
   "Per questa modifica serve un accesso recente. Conferma, poi ripeti la scelta.";
 
 type Credential = "password" | "authenticator" | "passkey" | "recovery-email";
-const credentials: [Credential, string, string, string][] = [
+const credentials: [Credential, Emblem, string, string, string][] = [
   [
     "password",
+    "key",
     "Password",
     "La scegli tu. Nessuno del workspace può vederla.",
     "Cambia la password",
   ],
   [
     "authenticator",
+    "phone",
     "Doppia verifica",
     "Un codice dal telefono, oltre alla password. Serve per amministrare.",
     "Configura l’app dei codici",
   ],
   [
     "passkey",
+    "vault",
     "Passkey",
     "Entri con l’impronta, il volto o una chiave fisica.",
     "Aggiungi una passkey",
   ],
   [
     "recovery-email",
+    "envelope",
     "Email di recupero",
     "Quella nuova vale solo dopo che apri il link di conferma.",
     "Cambia l’email di recupero",
@@ -94,8 +100,11 @@ export function Credentials() {
     location.assign(started.value.authorizationUrl);
   }
   return (
-    <>
-      <h1>Accesso</h1>
+    <AreaSection
+      object="key"
+      title="Accesso"
+      summary="Come entri nel tuo account"
+    >
       {!data ? (
         <SectionStatus error={error} retry={retry} />
       ) : (
@@ -108,8 +117,9 @@ export function Credentials() {
                 : "In questa installazione non si cambiano da qui. Rivolgiti a chi gestisce gli accessi."}
           </p>
           <ul className="settings-list" aria-label="Modi per entrare">
-            {credentials.map(([action, name, detail, label]) => (
+            {credentials.map(([action, object, name, detail, label]) => (
               <li key={action}>
+                <EmblemObject name={object} />
                 <div>
                   <strong>{name}</strong>
                   <span>{detail}</span>
@@ -132,7 +142,7 @@ export function Credentials() {
         </>
       )}
       <Problem>{problem}</Problem>
-    </>
+    </AreaSection>
   );
 }
 
@@ -174,12 +184,11 @@ export function Devices() {
     );
   }
   return (
-    <>
-      <h1>Dispositivi</h1>
-      <p className="quiet">
-        Dove il tuo account è aperto adesso. Se non ne riconosci uno, fallo
-        uscire e cambia la password.
-      </p>
+    <AreaSection
+      object="laptop"
+      title="Dispositivi"
+      summary="Dove il tuo account è aperto adesso. Se non ne riconosci uno, fallo uscire e cambia la password."
+    >
       <div role="status">{done && <p>{done}</p>}</div>
       <Problem>{problem}</Problem>
       {!data ? (
@@ -188,6 +197,7 @@ export function Devices() {
         <ul className="settings-list" aria-label="Dispositivi collegati">
           {data.sessions.map((session) => (
             <li key={session.id}>
+              <EmblemObject name="laptop" />
               <div>
                 <strong>
                   {browserName(session)}
@@ -256,7 +266,7 @@ export function Devices() {
         />
       )}
       <SignInRules />
-    </>
+    </AreaSection>
   );
 }
 
@@ -273,7 +283,9 @@ function SignInRules() {
   );
   return (
     <section aria-labelledby="sign-in-rules">
-      <h2 id="sign-in-rules">Regole per i nuovi accessi</h2>
+      <div className="list-head">
+        <h2 id="sign-in-rules">Regole per i nuovi accessi</h2>
+      </div>
       {data ? (
         <PolicyForm policy={data} />
       ) : (
@@ -310,7 +322,6 @@ function PolicyForm({ policy }: { policy: Policy }) {
   }
   return (
     <form
-      className="zone-form"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -335,6 +346,7 @@ function PolicyForm({ policy }: { policy: Policy }) {
       <label className="check">
         <input
           type="checkbox"
+          role="switch"
           checked={draft.anomaly_notices}
           onChange={({ target }) => change({ anomaly_notices: target.checked })}
         />
@@ -367,6 +379,13 @@ function PolicyForm({ policy }: { policy: Policy }) {
   );
 }
 
+const eventObjects: Record<AccountEvent, Emblem> = {
+  signed_in: "key",
+  signed_out: "portal",
+  session_revoked: "laptop",
+  new_browser: "monitor",
+  sign_in_burst: "bolt",
+};
 const counts: Record<AccountEvent, string> = {
   signed_in: "accessi",
   signed_out: "uscite",
@@ -388,8 +407,11 @@ export function AccountActivity() {
     "Mostra le voci precedenti",
   );
   return (
-    <>
-      <h1>Attività dell’account</h1>
+    <AreaSection
+      object="numbers"
+      title="Attività dell’account"
+      summary="Accessi e uscite, con quello che è sembrato insolito"
+    >
       <section aria-labelledby="activity-totals">
         <h2 id="activity-totals">Ultimi 30 giorni</h2>
         {totals.data ? (
@@ -410,6 +432,7 @@ export function AccountActivity() {
           <RegisterDays
             entries={events.items.map(({ kind, occurred_at }) => ({
               at: occurred_at ?? "",
+              object: eventObjects[kind as AccountEvent] ?? "key",
               text: accountEvent(kind),
             }))}
           />
@@ -418,6 +441,6 @@ export function AccountActivity() {
       ) : (
         <SectionStatus error={events.error} retry={events.retry} />
       )}
-    </>
+    </AreaSection>
   );
 }

@@ -1,11 +1,16 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   request,
   workspaceModuleLabels,
   type WorkspaceModule,
 } from "../../model";
 import { Confirm, SectionStatus } from "../amministrazione/parts";
+import { EmblemObject, type Emblem } from "../art";
+import { TitleField } from "../form-parts";
+import { Icon } from "../icons";
 import { usePages } from "../pages";
+import { AreaSection } from "../places";
+import { initials } from "../rail";
 import { Sheet, SheetStatus } from "../sheet";
 import { useReceipt, useResource, useScreen } from "../workspace";
 import {
@@ -62,21 +67,25 @@ export function Places({ kind }: { kind: Kind }) {
   );
   const detailed = items.some(({ modules }) => modules);
   return (
-    <>
-      <div className="library-head">
-        <h1>{kindLabels[kind]}</h1>
-        {data?.can_create && error !== 428 && (
+    <AreaSection
+      object={kind === "workspace" ? "platform" : "building"}
+      title={kindLabels[kind]}
+      summary={text.about}
+      actions={
+        data?.can_create &&
+        error !== 428 && (
           <button
             type="button"
             className="button primary"
             data-opens={kind + ":new"}
             onClick={() => open(kind + ":new")}
           >
+            <Icon name="plus" size={16} />
             {text.create}
           </button>
-        )}
-      </div>
-      <p className="quiet">{text.about}</p>
+        )
+      }
+    >
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
       ) : !items.length ? (
@@ -91,11 +100,7 @@ export function Places({ kind }: { kind: Kind }) {
                 {detailed && (
                   <>
                     <th scope="col">Persone</th>
-                    {moduleOrder.map((module) => (
-                      <th key={module} scope="col" className="place-module">
-                        {workspaceModuleLabels[module]}
-                      </th>
-                    ))}
+                    <th scope="col">Moduli</th>
                   </>
                 )}
               </tr>
@@ -109,9 +114,12 @@ export function Places({ kind }: { kind: Kind }) {
                       data-opens={`${kind}:${place.id}`}
                       onClick={() => open(`${kind}:${place.id}`)}
                     >
+                      <span className="monogram" aria-hidden="true">
+                        {initials(place.name)}
+                      </span>
                       <strong>{place.name}</strong>
                       {kind === "workspace" && (
-                        <span>
+                        <span className="quiet">
                           {place.holding
                             ? (place.holding.name ?? "In una holding riservata")
                             : "Indipendente"}
@@ -128,19 +136,9 @@ export function Places({ kind }: { kind: Kind }) {
                         {place.members}
                         {place.member_limit ? ` di ${place.member_limit}` : ""}
                       </td>
-                      {moduleOrder.map((module) => {
-                        const on = place.modules?.includes(module);
-                        return (
-                          <td key={module} className="place-module">
-                            <span data-on={on || undefined} aria-hidden="true">
-                              {on ? "✓" : "–"}
-                            </span>
-                            <span className="visually-hidden">
-                              {on ? "Attivo" : "Non attivo"}
-                            </span>
-                          </td>
-                        );
-                      })}
+                      <td>
+                        {place.modules?.length} su {moduleOrder.length}
+                      </td>
                     </>
                   )}
                 </tr>
@@ -155,7 +153,7 @@ export function Places({ kind }: { kind: Kind }) {
           {pager}
         </>
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -171,6 +169,7 @@ export function CreatePlace({
     422: "Non si può creare adesso. Controlla i valori iniziali dei nuovi workspace.",
   });
   const receipt = useReceipt();
+  const form = useId();
   const [name, setName] = useState("");
   async function create() {
     const body = JSON.stringify({ name: name.trim() });
@@ -186,34 +185,43 @@ export function CreatePlace({
     if (saved) created(`${kind}:${saved.value.id}`);
   }
   return (
-    <Sheet title={texts[kind].create} kind={kindLabels[kind]} object="platform">
+    <Sheet
+      title={texts[kind].create}
+      kind={texts[kind].create}
+      object={kind === "workspace" ? "platform" : "building"}
+      field={
+        <TitleField
+          form={form}
+          label={texts[kind].name}
+          placeholder="Come si chiama?"
+          maxLength={120}
+          value={name}
+          change={setName}
+        />
+      }
+      foot={
+        <button
+          form={form}
+          className="button primary"
+          disabled={busy || !name.trim()}
+        >
+          Crea la bozza
+        </button>
+      }
+    >
       <form
+        id={form}
         onSubmit={(event) => {
           event.preventDefault();
           void create();
         }}
       >
-        <label className="field">
-          {texts[kind].name}
-          <input
-            className="input"
-            required
-            maxLength={120}
-            value={name}
-            onChange={({ target }) => setName(target.value)}
-          />
-        </label>
-        <p className="quiet">
+        <p>
           {kind === "workspace"
             ? "Nasce in bozza, senza persone. Nessuno può entrare finché non lo attivi."
             : "Nasce in bozza. Quando la attivi può accogliere i workspace."}
         </p>
         {feedback}
-        <div className="actions">
-          <button className="button primary" disabled={busy || !name.trim()}>
-            Crea la bozza
-          </button>
-        </div>
       </form>
     </Sheet>
   );
@@ -226,11 +234,12 @@ function subjects({ id, state }: Place, rights: PlacePage) {
     owner &&
       state === "active" && [
         "roles",
+        "crown",
         "Ruoli",
         "Admin, Super Admin e ruoli su misura",
       ],
-    owner && ["look", "Aspetto", "Sigla, logo e colore"],
-    owner && ["domain", "Dominio", "Un indirizzo proprio per entrare"],
+    owner && ["look", "brush", "Aspetto", "Sigla, logo e colore"],
+    owner && ["domain", "globe", "Dominio", "Un indirizzo proprio per entrare"],
     owner && [
       "operations",
       "Esporta, ripristina o dismetti",
@@ -239,6 +248,7 @@ function subjects({ id, state }: Place, rights: PlacePage) {
     owner &&
       state === "active" && [
         "keys",
+        "key",
         "Credenziali di servizio",
         "Leggono solo stato e moduli",
       ],
@@ -249,8 +259,9 @@ function subjects({ id, state }: Place, rights: PlacePage) {
     ],
   ]
     .filter((entry) => Array.isArray(entry))
-    .map(([kind, title, detail]) => ({
+    .map(([kind, object, title, detail]) => ({
       sheet: `${kind}:${id}`,
+      object: object as Emblem,
       title,
       detail,
     }));
@@ -267,6 +278,7 @@ export function PlaceSheet({ kind, id }: { kind: Kind; id: string }) {
           ? [
               {
                 sheet: "report:" + id,
+                object: "chart" as Emblem,
                 title: "Ore pianificate",
                 detail: "Somma dei workspace collegati",
               },
@@ -295,8 +307,9 @@ export function PlaceSheet({ kind, id }: { kind: Kind; id: string }) {
             <section>
               <h3>Altro</h3>
               <ul className="settings-list">
-                {links.map(({ sheet, title, detail }) => (
+                {links.map(({ sheet, object, title, detail }) => (
                   <li key={sheet}>
+                    <EmblemObject name={object} />
                     <button
                       type="button"
                       className="settings-open"

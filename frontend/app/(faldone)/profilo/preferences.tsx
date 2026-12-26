@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { request } from "../../model";
 import { pushSupported, subscribeToPush } from "../../push-subscription";
+import { EmblemObject } from "../art";
 import { SectionStatus } from "../amministrazione/parts";
+import { AreaSection } from "../places";
 import { Problem } from "../sheet";
 import { useAction, useResource, useWorkspace } from "../workspace";
 import { useProfileDraft } from "./personal";
@@ -21,6 +23,7 @@ function Check({
     <label className="check">
       <input
         type="checkbox"
+        role="switch"
         checked={checked}
         onChange={({ target }) => change(target.checked)}
       />
@@ -119,14 +122,13 @@ export function NoticeChoices() {
   );
   const minutes = values.event_reminder_minutes;
   return (
-    <>
-      <h1>Che cosa ricevere</h1>
-      <p className="quiet">
-        Vale per tutti i tuoi workspace. Quello che aspetta una tua decisione
-        resta comunque in «Tocca a te».
-      </p>
+    <AreaSection
+      object="megaphone"
+      title="Che cosa ricevere"
+      summary="In tutti i tuoi workspace. Quello che aspetta una tua decisione resta comunque in «Tocca a te»."
+    >
       <form {...form}>
-        <fieldset>
+        <fieldset className="part">
           <legend className="visually-hidden">Avvisi</legend>
           <Check
             label="Inviti e appuntamenti"
@@ -156,7 +158,7 @@ export function NoticeChoices() {
             change={(finance_notices) => change({ finance_notices })}
           />
         </fieldset>
-        <fieldset>
+        <fieldset className="part">
           <legend>Promemoria degli appuntamenti</legend>
           <Check
             label="Ricordameli"
@@ -196,7 +198,7 @@ export function NoticeChoices() {
         </fieldset>
         {footer("Salva le scelte", sameTime(values.event_quiet_hours))}
       </form>
-    </>
+    </AreaSection>
   );
 }
 
@@ -229,12 +231,11 @@ export function DeliveryChoices() {
   );
   const name = profile.workspaces.find(({ id }) => id === workspace)?.name;
   return (
-    <>
-      <h1>Email e browser</h1>
-      <p className="quiet">
-        Riguarda solo {name}. Email e notifiche del browser dicono che c’è un
-        avviso, senza mostrarne il contenuto.
-      </p>
+    <AreaSection
+      object="envelope"
+      title="Email e browser"
+      summary={`Riguarda solo ${name}. Email e notifiche dicono che c’è un avviso, senza mostrarne il contenuto.`}
+    >
       {!data ? (
         <SectionStatus error={error} retry={retry} />
       ) : data.email_available || data.push_key || data.email_mode !== "off" ? (
@@ -248,7 +249,7 @@ export function DeliveryChoices() {
           avvisi qui, in «Ricevuti».
         </p>
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -283,6 +284,7 @@ function Push({ query, settings }: { query: string; settings: Delivery }) {
   return (
     <ul className="settings-list" aria-label="Browser">
       <li>
+        <EmblemObject name="monitor" />
         <div>
           <strong>Notifiche in questo browser</strong>
           <span>{enabled ? "Attive" : "Non attive"}</span>
@@ -357,7 +359,6 @@ function DeliveryForm({
   }
   return (
     <form
-      className="zone-form"
       onSubmit={(event) => {
         event.preventDefault();
         void save();

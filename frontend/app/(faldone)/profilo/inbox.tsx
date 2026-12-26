@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { displayDay, request, type Overview } from "../../model";
+import { EmblemObject, type Emblem } from "../art";
 import { SectionStatus } from "../amministrazione/parts";
+import { AreaSection } from "../places";
 import { usePages } from "../pages";
 import { useMoment } from "../piattaforma/parts";
 import { ScreenLink } from "../screen-link";
@@ -69,6 +71,16 @@ const sourceLabels: Record<Source, string> = {
   chat: "Messaggi",
   notes: "Note",
   security: "Sicurezza dell’account",
+};
+const sourceObjects: Record<Source, Emblem> = {
+  calendar: "calendar",
+  assignment: "tasks",
+  deadline: "hourglass",
+  finance: "expenses",
+  storage: "documents",
+  chat: "messages",
+  notes: "book",
+  security: "key",
 };
 const sheets: Partial<Record<Source, string>> = {
   calendar: "event",
@@ -145,10 +157,17 @@ export function Inbox({
     filter.current?.focus();
   }
   return (
-    <>
-      <h1>Avvisi ricevuti</h1>
-      <div className="library-filters">
-        <div className="choices" role="group" aria-label="Avvisi da mostrare">
+    <AreaSection
+      object="megaphone"
+      title="Avvisi ricevuti"
+      summary="Quello che aspetta una tua decisione è anche in «Tocca a te»"
+    >
+      <div className="filters">
+        <div
+          className="choices track"
+          role="group"
+          aria-label="Avvisi da mostrare"
+        >
           {[false, true].map((only) => (
             <button
               key={String(only)}
@@ -162,21 +181,19 @@ export function Inbox({
           ))}
         </div>
         {workspace && (
-          <label>
-            <span className="visually-hidden">Argomento</span>
-            <select
-              className="input"
-              value={source ?? ""}
-              onChange={({ target }) => change({ source: target.value })}
-            >
-              <option value="">Tutto il workspace</option>
-              {sources.map((option) => (
-                <option key={option} value={option}>
-                  {sourceLabels[option]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <select
+            className="filter"
+            aria-label="Argomento"
+            value={source ?? ""}
+            onChange={({ target }) => change({ source: target.value })}
+          >
+            <option value="">Tutto il workspace</option>
+            {sources.map((option) => (
+              <option key={option} value={option}>
+                {sourceLabels[option]}
+              </option>
+            ))}
+          </select>
         )}
       </div>
       <div role="status">{done && <p>{done}</p>}</div>
@@ -187,7 +204,11 @@ export function Inbox({
         <>
           <ul className="settings-list" aria-label="Avvisi">
             {items.map((notice) => (
-              <li key={notice.source + notice.id}>
+              <li
+                key={notice.source + notice.id}
+                data-unread={!notice.is_read || undefined}
+              >
+                <EmblemObject name={sourceObjects[notice.source]} />
                 <NoticeText notice={notice} workspace={workspace} />
                 {!notice.is_read && (
                   <button
@@ -213,7 +234,7 @@ export function Inbox({
           {unread ? "Hai letto tutto." : "Nessun avviso ricevuto."}
         </p>
       )}
-    </>
+    </AreaSection>
   );
 }
 

@@ -4,8 +4,10 @@ import {
   workspaceModuleLabels,
   type WorkspaceModule,
 } from "../../model";
-import { SectionStatus } from "../amministrazione/parts";
+import { moduleObjects, SectionStatus } from "../amministrazione/parts";
+import { EmblemObject } from "../art";
 import { Outdated, useDraft } from "../draft";
+import { AreaSection } from "../places";
 import { useReceipt, useResource, useScreen } from "../workspace";
 import { useChange } from "./parts";
 
@@ -30,17 +32,17 @@ export function WorkspaceDefaults() {
   const { revision } = useScreen();
   const { data, error, retry } = useResource<Defaults>(path, revision);
   return (
-    <>
-      <h1>Valori iniziali</h1>
-      <p className="quiet">
-        Ogni nuovo workspace parte così. Quelli esistenti non cambiano.
-      </p>
+    <AreaSection
+      object="gear"
+      title="Valori iniziali"
+      summary="Ogni nuovo workspace parte così. Quelli esistenti non cambiano."
+    >
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
       ) : (
         <DefaultsForm defaults={data} />
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -87,7 +89,6 @@ function DefaultsForm({ defaults }: { defaults: Defaults }) {
   }
   return (
     <form
-      className="zone-form"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -95,21 +96,29 @@ function DefaultsForm({ defaults }: { defaults: Defaults }) {
     >
       <fieldset>
         <legend>Moduli attivi</legend>
-        {offered.map((module) => (
-          <label key={module} className="check">
-            <input
-              type="checkbox"
-              checked={modules.includes(module)}
-              onChange={({ target }) => toggle(module, target.checked)}
-            />
-            {workspaceModuleLabels[module]}
-          </label>
-        ))}
+        <ul className="module-cards">
+          {offered.map((module) => (
+            <li key={module}>
+              <EmblemObject name={moduleObjects[module]} large />
+              <div>
+                <strong>{workspaceModuleLabels[module]}</strong>
+              </div>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label={workspaceModuleLabels[module]}
+                checked={modules.includes(module)}
+                onChange={({ target }) => toggle(module, target.checked)}
+              />
+            </li>
+          ))}
+        </ul>
       </fieldset>
       <p className="quiet">Riunioni e Chat si attivano in ogni workspace.</p>
       <label className="check">
         <input
           type="checkbox"
+          role="switch"
           checked={storage !== null}
           onChange={({ target }) => {
             setSize(null);

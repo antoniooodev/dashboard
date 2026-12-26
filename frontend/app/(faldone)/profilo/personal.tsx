@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { request, type Profile } from "../../model";
 import { Outdated, useDraft } from "../draft";
 import { ScreenLink } from "../screen-link";
+import { AreaSection } from "../places";
 import { Problem } from "../sheet";
 import { chooseTheme, useThemeChoice, type ThemeChoice } from "../theme-choice";
 import { useAction, useScreen } from "../workspace";
@@ -68,7 +69,6 @@ export function useProfileDraft<K extends keyof Preferences>(
       setDraft({ ...draft, values: { ...draft.values, ...values } });
     },
     form: {
-      className: "zone-form",
       onSubmit(event: React.FormEvent) {
         event.preventDefault();
         void save();
@@ -108,8 +108,11 @@ export function Personal() {
   const theme = useThemeChoice();
   const zones = useId();
   return (
-    <>
-      <h1>Dati personali</h1>
+    <AreaSection
+      object="profile"
+      title="Dati personali"
+      summary="Agenda, scadenze e promemoria seguono il tuo orario, solo per te"
+    >
       <form {...form}>
         <label className="field">
           Nome
@@ -139,15 +142,16 @@ export function Personal() {
             <option key={zone} value={zone} />
           ))}
         </datalist>
-        <p className="quiet">
-          Agenda, scadenze e promemoria seguono questo orario, solo per te.
-        </p>
         {footer("Salva i dati", !values.name.trim())}
       </form>
       <section aria-labelledby="theme-title">
         <h2 id="theme-title">Tema</h2>
         <p className="quiet">Vale per questo browser, da subito.</p>
-        <div className="choices" role="group" aria-labelledby="theme-title">
+        <div
+          className="choices track"
+          role="group"
+          aria-labelledby="theme-title"
+        >
           {(Object.keys(themes) as ThemeChoice[]).map((choice) => (
             <button
               key={choice}
@@ -175,7 +179,7 @@ export function Personal() {
           </p>
         )}
       </section>
-    </>
+    </AreaSection>
   );
 }
 

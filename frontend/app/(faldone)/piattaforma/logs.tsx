@@ -1,5 +1,7 @@
 import { nobody, SectionStatus } from "../amministrazione/parts";
 import { RegisterDays, type Entry } from "../amministrazione/register";
+import { AreaSection } from "../places";
+import { EmblemObject, type Emblem } from "../art";
 import { usePages } from "../pages";
 import { useScreen } from "../workspace";
 import { delegationKinds, type DelegationKind } from "./delegations";
@@ -38,12 +40,20 @@ interface GovernanceEvent {
 const called = (name: string | null | undefined, id?: string | null) =>
   name ?? (id ? `una voce non più disponibile (${id})` : nobody.toLowerCase());
 
+function governanceObject({ kind }: GovernanceEvent): Emblem {
+  if (/^(bootstrap|offer|accept|cancel|recover)/.test(kind)) return "crown";
+  if (kind.includes("delegation")) return "flag";
+  if (kind === "workspace_role_changed") return "profile";
+  if (kind === "workspace_defaults_changed") return "gear";
+  return kind.startsWith("workspace") ? "platform" : "building";
+}
 function describeGovernance(event: GovernanceEvent): Entry {
   const who = event.actor_name ?? (event.actor_id ? nobody : "Il sistema");
   const whom = called(event.account_name, event.account_id);
   const where = called(event.scope_name, event.scope_id);
   const entry = (text: string, detail?: string) => ({
     at: event.occurred_at,
+    object: governanceObject(event),
     text,
     detail,
   });
@@ -124,8 +134,12 @@ export function GovernanceLog() {
     "Mostra le voci precedenti",
   );
   return (
-    <>
-      <h1>Registro della piattaforma</h1>
+    <AreaSection
+      object="book"
+      title="Registro della piattaforma"
+      reading
+      summary="Chi ha deciso che cosa, e quando"
+    >
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
       ) : items.length ? (
@@ -136,7 +150,7 @@ export function GovernanceLog() {
       ) : (
         <p role="status">Nessuna voce.</p>
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -153,8 +167,11 @@ export function ScopedLogs() {
     LogScope
   >("platform/audit", (page) => page.items, "after", "Mostra altri registri");
   return (
-    <>
-      <h1>Registri affidati a te</h1>
+    <AreaSection
+      object="book"
+      title="Registri affidati a te"
+      summary="Le decisioni sui workspace e sulle holding che segui"
+    >
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
       ) : items.length ? (
@@ -164,6 +181,7 @@ export function ScopedLogs() {
               const sheet = `log:${kind}:${id}`;
               return (
                 <li key={sheet}>
+                  <EmblemObject name={kindObjects[kind]} />
                   <button
                     type="button"
                     className="settings-open"
@@ -182,7 +200,7 @@ export function ScopedLogs() {
       ) : (
         <p role="status">Nessun registro è affidato a te.</p>
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -196,6 +214,10 @@ type ScopedEvent = { actor_id: string; occurred_at: string } & (
     }
   | { kind: "association"; action: "attached" | "moved" | "detached" }
 );
+const kindObjects: Record<Kind, Emblem> = {
+  workspace: "platform",
+  holding: "building",
+};
 const moves = {
   attached: "Collegato a una holding",
   moved: "Spostato in un’altra holding",
@@ -220,7 +242,12 @@ const describeScoped =
     }
     // This register identifies people only by the code of their account.
     lines.push("Fatto dall’account " + event.actor_id);
-    return { at: event.occurred_at, text, detail: lines.join(". ") };
+    return {
+      at: event.occurred_at,
+      object: event.kind === "association" ? "rings" : kindObjects[kind],
+      text,
+      detail: lines.join(". "),
+    };
   };
 
 export function LogSheet({ kind, id }: { kind: Kind; id: string }) {
@@ -235,6 +262,7 @@ export function LogSheet({ kind, id }: { kind: Kind; id: string }) {
   return (
     <SubjectSheet
       title="Registro"
+      object="book"
       kind={kind}
       workspace={id}
       name={latest?.name}

@@ -17,7 +17,12 @@ export function DomainSheet({ workspace }: { workspace: string }) {
   const path = `platform/workspaces/${workspace}/domain`;
   const resource = useResource<Domain>(path, revision);
   return (
-    <SubjectSheet title="Dominio" workspace={workspace} resource={resource}>
+    <SubjectSheet
+      title="Dominio"
+      object="globe"
+      workspace={workspace}
+      resource={resource}
+    >
       {(domain) => <DomainForm path={path} domain={domain} />}
     </SubjectSheet>
   );

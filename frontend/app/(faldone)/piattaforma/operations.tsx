@@ -68,6 +68,7 @@ export function OperationsSheet({ workspace }: { workspace: string }) {
   return (
     <SubjectSheet
       title="Esporta, ripristina o dismetti"
+      object="box"
       workspace={workspace}
       resource={resource}
     >
@@ -218,37 +219,39 @@ export function Signatures({
   if (!count && !done) return null;
   return (
     <aside className="signatures" aria-label="Aspetta la tua firma">
-      <div className="signatures-head">
-        <h2>{count ? "Serve la tua firma" : "Tutto firmato"}</h2>
-        <span className="queue-count" aria-hidden="true">
-          {count}
-        </span>
-      </div>
-      <div role="status">{done && <p>{done}</p>}</div>
-      <ul>
-        {offer && (
-          <li>
-            <p>
-              <strong>Diventare titolare della piattaforma</strong>
-            </p>
-            <p>Ti hanno proposto di subentrare.</p>
-            <div className="actions">
-              <button type="button" className="button" onClick={offer}>
-                Guarda e decidi
-              </button>
-            </div>
-          </li>
+      <div className="queue-card">
+        <div className="queue-head">
+          <h2>{count ? "Serve la tua firma" : "Tutto firmato"}</h2>
+          <span className="queue-count" aria-hidden="true">
+            {count}
+          </span>
+        </div>
+        <div role="status">{done && <p>{done}</p>}</div>
+        <ul>
+          {offer && (
+            <li>
+              <p>
+                <strong>Diventare titolare della piattaforma</strong>
+              </p>
+              <p>Ti hanno proposto di subentrare.</p>
+              <div className="actions">
+                <button type="button" className="button" onClick={offer}>
+                  Guarda e decidi
+                </button>
+              </div>
+            </li>
+          )}
+          {items.map((item) => (
+            <Signature key={item.operation_id} item={item} done={setDone} />
+          ))}
+        </ul>
+        {items.length > 0 && (
+          <p className="signatures-note">
+            Ogni firma chiede un accesso recente con doppia verifica e resta nel
+            registro.
+          </p>
         )}
-        {items.map((item) => (
-          <Signature key={item.operation_id} item={item} done={setDone} />
-        ))}
-      </ul>
-      {items.length > 0 && (
-        <p className="signatures-note">
-          Ogni firma chiede un accesso recente con doppia verifica e resta nel
-          registro.
-        </p>
-      )}
+      </div>
     </aside>
   );
 }

@@ -3,9 +3,11 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { localEventDay, type Profile } from "../../model";
+import { AreaObject } from "../art";
+import { AreaSection, PlaceChoice, Places } from "../places";
+import { PlainRail } from "../plain-rail";
 import { Stale } from "../progetti/stale";
 import { ScreenLink } from "../screen-link";
-import { SignOut } from "../sign-out";
 import { fullDayLabel, nearDayLabel, sentence, timeLabel } from "../week";
 import { useResource } from "../workspace";
 
@@ -70,91 +72,66 @@ export default function GuestProjectsPage() {
   const current =
     items.find((project) => keyOf(project) === wanted) ??
     (wanted ? undefined : items[0]);
+  const groups = [
+    ["Progetti", items.map((project) => [keyOf(project), project.name])],
+  ] as [string, [string, string][]][];
   const choose = (key: string) =>
     history.pushState(null, "", "?" + new URLSearchParams({ project: key }));
   return (
-    <div className="shell">
-      <header className="rail plain-rail">
-        <span>Condivisi con te</span>
-        <nav aria-label="Dove andare" className="plain-links">
-          {profile.data.workspaces.length > 0 && (
-            <ScreenLink className="link" href="/settimana">
-              La tua settimana
-            </ScreenLink>
-          )}
-          <ScreenLink className="link" href="/profilo">
-            Il tuo profilo
+    <div className="shell plain">
+      <PlainRail title="Condivisi con te" object="projects">
+        {profile.data.workspaces.length > 0 && (
+          <ScreenLink className="button" href="/settimana">
+            La tua settimana
           </ScreenLink>
-          <SignOut className="link" />
-        </nav>
-      </header>
+        )}
+        <ScreenLink className="button" href="/profilo">
+          Il tuo profilo
+        </ScreenLink>
+      </PlainRail>
       <main className="shelf">
+        {items.length > 1 && (
+          <Places
+            label="Progetti"
+            groups={groups}
+            current={current && keyOf(current)}
+            choose={choose}
+          />
+        )}
         <section
-          className="panel library"
+          className="panel"
           aria-label="Progetti condivisi"
           data-color="none"
         >
+          {items.length > 1 && (
+            <PlaceChoice
+              label="Progetto"
+              groups={groups}
+              current={current && keyOf(current)}
+              choose={choose}
+            />
+          )}
+          {projects.error !== undefined && <Stale retry={projects.retry} />}
           {!items.length ? (
-            <div className="library-main">
+            <div className="empty">
+              <AreaObject name="projects" />
               <h1>Nessun progetto condiviso</h1>
               <p>
                 Quando qualcuno ti invita come ospite, il progetto compare qui.
                 Per invitarti serve il codice che trovi nel tuo profilo.
               </p>
             </div>
+          ) : current ? (
+            <SharedProject
+              key={keyOf(current)}
+              path={path + "/" + keyOf(current)}
+              zone={profile.data.timezone}
+              revision={revision}
+            />
           ) : (
-            <div className="library-body">
-              <nav className="places" aria-label="Progetti">
-                <ul>
-                  {items.map((project) => (
-                    <li key={keyOf(project)} data-color="none">
-                      <button
-                        type="button"
-                        aria-current={project === current ? "true" : undefined}
-                        onClick={() => choose(keyOf(project))}
-                      >
-                        {project.name}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
-              <div className="library-main">
-                <label className="places-choice">
-                  <span className="visually-hidden">Progetto</span>
-                  <select
-                    className="input"
-                    value={current ? keyOf(current) : ""}
-                    onChange={({ target }) => choose(target.value)}
-                  >
-                    {!current && (
-                      <option value="" disabled>
-                        Scegli un progetto
-                      </option>
-                    )}
-                    {items.map((project) => (
-                      <option key={keyOf(project)} value={keyOf(project)}>
-                        {project.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {projects.error !== undefined && (
-                  <Stale retry={projects.retry} />
-                )}
-                {current ? (
-                  <SharedProject
-                    key={keyOf(current)}
-                    path={path + "/" + keyOf(current)}
-                    zone={profile.data.timezone}
-                    revision={revision}
-                  />
-                ) : (
-                  <p role="alert">
-                    Questo progetto non è più condiviso con te.
-                  </p>
-                )}
-              </div>
+            <div className="empty">
+              <AreaObject name="projects" />
+              <p role="alert">Questo progetto non è più condiviso con te.</p>
             </div>
           )}
         </section>
@@ -174,48 +151,55 @@ function SharedProject({
 }) {
   const { data, error, retry } = useResource<GuestContent>(path, revision);
   if (!data)
-    return error === undefined ? (
-      <p role="status">Carico il progetto…</p>
-    ) : error === 403 || error === 404 ? (
-      <p role="alert">Questo progetto non è più condiviso con te.</p>
-    ) : (
-      <p className="problem" role="alert">
-        Non riesco a caricare il progetto.{" "}
-        <button type="button" className="link" onClick={retry}>
-          Riprova
-        </button>
-      </p>
+    return (
+      <div className="empty">
+        <AreaObject name="projects" />
+        {error === undefined ? (
+          <p role="status">Carico il progetto…</p>
+        ) : error === 403 || error === 404 ? (
+          <p role="alert">Questo progetto non è più condiviso con te.</p>
+        ) : (
+          <p role="alert">
+            Non riesco a caricare il progetto.{" "}
+            <button type="button" className="link" onClick={retry}>
+              Riprova
+            </button>
+          </p>
+        )}
+      </div>
     );
   const { tasks, calendar, notes } = data;
   const today = localEventDay(new Date().toISOString(), zone);
   const until = localEventDay(data.expires_at, zone);
   return (
-    <>
-      <header>
-        <h1>{data.name}</h1>
-        <p className="quiet">
-          Puoi solo leggere, fino a {nearDayLabel(until, today).toLowerCase()}{" "}
-          alle {timeLabel(data.expires_at, zone)}.
-        </p>
-      </header>
+    <AreaSection
+      object="projects"
+      title={data.name}
+      summary={`Puoi solo leggere, fino a ${nearDayLabel(until, today).toLowerCase()} alle ${timeLabel(data.expires_at, zone)}`}
+    >
       {error !== undefined && <Stale retry={retry} />}
       {!tasks && !calendar && !notes && (
         <p>Per ora nessuna parte del progetto è condivisa.</p>
       )}
       {tasks && (
         <section>
-          <h2>Attività</h2>
+          <div className="list-head">
+            <h2>Attività</h2>
+          </div>
           {!tasks.length && <p>Nessuna attività condivisa.</p>}
           {tasks.length > 0 && (
             <ul className="settings-list">
               {tasks.map((task) => (
                 <li key={task.id}>
-                  <strong>{task.title}</strong>
-                  <span>
-                    {task.completed
-                      ? "Completata"
-                      : "Entro " + fullDayLabel(task.due)}
-                  </span>
+                  <AreaObject name="tasks" />
+                  <div>
+                    <strong>{task.title}</strong>
+                    <span>
+                      {task.completed
+                        ? "Completata"
+                        : "Entro " + fullDayLabel(task.due)}
+                    </span>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -224,7 +208,9 @@ function SharedProject({
       )}
       {calendar && (
         <section>
-          <h2>Appuntamenti</h2>
+          <div className="list-head">
+            <h2>Appuntamenti</h2>
+          </div>
           {!calendar.length && <p>Nessun appuntamento condiviso.</p>}
           {calendar.length > 0 && (
             <ul className="settings-list">
@@ -234,16 +220,19 @@ function SharedProject({
                   : event.event_day;
                 return (
                   <li key={event.id}>
-                    <strong>{event.title}</strong>
-                    <span>
-                      {day && sentence(fullDayLabel(day))}
-                      {event.starts_at &&
-                        ", " +
-                          [event.starts_at, event.ends_at]
-                            .filter((time) => time !== null)
-                            .map((time) => timeLabel(time, zone))
-                            .join("–")}
-                    </span>
+                    <AreaObject name="calendar" />
+                    <div>
+                      <strong>{event.title}</strong>
+                      <span>
+                        {day && sentence(fullDayLabel(day))}
+                        {event.starts_at &&
+                          ", " +
+                            [event.starts_at, event.ends_at]
+                              .filter((time) => time !== null)
+                              .map((time) => timeLabel(time, zone))
+                              .join("–")}
+                      </span>
+                    </div>
                   </li>
                 );
               })}
@@ -253,7 +242,9 @@ function SharedProject({
       )}
       {notes && (
         <section>
-          <h2>Note</h2>
+          <div className="list-head">
+            <h2>Note</h2>
+          </div>
           {!notes.length && <p>Nessuna nota condivisa.</p>}
           {notes.map((note) => (
             <details key={note.id} className="shared-note">
@@ -263,6 +254,6 @@ function SharedProject({
           ))}
         </section>
       )}
-    </>
+    </AreaSection>
   );
 }
