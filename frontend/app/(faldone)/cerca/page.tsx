@@ -3,11 +3,13 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { localEventDay, request } from "../../model";
+import { AreaObject, ProjectSolid, type Area } from "../art";
 import { useAttention } from "../attention";
+import { IconButton } from "../form-parts";
 import { PhoneNav } from "../phone-nav";
 import { NewProjectSheet } from "../progetti/project-form";
 import { Stale } from "../progetti/stale";
-import { Areas } from "../rail";
+import { Areas, Rail } from "../rail";
 import { ScheduleSheet } from "../riunioni/schedule-sheet";
 import {
   meetingScreen,
@@ -16,7 +18,7 @@ import {
   screenBeforeSearch,
 } from "../screen-link";
 import { WorkspaceSession, type Session } from "../session";
-import { AreaPanel, ScreenHead } from "../screen-head";
+import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { NewTaskSheet } from "../sheets/task-form";
@@ -252,131 +254,134 @@ function Search({
   const spine = sheets.length > (wide ? 1 : 0);
   return (
     <ScreenProvider value={context}>
-      <div
-        className="shell"
-        data-sheet={sheets.length > 0 || undefined}
-        onKeyDown={move}
-      >
-        {!areas && (
-          <header className="search-head">
-            <div>
-              <h1 className="visually-hidden">Cerca</h1>
-              <input
-                ref={field}
-                type="text"
-                role="searchbox"
-                aria-label="Cerca o crea"
-                placeholder="Cerca o crea"
-                enterKeyHint="search"
-                autoComplete="off"
-                maxLength={160}
-                value={text}
-                onChange={({ target }) => setText(target.value)}
-              />
-              {profile.workspaces.length > 1 && (
-                <select
-                  className="input"
-                  aria-label="Workspace in cui cercare"
-                  value={workspace}
-                  onChange={({ target }) => choose(target.value)}
-                >
-                  {profile.workspaces.map(({ id, name }) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <button type="button" className="button" onClick={leave}>
-                Chiudi
-              </button>
-            </div>
-            {results && (
-              <div className="choices" role="group" aria-label="Che cosa">
-                <button
-                  type="button"
-                  aria-pressed={!kind}
-                  onClick={() => go({ kind: "" }, true)}
-                >
-                  Tutto
-                </button>
-                {(Object.keys(kinds) as Kind[]).map((type) => {
-                  const group = results.data.groups.find(
-                    (entry) => entry.type === type,
-                  );
-                  return (
-                    group && (
-                      <button
-                        key={type}
-                        type="button"
-                        aria-pressed={kind === type}
-                        onClick={() => go({ kind: type }, true)}
-                      >
-                        {kinds[type][0]}{" "}
-                        <span className="result-count">
-                          {group.items.length}
-                          {group.next && (
-                            <>
-                              <span aria-hidden="true">+</span>
-                              <span className="visually-hidden"> o più</span>
-                            </>
-                          )}
-                        </span>
-                      </button>
-                    )
-                  );
-                })}
-              </div>
-            )}
-          </header>
-        )}
+      <div className="shell" onKeyDown={move}>
+        <Rail {...{ profile, workspace, overview }} current="Cerca" />
         {areas ? (
           <Areas {...{ profile, workspace, overview }} current="Cerca" />
         ) : (
-          <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
+          <main className="shelf">
             <AreaPanel
               label="Risultati"
               title="Cerca"
               object="search"
-              className="found"
               aria-busy={Boolean(query) && results?.query !== query}
               spine={spine}
               reopen={() => keep(0)}
             >
-              {
-                <div className="found-scroll">
-                  {stale && <Stale retry={refresh} />}
-                  {!query ? (
-                    <Projects />
-                  ) : found.error !== undefined && !found.data ? (
-                    <p className="problem" role="alert">
-                      La ricerca non risponde.{" "}
-                      <button
-                        type="button"
-                        className="link"
-                        onClick={found.retry}
+              <header className="screen-head search-head">
+                <AreaObject name="search" />
+                <div className="screen-title">
+                  <h1 className="visually-hidden">Cerca</h1>
+                  {profile.workspaces.length > 1 ? (
+                    <label className="search-place">
+                      Cerca in
+                      <select
+                        aria-label="Workspace in cui cercare"
+                        value={workspace}
+                        onChange={({ target }) => choose(target.value)}
                       >
-                        Riprova
-                      </button>
-                    </p>
-                  ) : !results ? (
-                    <p role="status">Cerco…</p>
+                        {profile.workspaces.map(({ id, name }) => (
+                          <option key={id} value={id}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   ) : (
-                    <Results
-                      query={results.query}
-                      groups={results.data.groups}
-                      kind={kind}
-                      choose={(type) => go({ kind: type }, true)}
-                      current={sheets[0]}
-                    />
+                    <p>Cerca in {profile.workspaces[0]?.name}</p>
                   )}
-                  {text.trim() && <Create title={text.trim()} />}
-                  <p className="quiet">
-                    Vedi solo ciò che puoi aprire. La cassaforte non compare mai
-                    qui: si cerca solo al suo interno.
-                  </p>
+                  <input
+                    ref={field}
+                    type="text"
+                    role="searchbox"
+                    aria-label="Cerca o crea"
+                    placeholder="Cerca o crea"
+                    enterKeyHint="search"
+                    autoComplete="off"
+                    maxLength={160}
+                    value={text}
+                    onChange={({ target }) => setText(target.value)}
+                  />
                 </div>
-              }
+                <IconButton
+                  icon="close"
+                  label="Chiudi"
+                  bare={false}
+                  onClick={leave}
+                />
+              </header>
+              <div className="screen-body found">
+                {stale && <Stale retry={refresh} />}
+                {results && (
+                  <div className="choices" role="group" aria-label="Che cosa">
+                    <button
+                      type="button"
+                      aria-pressed={!kind}
+                      onClick={() => go({ kind: "" }, true)}
+                    >
+                      Tutto
+                    </button>
+                    {(Object.keys(kinds) as Kind[]).map((type) => {
+                      const group = results.data.groups.find(
+                        (entry) => entry.type === type,
+                      );
+                      return (
+                        group && (
+                          <button
+                            key={type}
+                            type="button"
+                            aria-pressed={kind === type}
+                            onClick={() => go({ kind: type }, true)}
+                          >
+                            {kinds[type][0]}{" "}
+                            <span className="result-count">
+                              {group.items.length}
+                              {group.next && (
+                                <>
+                                  <span aria-hidden="true">+</span>
+                                  <span className="visually-hidden">
+                                    {" "}
+                                    o più
+                                  </span>
+                                </>
+                              )}
+                            </span>
+                          </button>
+                        )
+                      );
+                    })}
+                  </div>
+                )}
+                {!query ? (
+                  <Projects />
+                ) : found.error !== undefined && !found.data ? (
+                  <p className="problem" role="alert">
+                    La ricerca non risponde.{" "}
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={found.retry}
+                    >
+                      Riprova
+                    </button>
+                  </p>
+                ) : !results ? (
+                  <p role="status">Cerco…</p>
+                ) : (
+                  <Results
+                    query={results.query}
+                    groups={results.data.groups}
+                    kind={kind}
+                    choose={(type) => go({ kind: type }, true)}
+                    current={sheets[0]}
+                  />
+                )}
+                {text.trim() && <Create title={text.trim()} />}
+                <p className="quiet">
+                  Vedi solo ciò che puoi aprire. La cassaforte non compare mai
+                  qui: si cerca solo al suo interno.
+                </p>
+              </div>
             </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
@@ -420,6 +425,11 @@ function Results({
   const more = visible.some(({ next }) => next);
   return (
     <>
+      {!total && (
+        <div className="empty">
+          <AreaObject name="search" />
+        </div>
+      )}
       <p role="status" className={total ? "visually-hidden" : "found-none"}>
         {total === 0
           ? kind
@@ -458,6 +468,7 @@ function Projects() {
         {overview.projects.map((project) => (
           <li key={project.id} data-color={project.color}>
             <ScreenLink className="result" href={projectScreen(id, project.id)}>
+              <ProjectSolid project={project} />
               <span className="result-text">
                 <strong>{project.name}</strong>
                 <span className="quiet">{project.category}</span>
@@ -495,26 +506,26 @@ function Create({ title }: { title: string }) {
     open("note:" + created.value.id);
   }
   const forms = [
-    ["Progetto", "project-new:", overview.canCreateProject],
-    ["Attività", "task-new:", modules.tasks && modules.projects],
-    ["Appuntamento", "appointment:", modules.calendar],
-    ["Riunione", "meeting-new:", overview.canScheduleMeeting],
-    ["Spesa", "expense-new:", modules.finance],
-  ] as const;
+    ["Progetto", "project-new:", overview.canCreateProject, "projects"],
+    ["Attività", "task-new:", modules.tasks && modules.projects, "tasks"],
+    ["Appuntamento", "appointment:", modules.calendar, "calendar"],
+    ["Riunione", "meeting-new:", overview.canScheduleMeeting, "meetings"],
+    ["Spesa", "expense-new:", modules.finance, "expenses"],
+  ] as const satisfies [string, string, boolean | undefined, Area][];
   return (
     <section aria-label="Crea">
       <h2>Crea “{title}” come</h2>
-      <div className="actions">
+      <div className="found-create">
         {forms.map(
-          ([label, sheet, available]) =>
+          ([label, sheet, available, area]) =>
             available && (
               <button
                 key={sheet}
                 type="button"
-                className="button"
                 data-opens={sheet}
                 onClick={() => open(sheet)}
               >
+                <AreaObject name={area} />
                 {label}
               </button>
             ),
@@ -522,10 +533,10 @@ function Create({ title }: { title: string }) {
         {modules.notes && (
           <button
             type="button"
-            className="button"
             disabled={busy}
             onClick={() => void createNote()}
           >
+            <AreaObject name="documents" />
             Nota
           </button>
         )}
