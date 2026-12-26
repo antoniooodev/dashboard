@@ -378,7 +378,7 @@ index 0000000..4df50ec
 +  );
 +}
 diff --git a/src/app/[locale]/auth/signin/page.tsx b/src/app/[locale]/auth/signin/page.tsx
-index 833e0fe..ef76b25 100644
+index 833e0fe..d29efde 100644
 --- a/src/app/[locale]/auth/signin/page.tsx
 +++ b/src/app/[locale]/auth/signin/page.tsx
 @@ -1,7 +1,13 @@
@@ -429,7 +429,7 @@ index 833e0fe..ef76b25 100644
    setRequestLocale(locale);
  
    const t = await getTranslations("Auth");
-@@ -126,7 +147,27 @@ export default async function SignInPage({
+@@ -126,7 +147,33 @@ export default async function SignInPage({
      hasGoogle && parseAllowedGoogleDomains().length > 1;
    const jacksonProviders = parseJacksonProviders();
    const hasSaml = jacksonProviders.length > 0;
@@ -446,9 +446,15 @@ index 833e0fe..ef76b25 100644
 +        {openPreview ? (
 +          <LocalVaultAccess automatic={automatic} destination={`/en${PERSONAL_VAULT_PATH}`} className="button primary" />
 +        ) : inside ? (
-+          <a className="button primary" target="_top" href={`/en/auth/signin?callbackUrl=${PERSONAL_VAULT_PATH}&workspace=1`}>
-+            <Say phrase="Sign in with your account" />
-+          </a>
++          <>
++            <a className="button primary" target="_top" href={`/en/auth/signin?callbackUrl=${PERSONAL_VAULT_PATH}&workspace=1`}>
++              <Say phrase="Sign in with your account" />
++            </a>
++            {/* A browser that keeps the sign-in away from frames still opens the vault here. */}
++            <a className="button" target="_blank" rel="noopener" href={`/en/auth/signin?callbackUrl=${PERSONAL_VAULT_PATH}`}>
++              <Say phrase="Open it in its own window" />
++            </a>
++          </>
 +        ) : (
 +          <SignInForm action={signInToFormaVault.bind(null, workspace ? "workspace" : "cassaforte")} automatic={workspace !== undefined} />
 +        )}
@@ -458,7 +464,7 @@ index 833e0fe..ef76b25 100644
    const hasEmail = !!process.env.EMAIL_PROVIDER;
    const hasWebAuthn = !!process.env.WEBAUTHN_RP_ID;
  
-@@ -142,14 +183,23 @@ export default async function SignInPage({
+@@ -142,14 +189,23 @@ export default async function SignInPage({
              <AppIcon className="h-7 w-7" />
            </div>
            <div>
@@ -12263,10 +12269,10 @@ index 0000000..cc681e4
 +export const Say = ({ phrase }: { phrase: Exclude<Phrase, `${string}{${string}`> }) => t(phrase);
 diff --git a/src/components/personal-vault/texts.ts b/src/components/personal-vault/texts.ts
 new file mode 100644
-index 0000000..04ba941
+index 0000000..abb44c2
 --- /dev/null
 +++ b/src/components/personal-vault/texts.ts
-@@ -0,0 +1,597 @@
+@@ -0,0 +1,598 @@
 +import type { Language } from "./language";
 +
 +/** The English phrases of these screens in Italian, Spanish, French and German. */
@@ -12283,6 +12289,7 @@ index 0000000..04ba941
 +    "Der Tresor hat eine eigene Anmeldung. Danach fragt er nach dem Hauptpasswort.",
 +  ],
 +  "Sign in with your account": ["Entra con il tuo account", "Entrar con tu cuenta", "Se connecter avec votre compte", "Mit deinem Konto anmelden"],
++  "Open it in its own window": ["Aprila in una finestra a parte", "Abrirla en su propia ventana", "L’ouvrir dans sa propre fenêtre", "In einem eigenen Fenster öffnen"],
 +  "Opening the Vault…": ["Apro la cassaforte…", "Abriendo la caja fuerte…", "Ouverture du coffre-fort…", "Der Tresor wird geöffnet …"],
 +  "Open the demo Vault": ["Apri la cassaforte di prova", "Abrir la caja fuerte de prueba", "Ouvrir le coffre-fort d’essai", "Demo-Tresor öffnen"],
 +  "The demo Vault isn’t available. Try again.": [
