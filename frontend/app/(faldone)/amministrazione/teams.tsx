@@ -142,7 +142,7 @@ const facesShown = 5;
 function Faces({ names, workspace }: { names: string[]; workspace: string }) {
   const more = names.length - facesShown;
   return (
-    <span className="faces" aria-hidden="true">
+    <span className="team-faces" aria-hidden="true">
       {names.slice(0, facesShown).map((name, index) => (
         <Face key={index} person={{ name }} workspace={workspace} />
       ))}

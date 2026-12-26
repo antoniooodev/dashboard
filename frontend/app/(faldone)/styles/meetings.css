@@ -150,14 +150,14 @@
   border-radius: var(--box);
   background: #17181b;
 }
-.level {
+.sound-level {
   width: 100%;
   height: 8px;
   overflow: hidden;
   border-radius: 4px;
   background: color-mix(in srgb, var(--ink) 16%, var(--paper));
 }
-.level span {
+.sound-level span {
   display: block;
   height: 100%;
   border-radius: 4px;

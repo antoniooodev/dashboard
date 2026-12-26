@@ -472,7 +472,7 @@ function Preview({ close }: { close: () => void }) {
             aria-label="Anteprima della videocamera"
           />
           <div
-            className="level"
+            className="sound-level"
             role="meter"
             aria-label="Livello del microfono"
             aria-valuemin={0}

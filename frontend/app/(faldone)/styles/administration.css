@@ -196,17 +196,17 @@
 .team-cards strong + span {
   color: var(--muted);
 }
-.faces {
+.team-faces {
   margin-top: 14px;
   display: flex;
 }
-.faces .face {
+.team-faces .face {
   width: 34px;
   height: 34px;
   border: 2px solid var(--sunk);
   font-size: 12px;
 }
-.faces .face + .face {
+.team-faces .face + .face {
   margin-left: -8px;
 }
 .branch {
