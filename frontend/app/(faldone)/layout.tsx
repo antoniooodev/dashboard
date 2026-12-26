@@ -13,6 +13,7 @@ import "./styles/expenses.css";
 import "./styles/numbers.css";
 import "./styles/warehouse.css";
 import "./styles/messages.css";
+import "./styles/chat-window.css";
 import "./styles/meetings.css";
 import "./styles/search.css";
 import "./styles/administration.css";
@@ -24,6 +25,7 @@ import { TextProvider } from "../text-provider";
 import { themeScript } from "../theme";
 import { Tints } from "./art";
 import { VaultProvider } from "./cassaforte/frame";
+import { ChatWindowProvider } from "./messaggi/chat-window";
 import { CallProvider } from "./room/call";
 
 export const metadata: Metadata = {
@@ -57,7 +59,9 @@ export default async function FaldoneLayout({
         <Tints />
         <TextProvider language={language}>
           <CallProvider>
-            <VaultProvider>{children}</VaultProvider>
+            <VaultProvider>
+              <ChatWindowProvider>{children}</ChatWindowProvider>
+            </VaultProvider>
           </CallProvider>
         </TextProvider>
       </body>

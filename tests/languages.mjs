@@ -4,7 +4,14 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { checkLayout } from "./helpers/layout.mjs";
-import { finish, origin, owner, signIn, watch } from "./helpers/faldone.mjs";
+import {
+  finish,
+  origin,
+  owner,
+  loaded,
+  signIn,
+  watch,
+} from "./helpers/faldone.mjs";
 
 const languages = ["en", "it", "es", "fr", "de"];
 const catalogs = Object.fromEntries(
@@ -166,7 +173,7 @@ async function walk(language) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(address);
     await page.locator("main, [role=main], h1").first().waitFor();
-    await page.waitForLoadState("networkidle");
+    await loaded(page);
     assert.equal(await page.locator("html").getAttribute("lang"), language);
     const said = await page.evaluate(readPage);
     texts[name] = said;

@@ -24,10 +24,11 @@ import {
   type WorkspaceContext,
 } from "../workspace";
 import { AboutSheet } from "./about-sheet";
-import { useChat, useChatSignals, type Resources } from "./chat";
+import { useChat, type Resources } from "./chat";
 import { Conversation } from "./conversation";
 import { FromMessageSheet } from "./from-message-sheet";
 import { ResourceList } from "./resources";
+import { noteChatChange, useChatSignals } from "./signals";
 import { StartSheet } from "./start-sheet";
 import { ThreadList, type ThreadPage } from "./thread-list";
 import type { CalendarEvent } from "../../model";
@@ -109,9 +110,8 @@ function Messages({
   const wide = useWide();
   const [areas, setAreas] = useAreas();
   const signals = useChatSignals(workspace);
-  const [changes, setChanges] = useState(0);
-  const changed = useCallback(() => setChanges((count) => count + 1), []);
-  const revision = loaded + signals.revision + changes;
+  const changed = useCallback(() => noteChatChange(workspace), [workspace]);
+  const revision = loaded + signals.revision;
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
   const attention = useAttention(workspace, loaded);

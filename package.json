@@ -19,6 +19,7 @@
     "test:numbers": "node tests/numbers.mjs",
     "test:week": "node tests/week.mjs",
     "test:messages": "node tests/messages.mjs",
+    "test:chat-window": "node tests/chat-window.mjs",
     "test:meetings": "node tests/meetings.mjs",
     "test:project": "node tests/project.mjs",
     "test:documents": "node tests/documents.mjs",

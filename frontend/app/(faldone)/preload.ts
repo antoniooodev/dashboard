@@ -81,6 +81,8 @@ function readTarget(control: HTMLElement, workspace: string) {
     person: `/people/${id}`,
     article: `/warehouse/articles/${id}`,
   };
+  if (kind === "thread")
+    return void fetchAhead(`${base}/threads/${id}`, chatPrefix);
   if (id && kind in paths) return void fetchAhead(base + paths[kind]);
   const href = control.getAttribute("href");
   if (!href?.startsWith("/")) return;

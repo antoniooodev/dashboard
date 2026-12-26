@@ -35,7 +35,16 @@ export function ThreadPicture({
   );
 }
 
-function preview({ last, is_group, project_id }: ThreadSummary) {
+export const UnreadCount = ({ count }: { count: number }) =>
+  count > 0 && (
+    <span className="unread">
+      {count}
+      <span className="visually-hidden"> {t("unread")}</span>
+    </span>
+  );
+
+/** The latest words of a conversation, with who wrote them. */
+export function preview({ last, is_group, project_id }: ThreadSummary) {
   if (!last) return t("No messages");
   if (last.removed) return t("Message removed");
   const author = last.own
@@ -44,6 +53,38 @@ function preview({ last, is_group, project_id }: ThreadSummary) {
       ? last.author!.split(" ")[0] + ": "
       : "";
   return author + last.body;
+}
+
+export function ThreadRow({
+  thread,
+  selected = false,
+  choose,
+}: {
+  thread: ThreadSummary;
+  selected?: boolean;
+  choose: (thread: string) => void;
+}) {
+  const { projects } = useWorkspace();
+  return (
+    <button
+      type="button"
+      className="thread"
+      data-opens={"thread:" + thread.id}
+      aria-current={selected ? "true" : undefined}
+      onClick={() => choose(thread.id)}
+    >
+      <ThreadPicture
+        title={thread.title}
+        person={thread.person}
+        project={projects.get(thread.project_id ?? "")}
+      />
+      <span className="thread-text">
+        <strong>{thread.title}</strong>
+        <span>{preview(thread)}</span>
+      </span>
+      <UnreadCount count={thread.unread} />
+    </button>
+  );
 }
 
 export function ThreadList({
@@ -61,7 +102,7 @@ export function ThreadList({
   choose: (thread: string) => void;
   start: () => void;
 }) {
-  const { id, projects } = useWorkspace();
+  const { id } = useWorkspace();
   const [older, setOlder] = useState<ThreadPage | null>(null);
   const { run, busy, problem } = useAction(() => {});
   // A new first page can reorder conversations, so older pages start again.
@@ -121,28 +162,11 @@ export function ThreadList({
       <ul>
         {items.map((thread) => (
           <li key={thread.id}>
-            <button
-              type="button"
-              className="thread"
-              aria-current={thread.id === selected ? "true" : undefined}
-              onClick={() => choose(thread.id)}
-            >
-              <ThreadPicture
-                title={thread.title}
-                person={thread.person}
-                project={projects.get(thread.project_id ?? "")}
-              />
-              <span className="thread-text">
-                <strong>{thread.title}</strong>
-                <span>{preview(thread)}</span>
-              </span>
-              {thread.unread > 0 && (
-                <span className="unread">
-                  {thread.unread}
-                  <span className="visually-hidden"> {t("unread")}</span>
-                </span>
-              )}
-            </button>
+            <ThreadRow
+              thread={thread}
+              selected={thread.id === selected}
+              choose={choose}
+            />
           </li>
         ))}
       </ul>

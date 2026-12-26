@@ -11,6 +11,7 @@ const checks = [
   "administration",
   "project-edit",
   "messages",
+  "chat-window",
   "meetings",
   "expenses",
   "profile",

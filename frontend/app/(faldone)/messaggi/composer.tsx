@@ -1,12 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isOpenTask } from "../../model";
 import { msg, t } from "../../text";
 import { AreaObject, type Area } from "../art";
 import { IconButton } from "../form-parts";
 import { Icon } from "../icons";
-import { useMentions, useSettled } from "../mentions";
+import { useMentions, useSettled, type MentionedPerson } from "../mentions";
 import { Problem } from "../sheet";
 import { useAction, useWorkspace } from "../workspace";
 import {
@@ -25,6 +25,8 @@ type Attached =
   | ({ type: "link" } & Pick<LinkedItem, "kind" | "id" | "title" | "private">)
   | { type: "file"; id: string; title: string };
 const limit = 5;
+/** Words not sent yet, kept for this visit when the reader moves elsewhere. */
+const drafts = new Map<string, { text: string; people: MentionedPerson[] }>();
 const label = (item: Attached) =>
   item.type === "file" ? t("Files") : t(linkLabels[item.kind]);
 const area = (item: Attached): Area =>
@@ -32,14 +34,18 @@ const area = (item: Attached): Area =>
 
 export function Composer({
   thread,
+  eager,
   sent,
 }: {
   thread: ThreadDetail;
+  /** The reader opened the conversation to write. */
+  eager?: boolean;
   sent: () => void;
 }) {
   const { id, overview } = useWorkspace();
   const path = `workspaces/${id}/threads/${thread.id}`;
-  const [draft, setDraft] = useState("");
+  const [kept] = useState(() => drafts.get(thread.id));
+  const [draft, setDraft] = useState(kept?.text ?? "");
   const [attached, setAttached] = useState<Attached[]>([]);
   const [linking, setLinking] = useState(false);
   const [search, setSearch] = useState("");
@@ -50,7 +56,13 @@ export function Composer({
     prefix: chatPrefix,
     value: draft,
     change: setDraft,
+    known: kept?.people,
   });
+  const { people } = mentions;
+  useEffect(() => {
+    if (draft) drafts.set(thread.id, { text: draft, people });
+    else drafts.delete(thread.id);
+  }, [thread.id, draft, people]);
   const text = mentions.field;
   const opener = useRef<HTMLButtonElement>(null);
 
@@ -251,6 +263,7 @@ export function Composer({
         <textarea
           ref={text}
           rows={1}
+          autoFocus={eager}
           aria-label={t("Write a message")}
           placeholder={t("Write to {title}", { title: thread.title })}
           maxLength={4000}

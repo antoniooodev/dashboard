@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   check,
   finish,
+  loaded,
   origin,
   owner,
   problems,
@@ -344,7 +345,7 @@ try {
   ]) {
     await page.goto(address(search));
     await page.locator(".shell").waitFor();
-    await page.waitForLoadState("networkidle");
+    await loaded(page);
     await check(page, "warehouse on a phone, " + name);
   }
   assert.deepEqual(problems, []);

@@ -8,6 +8,8 @@ import { AreaObject, type Area } from "./art";
 import { CreateButton, CreateMenu } from "./create-menu";
 import { Finder } from "./finder";
 import { Icon } from "./icons";
+import { useChatWindow, useUnreadMessages } from "./messaggi/chat-window";
+import { UnreadCount } from "./messaggi/thread-list";
 import { Face } from "./person";
 import { usePreload } from "./preload";
 import { Reminders } from "./reminders";
@@ -193,6 +195,8 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
     t("Workspace");
   const vault = profile.personal_vault_preview_url;
   const areas = areaLinks(profile, workspace, overview);
+  const unread = useUnreadMessages();
+  useChatWindow({ profile, workspace, overview, current });
   usePreload(profile, workspace, overview, [
     ...areas.map(({ href }) => href),
     profileScreen(workspace),
@@ -233,6 +237,7 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
             >
               <AreaObject name={area} />
               {label}
+              {area === "messages" && <UnreadCount count={unread} />}
             </ScreenLink>
           ))}
           {!vault && (
@@ -297,6 +302,7 @@ export function useAreas() {
 
 /** Phones show the areas on a screen of their own. The bar above keeps the rest. */
 export function Areas({ profile, workspace, overview, current }: RailProps) {
+  const unread = useUnreadMessages();
   return (
     <main className="areas">
       <h1>{t("Areas")}</h1>
@@ -311,6 +317,7 @@ export function Areas({ profile, workspace, overview, current }: RailProps) {
             >
               <AreaObject name={area} />
               {label}
+              {area === "messages" && <UnreadCount count={unread} />}
             </ScreenLink>
           ),
         )}

@@ -244,9 +244,6 @@
 .message[data-own] .message-row {
   flex-direction: row-reverse;
 }
-.message-row .bubble {
-  max-width: 560px;
-}
 .bubble {
   padding: 11px 16px;
   border-radius: 18px 18px 18px 5px;
@@ -275,7 +272,6 @@
   outline-offset: 2px;
 }
 .message-more {
-  display: none;
   width: 44px;
   min-height: 44px;
   flex: none;
@@ -314,53 +310,64 @@
   font-size: 17px;
   line-height: 1;
 }
-/* The actions keep their own place beside the bubble, so they never cover text.
-   Below this width they would squeeze it, and a button opens them instead. */
-@media (hover: hover) and (min-width: 1201px) {
-  .message-row {
-    max-width: 100%;
-  }
-  .message-actions {
-    flex: none;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.12s;
-  }
-  .message-actions button {
-    min-width: 36px;
-    padding: 0 9px;
-  }
-  .message-actions button > span:not(.emoji) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .message:is(:hover, :focus-within) .message-actions {
-    opacity: 1;
-    pointer-events: auto;
-  }
+/* A button opens the actions, which would squeeze the words. */
+.message-row {
+  flex-wrap: wrap;
 }
-@media (hover: none), (max-width: 1200px) {
-  .message-row {
-    flex-wrap: wrap;
-  }
-  .message-row .bubble {
-    max-width: calc(100% - 48px);
-  }
-  .message-more {
-    display: grid;
-  }
-  .message:not([data-chosen]) .message-actions {
-    display: none;
-  }
-  .message-actions {
-    flex-wrap: wrap;
-  }
-  .message-actions button {
-    min-width: 48px;
-    min-height: 44px;
+.message-row .bubble {
+  max-width: calc(100% - 48px);
+}
+.message-more {
+  display: grid;
+}
+.message:not([data-chosen]) .message-actions {
+  display: none;
+}
+.message-actions {
+  flex-wrap: wrap;
+}
+.message-actions button {
+  min-width: 48px;
+  min-height: 44px;
+}
+/* In the area of the messages they keep their own place beside the bubble. */
+@media (hover: hover) and (min-width: 1201px) {
+  @container panel (min-width: 460px) {
+    .message-row {
+      max-width: 100%;
+      flex-wrap: nowrap;
+    }
+    .message-row .bubble {
+      max-width: 560px;
+    }
+    .message-more {
+      display: none;
+    }
+    .message .message-actions,
+    .message:not([data-chosen]) .message-actions {
+      display: flex;
+      flex: none;
+      flex-wrap: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s;
+    }
+    .message-actions button {
+      min-width: 36px;
+      min-height: 34px;
+      padding: 0 9px;
+    }
+    .message-actions button > span:not(.emoji) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .message:is(:hover, :focus-within) .message-actions {
+      opacity: 1;
+      pointer-events: auto;
+    }
   }
 }
 /* Work or a file that came with a message. */
