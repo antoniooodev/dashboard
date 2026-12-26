@@ -59,7 +59,9 @@ export default function GuestProjectsPage() {
     return (
       <main className="notice-page">
         {failed.error === undefined ? (
-          <p role="status">{t("Loading projects…")}</p>
+          <p role="status" className="loading">
+            {t("Loading projects…")}
+          </p>
         ) : (
           <>
             <p role="alert">{t("Couldn’t load the projects.")}</p>
@@ -161,7 +163,9 @@ function SharedProject({
       <div className="empty">
         <AreaObject name="projects" />
         {error === undefined ? (
-          <p role="status">{t("Loading the project…")}</p>
+          <p role="status" className="loading">
+            {t("Loading the project…")}
+          </p>
         ) : error === 403 || error === 404 ? (
           <p role="alert">{t("This project is no longer shared with you.")}</p>
         ) : (

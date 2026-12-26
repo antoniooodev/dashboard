@@ -10,7 +10,7 @@ import { PhoneNav } from "../phone-nav";
 import { PlaceChoice, Places, readGroups } from "../places";
 import { PlainRail } from "../plain-rail";
 import { Stale } from "../progetti/stale";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { ScreenLink } from "../screen-link";
 import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
@@ -24,7 +24,7 @@ import {
 } from "../shelf";
 import {
   ScreenProvider,
-  useResource,
+  useKept,
   type ScreenContext,
   type WorkspaceContext,
 } from "../workspace";
@@ -116,13 +116,13 @@ export default function ProfilePage() {
     return () => window.removeEventListener("focus", refresh);
   }, [refresh]);
   const { workspace: wanted, ...address } = useProfileAddress();
-  const profile = useResource<Profile>("me", revision);
+  const profile = useKept<Profile>("me", revision);
   useAccountLanguage(profile.data);
   const workspaces = profile.data?.workspaces;
   const workspace = (
     workspaces?.find(({ id }) => id === wanted) ?? workspaces?.[0]
   )?.id;
-  const overview = useResource<Overview>(
+  const overview = useKept<Overview>(
     workspace ? `workspaces/${workspace}/overview` : null,
     revision,
   );
@@ -144,7 +144,9 @@ export default function ProfilePage() {
   return (
     <main className="notice-page">
       {profile.error === undefined ? (
-        <p role="status">{t("Loading the profile…")}</p>
+        <p role="status" className="loading">
+          {t("Loading the profile…")}
+        </p>
       ) : (
         <>
           <p role="alert">{t("Couldn’t load the profile.")}</p>
@@ -196,7 +198,7 @@ function ProfileScreen({
 }) {
   const { sheets, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const zone = profile.timezone;
   const available = groups.map(
     ([title, list]) =>

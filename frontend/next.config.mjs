@@ -22,6 +22,10 @@ export default {
   agentRules: false,
   devIndicators: false,
   poweredByHeader: false,
+  experimental: {
+    // The pages hold no data of their own, so one copy lasts for the visit.
+    staleTimes: { dynamic: 86400, static: 86400 },
+  },
   async rewrites() {
     return [
       {
@@ -55,6 +59,16 @@ export default {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "same-origin" },
           { key: "X-Frame-Options", value: "DENY" },
+        ],
+      },
+      {
+        // Pictures keep their names, so a new one may take a day to arrive.
+        source: "/art/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=2592000",
+          },
         ],
       },
       {

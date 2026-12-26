@@ -1,14 +1,14 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { localEventDay, type CalendarEvent } from "../../model";
 import { type Message, msg, t } from "../../text";
 import { useAttention } from "../attention";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
 import { Stale } from "../progetti/stale";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
 import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
@@ -22,11 +22,7 @@ import {
   useWide,
 } from "../shelf";
 import { dayNumber, isDay, weekdayLabel } from "../week";
-import {
-  useResource,
-  ScreenProvider,
-  type WorkspaceContext,
-} from "../workspace";
+import { useKept, ScreenProvider, type WorkspaceContext } from "../workspace";
 import { CalendarsSheet } from "./calendars-sheet";
 import { AgendaSide } from "./side";
 import { DayList } from "./day-list";
@@ -118,7 +114,7 @@ function Agenda({
 }) {
   const { view, hide, sheets, sync, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
@@ -127,7 +123,7 @@ function Agenda({
     () => period(view, day),
     [view, day],
   );
-  const calendar = useResource<CalendarEvent[]>(
+  const calendar = useKept<CalendarEvent[]>(
     overview.modules.calendar
       ? `workspaces/${workspace}/calendar/events?from=${days[0]}&to=${days.at(-1)}`
       : null,

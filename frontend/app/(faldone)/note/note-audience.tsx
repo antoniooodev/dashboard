@@ -51,7 +51,9 @@ export function NoteAudience({
   });
   if (!data)
     return error === undefined ? (
-      <p role="status">{t("Loading…")}</p>
+      <p role="status" className="loading">
+        {t("Loading…")}
+      </p>
     ) : (
       <p className="problem" role="alert">
         {t("Couldn’t load who can read the note.")}{" "}

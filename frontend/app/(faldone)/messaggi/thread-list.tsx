@@ -107,7 +107,11 @@ export function ThreadList({
           </button>
         </p>
       )}
-      {!page && error === undefined && <p role="status">{t("Loading…")}</p>}
+      {!page && error === undefined && (
+        <p role="status" className="loading">
+          {t("Loading…")}
+        </p>
+      )}
       {page && items.length === 0 && (
         <div className="empty">
           <AreaObject name="messages" />

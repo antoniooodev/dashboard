@@ -1,12 +1,12 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { localEventDay } from "../../model";
 import { t } from "../../text";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
 import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
@@ -18,11 +18,7 @@ import {
   useShelfKeys,
   useWide,
 } from "../shelf";
-import {
-  useResource,
-  ScreenProvider,
-  type WorkspaceContext,
-} from "../workspace";
+import { useKept, ScreenProvider, type WorkspaceContext } from "../workspace";
 import type { Directory } from "./files";
 import { FolderSheet } from "./folder-sheet";
 import { Library } from "./library";
@@ -112,10 +108,10 @@ function Documents({
 }) {
   const { place, kind, query, sheets, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const { modules } = overview;
-  const directory = useResource<Directory>(
+  const directory = useKept<Directory>(
     modules.storage ? `workspaces/${workspace}/storage/folders` : null,
     revision,
   );

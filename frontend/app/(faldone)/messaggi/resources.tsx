@@ -94,7 +94,12 @@ export function ResourceList({
   thread: string;
 }) {
   const { id, today, zone, open } = useWorkspace();
-  if (!resources) return <p role="status">{t("Loading…")}</p>;
+  if (!resources)
+    return (
+      <p role="status" className="loading">
+        {t("Loading…")}
+      </p>
+    );
   const { links, files } = resources;
   if (!links.length && !files.length)
     return (

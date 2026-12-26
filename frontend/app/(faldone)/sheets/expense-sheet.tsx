@@ -21,7 +21,7 @@ import {
 } from "../spese/model";
 import { Receipts, useReceipts } from "../spese/receipts";
 import { isDay } from "../week";
-import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
+import { useAction, useReceipt, useKept, useWorkspace } from "../workspace";
 import { ClaimSheet } from "./claim-sheet";
 
 /** A new expense. Its receipts and request follow once it is saved. */
@@ -109,7 +109,7 @@ export function NewExpenseSheet({
 export function ExpenseSheet({ id }: { id: string }) {
   const { projects, revision } = useWorkspace();
   const path = useExpensePath() + "/" + id;
-  const { data, error, retry } = useResource<Expense>(path, revision);
+  const { data, error, retry } = useKept<Expense>(path, revision);
   if (data?.claim) return <ClaimSheet id={id} />;
   if (!data)
     return (

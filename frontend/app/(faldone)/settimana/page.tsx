@@ -1,14 +1,14 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { isOpenTask, localEventDay, type CalendarEvent } from "../../model";
 import { t } from "../../text";
 import { AreaObject } from "../art";
 import { useAttention } from "../attention";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { ScreenHead } from "../screen-head";
 import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
@@ -34,11 +34,7 @@ import {
   weekdayLabel,
   weekdayNumberLabel,
 } from "../week";
-import {
-  useResource,
-  ScreenProvider,
-  type WorkspaceContext,
-} from "../workspace";
+import { useKept, ScreenProvider, type WorkspaceContext } from "../workspace";
 import { CreateSheet } from "../sheets/create-sheet";
 import { Queue } from "./queue";
 import { WeekGrid } from "./week-grid";
@@ -109,7 +105,7 @@ function Week({
 }) {
   const { sheets, asked, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
   const selected = isDay(address.day) ? address.day : today;
@@ -120,7 +116,7 @@ function Week({
   );
   const base = "workspaces/" + workspace;
   // One extra day on each side covers events stored in another time zone.
-  const calendar = useResource<CalendarEvent[]>(
+  const calendar = useKept<CalendarEvent[]>(
     overview.modules.calendar
       ? `${base}/calendar/events?from=${addDays(monday, -1)}&to=${addDays(monday, 7)}`
       : null,

@@ -10,7 +10,7 @@ import { TurningSolid } from "../art";
 import { Icon } from "../icons";
 import { ScreenLink } from "../screen-link";
 import { fullDayLabel } from "../week";
-import { useResource, useWorkspace } from "../workspace";
+import { useKept, useWorkspace } from "../workspace";
 import { Contents, type ProjectOverview } from "./contents";
 import { projectCode } from "./project-list";
 import { Schedule } from "./schedule";
@@ -94,12 +94,12 @@ export function ProjectView({
   } = useWorkspace();
   const stage = useRef<HTMLElement>(null);
   const base = `workspaces/${workspace}/projects/${project.id}`;
-  const details = useResource<ProjectDetails>(base + "/details", revision);
-  const contents = useResource<ProjectOverview>(base + "/overview", revision);
+  const details = useKept<ProjectDetails>(base + "/details", revision);
+  const contents = useKept<ProjectOverview>(base + "/overview", revision);
   const hasTasks = overview.modules.tasks;
   // Only the story makes sense without the tasks module.
   const view = hasTasks ? wanted : "story";
-  const tasks = useResource<{ total: number; items: ProjectTask[] }>(
+  const tasks = useKept<{ total: number; items: ProjectTask[] }>(
     view === "story" ? null : base + "/tasks",
     revision,
   );
@@ -231,7 +231,9 @@ export function ProjectView({
               )}
             </>
           ) : tasks.error === undefined ? (
-            <p role="status">{t("Loading tasks…")}</p>
+            <p role="status" className="loading">
+              {t("Loading tasks…")}
+            </p>
           ) : (
             <p className="problem" role="alert">
               {t("Couldn’t load the tasks.")}{" "}

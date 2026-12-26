@@ -36,7 +36,9 @@ export function NoteVersions({
   );
   if (!data)
     return error === undefined ? (
-      <p role="status">{t("Loading versions…")}</p>
+      <p role="status" className="loading">
+        {t("Loading versions…")}
+      </p>
     ) : (
       <p className="problem" role="alert">
         {t("Couldn’t load the versions.")}{" "}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { localEventDay, type Overview } from "../../model";
 import { msg, t } from "../../text";
 import { AreaObject } from "../art";
@@ -9,7 +9,7 @@ import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { PlaceChoice, Places, readGroups } from "../places";
 import { Stale } from "../progetti/stale";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
 import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
@@ -160,7 +160,7 @@ function Administration({
 }) {
   const { sheets, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const available = allowedGroups(overview);

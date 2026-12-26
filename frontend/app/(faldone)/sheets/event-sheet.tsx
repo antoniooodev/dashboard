@@ -7,7 +7,7 @@ import { meetingScreen, ScreenLink } from "../screen-link";
 import { Face } from "../person";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { eventDays, fullDayLabel, sentence, timeLabel } from "../week";
-import { useAction, useResource, useWorkspace } from "../workspace";
+import { useAction, useKept, useWorkspace } from "../workspace";
 import type { EventDetail } from "./event-form";
 
 const answers = [
@@ -111,9 +111,9 @@ export function EventSheet({ id }: { id: string }) {
   const base = `workspaces/${workspace.id}/calendar/events/`;
   // Events imported from Google or Outlook exist only in the list.
   const path = listed?.external_provider ? null : base + id;
-  const { data, error, retry } = useResource<EventDetail>(path, revision);
+  const { data, error, retry } = useKept<EventDetail>(path, revision);
   const event = data ?? (error === undefined ? listed : undefined);
-  const roster = useResource<{
+  const roster = useKept<{
     participants: { id: string; name: string; invited: boolean }[];
   }>(
     event?.can_manage_participants &&

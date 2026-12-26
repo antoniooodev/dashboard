@@ -190,7 +190,7 @@ export const QuantityLine = (
   </div>
 );
 
-export const usePlaces = () => useStock<{ places: Place[] }>("/places");
+export const usePlaces = () => useStock<{ places: Place[] }>("/places", true);
 
 export function PlaceField({
   label = t("Location"),

@@ -1,14 +1,14 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { localEventDay } from "../../model";
 import { lowered, msg, t } from "../../text";
 import { useAttention } from "../attention";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
 import { Stale } from "../progetti/stale";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { AreaPanel, ScreenHead } from "../screen-head";
 import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
@@ -137,7 +137,7 @@ function Warehouse({
 }: Session & { address: Address }) {
   const { sheets, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const projects = useMemo(
@@ -222,7 +222,7 @@ function Section({ address, stale }: { address: Address; stale: boolean }) {
   const { refresh, open } = useWorkspace();
   const { go, query, filters, sheets } = address;
   const { moves, manages } = useRights();
-  const { data } = useStock<WarehouseOverview>("");
+  const { data } = useStock<WarehouseOverview>("", true);
   const [text, setText] = useTypedQuery(query, (next) =>
     go({ query: next }, true),
   );

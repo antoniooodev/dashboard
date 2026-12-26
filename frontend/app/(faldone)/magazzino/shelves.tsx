@@ -112,7 +112,9 @@ export function Shelves({
   );
   if (!data)
     return error === undefined ? (
-      <p role="status">{t("Loading locations…")}</p>
+      <p role="status" className="loading">
+        {t("Loading locations…")}
+      </p>
     ) : (
       <p className="problem" role="alert">
         {t("Couldn’t read the locations.")}{" "}

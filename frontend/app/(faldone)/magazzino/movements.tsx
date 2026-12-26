@@ -176,7 +176,9 @@ export function Movements({
       </div>
       {!data ? (
         error === undefined ? (
-          <p role="status">{t("Loading movements…")}</p>
+          <p role="status" className="loading">
+            {t("Loading movements…")}
+          </p>
         ) : (
           <p className="problem" role="alert">
             {t("Couldn’t read the movements.")}{" "}

@@ -18,7 +18,7 @@ import type { ProjectTask } from "../progetti/project-view";
 import { Schedule } from "../progetti/schedule";
 import { Stale } from "../progetti/stale";
 import { States } from "../progetti/states";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
 import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
@@ -139,7 +139,7 @@ function Tasks({
 }: Session & { address: Address }) {
   const { filters, sheets, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   // What the quick line says goes into the form, not into the address.
   const [quick, setQuick] = useState<QuickTask>();

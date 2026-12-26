@@ -5,7 +5,7 @@ import { AreaObject } from "./art";
 import { durationLabel } from "./attention";
 import { ScreenLink } from "./screen-link";
 import { timeLabel } from "./week";
-import { useResource } from "./workspace";
+import { useKept } from "./workspace";
 
 type Reminder = Pick<CalendarEvent, "id" | "title" | "event_day"> & {
   starts_at: string;
@@ -39,7 +39,7 @@ export function Reminders({
       document.removeEventListener("visibilitychange", update);
     };
   }, []);
-  const { data } = useResource<Reminder[]>(
+  const { data } = useKept<Reminder[]>(
     overview.modules.calendar
       ? `workspaces/${workspace}/calendar/reminders`
       : null,

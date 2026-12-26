@@ -11,7 +11,7 @@ import { fileSheet } from "../documenti/files";
 import { meetingScreen, ScreenLink } from "../screen-link";
 import { formatAmount } from "../spese/model";
 import { addDays, fullDayLabel, sentence, timeLabel } from "../week";
-import { useResource, useWorkspace } from "../workspace";
+import { useKept, useWorkspace } from "../workspace";
 
 interface Detail {
   from?: TaskStatus;
@@ -220,7 +220,7 @@ function Row({ entries, partial }: { entries: Entry[]; partial: boolean }) {
 /** Everything that happened in the project, newest first. */
 export function Story({ base }: { base: string }) {
   const { revision, zone, today } = useWorkspace();
-  const first = useResource<Page>(base + "/timeline", revision);
+  const first = useKept<Page>(base + "/timeline", revision);
   const [{ items, next }, setList] = useState<Page>({ items: [], next: null });
   const [state, setState] = useState<"" | "busy" | "failed">("");
 
@@ -267,7 +267,9 @@ export function Story({ base }: { base: string }) {
 
   if (!first.data)
     return first.error === undefined ? (
-      <p role="status">{t("Loading the story of the project…")}</p>
+      <p role="status" className="loading">
+        {t("Loading the story of the project…")}
+      </p>
     ) : (
       <p className="problem" role="alert">
         {t("Couldn’t load the story of the project.")}{" "}

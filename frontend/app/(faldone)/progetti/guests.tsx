@@ -74,7 +74,9 @@ export function Guests({ path }: { path: string }) {
       <h3>{t("External guests")}</h3>
       {!data ? (
         error === undefined ? (
-          <p role="status">{t("Loading…")}</p>
+          <p role="status" className="loading">
+            {t("Loading…")}
+          </p>
         ) : (
           <p className="problem" role="alert">
             {t("Couldn’t load the guests.")}{" "}

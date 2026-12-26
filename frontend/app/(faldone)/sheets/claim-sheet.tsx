@@ -12,7 +12,7 @@ import {
 } from "../spese/model";
 import { Receipts, useReceipts } from "../spese/receipts";
 import { dayInSentence, fullDayLabel, nearDayLabel, timeLabel } from "../week";
-import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
+import { useAction, useReceipt, useKept, useWorkspace } from "../workspace";
 
 export interface Claim {
   id: string;
@@ -73,7 +73,7 @@ export function ClaimSheet({ id }: { id: string }) {
     data: claim,
     error,
     retry,
-  } = useResource<ClaimDetail>(path + "/claim", revision);
+  } = useKept<ClaimDetail>(path + "/claim", revision);
   const receipts = useReceipts(path);
   const { run, busy, problem, fresh, clear } = useAction(refresh);
   const receipt = useReceipt();

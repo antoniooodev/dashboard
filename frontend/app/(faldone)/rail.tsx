@@ -1,13 +1,21 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
+import { useState } from "react";
 import type { Overview, Profile } from "../model";
 import { language, msg, t } from "../text";
 import { AreaObject, type Area } from "./art";
 import { CreateButton, CreateMenu } from "./create-menu";
 import { Icon } from "./icons";
 import { Face } from "./person";
+import { usePreload } from "./preload";
 import { Reminders } from "./reminders";
-import { profileScreen, ScreenLink, SearchLink } from "./screen-link";
+import {
+  profileScreen,
+  ScreenLink,
+  SearchLink,
+  searchScreen,
+} from "./screen-link";
 import { SignOut } from "./sign-out";
 import { chooseTheme, useDark } from "./theme-choice";
 
@@ -183,6 +191,15 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
     profile.workspaces.find(({ id }) => id === workspace)?.name ??
     t("Workspace");
   const vault = profile.personal_vault_preview_url;
+  const areas = areaLinks(workspace, overview);
+  usePreload(profile, workspace, overview, [
+    ...areas.map(({ href }) => href),
+    profileScreen(workspace),
+    searchScreen(workspace),
+    ...(administers(overview)
+      ? [screens.administration + "?w=" + workspace]
+      : []),
+  ]);
   return (
     <>
       <header className="rail">
@@ -206,19 +223,17 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
           />
         </div>
         <nav aria-label={t("Areas")}>
-          {areaLinks(workspace, overview).map(
-            ({ area, label, href, apart }) => (
-              <ScreenLink
-                key={area}
-                className={"rail-area" + (apart ? " apart" : "")}
-                href={href}
-                aria-current={area === current ? "page" : undefined}
-              >
-                <AreaObject name={area} />
-                {label}
-              </ScreenLink>
-            ),
-          )}
+          {areas.map(({ area, label, href, apart }) => (
+            <ScreenLink
+              key={area}
+              className={"rail-area" + (apart ? " apart" : "")}
+              href={href}
+              aria-current={area === current ? "page" : undefined}
+            >
+              <AreaObject name={area} />
+              {label}
+            </ScreenLink>
+          ))}
           {vault ? (
             <a className="rail-area" href={vaultScreen(vault)} rel="noreferrer">
               <AreaObject name="vault" />
@@ -270,6 +285,16 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
       <Reminders {...{ profile, workspace, overview }} />
     </>
   );
+}
+
+/** Whether a phone shows the areas. Whatever opens next takes their place. */
+export function useAreas() {
+  const address = useSearchParams().toString();
+  const [shown, setShown] = useState<string | null>(null);
+  return [
+    shown === address,
+    (areas: boolean) => setShown(areas ? address : null),
+  ] as const;
 }
 
 /** Phones show the areas on a screen of their own. The bar above keeps the rest. */

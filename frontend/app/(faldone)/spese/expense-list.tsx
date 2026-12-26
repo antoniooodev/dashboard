@@ -30,7 +30,9 @@ function ListStatus({
   retry: () => void;
 }) {
   return error === undefined ? (
-    <p role="status">{t("Loading expenses…")}</p>
+    <p role="status" className="loading">
+      {t("Loading expenses…")}
+    </p>
   ) : (
     <p className="problem" role="alert">
       {t("Couldn’t load the expenses.")}{" "}

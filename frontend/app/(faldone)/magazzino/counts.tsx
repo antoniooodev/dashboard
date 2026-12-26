@@ -22,10 +22,12 @@ export const countSheet = (id: string) => "stock-count:" + id;
 
 /** Shelves to count, one at a time, and differences that wait for a manager. */
 export function CountsSection() {
-  const { data, error, retry } = useStock<Counts>("/counts");
+  const { data, error, retry } = useStock<Counts>("/counts", true);
   if (!data)
     return error === undefined ? (
-      <p role="status">{t("Loading counts…")}</p>
+      <p role="status" className="loading">
+        {t("Loading counts…")}
+      </p>
     ) : (
       <p className="problem" role="alert">
         {t("Couldn’t read the counts.")}{" "}

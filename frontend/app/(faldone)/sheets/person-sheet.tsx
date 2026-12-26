@@ -6,7 +6,7 @@ import { chatRequest } from "../messaggi/chat";
 import { Face, type PersonSummary } from "../person";
 import { profileScreen, projectScreen, ScreenLink } from "../screen-link";
 import { Problem, Sheet, SheetStatus } from "../sheet";
-import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
+import { useAction, useReceipt, useKept, useWorkspace } from "../workspace";
 
 interface PersonCard extends PersonSummary {
   about: string;
@@ -19,7 +19,7 @@ interface PersonCard extends PersonSummary {
 export function PersonSheet({ id }: { id: string }) {
   const { id: workspace, overview, revision } = useWorkspace();
   const router = useRouter();
-  const { data, error, retry } = useResource<PersonCard>(
+  const { data, error, retry } = useKept<PersonCard>(
     `workspaces/${workspace}/people/${id}`,
     revision,
   );

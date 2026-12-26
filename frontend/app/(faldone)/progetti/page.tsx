@@ -1,12 +1,12 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { localEventDay } from "../../model";
 import { t } from "../../text";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
 import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
@@ -91,6 +91,7 @@ function Projects({
   profile,
   overview,
   stale,
+  waiting,
   revision,
   refresh,
   address,
@@ -99,9 +100,7 @@ function Projects({
 }) {
   const { project: chosen, view, sheets, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
-  // A project just created is not in the loaded list yet.
-  const [awaited, setAwaited] = useState("");
+  const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
@@ -146,10 +145,9 @@ function Projects({
     if (kind === "project-new")
       return (
         <NewProjectSheet
-          created={(project) => {
-            setAwaited(project);
-            go({ project, view: "story", sheets: [] }, true);
-          }}
+          created={(project) =>
+            go({ project, view: "story", sheets: [] }, true)
+          }
         />
       );
     // These sheets belong to the project behind them.
@@ -186,7 +184,8 @@ function Projects({
                   title={t("Projects")}
                   summary={t("Projects aren’t active in this workspace.")}
                 />
-              ) : chosen && !project && chosen === awaited ? (
+              ) : chosen && !project && (waiting || stale) ? (
+                // A project just created is not in the loaded list yet.
                 <div className="project-wait">
                   {stale ? (
                     <Stale retry={refresh} />

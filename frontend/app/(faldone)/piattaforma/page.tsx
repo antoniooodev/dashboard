@@ -152,7 +152,9 @@ export default function PlatformPage() {
   return (
     <main className="notice-page">
       {error === undefined ? (
-        <p role="status">{t("Loading the console…")}</p>
+        <p role="status" className="loading">
+          {t("Loading the console…")}
+        </p>
       ) : (
         <>
           <p role="alert">{t("Couldn’t load the console.")}</p>

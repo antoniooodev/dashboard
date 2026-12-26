@@ -54,7 +54,12 @@ export function SectionStatus({
   retry: () => void;
 }) {
   const { refresh } = useScreen();
-  if (error === undefined) return <p role="status">{t("Loading…")}</p>;
+  if (error === undefined)
+    return (
+      <p role="status" className="loading">
+        {t("Loading…")}
+      </p>
+    );
   if (error === 428)
     return <FreshSignIn reason={t(freshReason)} confirmed={refresh} />;
   const denied = error === 403 || error === 404;

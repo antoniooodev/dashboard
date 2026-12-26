@@ -1,5 +1,5 @@
 import { decimalMark, type Message, msg, numberFormat } from "../../text";
-import { useResource, useWorkspace } from "../workspace";
+import { useKept, useWorkspace } from "../workspace";
 
 export type ClaimState =
   "submitted" | "approved" | "rejected" | "cancelled" | "reimbursed";
@@ -68,18 +68,31 @@ export function typedAmount(amount: string, currency: string) {
   return text ? whole + decimalMark() + text : whole;
 }
 
+export function shiftMonth(month: string, count: number) {
+  const first = new Date(month + "-01T00:00:00Z");
+  first.setUTCMonth(first.getUTCMonth() + count);
+  return first.toISOString().slice(0, 7);
+}
+/** First and last day of a month such as 2026-12. */
+export const monthDays = (month: string) => ({
+  from: month + "-01",
+  to: new Date(Date.parse(shiftMonth(month, 1) + "-01") - 86400000)
+    .toISOString()
+    .slice(0, 10),
+});
+
 /** API path of the expenses in the open workspace. */
 export const useExpensePath = () =>
   `workspaces/${useWorkspace().id}/finance/expenses`;
 
 export function useClaimOptions() {
   const path = useExpensePath();
-  return useResource<ClaimOptions>(
+  return useKept<ClaimOptions>(
     path + "/claim-options",
     useWorkspace().revision,
   );
 }
 export function useCategories() {
   const path = useExpensePath();
-  return useResource<Categories>(path + "/categories", useWorkspace().revision);
+  return useKept<Categories>(path + "/categories", useWorkspace().revision);
 }

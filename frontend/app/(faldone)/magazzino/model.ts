@@ -211,12 +211,17 @@ export interface Counts {
 
 export const useWarehousePath = () =>
   `workspaces/${useWorkspace().id}/warehouse`;
-/** Reads one resource of the warehouse. No path reads nothing. */
-export function useStock<T>(path: string | null) {
+/**
+ * Reads one resource of the warehouse. No path reads nothing. Screens and lists
+ * keep the last answer, and forms start from current values.
+ */
+export function useStock<T>(path: string | null, kept = false) {
   const base = useWarehousePath();
   return useResource<T>(
     path === null ? null : base + path,
     useWorkspace().revision,
+    undefined,
+    kept,
   );
 }
 /** The rights of the reader. The server decides again on every request. */

@@ -9,7 +9,7 @@ import { IconButton } from "../form-parts";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
 import { Stale } from "../progetti/stale";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
 import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
@@ -23,7 +23,7 @@ import {
   useWide,
 } from "../shelf";
 import {
-  useResource,
+  useKept,
   useWorkspace,
   ScreenProvider,
   type WorkspaceContext,
@@ -32,6 +32,8 @@ import { BudgetPanel } from "./budget-panel";
 import { AssignedClaims, OwnExpenses } from "./expense-list";
 import {
   groupLabels,
+  monthDays,
+  shiftMonth,
   useCategories,
   useClaimOptions,
   useExpensePath,
@@ -145,7 +147,7 @@ function Expenses({
 }: Session & { address: Address }) {
   const { sheets, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const projects = useMemo(
@@ -153,7 +155,7 @@ function Expenses({
     [overview.projects],
   );
   const { finance } = overview.modules;
-  const access = useResource<{ can_read: boolean }>(
+  const access = useKept<{ can_read: boolean }>(
     finance ? `workspaces/${workspace}/finance/expenses/report-access` : null,
     revision,
   );
@@ -247,12 +249,6 @@ function Expenses({
 
 const monthName = (first: Date) =>
   dateFormat({ month: "long", timeZone: "UTC" }).format(first);
-function shiftMonth(month: string, count: number) {
-  const first = new Date(month + "-01T00:00:00Z");
-  first.setUTCMonth(first.getUTCMonth() + count);
-  return first.toISOString().slice(0, 7);
-}
-
 function Ledger({
   address,
   reads,
@@ -268,7 +264,7 @@ function Ledger({
   const { go, state, project, currency, query } = address;
   const options = useClaimOptions().data;
   const manages = useCategories().data?.can_manage;
-  const choices = useResource<{ id: string; name: string }[]>(
+  const choices = useKept<{ id: string; name: string }[]>(
     useExpensePath() + "/project-options",
     revision,
   ).data;
@@ -427,21 +423,16 @@ function Ledger({
           options ? (
             <AssignedClaims />
           ) : (
-            <p role="status">{t("Loading expenses…")}</p>
+            <p role="status" className="loading">
+              {t("Loading expenses…")}
+            </p>
           )
         ) : (
           <OwnExpenses
             state={state}
             filtered={Boolean(project || currency || query)}
             filters={{
-              ...(!all && {
-                from: month + "-01",
-                to: new Date(
-                  Date.parse(shiftMonth(month, 1) + "-01") - 86400000,
-                )
-                  .toISOString()
-                  .slice(0, 10),
-              }),
+              ...(!all && monthDays(month)),
               ...(state && { status: state }),
               ...(project && { project_id: project }),
               ...(currency && { currency }),

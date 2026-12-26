@@ -32,7 +32,7 @@ import {
 import { meetingScreen } from "../screen-link";
 import { Problem, SheetStatus } from "../sheet";
 import { dayInSentence, timeLabel } from "../week";
-import { useAction, useResource, useWorkspace } from "../workspace";
+import { useAction, useKept, useWorkspace } from "../workspace";
 
 const answers: [Answer, Message][] = [
   ["accepted", msg("I’m going")],
@@ -56,17 +56,17 @@ export function MeetingView({
   const { projects, overview, zone, today, open } = workspace;
   const path = `workspaces/${workspace.id}/meetings/${id}`;
   const pulse = usePulse(2500) + revision;
-  const { data: meeting, error, retry } = useResource<Meeting>(path, pulse);
+  const { data: meeting, error, retry } = useKept<Meeting>(path, pulse);
   const call = useCall();
   const phase = meeting && meetingPhase(meeting);
   const live = phase === "live";
   const host = meeting?.host ?? false;
   const plain = meeting !== undefined && !meeting.e2ee;
-  const people = useResource<{ items: RoomPerson[] }>(
+  const people = useKept<{ items: RoomPerson[] }>(
     meeting && (meeting.host || admittedTo(meeting)) ? path + "/people" : null,
     meeting?.revision ?? 0,
   );
-  const guests = useResource<Guests>(
+  const guests = useKept<Guests>(
     host && plain && (live || phase === "scheduled") ? path + "/guests" : null,
     pulse,
   );
@@ -522,10 +522,7 @@ export function RoomView({
 }) {
   const workspace = useWorkspace();
   const path = `workspaces/${workspace.id}/meeting-rooms/${id}`;
-  const { data, error, retry } = useResource<PermanentRoom>(
-    path,
-    usePulse(4000),
-  );
+  const { data, error, retry } = useKept<PermanentRoom>(path, usePulse(4000));
   const { run, busy, problem } = useAction(retry);
   if (!data)
     return (

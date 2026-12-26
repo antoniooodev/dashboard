@@ -114,7 +114,9 @@ export function Contents({
     return (
       <aside className="project-contents" aria-label={t("In the project")}>
         {error === undefined ? (
-          <p role="status">{t("Loading…")}</p>
+          <p role="status" className="loading">
+            {t("Loading…")}
+          </p>
         ) : (
           <p className="problem" role="alert">
             {t("Couldn’t load the content.")}{" "}

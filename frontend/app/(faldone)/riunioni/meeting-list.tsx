@@ -145,7 +145,11 @@ export function MeetingList({
           </button>
         </p>
       )}
-      {!page && error === undefined && <p role="status">{t("Loading…")}</p>}
+      {!page && error === undefined && (
+        <p role="status" className="loading">
+          {t("Loading…")}
+        </p>
+      )}
       {page && !items.length && !rooms.length && (
         <div className="empty">
           <AreaObject name="meetings" />

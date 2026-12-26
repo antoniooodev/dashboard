@@ -91,7 +91,9 @@ export function Comments({
       <Problem>{problem}</Problem>
       {!data ? (
         error === undefined ? (
-          <p role="status">{t("Loading comments…")}</p>
+          <p role="status" className="loading">
+            {t("Loading comments…")}
+          </p>
         ) : (
           <p className="problem" role="alert">
             {t("Couldn’t load the comments.")}{" "}

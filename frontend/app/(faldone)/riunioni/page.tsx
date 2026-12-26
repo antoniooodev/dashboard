@@ -7,7 +7,7 @@ import { AreaObject } from "../art";
 import { localEventDay, type CalendarEvent } from "../../model";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { usePulse, type Meeting, type PermanentRoom } from "../room/meeting";
 import { WorkspaceSession, type Session } from "../session";
 import { ResourceSheet } from "../sheets";
@@ -20,11 +20,7 @@ import {
   useWide,
 } from "../shelf";
 import { isDay } from "../week";
-import {
-  useResource,
-  ScreenProvider,
-  type WorkspaceContext,
-} from "../workspace";
+import { useKept, ScreenProvider, type WorkspaceContext } from "../workspace";
 import { groupMeetings, MeetingList, type MeetingPage } from "./meeting-list";
 import { MeetingView, RoomView } from "./meeting-view";
 import { ScheduleSheet } from "./schedule-sheet";
@@ -101,19 +97,19 @@ function Meetings({
 }) {
   const { sheets, room, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const [changes, setChanges] = useState(0);
   const changed = useCallback(() => setChanges((count) => count + 1), []);
   const revision = loaded + changes;
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
   const attention = useAttention(workspace, loaded);
-  const list = useResource<MeetingPage>(
+  const list = useKept<MeetingPage>(
     `workspaces/${workspace}/meetings`,
     // Meetings start and end without a signal, so the list is read again.
     revision + usePulse(15_000),
   );
-  const rooms = useResource<{ items: PermanentRoom[] }>(
+  const rooms = useKept<{ items: PermanentRoom[] }>(
     `workspaces/${workspace}/meeting-rooms`,
     revision,
   );

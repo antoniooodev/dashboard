@@ -40,7 +40,7 @@ interface Choice {
 
 /** What is about to run out, by supplier, and what is already on its way. */
 export function OrdersSection() {
-  const { data, error, retry } = useStock<Orders>("/orders");
+  const { data, error, retry } = useStock<Orders>("/orders", true);
   const { manages } = useRights();
   if (!data)
     return error === undefined ? (

@@ -4,7 +4,7 @@ import type { Area } from "../art";
 import { request, statusLabels, type TaskStatus } from "../../model";
 import { dayInSentence, eventDays, nearDayLabel, timeLabel } from "../week";
 import type { PersonSummary } from "../person";
-import { useResource } from "../workspace";
+import { useKept } from "../workspace";
 
 export const chatPrefix = "/api/chat/v1/";
 
@@ -88,7 +88,7 @@ export interface Resources {
 export const chatRequest = <T>(path: string, options?: RequestInit) =>
   request<T>(path, options, chatPrefix);
 export const useChat = <T>(path: string | null, revision: number) =>
-  useResource<T>(path, revision, chatPrefix);
+  useKept<T>(path, revision, chatPrefix);
 
 /** Counts server signals, so that open data is read again after a change. */
 export function useChatSignals(workspace: string) {

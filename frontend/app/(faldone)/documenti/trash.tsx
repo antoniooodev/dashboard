@@ -41,7 +41,9 @@ export function Trash({ query }: { query: string }) {
   const [purging, setPurging] = useState("");
   if (!data)
     return error === undefined ? (
-      <p role="status">{t("Loading the trash…")}</p>
+      <p role="status" className="loading">
+        {t("Loading the trash…")}
+      </p>
     ) : (
       <p className="problem" role="alert">
         {t("Couldn’t load the trash.")}{" "}

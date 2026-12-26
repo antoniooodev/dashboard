@@ -33,7 +33,11 @@ import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
 
 const NoteEditor = dynamic(() => import("../note/note-editor"), {
   ssr: false,
-  loading: () => <p role="status">{t("Loading the editor…")}</p>,
+  loading: () => (
+    <p role="status" className="loading">
+      {t("Loading the editor…")}
+    </p>
+  ),
 });
 
 type Details = Partial<Pick<Note, "title" | "tags" | "favorite" | "archived">>;

@@ -3,7 +3,7 @@ import { locale, lowered, t } from "../../text";
 import { saveFile } from "../download";
 import { countLabel } from "../piattaforma/parts";
 import { addDays, isDay } from "../week";
-import { useResource, useWorkspace } from "../workspace";
+import { useKept, useWorkspace } from "../workspace";
 import {
   activityCsv,
   columns,
@@ -40,7 +40,7 @@ export function ActivityReport({
   const from = custom ? scope.from : addDays(today, 1 - Number(days));
   const through = custom ? scope.through : today;
   const base = `workspaces/${workspace}`;
-  const teams = useResource<{ teams: { id: string; name: string }[] }>(
+  const teams = useKept<{ teams: { id: string; name: string }[] }>(
     base + "/teams",
     revision,
   );
@@ -51,7 +51,7 @@ export function ActivityReport({
     ...(project && { project }),
     ...(team && { team }),
   });
-  const { data, error, retry } = useResource<Report>(
+  const { data, error, retry } = useKept<Report>(
     `${base}/overview/reports?${query}`,
     revision,
   );
@@ -191,7 +191,9 @@ export function ActivityReport({
           )}
         </p>
       ) : error === undefined ? (
-        <p role="status">{t("Loading the report…")}</p>
+        <p role="status" className="loading">
+          {t("Loading the report…")}
+        </p>
       ) : (
         <div className="actions">
           <p role="alert" className="problem">

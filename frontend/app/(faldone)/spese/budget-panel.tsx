@@ -49,7 +49,9 @@ export function BudgetPanel({ month, name }: { month: string; name: string }) {
         />
       ) : !data ? (
         error === undefined ? (
-          <p role="status">{t("Loading budgets…")}</p>
+          <p role="status" className="loading">
+            {t("Loading budgets…")}
+          </p>
         ) : (
           <p className="problem" role="alert">
             {t("Couldn’t load the budgets.")}{" "}

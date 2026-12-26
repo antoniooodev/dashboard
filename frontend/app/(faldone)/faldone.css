@@ -855,6 +855,15 @@ input[type="checkbox"][role="switch"]:checked::after {
   display: inline-flex;
   align-items: center;
 }
+/* A wait shows only when it is long enough to read, so quick answers never flash. */
+.loading {
+  animation: loading 0.2s 0.25s backwards;
+}
+@keyframes loading {
+  from {
+    opacity: 0;
+  }
+}
 .notice-page {
   min-height: 100%;
   display: grid;

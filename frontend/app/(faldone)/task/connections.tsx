@@ -129,7 +129,11 @@ export function TaskConnections({
         <Connector task={task} path={path} parent={parent ?? null} />
       )}
       <Problem>{problem}</Problem>
-      {loading && <p role="status">{t("Loading…")}</p>}
+      {loading && (
+        <p role="status" className="loading">
+          {t("Loading…")}
+        </p>
+      )}
       {failed.length > 0 && (
         <p className="problem" role="alert">
           {t("Couldn’t load all the links.")}{" "}

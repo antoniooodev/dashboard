@@ -12,7 +12,13 @@ import {
   sentence,
   timeLabel,
 } from "../week";
-import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
+import {
+  useAction,
+  useReceipt,
+  useKept,
+  useResource,
+  useWorkspace,
+} from "../workspace";
 
 export interface Room {
   id: string;
@@ -37,7 +43,7 @@ const kindLabel = (room: Room) =>
   room.kind === "room" ? t("Room") : t("Equipment");
 const useCatalog = () => {
   const { id, revision } = useWorkspace();
-  return useResource<Catalog>(`workspaces/${id}/calendar/resources`, revision);
+  return useKept<Catalog>(`workspaces/${id}/calendar/resources`, revision);
 };
 
 /** Bookings that touch a day, with the hours they take on that day. */

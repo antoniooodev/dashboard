@@ -4,7 +4,7 @@ import { t } from "../../text";
 import { AreaObject, ProjectSolid } from "../art";
 import type { Note } from "../note/model";
 import { nearDayLabel, sentence, timeLabel } from "../week";
-import { useResource, useWorkspace } from "../workspace";
+import { useKept, useWorkspace } from "../workspace";
 import { sizeLabel } from "./files";
 
 interface NoteDetail {
@@ -109,7 +109,7 @@ export function DocumentList({
   const base = `workspaces/${workspace}/documents`;
   const query = new URLSearchParams(filters).toString();
   const path = base + (query && "?" + query);
-  const first = useResource<Page>(path, revision);
+  const first = useKept<Page>(path, revision);
   // Later pages belong to one first page and leave with it.
   const [more, setMore] = useState<Page | null>(null);
   const [state, setState] = useState<"" | "busy" | "failed">("");
@@ -119,7 +119,9 @@ export function DocumentList({
   }, [first.data]);
   if (!first.data)
     return first.error === undefined ? (
-      <p role="status">{t("Loading documents…")}</p>
+      <p role="status" className="loading">
+        {t("Loading documents…")}
+      </p>
     ) : (
       <p className="problem" role="alert">
         {t("Couldn’t load the documents.")}{" "}
@@ -184,14 +186,16 @@ export function DocumentList({
 
 export function NoteArchive({ query }: { query: string }) {
   const { id: workspace, revision } = useWorkspace();
-  const { data, error, retry } = useResource<Note[]>(
+  const { data, error, retry } = useKept<Note[]>(
     `workspaces/${workspace}/notes?` +
       new URLSearchParams({ archived: "true", ...(query && { q: query }) }),
     revision,
   );
   if (!data)
     return error === undefined ? (
-      <p role="status">{t("Loading archived notes…")}</p>
+      <p role="status" className="loading">
+        {t("Loading archived notes…")}
+      </p>
     ) : (
       <p className="problem" role="alert">
         {t("Couldn’t load the archived notes.")}{" "}

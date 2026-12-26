@@ -1,3 +1,4 @@
+import { noteChange } from "./answers";
 import type { Language } from "./languages";
 import { dateFormat, type Message, msg, t } from "./text";
 export interface Project {
@@ -296,10 +297,15 @@ export async function request<T>(
   options?: RequestInit,
   prefix = "/api/v1/",
 ): Promise<T> {
+  const reads = !options?.method || options.method === "GET";
+  if (!reads) noteChange();
   const response = await fetch(prefix + path, {
     ...options,
     cache: "no-store",
     headers: { "Content-Type": "application/json", ...options?.headers },
+  }).finally(() => {
+    // What was read while the change was on its way may miss it.
+    if (!reads) noteChange();
   });
   if (!response.ok) throw new ApiError(response.status);
   return response.status === 204 ||
