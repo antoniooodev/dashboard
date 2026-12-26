@@ -4,12 +4,12 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import { chromium, firefox } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 import { checkLayout } from "./helpers/layout.mjs";
 
-const origin = "http://localhost:55336";
+const origin = `http://localhost:${process.env.VAULT_PREVIEW_PORT || 55336}`;
 const screen = origin + "/en/dashboard/cassaforte";
-// The workspace opens the vault with this address.
+// The workspace loads the vault from this address.
 const italian = screen + "?language=it";
 const { users } = JSON.parse(
   await readFile(".local/vault-preview/identities.json", "utf8"),
@@ -34,9 +34,7 @@ const { passphrase } = await readFile(statePath, "utf8").then(
 const marker = "vaultqa" + randomBytes(6).toString("hex");
 const title = (name) => `${name} ${marker}`;
 
-// WebKit is left out: the engine's policy upgrades requests to HTTPS, WebKit
-// applies that to localhost too, and this preview has no certificate.
-const browser = await { chromium, firefox }[
+const browser = await { chromium, firefox, webkit }[
   process.env.TEST_BROWSER || "chromium"
 ].launch();
 const problems = [];
@@ -94,7 +92,7 @@ const detail = (page) => page.getByRole("region", { name: "Dettaglio" });
 async function unlock(page) {
   await master(page).fill(passphrase);
   await button(page, "Apri").click();
-  await page.getByText("Aperta. Si chiude dopo").waitFor();
+  await page.getByText("Si chiude da sola dopo").waitFor();
 }
 
 async function openOrCreate(page) {
@@ -111,7 +109,7 @@ async function openOrCreate(page) {
   await master(page).fill(passphrase);
   await setup.fill(passphrase);
   await button(page, "Crea la cassaforte").click();
-  await page.getByText("Aperta. Si chiude dopo").waitFor();
+  await page.getByText("Si chiude da sola dopo").waitFor();
 }
 
 async function add(page, choice, fields, confirm = false) {
@@ -344,7 +342,7 @@ async function checkLanguages(page) {
           field.value = value;
         }
         const home = document.querySelector(".home");
-        const actions = document.querySelector(".vault-head .actions .button");
+        const actions = document.querySelector(".vault-head .button");
         if (
           home &&
           actions &&

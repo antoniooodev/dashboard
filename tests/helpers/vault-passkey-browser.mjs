@@ -4,7 +4,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import pg from "pg";
 
-const origin = "http://localhost:55336";
+const port = Number(process.env.VAULT_PREVIEW_PORT || 55336);
+const origin = "http://localhost:" + port;
 const dashboard = origin + "/en/dashboard";
 const credentialsPath = ".local/vault-preview/identities.json";
 const statePath = ".local/vault-preview/passkey-test-state.json";
@@ -160,7 +161,7 @@ async function verifyCategoryOwnership(folderId, tagId) {
 async function verifyCategoryStorage({ root, child, tag }) {
   const db = new pg.Client({
     host: "127.0.0.1",
-    port: 55337,
+    port: port + 1,
     database: "postgres",
     user: "vault_owner",
     password: postgres,

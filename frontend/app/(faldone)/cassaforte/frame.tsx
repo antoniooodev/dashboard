@@ -61,10 +61,10 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
         setState("ready");
       } else if (event.data?.vault === "search") openFinder();
     }
-    tell();
+    if (state === "ready") tell();
     addEventListener("message", listen);
     return () => removeEventListener("message", listen);
-  }, [origin, dark]);
+  }, [origin, dark, state]);
 
   useEffect(() => {
     if (!slot || state !== "loading") return;
