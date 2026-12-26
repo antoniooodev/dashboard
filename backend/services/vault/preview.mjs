@@ -421,6 +421,12 @@ try {
     },
   );
   await ready(origin + "/api/health/ready", web);
+  // The first request compiles a page. Do it before a person has to wait.
+  await Promise.allSettled(
+    ["/en/auth/signin", "/api/auth/session", "/api/vault/status"].map((path) =>
+      fetch(origin + path, { signal: AbortSignal.timeout(30_000) }),
+    ),
+  );
   await writeFile(
     resolve(".local/vault-preview.env"),
     `PERSONAL_VAULT_PREVIEW_ORIGIN=${origin}\n`,
