@@ -9,6 +9,8 @@ import { checkLayout } from "./helpers/layout.mjs";
 
 const origin = "http://localhost:55336";
 const screen = origin + "/en/dashboard/cassaforte";
+// The workspace opens the vault with this address.
+const italian = screen + "?language=it";
 const { users } = JSON.parse(
   await readFile(".local/vault-preview/identities.json", "utf8"),
 );
@@ -71,7 +73,8 @@ async function watch(context) {
 }
 
 async function signIn(page, user) {
-  await page.goto(screen);
+  // A session check still on its way would replace the address to return to.
+  await page.goto(italian, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Entra con il tuo account" }).click();
   await page.locator("#username").fill(user.username);
   await page.locator("#password").fill(user.password);
@@ -170,9 +173,9 @@ async function checkEntries(page) {
 
   // Masked until asked, and the note never shows its text in the list.
   await row(page, "Codici").click();
-  await button(page, "Mostra testo").waitFor();
+  await button(page, "Mostra: Testo").waitFor();
   assert.equal(await page.getByText("4417 " + marker).count(), 0);
-  await button(page, "Mostra testo").click();
+  await button(page, "Mostra: Testo").click();
   await page.getByText("4417 " + marker).waitFor();
 
   // A repeated password names its twin, and a generated one clears the flag.
@@ -193,14 +196,14 @@ async function checkEntries(page) {
 async function checkConfirmation(page) {
   await group(page, "Tutto");
   await row(page, "Server").click();
-  assert.equal(await button(page, "Mostra chiave").count(), 0);
+  assert.equal(await button(page, "Mostra: Chiave").count(), 0);
   await detail(page).getByLabel("Password principale").fill("sbagliata");
   await button(page, "Conferma").click();
   await page.getByText("Password sbagliata.").waitFor();
   await checkLayout(page, "vault-confirmation");
   await detail(page).getByLabel("Password principale").fill(passphrase);
   await button(page, "Conferma").click();
-  await button(page, "Mostra chiave").click();
+  await button(page, "Mostra: Chiave").click();
   await page.getByText("sk-" + marker).waitFor();
 }
 
@@ -285,6 +288,98 @@ async function checkRecoveryKey(page) {
   assert.ok(!(await page.content()).includes(key));
 }
 
+const words = {
+  en: [
+    "Vault closed",
+    "Master password",
+    "Open",
+    "Generate a password",
+    "Recovery and more",
+    "New item",
+  ],
+  es: [
+    "Caja fuerte cerrada",
+    "Contraseña maestra",
+    "Abrir",
+    "Generar una contraseña",
+    "Recuperación y más",
+    "Nuevo elemento",
+  ],
+  fr: [
+    "Coffre-fort fermé",
+    "Mot de passe principal",
+    "Ouvrir",
+    "Générer un mot de passe",
+    "Récupération et plus",
+    "Nouvel élément",
+  ],
+  de: [
+    "Tresor geschlossen",
+    "Hauptpasswort",
+    "Öffnen",
+    "Passwort erzeugen",
+    "Wiederherstellung und mehr",
+    "Neuer Eintrag",
+  ],
+};
+
+/** The link of the workspace decides the language, which stays afterwards. */
+async function checkLanguages(page) {
+  const screens = page.locator(".personal-vault");
+  for (const [language, names] of Object.entries(words)) {
+    const [closed, password, open, generator, settings, add] = names;
+    const check = async (name) => {
+      assert.equal(await screens.getAttribute("lang"), language);
+      assert.doesNotMatch(
+        await screens.innerText(),
+        /\{\w+\}|Cassaforte|Password principale|Nuova voce/,
+      );
+      const cut = await page.evaluate(() => {
+        const problems = [];
+        for (const field of document.querySelectorAll("[placeholder]")) {
+          const { value } = field;
+          field.value = field.placeholder;
+          if (field.scrollWidth > field.clientWidth)
+            problems.push(field.placeholder);
+          field.value = value;
+        }
+        const home = document.querySelector(".home");
+        const actions = document.querySelector(".vault-head .actions .button");
+        if (
+          home &&
+          actions &&
+          home.getBoundingClientRect().right >
+            actions.getBoundingClientRect().left
+        )
+          problems.push("The buttons of the header overlap");
+        return problems;
+      });
+      assert.deepEqual(cut, [], `${name} ${language}`);
+      await checkLayout(page, `vault-${name}-${language}`);
+    };
+    await page.goto(`${screen}?language=${language}`);
+    assert.equal(page.url(), screen);
+    await page.getByRole("heading", { name: closed }).waitFor();
+    await check("closed");
+    await page.getByLabel(password, { exact: true }).fill(passphrase);
+    await button(page, open).click();
+    await button(page, add).click();
+    await check("choose");
+    await page.locator(".choose button").first().click();
+    await check("new");
+    for (const [name, label] of [
+      ["generator", generator],
+      ["settings", settings],
+    ]) {
+      await page.locator(".button.back").click();
+      await button(page, label).click();
+      await check(name);
+    }
+    await page.reload();
+    await page.getByRole("heading", { name: closed }).waitFor();
+  }
+}
+
 /** After locking, nothing readable may remain on the page or in storage. */
 async function checkLocked(page) {
   await page.getByRole("heading", { name: "Cassaforte chiusa" }).waitFor();
@@ -303,7 +398,7 @@ async function checkLocked(page) {
 const context = await newContext();
 const page = await watch(context);
 try {
-  await page.goto(screen);
+  await page.goto(italian);
   await button(page, "Entra con il tuo account").waitFor();
   await checkLayout(page, "vault-sign-in");
   await signIn(page, identity("vault-peer"));
@@ -326,7 +421,7 @@ try {
   await group(page, "Tutto");
   await checkLayout(page, "vault-phone-list");
   await row(page, "Fornitori").click();
-  await button(page, "Mostra password").waitFor();
+  await button(page, "Mostra: Password").waitFor();
   await checkLayout(page, "vault-phone-entry");
   await button(page, "Chiudi adesso").click();
   await checkLocked(page);
@@ -338,6 +433,9 @@ try {
   await row(page, "Fornitori").waitFor();
   await page.clock.runFor("16:00");
   await checkLocked(page);
+
+  await page.setViewportSize({ width: 360, height: 780 });
+  await checkLanguages(page);
 
   // Another account cannot list or open these entries.
   const stranger = await newContext();

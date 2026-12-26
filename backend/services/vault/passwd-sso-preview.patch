@@ -247,13 +247,15 @@ index f7b8d56..cbffb09 100644
    entryId       String   @map("entry_id") @db.Uuid
    tenantId      String   @map("tenant_id") @db.Uuid
 diff --git a/proxy.ts b/proxy.ts
-index 28ab767..710a92e 100644
+index 28ab767..bb63f8e 100644
 --- a/proxy.ts
 +++ b/proxy.ts
-@@ -3,9 +3,36 @@ import type { NextRequest } from "next/server";
+@@ -2,10 +2,38 @@ import { NextResponse } from "next/server";
+ import type { NextRequest } from "next/server";
  import { proxy as handleProxy } from "./src/proxy";
  import { buildCspHeader } from "./src/lib/security/csp-builder";
- 
++import { isLanguage, languageCookie } from "./src/components/personal-vault/language";
++
 +const previewEndpoints = [
 +  /^\/api\/auth\/(?:local-vault|signin(?:\/forma-vault)?|callback\/forma-vault|csrf|error|providers|session|signout)$/,
 +  /^\/api\/health\/(?:live|ready)$/,
@@ -266,7 +268,7 @@ index 28ab767..710a92e 100644
 +
 +const previewPasskeyEndpoints =
 +  /^\/api\/webauthn\/(?:(?:register|authenticate)\/(?:options|verify)|credentials(?:\/[0-9a-f-]{36}(?:\/prf(?:\/options)?)?)?)$/;
-+
+ 
  export function proxy(request: NextRequest) {
    // Guard: skip Next.js internals that the matcher regex may not exclude
    const { pathname } = request.nextUrl;
@@ -287,17 +289,24 @@ index 28ab767..710a92e 100644
    if (
      pathname.startsWith("/_next") ||
      pathname.startsWith("/_vercel") ||
-@@ -14,6 +41,9 @@ export function proxy(request: NextRequest) {
+@@ -14,6 +42,16 @@ export function proxy(request: NextRequest) {
      return NextResponse.next();
    }
  
++  // The workspace opens the vault with the reader's language in the address.
++  const language = request.nextUrl.searchParams.get("language");
++  if (process.env.FORMA_VAULT_PREVIEW === "1" && pathname === "/en/dashboard/cassaforte" && isLanguage(language)) {
++    const response = NextResponse.redirect(new URL(pathname, "http://localhost:55336"));
++    response.cookies.set(languageCookie, language, { path: "/", sameSite: "lax", maxAge: 60 * 60 * 24 * 365 });
++    return response;
++  }
 +  if (process.env.FORMA_VAULT_PREVIEW === "1" && pathname === "/") {
 +    return NextResponse.redirect(new URL("/en/auth/signin?preview=1", "http://localhost:55336"));
 +  }
    const nonce = generateNonce();
    const cspHeader = buildCspHeader(nonce);
  
-@@ -22,6 +52,7 @@ export function proxy(request: NextRequest) {
+@@ -22,6 +60,7 @@ export function proxy(request: NextRequest) {
  
  export const config = {
    matcher: [
@@ -307,10 +316,10 @@ index 28ab767..710a92e 100644
      "/((?!_next|_vercel|.*\\..*).*)",
 diff --git a/src/app/[locale]/(faldone)/dashboard/cassaforte/layout.tsx b/src/app/[locale]/(faldone)/dashboard/cassaforte/layout.tsx
 new file mode 100644
-index 0000000..43279bc
+index 0000000..c239c2b
 --- /dev/null
 +++ b/src/app/[locale]/(faldone)/dashboard/cassaforte/layout.tsx
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,43 @@
 +import type { Metadata } from "next";
 +import { NextIntlClientProvider } from "next-intl";
 +import { getMessages, setRequestLocale } from "next-intl/server";
@@ -318,13 +327,17 @@ index 0000000..43279bc
 +import { auth } from "@/auth";
 +import { PasskeyRequiredScreen } from "@/components/auth/passkey-required-screen";
 +import { SessionStateUnavailable } from "@/components/auth/session-state-unavailable";
-+import { PersonalVaultFrame } from "@/components/personal-vault/frame";
++import { PersonalVaultFrame, readerLanguage } from "@/components/personal-vault/frame";
++import { phraseIn } from "@/components/personal-vault/texts";
 +import { NS_DASHBOARD_ALL } from "@/i18n/namespace-groups";
 +import { redirect } from "@/i18n/navigation";
 +import { pickMessages } from "@/i18n/pick-messages";
 +import { passkeyEnforcementBlocks } from "@/lib/auth/policy/passkey-enforcement";
 +
-+export const metadata: Metadata = { title: "Cassaforte", description: "Le tue credenziali personali" };
++export async function generateMetadata(): Promise<Metadata> {
++  const language = await readerLanguage();
++  return { title: phraseIn(language, "Vault"), description: phraseIn(language, "Your personal credentials") };
++}
 +
 +/**
 + * The route group keeps the previous dashboard shell away while the URL stays
@@ -370,10 +383,10 @@ index 0000000..3b4bb3d
 +  );
 +}
 diff --git a/src/app/[locale]/auth/signin/page.tsx b/src/app/[locale]/auth/signin/page.tsx
-index 833e0fe..1f9e59e 100644
+index 833e0fe..9b5eef2 100644
 --- a/src/app/[locale]/auth/signin/page.tsx
 +++ b/src/app/[locale]/auth/signin/page.tsx
-@@ -1,7 +1,11 @@
+@@ -1,7 +1,12 @@
  import { redirect } from "@/i18n/navigation";
  import { redirect as nextRedirect } from "next/navigation";
  import { headers } from "next/headers";
@@ -381,12 +394,13 @@ index 833e0fe..1f9e59e 100644
 +import { auth, signIn } from "@/auth";
 +import { Button } from "@/components/ui/button";
 +import { PersonalVaultSignIn } from "@/components/personal-vault/frame";
++import { Say } from "@/components/personal-vault/text";
 +import { LocalVaultAccess } from "@/components/auth/local-vault-access";
 +import { localVaultAccessEnabled } from "@/lib/auth/session/local-vault-preview";
  import {
    evaluateStepUpFreshness,
    canRecoverSessionWithPasskey,
-@@ -33,15 +37,28 @@ import {
+@@ -33,15 +38,28 @@ import {
    parseJacksonProviders,
  } from "@/lib/auth/jackson-providers";
  
@@ -417,7 +431,7 @@ index 833e0fe..1f9e59e 100644
    setRequestLocale(locale);
  
    const t = await getTranslations("Auth");
-@@ -126,7 +143,22 @@ export default async function SignInPage({
+@@ -126,7 +144,22 @@ export default async function SignInPage({
      hasGoogle && parseAllowedGoogleDomains().length > 1;
    const jacksonProviders = parseJacksonProviders();
    const hasSaml = jacksonProviders.length > 0;
@@ -432,7 +446,7 @@ index 833e0fe..1f9e59e 100644
 +          <LocalVaultAccess automatic={signedOut !== "1"} destination={`/en${PERSONAL_VAULT_PATH}`} className="button primary" />
 +        ) : (
 +          <form action={signInToFormaVault.bind(null, true)}>
-+            <button type="submit" className="button primary">Entra con il tuo account</button>
++            <button type="submit" className="button primary"><Say phrase="Sign in with your account" /></button>
 +          </form>
 +        )}
 +      </PersonalVaultSignIn>
@@ -441,7 +455,7 @@ index 833e0fe..1f9e59e 100644
    const hasEmail = !!process.env.EMAIL_PROVIDER;
    const hasWebAuthn = !!process.env.WEBAUTHN_RP_ID;
  
-@@ -142,14 +174,23 @@ export default async function SignInPage({
+@@ -142,14 +175,23 @@ export default async function SignInPage({
              <AppIcon className="h-7 w-7" />
            </div>
            <div>
@@ -1258,13 +1272,14 @@ index 4b9a698..ae9463d 100644
          if (!params.user?.email) {
 diff --git a/src/components/auth/local-vault-access.tsx b/src/components/auth/local-vault-access.tsx
 new file mode 100644
-index 0000000..96a6545
+index 0000000..bd17f05
 --- /dev/null
 +++ b/src/components/auth/local-vault-access.tsx
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,43 @@
 +"use client";
 +
 +import { useCallback, useEffect, useRef, useState } from "react";
++import { t } from "@/components/personal-vault/text";
 +import { Button } from "@/components/ui/button";
 +
 +export function LocalVaultAccess({ automatic, destination = "/en/dashboard", className = "w-full" }: {
@@ -1298,9 +1313,9 @@ index 0000000..96a6545
 +  return (
 +    <>
 +      <Button className={className} onClick={open} disabled={pending}>
-+        {pending ? "Apertura del Vault…" : "Apri il Vault demo"}
++        {pending ? t("Opening the Vault…") : t("Open the demo Vault")}
 +      </Button>
-+      {error && <p role="alert">Il Vault demo non è disponibile. Riprova.</p>}
++      {error && <p role="alert">{t("The demo Vault isn’t available. Try again.")}</p>}
 +    </>
 +  );
 +}
@@ -6729,10 +6744,10 @@ HcmV?d00001
 
 diff --git a/src/components/personal-vault/cassaforte.tsx b/src/components/personal-vault/cassaforte.tsx
 new file mode 100644
-index 0000000..55ca7c9
+index 0000000..281d570
 --- /dev/null
 +++ b/src/components/personal-vault/cassaforte.tsx
-@@ -0,0 +1,292 @@
+@@ -0,0 +1,297 @@
 +"use client";
 +
 +import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -6746,39 +6761,41 @@ index 0000000..55ca7c9
 +import { Generator } from "./generator";
 +import { Head, Icon, Solid, SOLIDS } from "./parts";
 +import { Settings } from "./settings";
++import { language, t } from "./text";
++import type { Phrase } from "./texts";
 +import { kindOf, useVaultContents, type EntryKind, type Scope, type VaultEntry } from "./vault-data";
 +
 +const GROUPS = {
-+  all: "Tutto",
-+  favorites: "Preferite",
-+  login: "Accessi",
-+  note: "Note sicure",
-+  key: "Chiavi API e SSH",
-+  fix: "Da sistemare",
-+} as const;
++  all: "All",
++  favorites: "Favorites",
++  login: "Logins",
++  note: "Secure notes",
++  key: "API and SSH keys",
++  fix: "To fix",
++} as const satisfies Record<string, Phrase>;
 +type Group = keyof typeof GROUPS | "archive" | "trash" | `folder:${string}`;
 +type Pane =
 +  | { name: "none" | "generator" | "settings" | "choose" }
 +  | { name: "entry"; id: string; conflict?: boolean }
 +  | { name: "new"; kind: EntryKind; password?: string };
 +
-+const CHOICES: [EntryKind, string][] = [
-+  ["login", "Un accesso, con utente e password"],
-+  ["note", "Una nota, o dei codici di recupero"],
-+  ["key", "Una chiave API o SSH"],
-+];
-+const countOf = (count: number) => (count === 1 ? "1 voce, solo tua" : `${count} voci, solo tue`);
++const CHOICES = [
++  ["login", "A login, with user and password"],
++  ["note", "A note, or some recovery codes"],
++  ["key", "An API or SSH key"],
++] as const;
++const countOf = (count: number) => (count === 1 ? t("1 item, only yours") : t("{count} items, only yours", { count }));
 +
-+const OTHER_TYPES: Record<string, string> = {
-+  CREDIT_CARD: "Carta", IDENTITY: "Identità", PASSKEY: "Passkey", BANK_ACCOUNT: "Conto bancario", SOFTWARE_LICENSE: "Licenza",
-+};
++const OTHER_TYPES = {
++  CREDIT_CARD: "Card", IDENTITY: "Identity", PASSKEY: "Passkey", BANK_ACCOUNT: "Bank account", SOFTWARE_LICENSE: "License",
++} as const satisfies Record<string, Phrase>;
 +
 +function subtitle(entry: VaultEntry) {
 +  const kind = kindOf(entry.entryType);
-+  if (kind === "note") return "Nota sicura";
-+  if (kind === "key") return entry.keyType ? `Chiave SSH ${entry.keyType}` : "Chiave";
-+  if (kind === "login") return entry.username || entry.urlHost || "Senza utente";
-+  return OTHER_TYPES[entry.entryType] ?? "Altro";
++  if (kind === "note") return t("Secure note");
++  if (kind === "key") return entry.keyType ? t("SSH key {type}", { type: entry.keyType }) : t("Key");
++  if (kind === "login") return entry.username || entry.urlHost || t("No user");
++  return t(OTHER_TYPES[entry.entryType as keyof typeof OTHER_TYPES] ?? "Other");
 +}
 +
 +function belongs(entry: VaultEntry, group: Group, needsFix: boolean) {
@@ -6821,11 +6838,11 @@ index 0000000..55ca7c9
 +  }
 +
 +  const titles = useMemo(() => new Map(contents?.entries.map(({ id, title }) => [id, title])), [contents]);
-+  const needle = query.trim().toLocaleLowerCase("it");
++  const needle = query.trim().toLocaleLowerCase(language());
 +  const shown = contents?.entries.filter((entry) =>
 +    belongs(entry, group, contents.findings.has(entry.id)) &&
 +    [entry.title, entry.username, entry.urlHost, ...entry.tags.map(({ name }) => name)]
-+      .some((text) => text?.toLocaleLowerCase("it").includes(needle)));
++      .some((text) => text?.toLocaleLowerCase(language()).includes(needle)));
 +  const current = pane.name === "entry" ? contents?.entries.find(({ id }) => id === pane.id) : undefined;
 +
 +  function finish(text: string) {
@@ -6837,15 +6854,15 @@ index 0000000..55ca7c9
 +    favorite: async (entry) => { await adapter.setFavorite!(entry, !entry.isFavorite); reload(); },
 +    archive: async (entry) => {
 +      await adapter.setArchived(entry, !entry.isArchived);
-+      finish(entry.isArchived ? `${entry.title} è di nuovo fra le tue voci.` : `${entry.title} è in archivio.`);
++      finish(entry.isArchived ? t("{title} is back among your items.", entry) : t("{title} is in the archive.", entry));
 +    },
-+    remove: async (entry) => { await adapter.softDelete(entry); finish(`${entry.title} è nel cestino. Da lì puoi ripristinarla.`); },
-+    restore: async (entry) => { await adapter.restore(entry); finish(`${entry.title} è di nuovo fra le tue voci.`); },
-+    purge: async (entry) => { await adapter.deletePermanently(entry); finish(`${entry.title} è stata eliminata per sempre.`); },
++    remove: async (entry) => { await adapter.softDelete(entry); finish(t("{title} is in the trash. You can restore it from there.", entry)); },
++    restore: async (entry) => { await adapter.restore(entry); finish(t("{title} is back among your items.", entry)); },
++    purge: async (entry) => { await adapter.deletePermanently(entry); finish(t("{title} was deleted forever.", entry)); },
 +  };
 +  function saved(id: string | null, conflict: boolean) {
 +    dirty.current = false;
-+    setStatus(conflict ? "" : "Salvata e cifrata.");
++    setStatus(conflict ? "" : t("Saved and encrypted."));
 +    setPane(id ? { name: "entry", id, conflict } : { name: "none" });
 +    // A new entry may not belong to the group that was open.
 +    if (pane.name === "new") setGroup("all");
@@ -6864,88 +6881,91 @@ index 0000000..55ca7c9
 +  return (
 +    <>
 +      <header className="vault-head">
-+        <p>Aperta. Si chiude dopo {minutes} minuti senza attività</p>
++        <p>{t("Open. It closes after {minutes} minutes without activity", { minutes })}</p>
 +        <div className="actions">
-+          <button type="button" className="button" onClick={() => open({ name: "choose" })}><Icon name="plus" />Nuova voce</button>
-+          <button type="button" className="button primary" onClick={() => leave(lock)}><Icon name="lock" />Chiudi adesso</button>
++          <button type="button" className="button" onClick={() => open({ name: "choose" })}><Icon name="plus" /><span>{t("New item")}</span></button>
++          <button type="button" className="button primary" onClick={() => leave(lock)}><Icon name="lock" />{t("Close now")}</button>
 +        </div>
 +      </header>
 +      {blocked && (
-+        <div className="notice bar" role="alertdialog" aria-label="Modifiche non salvate">
-+          <p>Hai modifiche non salvate.</p>
++        <div className="notice bar" role="alertdialog" aria-label={t("Unsaved changes")}>
++          <p>{t("You have unsaved changes.")}</p>
 +          <span className="actions">
-+            <button type="button" className="button primary" autoFocus onClick={() => setBlocked(null)}>Continua a scrivere</button>
-+            <button type="button" className="button" onClick={blocked}>Scartale</button>
++            <button type="button" className="button primary" autoFocus onClick={() => setBlocked(null)}>{t("Keep writing")}</button>
++            <button type="button" className="button" onClick={blocked}>{t("Discard them")}</button>
 +          </span>
 +        </div>
 +      )}
 +      {!blocked && !hasRecoveryKey && pane.name !== "settings" && (
 +        <div className="notice bar reminder">
-+          <p>Manca la chiave di recupero: se dimentichi la password principale, perdi tutto.</p>
-+          <button type="button" className="button primary" onClick={() => open({ name: "settings" })}>Creala</button>
++          <p>{t("The recovery key is missing: if you forget the master password, you lose everything.")}</p>
++          <button type="button" className="button primary" onClick={() => open({ name: "settings" })}>{t("Create it")}</button>
 +        </div>
 +      )}
 +      <div className="vault-body" data-pane={pane.name === "none" ? "list" : "detail"}>
-+        <nav className="groups" aria-label="Raccolte">
++        <nav className="groups" aria-label={t("Collections")}>
 +          <ul>
-+            {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((name) => tab(name, GROUPS[name], name === "fix" ? fixes : 0))}
++            {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((name) => tab(name, t(GROUPS[name]), name === "fix" ? fixes : 0))}
 +            {contents?.folders.map(({ id, name }) => tab(`folder:${id}`, name))}
-+            {tab("archive", "Archivio")}
-+            {tab("trash", "Cestino")}
++            {tab("archive", t("Archive"))}
++            {tab("trash", t("Trash"))}
 +          </ul>
 +          <ul>
 +            <li>
 +              <button type="button" aria-current={pane.name === "generator" ? "true" : undefined}
-+                onClick={() => open({ name: "generator" })}>Genera una password</button>
++                onClick={() => open({ name: "generator" })}>{t("Generate a password")}</button>
 +            </li>
 +            <li>
 +              <button type="button" aria-current={pane.name === "settings" ? "true" : undefined}
-+                onClick={() => open({ name: "settings" })}>Recupero e altro</button>
++                onClick={() => open({ name: "settings" })}>{t("Recovery and more")}</button>
 +            </li>
 +          </ul>
 +        </nav>
 +
-+        <section className="list panel" aria-label="Elenco">
++        <section className="list panel" aria-label={t("List")}>
 +          <header className="list-head">
 +            <Solid name="safe" />
-+            <h1>Cassaforte</h1>
-+            <p>{contents ? countOf(contents.entries.length) : "Solo tua"}</p>
++            <h1>{t("Vault")}</h1>
++            <p>{contents ? countOf(contents.entries.length) : t("Only yours")}</p>
 +          </header>
 +          <label className="search">
 +            <Icon name="search" />
-+            <input type="search" aria-label="Cerca nella cassaforte" placeholder="Cerca qui dentro"
++            <input type="search" aria-label={t("Search the vault")} placeholder={t("Search in here")}
 +              value={query} onChange={(event) => setQuery(event.target.value)} />
 +          </label>
 +          <p role="status" className={status ? "status said" : "status"}>{status}</p>
 +          {problem === "failed" && (
 +            <div className="empty">
-+              <p role="alert">Non riesco a leggere le tue voci.</p>
-+              <button type="button" className="button" onClick={reload}>Riprova</button>
++              <p role="alert">{t("Couldn’t read your items.")}</p>
++              <button type="button" className="button" onClick={reload}>{t("Try again")}</button>
 +            </div>
 +          )}
-+          {!contents && !problem && <p className="empty" role="status">Decifro le tue voci…</p>}
++          {!contents && !problem && <p className="empty" role="status">{t("Decrypting your items…")}</p>}
 +          {contents && contents.unreadable > 0 && (
 +            <p className="empty">
-+              {contents.unreadable === 1 ? "Una voce non si può decifrare" : `${contents.unreadable} voci non si possono decifrare`} e
-+              non {contents.unreadable === 1 ? "compare" : "compaiono"} qui.
++              {contents.unreadable === 1
++                ? t("One item can’t be decrypted and isn’t listed here.")
++                : t("{count} items can’t be decrypted and aren’t listed here.", { count: contents.unreadable })}
 +            </p>
 +          )}
 +          {shown?.length === 0 && (
 +            <div className="empty">
 +              <p>
-+                {needle ? "Niente con questo nome."
-+                  : group === "fix" ? "Nessuna password debole o ripetuta."
-+                  : group === "trash" ? "Il cestino è vuoto."
-+                  : "Qui non c’è ancora niente."}
++                {needle ? t("Nothing with this name.")
++                  : group === "fix" ? t("No weak or repeated passwords.")
++                  : group === "trash" ? t("The trash is empty.")
++                  : t("There’s nothing here yet.")}
 +              </p>
 +              {!needle && group === "all" && (
-+                <button type="button" className="button" onClick={() => open({ name: "choose" })}>Aggiungi la prima voce</button>
++                <button type="button" className="button" onClick={() => open({ name: "choose" })}>{t("Add the first item")}</button>
 +              )}
 +            </div>
 +          )}
 +          {group === "fix" && contents && contents.skipped > 0 && (
 +            <p className="empty">
-+              {contents.skipped === 1 ? "Una voce protetta non è stata controllata" : `${contents.skipped} voci protette non sono state controllate`}.
++              {contents.skipped === 1
++                ? t("One protected item wasn’t checked.")
++                : t("{count} protected items weren’t checked.", { count: contents.skipped })}
 +            </p>
 +          )}
 +          <ul>
@@ -6957,7 +6977,7 @@ index 0000000..55ca7c9
 +                    onClick={() => open({ name: "entry", id: entry.id })}>
 +                    <Solid name={SOLIDS[kindOf(entry.entryType) as EntryKind] ?? "box"} />
 +                    <span className="names"><strong>{entry.title}</strong><span>{subtitle(entry)}</span></span>
-+                    {finding && <span className="flag">{finding.weak ? "Debole" : "Ripetuta"}</span>}
++                    {finding && <span className="flag">{finding.weak ? t("Weak") : t("Repeated")}</span>}
 +                  </button>
 +                </li>
 +              );
@@ -6965,22 +6985,22 @@ index 0000000..55ca7c9
 +          </ul>
 +        </section>
 +
-+        <section className="detail panel" aria-label="Dettaglio">
-+          <button type="button" className="button back" onClick={() => open({ name: "none" })}><Icon name="back" />Torna all’elenco</button>
++        <section className="detail panel" aria-label={t("Detail")}>
++          <button type="button" className="button back" onClick={() => open({ name: "none" })}><Icon name="back" />{t("Back to the list")}</button>
 +          {problem === "session" && <SessionEnded />}
 +          {pane.name === "none" && !problem && (
 +            <div className="rest">
 +              <Solid name="safe-large" />
-+              <p>Scegli una voce, oppure creane una nuova.</p>
++              <p>{t("Choose an item, or create a new one.")}</p>
 +            </div>
 +          )}
 +          {pane.name === "choose" && (
 +            <div className="sheet">
-+              <Head kind="Nuova voce" title="Che cosa metti al sicuro?" solid="safe" />
++              <Head kind={t("New item")} title={t("What do you want to keep safe?")} solid="safe" />
 +              <ul className="choose">
 +                {CHOICES.map(([kind, label]) => (
 +                  <li key={kind}>
-+                    <button type="button" onClick={() => open({ name: "new", kind })}><Solid name={SOLIDS[kind]} />{label}</button>
++                    <button type="button" onClick={() => open({ name: "new", kind })}><Solid name={SOLIDS[kind]} />{t(label)}</button>
 +                  </li>
 +                ))}
 +              </ul>
@@ -6988,8 +7008,8 @@ index 0000000..55ca7c9
 +          )}
 +          {pane.name === "generator" && (
 +            <div className="sheet">
-+              <Head kind="Generatore" title="Una password nuova" solid="die" />
-+              <Generator useLabel="Salva come accesso" onUse={(password) => open({ name: "new", kind: "login", password })} />
++              <Head kind={t("Generator")} title={t("A new password")} solid="die" />
++              <Generator useLabel={t("Save as a login")} onUse={(password) => open({ name: "new", kind: "login", password })} />
 +            </div>
 +          )}
 +          {pane.name === "settings" && <Settings passkeys={passkeys} />}
@@ -7011,26 +7031,26 @@ index 0000000..55ca7c9
 +export function Cassaforte({ preview, passkeys }: { preview: boolean; passkeys: boolean }) {
 +  const { status } = useVault();
 +  // Unmounting the open screen on lock drops every decrypted value it held.
-+  useEffect(() => { document.title = status === VAULT_STATUS.UNLOCKED ? "Cassaforte aperta" : "Cassaforte"; }, [status]);
++  useEffect(() => { document.title = status === VAULT_STATUS.UNLOCKED ? t("Vault open") : t("Vault"); }, [status]);
 +  if (status === VAULT_STATUS.UNLOCKED) return <OpenVault passkeys={passkeys} />;
 +  return (
 +    <>
-+      <h1 className="visually-hidden">Cassaforte</h1>
++      <h1 className="visually-hidden">{t("Vault")}</h1>
 +      <ClosedBody>
-+        {status === VAULT_STATUS.LOADING && <p className="gate" role="status">Controllo la cassaforte…</p>}
++        {status === VAULT_STATUS.LOADING && <p className="gate" role="status">{t("Checking the vault…")}</p>}
 +        {status === VAULT_STATUS.SETUP_REQUIRED && <SetupGate />}
 +        {status === VAULT_STATUS.LOCKED && <UnlockGate />}
 +      </ClosedBody>
-+      {preview && <p className="trial">Versione di prova: usa solo dati inventati.</p>}
++      {preview && <p className="trial">{t("Trial version: use only made-up data.")}</p>}
 +    </>
 +  );
 +}
 diff --git a/src/components/personal-vault/entry-form.tsx b/src/components/personal-vault/entry-form.tsx
 new file mode 100644
-index 0000000..7c8dfc4
+index 0000000..a0f055a
 --- /dev/null
 +++ b/src/components/personal-vault/entry-form.tsx
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,273 @@
 +"use client";
 +
 +import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -7047,10 +7067,11 @@ index 0000000..7c8dfc4
 +import { API_PATH } from "@/lib/constants";
 +import { Generator } from "./generator";
 +import { Head, Icon, SOLIDS } from "./parts";
++import { t } from "./text";
 +import type { Category, EntryKind, OpenedEntry } from "./vault-data";
 +
 +const TYPES = { login: ENTRY_TYPE.LOGIN, note: ENTRY_TYPE.SECURE_NOTE, key: ENTRY_TYPE.SSH_KEY } as const;
-+const NAMES = { login: "Nuovo accesso", note: "Nuova nota sicura", key: "Nuova chiave" };
++const NAMES = { login: "New login", note: "New secure note", key: "New key" } as const;
 +
 +export interface Draft {
 +  title: string;
@@ -7219,10 +7240,10 @@ index 0000000..7c8dfc4
 +      const body: { id?: string; conflictSaved?: boolean } | null = await response.json().catch(() => null);
 +      if (response.status === 409 && body?.conflictSaved === true) onSaved(entry?.id ?? null, true);
 +      else if (response.ok) onSaved(entry?.id ?? body?.id ?? null, false);
-+      else if (response.status === 401) setProblem("L’accesso è scaduto. Rientra e riprova: qui non è stato salvato niente.");
-+      else setProblem("Salvataggio non riuscito. Quello che hai scritto è ancora qui: riprova.");
++      else if (response.status === 401) setProblem(t("Your sign-in has expired. Sign in and try again: nothing was saved here."));
++      else setProblem(t("Couldn’t save it. What you wrote is still here: try again."));
 +    } catch {
-+      setProblem("Salvataggio non riuscito. Quello che hai scritto è ancora qui: riprova.");
++      setProblem(t("Couldn’t save it. What you wrote is still here: try again."));
 +    } finally {
 +      setBusy(false);
 +    }
@@ -7230,73 +7251,74 @@ index 0000000..7c8dfc4
 +
 +  return (
 +    <form className="sheet" onSubmit={submit} autoComplete="off">
-+      <Head kind={entry ? "Modifica" : NAMES[kind]} title={entry ? `Modifica ${initial.title}` : NAMES[kind]} solid={SOLIDS[kind]}
-+        heading={heading} field={
-+          <input ref={titleField} className="title-input" aria-label="Titolo" placeholder="Come si chiama?" required maxLength={200} {...bind("title")} />
++      <Head kind={entry ? t("Edit") : t(NAMES[kind])} title={entry ? t("Edit {title}", initial) : t(NAMES[kind])}
++        solid={SOLIDS[kind]} heading={heading} field={
++          <input ref={titleField} className="title-input" aria-label={t("Title")} placeholder={t("Give it a name")}
++            required maxLength={200} {...bind("title")} />
 +        } />
 +      {kind === "login" && (
 +        <>
-+          <label className="field">Utente o email<input className="input" autoComplete="off" {...bind("username")} /></label>
++          <label className="field">{t("User or email")}<input className="input" autoComplete="off" {...bind("username")} /></label>
 +          <div className="field">
-+            <label htmlFor="entry-password">Password</label>
++            <label htmlFor="entry-password">{t("Password")}</label>
 +            <input id="entry-password" className="input mono" type={visible ? "text" : "password"} autoComplete="new-password"
 +              required {...bind("password")} />
 +            <span className="actions">
 +              <button type="button" className="button" onClick={() => setVisible(!visible)}>
-+                <Icon name={visible ? "hide" : "show"} />{visible ? "Nascondi" : "Mostra"}
++                <Icon name={visible ? "hide" : "show"} />{visible ? t("Hide") : t("Show")}
 +              </button>
 +              <button type="button" className="button" aria-expanded={generating} onClick={() => setGenerating(!generating)}>
-+                <Icon name="again" />Genera
++                <Icon name="again" />{t("Generate")}
 +              </button>
 +            </span>
 +          </div>
 +          {generating && (
-+            <Generator useLabel="Usa questa" onUse={(value) => {
++            <Generator useLabel={t("Use this one")} onUse={(value) => {
 +              setDraft((current) => ({ ...current, password: value }));
 +              setGenerating(false);
 +            }} />
 +          )}
-+          <label className="field">Sito<input className="input" inputMode="url" placeholder="esempio.it" {...bind("url")} /></label>
++          <label className="field">{t("Site")}<input className="input" inputMode="url" placeholder={t("example.com")} {...bind("url")} /></label>
 +        </>
 +      )}
 +      {kind === "note" && (
-+        <label className="field">Testo<textarea className="input" rows={10} required {...bind("content")} /></label>
++        <label className="field">{t("Text")}<textarea className="input" rows={10} required {...bind("content")} /></label>
 +      )}
 +      {kind === "key" && (
 +        <label className="field">
-+          Chiave API o chiave privata SSH
++          {t("API key or SSH private key")}
 +          <textarea className="input mono" rows={7} required spellCheck={false} {...bind("key")} />
 +        </label>
 +      )}
-+      {kind !== "note" && <label className="field">Appunti<textarea className="input" rows={3} {...bind("notes")} /></label>}
++      {kind !== "note" && <label className="field">{t("Notes")}<textarea className="input" rows={3} {...bind("notes")} /></label>}
 +      <div className="field">
-+        <label htmlFor="entry-folder">Cartella</label>
++        <label htmlFor="entry-folder">{t("Folder")}</label>
 +        {newFolder === null ? (
 +          <span className="unlock">
 +            <select id="entry-folder" className="input" {...bind("folderId")}>
-+              <option value="">Nessuna</option>
++              <option value="">{t("None")}</option>
 +              {folders.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
 +            </select>
-+            <button type="button" className="button" onClick={() => setNewFolder("")}>Nuova</button>
++            <button type="button" className="button" onClick={() => setNewFolder("")}>{t("New")}</button>
 +          </span>
 +        ) : (
 +          <span className="unlock">
-+            <input id="entry-folder" className="input" placeholder="Nome della cartella" maxLength={100} autoFocus value={newFolder}
++            <input id="entry-folder" className="input" placeholder={t("Folder name")} maxLength={100} autoFocus value={newFolder}
 +              onChange={(event) => setNewFolder(event.target.value)} />
-+            <button type="button" className="button" onClick={() => setNewFolder(null)}>Scegli esistente</button>
++            <button type="button" className="button" onClick={() => setNewFolder(null)}>{t("Choose an existing one")}</button>
 +          </span>
 +        )}
 +      </div>
 +      <label className="check">
 +        <input type="checkbox" checked={draft.confirm}
 +          onChange={(event) => setDraft((current) => ({ ...current, confirm: event.target.checked }))} />
-+        Prima di mostrarla, chiedi di nuovo la password principale
++        {t("Ask for the master password again before showing it")}
 +      </label>
 +      {problem && <p role="alert" className="problem">{problem}</p>}
 +      <footer className="sheet-foot">
-+        <button type="button" className="button" onClick={onCancel}>Annulla</button>
++        <button type="button" className="button" onClick={onCancel}>{t("Cancel")}</button>
 +        <button className="button primary" disabled={busy || !draft.title.trim()}>
-+          <Icon name="lock" />{busy ? "Cifro e salvo…" : "Salva"}
++          <Icon name="lock" />{busy ? t("Encrypting and saving…") : t("Save")}
 +        </button>
 +      </footer>
 +    </form>
@@ -7304,10 +7326,10 @@ index 0000000..7c8dfc4
 +}
 diff --git a/src/components/personal-vault/entry-view.tsx b/src/components/personal-vault/entry-view.tsx
 new file mode 100644
-index 0000000..238347d
+index 0000000..4ea016f
 --- /dev/null
 +++ b/src/components/personal-vault/entry-view.tsx
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,272 @@
 +"use client";
 +
 +import { useEffect, useRef, useState } from "react";
@@ -7319,13 +7341,18 @@ index 0000000..238347d
 +import { EntryForm } from "./entry-form";
 +import { Head, Icon, SOLIDS } from "./parts";
 +import { ConfirmMaster, CopyButton, Secret } from "./secret";
++import { language, t } from "./text";
++import type { Phrase } from "./texts";
 +import {
 +  kindOf, loadVersions, openEntry, restoreVersion, useVaultAccess,
 +  type Category, type EntryKind, type OpenedEntry, type SavedVersion, type Scope, type VaultEntry,
 +} from "./vault-data";
 +
-+const KIND_NAMES: Record<EntryKind, string> = { login: "Accesso", note: "Nota sicura", key: "Chiave" };
-+const moment = new Intl.DateTimeFormat("it", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
++const KIND_NAMES = { login: "Login", note: "Secure note", key: "Key" } as const satisfies Record<EntryKind, Phrase>;
++const moment = (value: string) =>
++  new Intl.DateTimeFormat(language() === "en" ? "en-GB" : language(), {
++    day: "numeric", month: "long", hour: "2-digit", minute: "2-digit",
++  }).format(new Date(value));
 +
 +/** Only web addresses become links: an entry can hold any scheme. */
 +function webAddress(url: string | null | undefined) {
@@ -7347,20 +7374,20 @@ index 0000000..238347d
 +
 +function Facts({ data, onStatus }: { data: FullEntryData; onStatus: (text: string) => void }) {
 +  const plain: [string, string | null | undefined][] = [
-+    ["Utente", data.username], ["Sito", data.url], ["Impronta", data.fingerprint], ["Chiave pubblica", data.publicKey],
++    [t("User"), data.username], [t("Site"), data.url], [t("Fingerprint"), data.fingerprint], [t("Public key"), data.publicKey],
 +  ];
 +  return (
 +    <dl className="facts">
 +      {plain.slice(0, 1).map(([name, value]) => value && <Plain key={name} name={name} value={value} onStatus={onStatus} />)}
-+      {data.password && <Secret name="Password" value={data.password} onStatus={onStatus} />}
-+      {data.content && <Secret name="Testo" value={data.content} multiline onStatus={onStatus} />}
-+      {data.privateKey && <Secret name="Chiave" value={data.privateKey} multiline onStatus={onStatus} />}
-+      {data.passphrase && <Secret name="Frase della chiave" value={data.passphrase} onStatus={onStatus} />}
++      {data.password && <Secret name={t("Password")} value={data.password} onStatus={onStatus} />}
++      {data.content && <Secret name={t("Text")} value={data.content} multiline onStatus={onStatus} />}
++      {data.privateKey && <Secret name={t("Key")} value={data.privateKey} multiline onStatus={onStatus} />}
++      {data.passphrase && <Secret name={t("Key passphrase")} value={data.passphrase} onStatus={onStatus} />}
 +      {plain.slice(1).map(([name, value]) => value && <Plain key={name} name={name} value={value} onStatus={onStatus} />)}
 +      {data.customFields?.map((field, index) => field.type === "hidden"
-+        ? <Secret key={index} name={field.label || "Campo"} value={field.value} onStatus={onStatus} />
-+        : field.value && <Plain key={index} name={field.label || "Campo"} value={field.value} onStatus={onStatus} />)}
-+      {data.notes && <div className="fact"><dt>Appunti</dt><dd><span className="notes">{data.notes}</span></dd></div>}
++        ? <Secret key={index} name={field.label || t("Field")} value={field.value} onStatus={onStatus} />
++        : field.value && <Plain key={index} name={field.label || t("Field")} value={field.value} onStatus={onStatus} />)}
++      {data.notes && <div className="fact"><dt>{t("Notes")}</dt><dd><span className="notes">{data.notes}</span></dd></div>}
 +    </dl>
 +  );
 +}
@@ -7373,7 +7400,7 @@ index 0000000..238347d
 +  useEffect(() => {
 +    const controller = new AbortController();
 +    loadVersions(id, access, controller.signal).then(setVersions, () => {
-+      if (!controller.signal.aborted) setProblem("Non riesco a leggere le versioni precedenti.");
++      if (!controller.signal.aborted) setProblem(t("Couldn’t read the previous versions."));
 +    });
 +    return () => controller.abort();
 +  }, [id, access]);
@@ -7383,7 +7410,7 @@ index 0000000..238347d
 +    try {
 +      setOpened({ id: version.id, data: await version.open() });
 +    } catch {
-+      setProblem("Questa versione non si può decifrare.");
++      setProblem(t("This version can’t be decrypted."));
 +    }
 +  }
 +  async function restore(version: SavedVersion) {
@@ -7391,24 +7418,24 @@ index 0000000..238347d
 +      await restoreVersion(id, version.id);
 +      onRestored();
 +    } catch {
-+      setProblem("Ripristino non riuscito. La voce è rimasta com’era.");
++      setProblem(t("Couldn’t restore it. The item is unchanged."));
 +    }
 +  }
 +
 +  return (
-+    <section className="versions" aria-label="Versioni precedenti">
++    <section className="versions" aria-label={t("Previous versions")}>
 +      {problem && <p role="alert" className="problem">{problem}</p>}
-+      {versions?.length === 0 && <p>È la prima versione: non ce ne sono altre.</p>}
++      {versions?.length === 0 && <p>{t("This is the first version: there are no others.")}</p>}
 +      <ul>
 +        {versions?.map((version) => (
 +          <li key={version.id}>
-+            <span>{moment.format(new Date(version.changedAt))}</span>
-+            {version.isConflict && <span className="flag">Modifica rimasta fuori</span>}
++            <span>{moment(version.changedAt)}</span>
++            {version.isConflict && <span className="flag">{t("Edit left out")}</span>}
 +            <span className="actions">
 +              <button type="button" className="button" aria-expanded={opened?.id === version.id} onClick={() => void open(version)}>
-+                {opened?.id === version.id ? "Chiudi" : "Guarda"}
++                {opened?.id === version.id ? t("Close") : t("View")}
 +              </button>
-+              <button type="button" className="button" onClick={() => void restore(version)}>Ripristina</button>
++              <button type="button" className="button" onClick={() => void restore(version)}>{t("Restore")}</button>
 +            </span>
 +            {opened?.id === version.id && <Facts data={opened.data} onStatus={onStatus} />}
 +          </li>
@@ -7474,7 +7501,7 @@ index 0000000..238347d
 +    const controller = new AbortController();
 +    openEntry(id, access, fetchCategory, controller.signal).then(
 +      (value) => { setOpened(value); setProblem(""); },
-+      () => { if (!controller.signal.aborted) setProblem("Non riesco ad aprire questa voce. Riprova."); },
++      () => { if (!controller.signal.aborted) setProblem(t("Couldn’t open this item. Try again.")); },
 +    );
 +    return () => controller.abort();
 +  }, [id, kind, updatedAt, access, fetchCategory]);
@@ -7491,8 +7518,8 @@ index 0000000..238347d
 +      await action(entry);
 +    } catch (error) {
 +      setProblem(error instanceof Error && error.name === "StepUpRequiredError"
-+        ? "Per eliminarla per sempre serve un accesso recente: esci dalla cassaforte, rientra e riprova."
-+        : "Non è andata a buon fine. La voce è rimasta com’era.");
++        ? t("Deleting it forever needs a recent sign-in: sign out of the vault, sign in and try again.")
++        : t("It didn’t work. The item is unchanged."));
 +    } finally {
 +      setBusy(false);
 +    }
@@ -7507,31 +7534,30 @@ index 0000000..238347d
 +  const shared = finding?.sharedWith.map((other) => titles.get(other)).filter(Boolean).join(", ");
 +  return (
 +    <article className="sheet" aria-labelledby="entry-title">
-+      <Head id="entry-title" kind={kind ? KIND_NAMES[kind] : "Altro"} title={entry.title} solid={kind ? SOLIDS[kind] : "box"} heading={heading} />
++      <Head id="entry-title" kind={t(kind ? KIND_NAMES[kind] : "Other")} title={entry.title} solid={kind ? SOLIDS[kind] : "box"} heading={heading} />
 +      {conflict && (
 +        <p className="notice" role="status">
-+          Mentre scrivevi, questa voce è cambiata altrove. Qui vedi la versione arrivata prima. La tua è salva qui sotto,
-+          fra le versioni precedenti.
++          {t("While you were writing, this item changed elsewhere. Here is the version that arrived first. Yours is saved below, among the previous versions.")}
 +        </p>
 +      )}
 +      {finding && scope === "active" && (
 +        <div className="notice">
 +          <p>
-+            {finding.weak && "È facile da indovinare. "}
-+            {shared && `È la stessa di ${shared}.`}
++            {finding.weak && t("It’s easy to guess.") + " "}
++            {shared && t("It’s the same as {titles}.", { titles: shared })}
 +          </p>
 +          <button type="button" className="button primary" disabled={!opened} onClick={() => setMode("renew")}>
-+            Creane una nuova
++            {t("Create a new one")}
 +          </button>
 +        </div>
 +      )}
 +      {!kind && (
-+        <p>Questo tipo di voce si apre ancora nell’interfaccia precedente. <Link className="link" href="/dashboard">Aprila lì</Link></p>
++        <p>{t("This kind of item still opens in the previous interface.")} <Link className="link" href="/dashboard">{t("Open it there")}</Link></p>
 +      )}
-+      {kind && !opened && !problem && <p role="status">Decifro…</p>}
++      {kind && !opened && !problem && <p role="status">{t("Decrypting…")}</p>}
 +      {opened && <Facts data={opened.data} onStatus={setStatus} />}
-+      {opened?.data.totp && <p className="hint">Il codice temporaneo di questa voce si legge ancora nell’interfaccia precedente.</p>}
-+      {entry.tags.length > 0 && <p className="hint">Etichette: {entry.tags.map(({ name }) => name).join(", ")}</p>}
++      {opened?.data.totp && <p className="hint">{t("The temporary code of this item is still read in the previous interface.")}</p>}
++      {entry.tags.length > 0 && <p className="hint">{t("Tags: {names}", { names: entry.tags.map(({ name }) => name).join(", ") })}</p>}
 +      <p role="status" className="status">{status}</p>
 +      {problem && <p role="alert" className="problem">{problem}</p>}
 +      {/* Shown once the content is in place, so that no button moves under the pointer. */}
@@ -7539,21 +7565,21 @@ index 0000000..238347d
 +        <div className="actions more">
 +          {scope === "active" && (
 +            <button type="button" className="button" disabled={busy} aria-pressed={entry.isFavorite} onClick={() => void run(actions.favorite)}>
-+              Preferita
++              {t("Favorite")}
 +            </button>
 +          )}
 +          <button type="button" className="button" disabled={busy} onClick={() => void run(actions.archive)}>
-+            {scope === "archive" ? "Togli dall’archivio" : "Archivia"}
++            {scope === "archive" ? t("Take out of the archive") : t("Move to the archive")}
 +          </button>
-+          <button type="button" className="button" disabled={busy} onClick={() => void run(actions.remove)}>Sposta nel cestino</button>
++          <button type="button" className="button" disabled={busy} onClick={() => void run(actions.remove)}>{t("Move to the trash")}</button>
 +        </div>
 +      )}
 +      {purging && (
-+        <div className="notice" role="group" aria-label="Conferma eliminazione">
-+          <p>Non si torna indietro: nessuno potrà recuperarla.</p>
++        <div className="notice" role="group" aria-label={t("Confirm the deletion")}>
++          <p>{t("There’s no way back: nobody will be able to recover it.")}</p>
 +          <span className="actions">
-+            <button type="button" className="button primary" disabled={busy} onClick={() => void run(actions.purge)}>Elimina per sempre</button>
-+            <button type="button" className="button" onClick={() => setPurging(false)}>Tienila</button>
++            <button type="button" className="button primary" disabled={busy} onClick={() => void run(actions.purge)}>{t("Delete forever")}</button>
++            <button type="button" className="button" onClick={() => setPurging(false)}>{t("Keep it")}</button>
 +          </span>
 +        </div>
 +      )}
@@ -7562,15 +7588,15 @@ index 0000000..238347d
 +      )}
 +      {scope === "trash" ? !purging && (
 +        <footer className="sheet-foot">
-+          <button type="button" className="button" disabled={busy} onClick={() => setPurging(true)}>Elimina per sempre</button>
-+          <button type="button" className="button primary" disabled={busy} onClick={() => void run(actions.restore)}>Ripristina</button>
++          <button type="button" className="button" disabled={busy} onClick={() => setPurging(true)}>{t("Delete forever")}</button>
++          <button type="button" className="button primary" disabled={busy} onClick={() => void run(actions.restore)}>{t("Restore")}</button>
 +        </footer>
 +      ) : opened && (
 +        <footer className="sheet-foot">
 +          <button type="button" className="button" aria-expanded={versions} onClick={() => setChosen(!versions)}>
-+            <Icon name="again" />Versioni precedenti
++            <Icon name="again" />{t("Previous versions")}
 +          </button>
-+          <button type="button" className="button primary" onClick={() => setMode("edit")}><Icon name="edit" />Modifica</button>
++          <button type="button" className="button primary" onClick={() => setMode("edit")}><Icon name="edit" />{t("Edit")}</button>
 +        </footer>
 +      )}
 +    </article>
@@ -7578,42 +7604,54 @@ index 0000000..238347d
 +}
 diff --git a/src/components/personal-vault/frame.tsx b/src/components/personal-vault/frame.tsx
 new file mode 100644
-index 0000000..21a6ea4
+index 0000000..d00737b
 --- /dev/null
 +++ b/src/components/personal-vault/frame.tsx
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,50 @@
++import { cookies } from "next/headers";
 +import type { ReactNode } from "react";
++import { isLanguage, languageCookie, type Language } from "./language";
 +import { Icon, Solid } from "./parts";
++import { Say, TextProvider } from "./text";
 +import "./personal-vault.css";
++
++/** The language that the reader chose in the workspace. */
++export async function readerLanguage(): Promise<Language> {
++  const chosen = (await cookies()).get(languageCookie)?.value;
++  return isLanguage(chosen) ? chosen : "en";
++}
 +
 +/**
 + * Shell of the Cassaforte screens. The only link to the workspace is a plain
 + * navigation, which also drops the vault key held in this page's memory.
 + */
-+export function PersonalVaultFrame({ children }: { children: ReactNode }) {
++export async function PersonalVaultFrame({ children }: { children: ReactNode }) {
 +  const home = process.env.FORMA_DASHBOARD_URL;
++  const language = await readerLanguage();
 +  return (
-+    <div className="personal-vault" lang="it">
-+      {home && (
-+        <a className="button home" href={home} rel="noreferrer">
-+          <Icon name="back" />
-+          <span>Torna al lavoro</span>
-+        </a>
-+      )}
-+      <main className="vault-main">{children}</main>
-+    </div>
++    <TextProvider language={language}>
++      <div className="personal-vault" lang={language}>
++        {home && (
++          <a className="button home" href={home} rel="noreferrer">
++            <Icon name="back" />
++            <span><Say phrase="Back to work" /></span>
++          </a>
++        )}
++        <main className="vault-main">{children}</main>
++      </div>
++    </TextProvider>
 +  );
 +}
 +
 +export function PersonalVaultSignIn({ children }: { children: ReactNode }) {
 +  return (
 +    <PersonalVaultFrame>
-+      <h1 className="visually-hidden">Cassaforte</h1>
++      <h1 className="visually-hidden"><Say phrase="Vault" /></h1>
 +      <div className="closed">
 +        <Solid name="safe-large" />
 +        <section className="gate" aria-labelledby="sign-in-title">
-+          <h2 id="sign-in-title">Prima, chi sei</h2>
-+          <p>La cassaforte ha un accesso suo. Dopo ti chiede la password principale.</p>
++          <h2 id="sign-in-title"><Say phrase="First, who you are" /></h2>
++          <p><Say phrase="The vault has its own sign-in. Then it asks for your master password." /></p>
 +          <div className="actions">{children}</div>
 +        </section>
 +      </div>
@@ -7622,10 +7660,10 @@ index 0000000..21a6ea4
 +}
 diff --git a/src/components/personal-vault/gate.tsx b/src/components/personal-vault/gate.tsx
 new file mode 100644
-index 0000000..47a6c96
+index 0000000..f036420
 --- /dev/null
 +++ b/src/components/personal-vault/gate.tsx
-@@ -0,0 +1,190 @@
+@@ -0,0 +1,193 @@
 +"use client";
 +
 +import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -7641,24 +7679,27 @@ index 0000000..47a6c96
 +import { useVault, VaultUnlockError } from "@/lib/vault/vault-context";
 +import { VAULT_SETUP_OUTCOME_UNKNOWN } from "@/lib/vault/vault-unlock-codes";
 +import { Solid } from "./parts";
++import { t } from "./text";
 +
 +const SIGN_IN = "/auth/signin?callbackUrl=/dashboard/cassaforte";
-+const STRENGTH = ["", "Debole", "Discreta", "Buona", "Robusta"];
++const STRENGTH = ["Weak", "Weak", "Fair", "Good", "Strong"] as const;
 +
 +function lockedMessage(until: string | null | undefined) {
 +  const minutes = until ? Math.ceil((new Date(until).getTime() - Date.now()) / MS_PER_MINUTE) : 0;
-+  const wait = minutes > 0 ? ` Riprova fra ${minutes} ${minutes === 1 ? "minuto" : "minuti"}.` : " Riprova più tardi.";
-+  return "Troppi tentativi sbagliati: la cassaforte è bloccata." + wait;
++  if (minutes === 1) return t("Too many wrong attempts: the vault is locked. Try again in 1 minute.");
++  return minutes > 0
++    ? t("Too many wrong attempts: the vault is locked. Try again in {minutes} minutes.", { minutes })
++    : t("Too many wrong attempts: the vault is locked. Try again later.");
 +}
 +
 +/** The shared mapping, with this screen's words. Null means the session ended. */
 +function problemText(error: unknown, fallback: string) {
 +  const resolved = resolveUnlockError(error, {
 +    lockedUntil: lockedMessage,
-+    rateLimited: "Troppi tentativi. Aspetta qualche minuto e riprova.",
-+    unavailable: "Il servizio non risponde. Riprova fra poco.",
-+    interrupted: "L’apertura si è interrotta prima della fine. Riprova.",
-+    sessionChanged: "In questo browser è entrato un altro account. Ricarico la pagina.",
++    rateLimited: t("Too many attempts. Wait a few minutes and try again."),
++    unavailable: t("The service isn’t answering. Try again shortly."),
++    interrupted: t("Opening stopped before the end. Try again."),
++    sessionChanged: t("Another account signed in to this browser. Reloading the page."),
 +    fallback,
 +  });
 +  return resolved.kind === "sessionExpired" ? null : resolved.message;
@@ -7667,9 +7708,9 @@ index 0000000..47a6c96
 +export function SessionEnded() {
 +  return (
 +    <section className="gate" aria-labelledby="session-title">
-+      <h2 id="session-title">Rientra</h2>
-+      <p>L’accesso è scaduto. Le tue voci restano cifrate dove sono.</p>
-+      <Link className="button primary" href={SIGN_IN}>Accedi di nuovo</Link>
++      <h2 id="session-title">{t("Sign in again")}</h2>
++      <p>{t("Your sign-in has expired. Your items stay encrypted where they are.")}</p>
++      <Link className="button primary" href={SIGN_IN}>{t("Sign in again")}</Link>
 +    </section>
 +  );
 +}
@@ -7702,9 +7743,9 @@ index 0000000..47a6c96
 +      await setup(first);
 +    } catch (error) {
 +      if (error instanceof VaultUnlockError && error.code === VAULT_SETUP_OUTCOME_UNKNOWN) {
-+        setProblem("Non so se la cassaforte è stata creata. Se ricaricando ti chiede di aprirla, usa la password che hai appena scritto.");
++        setProblem(t("It isn’t clear whether the vault was created. If the page asks you to open it after a reload, use the password you just wrote."));
 +      } else {
-+        const text = problemText(error, "Creazione non riuscita. Riprova.");
++        const text = problemText(error, t("Couldn’t create it. Try again."));
 +        if (text === null) setEnded(true);
 +        else setProblem(text);
 +      }
@@ -7716,29 +7757,30 @@ index 0000000..47a6c96
 +  if (ended) return <SessionEnded />;
 +  return (
 +    <form className="gate" onSubmit={submit} onKeyDown={preventIMESubmit}>
-+      <h2>Creala adesso</h2>
++      <h2>{t("Create it now")}</h2>
 +      <p>
-+        Scegli una password principale, diversa da quella con cui entri nel workspace. Cifra tutto in questo browser:
-+        se la dimentichi, solo la chiave di recupero può riaprire la cassaforte.
++        {t("Choose a master password, different from the one you use for the workspace. It encrypts everything in this browser: if you forget it, only the recovery key can open the vault again.")}
 +      </p>
 +      <label className="field">
-+        Password principale
++        {t("Master password")}
 +        <input className="input" type="password" autoComplete="new-password" value={first} required
 +          aria-describedby="new-password-help" onChange={(event) => setFirst(event.target.value)} />
 +      </label>
 +      <p id="new-password-help" className="hint">
-+        {longEnough ? `${STRENGTH[getStrength(first).level]}. Più è lunga, meglio è.` : `Almeno ${PASSPHRASE_MIN_LENGTH} caratteri.`}
++        {longEnough
++          ? t("{strength}. The longer, the better.", { strength: t(STRENGTH[getStrength(first).level]) })
++          : t("At least {count} characters.", { count: PASSPHRASE_MIN_LENGTH })}
 +      </p>
 +      <label className="field">
-+        Scrivila di nuovo
++        {t("Write it again")}
 +        <input className="input" type="password" autoComplete="new-password" value={second} required
 +          onChange={(event) => setSecond(event.target.value)} />
 +      </label>
-+      {second && first !== second && <p className="hint">Le due password non coincidono.</p>}
++      {second && first !== second && <p className="hint">{t("The two passwords don’t match.")}</p>}
 +      {problem && <p role="alert" className="problem">{problem}</p>}
 +      <div className="actions">
 +        <button className="button primary" disabled={busy || !longEnough || first !== second}>
-+          {busy ? "Creo la cassaforte…" : "Crea la cassaforte"}
++          {busy ? t("Creating the vault…") : t("Create the vault")}
 +        </button>
 +      </div>
 +    </form>
@@ -7776,7 +7818,7 @@ index 0000000..47a6c96
 +    try {
 +      if (!(await attempt())) setProblem(refused);
 +    } catch (error) {
-+      const text = problemText(error, "Apertura non riuscita. Riprova.");
++      const text = problemText(error, t("Couldn’t open it. Try again."));
 +      if (text === null) setEnded(true);
 +      else setProblem(text);
 +    } finally {
@@ -7786,42 +7828,41 @@ index 0000000..47a6c96
 +  }
 +  function submit(event: FormEvent) {
 +    event.preventDefault();
-+    if (password) void open(() => unlock(password), "Password sbagliata.");
++    if (password) void open(() => unlock(password), t("Wrong password."));
 +  }
 +
 +  if (ended) return <SessionEnded />;
 +  return (
 +    <form className="gate" onSubmit={submit} onKeyDown={preventIMESubmit}>
-+      <h2>Cassaforte chiusa</h2>
++      <h2>{t("Vault closed")}</h2>
 +      <p>
-+        Si apre con la password principale, diversa da quella con cui entri nel workspace. Chi lo amministra non può
-+        leggerla né reimpostarla.
++        {t("It opens with your master password, different from the one you use for the workspace. The people who manage the workspace can’t read it or reset it.")}
 +      </p>
-+      <label className="field" htmlFor="master-password">Password principale</label>
++      <label className="field" htmlFor="master-password">{t("Master password")}</label>
 +      <div className="unlock">
 +        <input id="master-password" className="input" type="password" autoComplete="current-password" autoFocus required
 +          value={password} onChange={(event) => { setPassword(event.target.value); setProblem(""); }} />
-+        <button className="button primary" disabled={busy || !password}>{busy ? "Apro…" : "Apri"}</button>
++        <button className="button primary" disabled={busy || !password}>{busy ? t("Opening…") : t("Open")}</button>
 +      </div>
 +      <p role="alert" className="problem">{problem}</p>
 +      <div className="gate-links">
 +        {passkey && (
 +          <button type="button" className="link" disabled={busy}
-+            onClick={() => void open(unlockWithPasskey, "Passkey non accettata.")}>
-+            Usa la passkey
++            onClick={() => void open(unlockWithPasskey, t("The passkey wasn’t accepted."))}>
++            {t("Use the passkey")}
 +          </button>
 +        )}
-+        <Link className="link" href="/recovery">Uso la chiave di recupero</Link>
++        <Link className="link" href="/recovery">{t("Use the recovery key")}</Link>
 +      </div>
 +    </form>
 +  );
 +}
 diff --git a/src/components/personal-vault/generator.tsx b/src/components/personal-vault/generator.tsx
 new file mode 100644
-index 0000000..7179f5c
+index 0000000..d319ebf
 --- /dev/null
 +++ b/src/components/personal-vault/generator.tsx
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,81 @@
 +"use client";
 +
 +import { useState } from "react";
@@ -7830,6 +7871,7 @@ index 0000000..7179f5c
 +import { CHARSETS } from "@/lib/generator/generator-prefs";
 +import { Icon } from "./parts";
 +import { Characters, copyValue } from "./secret";
++import { t } from "./text";
 +
 +const SYMBOLS = "!#%+-=?@_";
 +
@@ -7870,38 +7912,51 @@ index 0000000..7179f5c
 +      {settings.words
 +        ? <p className="phrase">{value}</p>
 +        : <p className="phrase"><Characters value={value} large /></p>}
-+      <div className="choices" role="group" aria-label="Tipo">
-+        <button type="button" aria-pressed={!settings.words} onClick={() => change({ words: false })}>Caratteri</button>
-+        <button type="button" aria-pressed={settings.words} onClick={() => change({ words: true })}>Parole inglesi</button>
++      <div className="choices" role="group" aria-label={t("Type")}>
++        <button type="button" aria-pressed={!settings.words} onClick={() => change({ words: false })}>{t("Characters")}</button>
++        <button type="button" aria-pressed={settings.words} onClick={() => change({ words: true })}>{t("English words")}</button>
 +      </div>
 +      {settings.words ? (
 +        <label className="field">
-+          {settings.count} parole, circa {bits(settings)} bit teorici
++          {t("{count} words, about {bits} theoretical bits", { count: settings.count, bits: bits(settings) })}
 +          <input type="range" min={5} max={12} value={settings.count}
 +            onChange={(event) => change({ count: Number(event.target.value) })} />
 +        </label>
 +      ) : (
 +        <>
 +          <label className="field">
-+            {settings.length} caratteri, circa {bits(settings)} bit teorici
++            {t("{count} characters, about {bits} theoretical bits", { count: settings.length, bits: bits(settings) })}
 +            <input type="range" min={12} max={64} value={settings.length}
 +              onChange={(event) => change({ length: Number(event.target.value) })} />
 +          </label>
 +          <label className="check">
 +            <input type="checkbox" checked={settings.symbols} onChange={(event) => change({ symbols: event.target.checked })} />
-+            Usa anche i simboli
++            {t("Use symbols too")}
 +          </label>
 +        </>
 +      )}
 +      <div className="actions">
 +        <button type="button" className="button primary" onClick={() => onUse(value)}>{useLabel}</button>
-+        <button type="button" className="button" onClick={() => change({})}><Icon name="again" />Un’altra</button>
-+        <button type="button" className="button" onClick={() => void copyValue("Password", value).then(setStatus)}><Icon name="copy" />Copia</button>
++        <button type="button" className="button" onClick={() => change({})}><Icon name="again" />{t("Another")}</button>
++        <button type="button" className="button" onClick={() => void copyValue(t("Password"), value).then(setStatus)}><Icon name="copy" />{t("Copy")}</button>
 +      </div>
 +      <p role="status" className="hint">{status}</p>
 +    </div>
 +  );
 +}
+diff --git a/src/components/personal-vault/language.ts b/src/components/personal-vault/language.ts
+new file mode 100644
+index 0000000..0a1b41c
+--- /dev/null
++++ b/src/components/personal-vault/language.ts
+@@ -0,0 +1,7 @@
++/** English is the source of the texts. The others are in `texts.ts`. */
++export const languages = ["en", "it", "es", "fr", "de"] as const;
++export type Language = (typeof languages)[number];
++export const isLanguage = (value: unknown): value is Language => languages.includes(value as Language);
++
++/** The workspace names the reader's language in its link, and the proxy keeps it in this cookie. */
++export const languageCookie = "forma-language";
 diff --git a/src/components/personal-vault/parts.tsx b/src/components/personal-vault/parts.tsx
 new file mode 100644
 index 0000000..be5c85f
@@ -7958,10 +8013,10 @@ index 0000000..be5c85f
 +}
 diff --git a/src/components/personal-vault/personal-vault.css b/src/components/personal-vault/personal-vault.css
 new file mode 100644
-index 0000000..5754f33
+index 0000000..b5cb2f9
 --- /dev/null
 +++ b/src/components/personal-vault/personal-vault.css
-@@ -0,0 +1,291 @@
+@@ -0,0 +1,295 @@
 +/*
 + * Cassaforte: the type, controls and solids of the workspace on a dark ground,
 + * whatever the theme. Yellow always means that the reader has a decision to take.
@@ -8246,6 +8301,10 @@ index 0000000..5754f33
 +  .personal-vault .sheet-foot { flex-wrap: nowrap; }
 +  .personal-vault .sheet-foot .button { flex: 1 1 auto; padding: 0 14px; }
 +  .personal-vault .sheet-head > :is(h2:not(.visually-hidden), .title-input) { max-width: calc(100% - 116px); }
++  .personal-vault .title-input { font-size: clamp(22px, 6.2vw, 30px); }
++  /* The two buttons would not fit in every language. */
++  .personal-vault .vault-head .button:not(.primary) { width: 44px; padding: 0; }
++  .personal-vault .vault-head .button:not(.primary) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 +  .personal-vault .choose { grid-template-columns: minmax(0, 1fr); }
 +  .personal-vault .choose button { padding: 6px 18px 6px 8px; display: flex; align-items: center; gap: 10px; }
 +  .personal-vault .choose .solid { width: 84px; margin: 0; }
@@ -8255,10 +8314,10 @@ index 0000000..5754f33
 +}
 diff --git a/src/components/personal-vault/secret.tsx b/src/components/personal-vault/secret.tsx
 new file mode 100644
-index 0000000..a40753b
+index 0000000..5b9db3b
 --- /dev/null
 +++ b/src/components/personal-vault/secret.tsx
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,110 @@
 +"use client";
 +
 +import { useEffect, useState, type FormEvent } from "react";
@@ -8266,16 +8325,19 @@ index 0000000..a40753b
 +import { CLIPBOARD_CLEAR_SECONDS, REVEAL_TIMEOUT_MS } from "@/lib/constants";
 +import { useVault } from "@/lib/vault/vault-context";
 +import { Head, Icon } from "./parts";
++import { t } from "./text";
 +
 +/** Copies a value and says in words what happened. */
 +export async function copyValue(name: string, value: string) {
 +  const outcome = await copySecretToClipboard(() => value);
 +  if (outcome === COPY_OUTCOME.OK) {
-+    return `${name}: copia fatta. Provo a toglierla dagli appunti fra ${CLIPBOARD_CLEAR_SECONDS} secondi. Fino ad allora anche altre app possono leggerla.`;
++    return t("{name}: copied. The vault will try to clear it from the clipboard in {seconds} seconds. Until then other apps can read it too.", {
++      name, seconds: CLIPBOARD_CLEAR_SECONDS,
++    });
 +  }
-+  if (outcome === COPY_OUTCOME.EMPTY) return "Non c’è niente da copiare.";
-+  if (outcome === COPY_OUTCOME.UNAVAILABLE) return "Questo browser non permette di copiare da qui.";
-+  return "Copia non riuscita. Riprova.";
++  if (outcome === COPY_OUTCOME.EMPTY) return t("There’s nothing to copy.");
++  if (outcome === COPY_OUTCOME.UNAVAILABLE) return t("This browser doesn’t allow copying from here.");
++  return t("Couldn’t copy it. Try again.");
 +}
 +
 +export function IconButton({ icon, label, onClick }: { icon: Parameters<typeof Icon>[0]["name"]; label: string; onClick: () => void }) {
@@ -8284,7 +8346,7 @@ index 0000000..a40753b
 +  );
 +}
 +export const CopyButton = ({ name, value, onStatus }: { name: string; value: string; onStatus: (text: string) => void }) => (
-+  <IconButton icon="copy" label={`Copia ${name.toLowerCase()}`} onClick={() => void copyValue(name, value).then(onStatus)} />
++  <IconButton icon="copy" label={t("Copy: {name}", { name })} onClick={() => void copyValue(name, value).then(onStatus)} />
 +);
 +
 +/** One tile per character: digits, letters and symbols stay easy to tell apart. */
@@ -8321,12 +8383,12 @@ index 0000000..a40753b
 +      <dd>
 +        {!shown ? (
 +          <span className="characters masked">
-+            <span className="visually-hidden">Nascosta</span>
++            <span className="visually-hidden">{t("Hidden")}</span>
 +            <span aria-hidden="true">{"•".repeat(12)}</span>
 +          </span>
 +        ) : multiline ? <pre tabIndex={0} aria-label={name}>{value}</pre> : <Characters value={value} />}
 +        <span className="actions">
-+          <IconButton icon={shown ? "hide" : "show"} label={`${shown ? "Nascondi" : "Mostra"} ${name.toLowerCase()}`}
++          <IconButton icon={shown ? "hide" : "show"} label={t(shown ? "Hide: {name}" : "Show: {name}", { name })}
 +            onClick={() => setShown(!shown)} />
 +          <CopyButton name={name} value={value} onStatus={onStatus} />
 +        </span>
@@ -8348,30 +8410,30 @@ index 0000000..a40753b
 +    setPassword("");
 +    setBusy(false);
 +    if (accepted) onConfirmed();
-+    else setProblem("Password sbagliata.");
++    else setProblem(t("Wrong password."));
 +  }
 +  return (
 +    <form className="sheet" onSubmit={submit}>
-+      <Head kind="Protetta" title={title} solid="safe" />
-+      <p>Per questa voce hai chiesto una conferma in più.</p>
++      <Head kind={t("Protected")} title={title} solid="safe" />
++      <p>{t("You asked for one more confirmation for this item.")}</p>
 +      <label className="field">
-+        Password principale
++        {t("Master password")}
 +        <input className="input" type="password" autoComplete="current-password" required value={password}
 +          onChange={(event) => { setPassword(event.target.value); setProblem(""); }} />
 +      </label>
 +      <p role="alert" className="problem">{problem}</p>
 +      <div className="actions">
-+        <button className="button primary" disabled={busy || !password}>{busy ? "Controllo…" : "Conferma"}</button>
++        <button className="button primary" disabled={busy || !password}>{busy ? t("Checking…") : t("Confirm")}</button>
 +      </div>
 +    </form>
 +  );
 +}
 diff --git a/src/components/personal-vault/settings.tsx b/src/components/personal-vault/settings.tsx
 new file mode 100644
-index 0000000..42bcf56
+index 0000000..83b73ab
 --- /dev/null
 +++ b/src/components/personal-vault/settings.tsx
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,135 @@
 +"use client";
 +
 +import { signOut } from "next-auth/react";
@@ -8383,8 +8445,7 @@ index 0000000..42bcf56
 +import { useVault } from "@/lib/vault/vault-context";
 +import { Head } from "./parts";
 +import { copyValue } from "./secret";
-+
-+const LOCKED_ELSEWHERE = "La cassaforte è cambiata in un’altra scheda o su un altro dispositivo. Riaprila e riprova.";
++import { t } from "./text";
 +
 +/** Creates the key that reopens the vault. It is shown once and never stored readable. */
 +function RecoveryKey() {
@@ -8407,7 +8468,7 @@ index 0000000..42bcf56
 +    setProblem("");
 +    try {
 +      if (!(await vault.verifyPassphrase(password))) {
-+        setProblem("Password sbagliata.");
++        setProblem(t("Wrong password."));
 +        return;
 +      }
 +      const secretKey = vault.getSecretKey();
@@ -8420,20 +8481,20 @@ index 0000000..42bcf56
 +      if (result.ok) {
 +        setKey(result.formattedKey);
 +      } else if ("notStartedVaultLocked" in result) {
-+        tellAfterLock("La cassaforte si è chiusa: la chiave di recupero non è stata creata.");
++        tellAfterLock(t("The vault closed: the recovery key wasn’t created."));
 +      } else if ("committedVaultLocked" in result) {
-+        tellAfterLock("La chiave di recupero è stata creata, ma la cassaforte si è chiusa prima di mostrarla. Riaprila e creane un’altra.");
++        tellAfterLock(t("The recovery key was created, but the vault closed before showing it. Open it again and create another one."));
 +      } else if ("outcomeUnknown" in result) {
-+        const text = "Non so se la nuova chiave è stata salvata. Creane un’altra adesso.";
++        const text = t("It isn’t clear whether the new key was saved. Create another one now.");
 +        if (lockedMeanwhile()) tellAfterLock(text);
 +        else setProblem(text);
 +      } else if (result.errorCode === API_ERROR.VAULT_WRAP_CONFLICT || result.errorCode === API_ERROR.INVALID_PASSPHRASE) {
 +        vault.lock();
-+        tellAfterLock(LOCKED_ELSEWHERE);
++        tellAfterLock(t("The vault changed in another tab or on another device. Open it again and retry."));
 +      } else if (result.errorCode === API_ERROR.RATE_LIMIT_EXCEEDED) {
-+        setProblem("Hai creato troppe chiavi di seguito. Riprova fra un quarto d’ora.");
++        setProblem(t("You created too many keys in a row. Try again in a quarter of an hour."));
 +      } else {
-+        setProblem("Creazione non riuscita. Riprova.");
++        setProblem(t("Couldn’t create it. Try again."));
 +      }
 +    } finally {
 +      setPassword("");
@@ -8443,16 +8504,16 @@ index 0000000..42bcf56
 +  if (key) {
 +    return (
 +      <div className="recovery">
-+        <p>Conservala fuori da questo computer, per esempio stampata. Non la mostrerò più.</p>
++        <p>{t("Keep it away from this computer, for example on paper. It won’t be shown again.")}</p>
 +        <p className="recovery-key"><code>{key}</code></p>
 +        <label className="check">
 +          <input type="checkbox" checked={kept} onChange={(event) => setKept(event.target.checked)} />
-+          L’ho messa al sicuro
++          {t("I’ve put it somewhere safe")}
 +        </label>
 +        <div className="actions">
 +          <button type="button" className="button primary" disabled={!kept}
-+            onClick={() => { setKey(""); setKept(false); vault.setHasRecoveryKey(true); }}>Fatto</button>
-+          <button type="button" className="button" onClick={() => void copyValue("Chiave di recupero", key).then(setStatus)}>Copia</button>
++            onClick={() => { setKey(""); setKept(false); vault.setHasRecoveryKey(true); }}>{t("Done")}</button>
++          <button type="button" className="button" onClick={() => void copyValue(t("Recovery key"), key).then(setStatus)}>{t("Copy")}</button>
 +        </div>
 +        <p role="status" className="hint">{status}</p>
 +      </div>
@@ -8462,58 +8523,486 @@ index 0000000..42bcf56
 +    <form className="recovery" onSubmit={create}>
 +      <p>
 +        {vault.hasRecoveryKey
-+          ? "Ne hai già una. Se ne crei un’altra, quella vecchia smette di funzionare."
++          ? t("You already have one. If you create another, the old one stops working.")
 +          : replaces
-+            ? "Quella che avevi non funziona più. Senza una nuova, se dimentichi la password principale perdi tutto."
-+            : "Riapre la cassaforte se dimentichi la password principale. Senza, perdi tutto: nessuno può reimpostarla per te."}
++            ? t("The one you had no longer works. Without a new one, if you forget the master password you lose everything.")
++            : t("It opens the vault again if you forget the master password. Without it you lose everything: nobody can reset it for you.")}
 +      </p>
 +      <label className="field">
-+        Password principale
++        {t("Master password")}
 +        <input className="input" type="password" autoComplete="current-password" required value={password}
 +          onChange={(event) => { setPassword(event.target.value); setProblem(""); }} />
 +      </label>
 +      {problem && <p role="alert" className="problem">{problem}</p>}
 +      <div className="actions">
-+        <button className="button primary" disabled={busy || !password}>{busy ? "Creo la chiave…" : "Crea la chiave di recupero"}</button>
++        <button className="button primary" disabled={busy || !password}>{busy ? t("Creating the key…") : t("Create the recovery key")}</button>
 +      </div>
 +    </form>
 +  );
 +}
 +
 +const PREVIOUS = [
-+  ["Cambia la password principale", "/dashboard/settings/auth/passphrase"],
-+  ["Esporta una copia cifrata", "/dashboard/export"],
-+  ["Importa da un altro programma", "/dashboard/import"],
-+  ["Rinnova la chiave di cifratura", "/dashboard/settings/vault/key-rotation"],
-+];
++  ["Change the master password", "/dashboard/settings/auth/passphrase"],
++  ["Export an encrypted copy", "/dashboard/export"],
++  ["Import from another program", "/dashboard/import"],
++  ["Renew the encryption key", "/dashboard/settings/vault/key-rotation"],
++] as const;
 +
 +export function Settings({ passkeys }: { passkeys: boolean }) {
 +  const heading = useRef<HTMLHeadingElement>(null);
 +  useEffect(() => heading.current?.focus(), []);
-+  const links = passkeys ? [...PREVIOUS, ["Passkey", "/dashboard/settings/auth/passkey"]] : PREVIOUS;
++  const links = passkeys ? [...PREVIOUS, ["Passkey", "/dashboard/settings/auth/passkey"] as const] : PREVIOUS;
 +  return (
 +    <div className="sheet">
-+      <Head kind="Recupero e altro" title="Chiave di recupero" solid="key" heading={heading} />
++      <Head kind={t("Recovery and more")} title={t("Recovery key")} solid="key" heading={heading} />
 +      <RecoveryKey />
-+      <h3>Il resto</h3>
-+      <p className="hint">Queste pagine hanno ancora l’aspetto precedente e sono in inglese. La cassaforte resta aperta.</p>
++      <h3>{t("The rest")}</h3>
++      <p className="hint">{t("These pages still have the previous look, in English. The vault stays open.")}</p>
 +      <ul className="link-list">
-+        {links.map(([label, href]) => <li key={href}><Link href={href}>{label}</Link></li>)}
++        {links.map(([label, href]) => <li key={href}><Link href={href}>{t(label)}</Link></li>)}
 +      </ul>
 +      <div className="actions">
 +        <button type="button" className="button" onClick={() => void signOut({ redirectTo: "/en/auth/signin?callbackUrl=/dashboard/cassaforte&signedOut=1" })}>
-+          Esci da questo account
++          {t("Sign out of this account")}
 +        </button>
 +      </div>
 +    </div>
 +  );
 +}
+diff --git a/src/components/personal-vault/text.tsx b/src/components/personal-vault/text.tsx
+new file mode 100644
+index 0000000..cc681e4
+--- /dev/null
++++ b/src/components/personal-vault/text.tsx
+@@ -0,0 +1,34 @@
++"use client";
++
++import { createContext, use, type ReactNode } from "react";
++import type { Language } from "./language";
++import { phraseIn, type Phrase } from "./texts";
++
++const LanguageContext = createContext<Language>("en");
++let current: Language | undefined;
++/** Fixes the language of this browser. The server renders pages for several readers at once. */
++function remember(language: Language) {
++  if (typeof window !== "undefined") current = language;
++}
++
++export function TextProvider({ language, children }: { language: Language; children: ReactNode }) {
++  remember(language);
++  return <LanguageContext value={language}>{children}</LanguageContext>;
++}
++
++// eslint-disable-next-line react-hooks/rules-of-hooks -- `use` may run in a condition, and only while rendering.
++export const language = () => current ?? use(LanguageContext);
++
++type Names<P> = P extends `${string}{${infer Name}}${infer Rest}` ? Name | Names<Rest> : never;
++type Values<P> = [Names<P>] extends [never] ? [] : [values: Record<Names<P>, string | number>];
++
++/** The text of a phrase in the language of the reader. */
++export function t<P extends Phrase>(phrase: P, ...[values]: Values<P>) {
++  const text = phraseIn(language(), phrase);
++  return values
++    ? text.replace(/\{(\w+)\}/g, (_, name: string) => String((values as Record<string, string | number>)[name]))
++    : text;
++}
++
++/** The same for the parts that the server renders. */
++export const Say = ({ phrase }: { phrase: Exclude<Phrase, `${string}{${string}`> }) => t(phrase);
+diff --git a/src/components/personal-vault/texts.ts b/src/components/personal-vault/texts.ts
+new file mode 100644
+index 0000000..34c8dbc
+--- /dev/null
++++ b/src/components/personal-vault/texts.ts
+@@ -0,0 +1,382 @@
++import type { Language } from "./language";
++
++/** The English phrases of these screens in Italian, Spanish, French and German. */
++const texts = {
++  Vault: ["Cassaforte", "Caja fuerte", "Coffre-fort", "Tresor"],
++  "Vault open": ["Cassaforte aperta", "Caja fuerte abierta", "Coffre-fort ouvert", "Tresor offen"],
++  "Your personal credentials": ["Le tue credenziali personali", "Tus credenciales personales", "Vos identifiants personnels", "Deine persönlichen Zugangsdaten"],
++  "Back to work": ["Torna al lavoro", "Volver al trabajo", "Retour au travail", "Zurück zur Arbeit"],
++  "First, who you are": ["Prima, chi sei", "Primero, quién eres", "D’abord, qui êtes-vous", "Zuerst: Wer bist du?"],
++  "The vault has its own sign-in. Then it asks for your master password.": [
++    "La cassaforte ha un accesso suo. Dopo ti chiede la password principale.",
++    "La caja fuerte tiene su propio acceso. Después te pide la contraseña maestra.",
++    "Le coffre-fort a sa propre connexion. Il vous demande ensuite le mot de passe principal.",
++    "Der Tresor hat eine eigene Anmeldung. Danach fragt er nach dem Hauptpasswort.",
++  ],
++  "Sign in with your account": ["Entra con il tuo account", "Entrar con tu cuenta", "Se connecter avec votre compte", "Mit deinem Konto anmelden"],
++  "Opening the Vault…": ["Apro la cassaforte…", "Abriendo la caja fuerte…", "Ouverture du coffre-fort…", "Der Tresor wird geöffnet …"],
++  "Open the demo Vault": ["Apri la cassaforte di prova", "Abrir la caja fuerte de prueba", "Ouvrir le coffre-fort d’essai", "Demo-Tresor öffnen"],
++  "The demo Vault isn’t available. Try again.": [
++    "La cassaforte di prova non è disponibile. Riprova.",
++    "La caja fuerte de prueba no está disponible. Inténtalo de nuevo.",
++    "Le coffre-fort d’essai n’est pas disponible. Réessayez.",
++    "Der Demo-Tresor ist nicht verfügbar. Versuche es noch einmal.",
++  ],
++  "Checking the vault…": ["Controllo la cassaforte…", "Comprobando la caja fuerte…", "Vérification du coffre-fort…", "Der Tresor wird geprüft …"],
++  "Trial version: use only made-up data.": [
++    "Versione di prova: usa solo dati inventati.",
++    "Versión de prueba: usa solo datos inventados.",
++    "Version d’essai : n’utilisez que des données inventées.",
++    "Testversion: Verwende nur erfundene Daten.",
++  ],
++
++  All: ["Tutto", "Todo", "Tout", "Alles"],
++  Favorites: ["Preferite", "Favoritas", "Favoris", "Favoriten"],
++  Logins: ["Accessi", "Accesos", "Connexions", "Anmeldungen"],
++  "Secure notes": ["Note sicure", "Notas seguras", "Notes sécurisées", "Sichere Notizen"],
++  "API and SSH keys": ["Chiavi API e SSH", "Claves API y SSH", "Clés API et SSH", "API- und SSH-Schlüssel"],
++  "To fix": ["Da sistemare", "Por corregir", "À corriger", "Zu verbessern"],
++  Archive: ["Archivio", "Archivo", "Archives", "Archiv"],
++  Trash: ["Cestino", "Papelera", "Corbeille", "Papierkorb"],
++  Collections: ["Raccolte", "Colecciones", "Collections", "Sammlungen"],
++  "Generate a password": ["Genera una password", "Generar una contraseña", "Générer un mot de passe", "Passwort erzeugen"],
++  "Recovery and more": ["Recupero e altro", "Recuperación y más", "Récupération et plus", "Wiederherstellung und mehr"],
++  "A login, with user and password": [
++    "Un accesso, con utente e password",
++    "Un acceso, con usuario y contraseña",
++    "Une connexion, avec identifiant et mot de passe",
++    "Eine Anmeldung mit Benutzer und Passwort",
++  ],
++  "A note, or some recovery codes": [
++    "Una nota, o dei codici di recupero",
++    "Una nota, o unos códigos de recuperación",
++    "Une note, ou des codes de récupération",
++    "Eine Notiz oder Wiederherstellungscodes",
++  ],
++  "An API or SSH key": ["Una chiave API o SSH", "Una clave API o SSH", "Une clé API ou SSH", "Ein API- oder SSH-Schlüssel"],
++  "1 item, only yours": ["1 voce, solo tua", "1 elemento, solo tuyo", "1 élément, à vous seul", "1 Eintrag, nur für dich"],
++  "{count} items, only yours": ["{count} voci, solo tue", "{count} elementos, solo tuyos", "{count} éléments, à vous seul", "{count} Einträge, nur für dich"],
++  "Only yours": ["Solo tua", "Solo tuya", "À vous seul", "Nur für dich"],
++  Card: ["Carta", "Tarjeta", "Carte", "Karte"],
++  Identity: ["Identità", "Identidad", "Identité", "Identität"],
++  Passkey: ["Passkey", "Llave de acceso", "Clé d’accès", "Passkey"],
++  "Bank account": ["Conto bancario", "Cuenta bancaria", "Compte bancaire", "Bankkonto"],
++  License: ["Licenza", "Licencia", "Licence", "Lizenz"],
++  Other: ["Altro", "Otro", "Autre", "Sonstiges"],
++  "Secure note": ["Nota sicura", "Nota segura", "Note sécurisée", "Sichere Notiz"],
++  "SSH key {type}": ["Chiave SSH {type}", "Clave SSH {type}", "Clé SSH {type}", "SSH-Schlüssel {type}"],
++  Key: ["Chiave", "Clave", "Clé", "Schlüssel"],
++  Login: ["Accesso", "Acceso", "Connexion", "Anmeldung"],
++  "No user": ["Senza utente", "Sin usuario", "Sans identifiant", "Ohne Benutzer"],
++  "Open. It closes after {minutes} minutes without activity": [
++    "Aperta. Si chiude dopo {minutes} minuti senza attività",
++    "Abierta. Se cierra tras {minutes} minutos sin actividad",
++    "Ouvert. Il se ferme après {minutes} minutes sans activité",
++    "Offen. Schließt nach {minutes} Minuten ohne Aktivität",
++  ],
++  "New item": ["Nuova voce", "Nuevo elemento", "Nouvel élément", "Neuer Eintrag"],
++  "Close now": ["Chiudi adesso", "Cerrar ahora", "Fermer maintenant", "Jetzt schließen"],
++  "Unsaved changes": ["Modifiche non salvate", "Cambios sin guardar", "Modifications non enregistrées", "Nicht gespeicherte Änderungen"],
++  "You have unsaved changes.": ["Hai modifiche non salvate.", "Tienes cambios sin guardar.", "Vous avez des modifications non enregistrées.", "Du hast nicht gespeicherte Änderungen."],
++  "Keep writing": ["Continua a scrivere", "Seguir escribiendo", "Continuer à écrire", "Weiterschreiben"],
++  "Discard them": ["Scartale", "Descartarlos", "Les abandonner", "Verwerfen"],
++  "The recovery key is missing: if you forget the master password, you lose everything.": [
++    "Manca la chiave di recupero: se dimentichi la password principale, perdi tutto.",
++    "Falta la clave de recuperación: si olvidas la contraseña maestra, lo pierdes todo.",
++    "Il manque la clé de récupération : si vous oubliez le mot de passe principal, vous perdez tout.",
++    "Der Wiederherstellungsschlüssel fehlt: Wenn du das Hauptpasswort vergisst, verlierst du alles.",
++  ],
++  "Create it": ["Creala", "Crearla", "La créer", "Erstellen"],
++  List: ["Elenco", "Lista", "Liste", "Liste"],
++  Detail: ["Dettaglio", "Detalle", "Détail", "Details"],
++  "Search the vault": ["Cerca nella cassaforte", "Buscar en la caja fuerte", "Rechercher dans le coffre-fort", "Tresor durchsuchen"],
++  "Search in here": ["Cerca qui dentro", "Buscar aquí dentro", "Rechercher ici", "Hier suchen"],
++  "Couldn’t read your items.": ["Non riesco a leggere le tue voci.", "No se han podido leer tus elementos.", "Impossible de lire vos éléments.", "Deine Einträge konnten nicht gelesen werden."],
++  "Try again": ["Riprova", "Reintentar", "Réessayer", "Erneut versuchen"],
++  "Decrypting your items…": ["Decifro le tue voci…", "Descifrando tus elementos…", "Déchiffrement de vos éléments…", "Deine Einträge werden entschlüsselt …"],
++  "One item can’t be decrypted and isn’t listed here.": [
++    "Una voce non si può decifrare e non compare qui.",
++    "Un elemento no se puede descifrar y no aparece aquí.",
++    "Un élément ne peut pas être déchiffré et n’apparaît pas ici.",
++    "Ein Eintrag lässt sich nicht entschlüsseln und fehlt hier.",
++  ],
++  "{count} items can’t be decrypted and aren’t listed here.": [
++    "{count} voci non si possono decifrare e non compaiono qui.",
++    "{count} elementos no se pueden descifrar y no aparecen aquí.",
++    "{count} éléments ne peuvent pas être déchiffrés et n’apparaissent pas ici.",
++    "{count} Einträge lassen sich nicht entschlüsseln und fehlen hier.",
++  ],
++  "Nothing with this name.": ["Niente con questo nome.", "Nada con este nombre.", "Rien à ce nom.", "Nichts mit diesem Namen."],
++  "No weak or repeated passwords.": ["Nessuna password debole o ripetuta.", "Ninguna contraseña débil o repetida.", "Aucun mot de passe faible ou répété.", "Keine schwachen oder mehrfach genutzten Passwörter."],
++  "The trash is empty.": ["Il cestino è vuoto.", "La papelera está vacía.", "La corbeille est vide.", "Der Papierkorb ist leer."],
++  "There’s nothing here yet.": ["Qui non c’è ancora niente.", "Aquí todavía no hay nada.", "Il n’y a encore rien ici.", "Hier ist noch nichts."],
++  "Add the first item": ["Aggiungi la prima voce", "Añadir el primer elemento", "Ajouter le premier élément", "Ersten Eintrag hinzufügen"],
++  "One protected item wasn’t checked.": ["Una voce protetta non è stata controllata.", "Un elemento protegido no se ha comprobado.", "Un élément protégé n’a pas été vérifié.", "Ein geschützter Eintrag wurde nicht geprüft."],
++  "{count} protected items weren’t checked.": ["{count} voci protette non sono state controllate.", "{count} elementos protegidos no se han comprobado.", "{count} éléments protégés n’ont pas été vérifiés.", "{count} geschützte Einträge wurden nicht geprüft."],
++  Weak: ["Debole", "Débil", "Faible", "Schwach"],
++  Repeated: ["Ripetuta", "Repetida", "Répété", "Mehrfach genutzt"],
++  "Back to the list": ["Torna all’elenco", "Volver a la lista", "Retour à la liste", "Zurück zur Liste"],
++  "Choose an item, or create a new one.": ["Scegli una voce, oppure creane una nuova.", "Elige un elemento o crea uno nuevo.", "Choisissez un élément ou créez-en un.", "Wähle einen Eintrag oder erstelle einen neuen."],
++  "What do you want to keep safe?": ["Che cosa metti al sicuro?", "¿Qué quieres poner a salvo?", "Que voulez-vous mettre en sécurité ?", "Was möchtest du sicher ablegen?"],
++  Generator: ["Generatore", "Generador", "Générateur", "Generator"],
++  "A new password": ["Una password nuova", "Una contraseña nueva", "Un nouveau mot de passe", "Ein neues Passwort"],
++  "Save as a login": ["Salva come accesso", "Guardar como acceso", "Enregistrer comme connexion", "Als Anmeldung speichern"],
++  "Saved and encrypted.": ["Salvata e cifrata.", "Guardado y cifrado.", "Enregistré et chiffré.", "Gespeichert und verschlüsselt."],
++  "{title} is back among your items.": ["{title} è di nuovo fra le tue voci.", "{title} vuelve a estar entre tus elementos.", "{title} est de nouveau parmi vos éléments.", "{title} ist wieder bei deinen Einträgen."],
++  "{title} is in the archive.": ["{title} è in archivio.", "{title} está en el archivo.", "{title} est dans les archives.", "{title} ist im Archiv."],
++  "{title} is in the trash. You can restore it from there.": ["{title} è nel cestino. Da lì puoi ripristinarla.", "{title} está en la papelera. Desde allí puedes restaurarlo.", "{title} est dans la corbeille. Vous pouvez l’y restaurer.", "{title} ist im Papierkorb. Dort kannst du den Eintrag wiederherstellen."],
++  "{title} was deleted forever.": ["{title} è stata eliminata per sempre.", "{title} se ha eliminado para siempre.", "{title} a été supprimé définitivement.", "{title} wurde endgültig gelöscht."],
++
++  Fair: ["Discreta", "Aceptable", "Correct", "Mittel"],
++  Good: ["Buona", "Buena", "Bon", "Gut"],
++  Strong: ["Robusta", "Fuerte", "Robuste", "Stark"],
++  "Too many wrong attempts: the vault is locked. Try again in 1 minute.": [
++    "Troppi tentativi sbagliati: la cassaforte è bloccata. Riprova fra 1 minuto.",
++    "Demasiados intentos fallidos: la caja fuerte está bloqueada. Inténtalo de nuevo en 1 minuto.",
++    "Trop de tentatives erronées : le coffre-fort est bloqué. Réessayez dans 1 minute.",
++    "Zu viele Fehlversuche: Der Tresor ist gesperrt. Versuche es in 1 Minute noch einmal.",
++  ],
++  "Too many wrong attempts: the vault is locked. Try again in {minutes} minutes.": [
++    "Troppi tentativi sbagliati: la cassaforte è bloccata. Riprova fra {minutes} minuti.",
++    "Demasiados intentos fallidos: la caja fuerte está bloqueada. Inténtalo de nuevo en {minutes} minutos.",
++    "Trop de tentatives erronées : le coffre-fort est bloqué. Réessayez dans {minutes} minutes.",
++    "Zu viele Fehlversuche: Der Tresor ist gesperrt. Versuche es in {minutes} Minuten noch einmal.",
++  ],
++  "Too many wrong attempts: the vault is locked. Try again later.": [
++    "Troppi tentativi sbagliati: la cassaforte è bloccata. Riprova più tardi.",
++    "Demasiados intentos fallidos: la caja fuerte está bloqueada. Inténtalo más tarde.",
++    "Trop de tentatives erronées : le coffre-fort est bloqué. Réessayez plus tard.",
++    "Zu viele Fehlversuche: Der Tresor ist gesperrt. Versuche es später noch einmal.",
++  ],
++  "Too many attempts. Wait a few minutes and try again.": [
++    "Troppi tentativi. Aspetta qualche minuto e riprova.",
++    "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
++    "Trop de tentatives. Attendez quelques minutes, puis réessayez.",
++    "Zu viele Versuche. Warte ein paar Minuten und versuche es noch einmal.",
++  ],
++  "The service isn’t answering. Try again shortly.": ["Il servizio non risponde. Riprova fra poco.", "El servicio no responde. Inténtalo de nuevo en breve.", "Le service ne répond pas. Réessayez dans un instant.", "Der Dienst antwortet nicht. Versuche es gleich noch einmal."],
++  "Opening stopped before the end. Try again.": ["L’apertura si è interrotta prima della fine. Riprova.", "La apertura se ha interrumpido. Inténtalo de nuevo.", "L’ouverture s’est interrompue. Réessayez.", "Das Öffnen wurde unterbrochen. Versuche es noch einmal."],
++  "Another account signed in to this browser. Reloading the page.": [
++    "In questo browser è entrato un altro account. Ricarico la pagina.",
++    "Otra cuenta ha iniciado sesión en este navegador. Recargando la página.",
++    "Un autre compte s’est connecté dans ce navigateur. La page se recharge.",
++    "In diesem Browser hat sich ein anderes Konto angemeldet. Die Seite wird neu geladen.",
++  ],
++  "Sign in again": ["Accedi di nuovo", "Iniciar sesión de nuevo", "Se reconnecter", "Erneut anmelden"],
++  "Your sign-in has expired. Your items stay encrypted where they are.": [
++    "L’accesso è scaduto. Le tue voci restano cifrate dove sono.",
++    "Tu sesión ha caducado. Tus elementos siguen cifrados donde están.",
++    "Votre session a expiré. Vos éléments restent chiffrés là où ils sont.",
++    "Deine Anmeldung ist abgelaufen. Deine Einträge bleiben verschlüsselt, wo sie sind.",
++  ],
++  "It isn’t clear whether the vault was created. If the page asks you to open it after a reload, use the password you just wrote.": [
++    "Non so se la cassaforte è stata creata. Se ricaricando ti chiede di aprirla, usa la password che hai appena scritto.",
++    "No está claro si la caja fuerte se ha creado. Si al recargar te pide abrirla, usa la contraseña que acabas de escribir.",
++    "Impossible de savoir si le coffre-fort a été créé. Si la page vous demande de l’ouvrir après rechargement, utilisez le mot de passe que vous venez de saisir.",
++    "Es ist unklar, ob der Tresor erstellt wurde. Wenn du ihn nach dem Neuladen öffnen sollst, nimm das eben eingegebene Passwort.",
++  ],
++  "Couldn’t create it. Try again.": ["Creazione non riuscita. Riprova.", "No se ha podido crear. Inténtalo de nuevo.", "Création impossible. Réessayez.", "Erstellen fehlgeschlagen. Versuche es noch einmal."],
++  "Create it now": ["Creala adesso", "Créala ahora", "Créez-le maintenant", "Jetzt erstellen"],
++  "Choose a master password, different from the one you use for the workspace. It encrypts everything in this browser: if you forget it, only the recovery key can open the vault again.": [
++    "Scegli una password principale, diversa da quella con cui entri nel workspace. Cifra tutto in questo browser: se la dimentichi, solo la chiave di recupero può riaprire la cassaforte.",
++    "Elige una contraseña maestra, distinta de la que usas para el espacio de trabajo. Cifra todo en este navegador: si la olvidas, solo la clave de recuperación puede volver a abrir la caja fuerte.",
++    "Choisissez un mot de passe principal, différent de celui de l’espace de travail. Il chiffre tout dans ce navigateur : si vous l’oubliez, seule la clé de récupération peut rouvrir le coffre-fort.",
++    "Wähle ein Hauptpasswort, das sich von dem für den Workspace unterscheidet. Es verschlüsselt alles in diesem Browser: Wenn du es vergisst, öffnet nur der Wiederherstellungsschlüssel den Tresor wieder.",
++  ],
++  "Master password": ["Password principale", "Contraseña maestra", "Mot de passe principal", "Hauptpasswort"],
++  "{strength}. The longer, the better.": ["{strength}. Più è lunga, meglio è.", "{strength}. Cuanto más larga, mejor.", "{strength}. Plus il est long, mieux c’est.", "{strength}. Je länger, desto besser."],
++  "At least {count} characters.": ["Almeno {count} caratteri.", "Al menos {count} caracteres.", "Au moins {count} caractères.", "Mindestens {count} Zeichen."],
++  "Write it again": ["Scrivila di nuovo", "Escríbela de nuevo", "Saisissez-le de nouveau", "Noch einmal eingeben"],
++  "The two passwords don’t match.": ["Le due password non coincidono.", "Las dos contraseñas no coinciden.", "Les deux mots de passe ne correspondent pas.", "Die beiden Passwörter stimmen nicht überein."],
++  "Creating the vault…": ["Creo la cassaforte…", "Creando la caja fuerte…", "Création du coffre-fort…", "Der Tresor wird erstellt …"],
++  "Create the vault": ["Crea la cassaforte", "Crear la caja fuerte", "Créer le coffre-fort", "Tresor erstellen"],
++  "Couldn’t open it. Try again.": ["Apertura non riuscita. Riprova.", "No se ha podido abrir. Inténtalo de nuevo.", "Ouverture impossible. Réessayez.", "Öffnen fehlgeschlagen. Versuche es noch einmal."],
++  "Wrong password.": ["Password sbagliata.", "Contraseña incorrecta.", "Mot de passe incorrect.", "Falsches Passwort."],
++  "Vault closed": ["Cassaforte chiusa", "Caja fuerte cerrada", "Coffre-fort fermé", "Tresor geschlossen"],
++  "It opens with your master password, different from the one you use for the workspace. The people who manage the workspace can’t read it or reset it.": [
++    "Si apre con la password principale, diversa da quella con cui entri nel workspace. Chi lo amministra non può leggerla né reimpostarla.",
++    "Se abre con la contraseña maestra, distinta de la que usas para el espacio de trabajo. Quien lo administra no puede leerla ni restablecerla.",
++    "Il s’ouvre avec le mot de passe principal, différent de celui de l’espace de travail. Les personnes qui l’administrent ne peuvent ni le lire ni le réinitialiser.",
++    "Er öffnet sich mit dem Hauptpasswort, nicht mit dem für den Workspace. Wer den Workspace verwaltet, kann es weder lesen noch zurücksetzen.",
++  ],
++  "Opening…": ["Apro…", "Abriendo…", "Ouverture…", "Wird geöffnet …"],
++  Open: ["Apri", "Abrir", "Ouvrir", "Öffnen"],
++  "The passkey wasn’t accepted.": ["Passkey non accettata.", "La llave de acceso no se ha aceptado.", "La clé d’accès n’a pas été acceptée.", "Der Passkey wurde nicht akzeptiert."],
++  "Use the passkey": ["Usa la passkey", "Usar la llave de acceso", "Utiliser la clé d’accès", "Passkey verwenden"],
++  "Use the recovery key": ["Uso la chiave di recupero", "Usar la clave de recuperación", "Utiliser la clé de récupération", "Wiederherstellungsschlüssel verwenden"],
++
++  "New login": ["Nuovo accesso", "Nuevo acceso", "Nouvelle connexion", "Neue Anmeldung"],
++  "New secure note": ["Nuova nota sicura", "Nueva nota segura", "Nouvelle note sécurisée", "Neue sichere Notiz"],
++  "New key": ["Nuova chiave", "Nueva clave", "Nouvelle clé", "Neuer Schlüssel"],
++  "Your sign-in has expired. Sign in and try again: nothing was saved here.": [
++    "L’accesso è scaduto. Rientra e riprova: qui non è stato salvato niente.",
++    "Tu sesión ha caducado. Entra e inténtalo de nuevo: aquí no se ha guardado nada.",
++    "Votre session a expiré. Reconnectez-vous et réessayez : rien n’a été enregistré ici.",
++    "Deine Anmeldung ist abgelaufen. Melde dich an und versuche es noch einmal: Hier wurde nichts gespeichert.",
++  ],
++  "Couldn’t save it. What you wrote is still here: try again.": [
++    "Salvataggio non riuscito. Quello che hai scritto è ancora qui: riprova.",
++    "No se ha podido guardar. Lo que has escrito sigue aquí: inténtalo de nuevo.",
++    "Enregistrement impossible. Ce que vous avez écrit est toujours là : réessayez.",
++    "Speichern fehlgeschlagen. Deine Eingaben sind noch da: Versuche es noch einmal.",
++  ],
++  Edit: ["Modifica", "Editar", "Modifier", "Bearbeiten"],
++  "Edit {title}": ["Modifica {title}", "Editar {title}", "Modifier {title}", "{title} bearbeiten"],
++  Title: ["Titolo", "Título", "Titre", "Titel"],
++  "Give it a name": ["Come si chiama?", "¿Cómo se llama?", "Donnez un nom", "Name eingeben"],
++  "User or email": ["Utente o email", "Usuario o correo", "Identifiant ou e-mail", "Benutzer oder E-Mail"],
++  Password: ["Password", "Contraseña", "Mot de passe", "Passwort"],
++  Hide: ["Nascondi", "Ocultar", "Masquer", "Verbergen"],
++  Show: ["Mostra", "Mostrar", "Afficher", "Anzeigen"],
++  Generate: ["Genera", "Generar", "Générer", "Erzeugen"],
++  "Use this one": ["Usa questa", "Usar esta", "Utiliser celui-ci", "Dieses verwenden"],
++  Site: ["Sito", "Sitio", "Site", "Website"],
++  "example.com": ["esempio.it", "ejemplo.es", "exemple.fr", "beispiel.de"],
++  Text: ["Testo", "Texto", "Texte", "Text"],
++  "API key or SSH private key": ["Chiave API o chiave privata SSH", "Clave API o clave privada SSH", "Clé API ou clé privée SSH", "API-Schlüssel oder privater SSH-Schlüssel"],
++  Notes: ["Appunti", "Apuntes", "Notes", "Notizen"],
++  Folder: ["Cartella", "Carpeta", "Dossier", "Ordner"],
++  None: ["Nessuna", "Ninguna", "Aucun", "Keiner"],
++  New: ["Nuova", "Nueva", "Nouveau", "Neu"],
++  "Folder name": ["Nome della cartella", "Nombre de la carpeta", "Nom du dossier", "Name des Ordners"],
++  "Choose an existing one": ["Scegli esistente", "Elegir una existente", "Choisir un existant", "Vorhandenen wählen"],
++  "Ask for the master password again before showing it": [
++    "Prima di mostrarla, chiedi di nuovo la password principale",
++    "Pedir de nuevo la contraseña maestra antes de mostrarlo",
++    "Redemander le mot de passe principal avant de l’afficher",
++    "Vor dem Anzeigen noch einmal nach dem Hauptpasswort fragen",
++  ],
++  Cancel: ["Annulla", "Cancelar", "Annuler", "Abbrechen"],
++  "Encrypting and saving…": ["Cifro e salvo…", "Cifrando y guardando…", "Chiffrement et enregistrement…", "Wird verschlüsselt und gespeichert …"],
++  Save: ["Salva", "Guardar", "Enregistrer", "Speichern"],
++
++  User: ["Utente", "Usuario", "Identifiant", "Benutzer"],
++  Fingerprint: ["Impronta", "Huella", "Empreinte", "Fingerabdruck"],
++  "Public key": ["Chiave pubblica", "Clave pública", "Clé publique", "Öffentlicher Schlüssel"],
++  "Key passphrase": ["Frase della chiave", "Frase de la clave", "Phrase de la clé", "Passphrase des Schlüssels"],
++  Field: ["Campo", "Campo", "Champ", "Feld"],
++  "Couldn’t read the previous versions.": ["Non riesco a leggere le versioni precedenti.", "No se han podido leer las versiones anteriores.", "Impossible de lire les versions précédentes.", "Die früheren Versionen konnten nicht gelesen werden."],
++  "This version can’t be decrypted.": ["Questa versione non si può decifrare.", "Esta versión no se puede descifrar.", "Cette version ne peut pas être déchiffrée.", "Diese Version lässt sich nicht entschlüsseln."],
++  "Couldn’t restore it. The item is unchanged.": ["Ripristino non riuscito. La voce è rimasta com’era.", "No se ha podido restaurar. El elemento sigue igual.", "Restauration impossible. L’élément n’a pas changé.", "Wiederherstellen fehlgeschlagen. Der Eintrag ist unverändert."],
++  "Previous versions": ["Versioni precedenti", "Versiones anteriores", "Versions précédentes", "Frühere Versionen"],
++  "This is the first version: there are no others.": ["È la prima versione: non ce ne sono altre.", "Es la primera versión: no hay otras.", "C’est la première version : il n’y en a pas d’autre.", "Das ist die erste Version, weitere gibt es nicht."],
++  "Edit left out": ["Modifica rimasta fuori", "Cambio descartado", "Modification écartée", "Nicht übernommene Änderung"],
++  Close: ["Chiudi", "Cerrar", "Fermer", "Schließen"],
++  View: ["Guarda", "Ver", "Voir", "Ansehen"],
++  Restore: ["Ripristina", "Restaurar", "Restaurer", "Wiederherstellen"],
++  "Couldn’t open this item. Try again.": ["Non riesco ad aprire questa voce. Riprova.", "No se ha podido abrir este elemento. Inténtalo de nuevo.", "Impossible d’ouvrir cet élément. Réessayez.", "Dieser Eintrag konnte nicht geöffnet werden. Versuche es noch einmal."],
++  "Deleting it forever needs a recent sign-in: sign out of the vault, sign in and try again.": [
++    "Per eliminarla per sempre serve un accesso recente: esci dalla cassaforte, rientra e riprova.",
++    "Para eliminarlo para siempre hace falta un acceso reciente: sal de la caja fuerte, entra e inténtalo de nuevo.",
++    "La suppression définitive exige une connexion récente : quittez le coffre-fort, reconnectez-vous et réessayez.",
++    "Zum endgültigen Löschen brauchst du eine aktuelle Anmeldung: Melde dich vom Tresor ab, wieder an und versuche es noch einmal.",
++  ],
++  "It didn’t work. The item is unchanged.": ["Non è andata a buon fine. La voce è rimasta com’era.", "No ha funcionado. El elemento sigue igual.", "Cela n’a pas fonctionné. L’élément n’a pas changé.", "Das hat nicht geklappt. Der Eintrag ist unverändert."],
++  "While you were writing, this item changed elsewhere. Here is the version that arrived first. Yours is saved below, among the previous versions.": [
++    "Mentre scrivevi, questa voce è cambiata altrove. Qui vedi la versione arrivata prima. La tua è salva qui sotto, fra le versioni precedenti.",
++    "Mientras escribías, este elemento ha cambiado en otro sitio. Aquí ves la versión que llegó primero. La tuya está guardada más abajo, entre las versiones anteriores.",
++    "Pendant que vous écriviez, cet élément a changé ailleurs. Voici la version arrivée en premier. La vôtre est enregistrée ci-dessous, parmi les versions précédentes.",
++    "Während du geschrieben hast, wurde dieser Eintrag anderswo geändert. Hier siehst du die Version, die zuerst ankam. Deine steht unten bei den früheren Versionen.",
++  ],
++  "It’s easy to guess.": ["È facile da indovinare.", "Es fácil de adivinar.", "Il est facile à deviner.", "Es ist leicht zu erraten."],
++  "It’s the same as {titles}.": ["È la stessa di {titles}.", "Es la misma que {titles}.", "C’est le même que {titles}.", "Es ist dasselbe wie bei {titles}."],
++  "Create a new one": ["Creane una nuova", "Crear una nueva", "En créer un nouveau", "Neues erstellen"],
++  "This kind of item still opens in the previous interface.": ["Questo tipo di voce si apre ancora nell’interfaccia precedente.", "Este tipo de elemento todavía se abre en la interfaz anterior.", "Ce type d’élément s’ouvre encore dans l’interface précédente.", "Diese Art von Eintrag öffnet sich noch in der früheren Oberfläche."],
++  "Open it there": ["Aprila lì", "Abrirlo allí", "L’ouvrir là-bas", "Dort öffnen"],
++  "Decrypting…": ["Decifro…", "Descifrando…", "Déchiffrement…", "Wird entschlüsselt …"],
++  "The temporary code of this item is still read in the previous interface.": [
++    "Il codice temporaneo di questa voce si legge ancora nell’interfaccia precedente.",
++    "El código temporal de este elemento todavía se lee en la interfaz anterior.",
++    "Le code temporaire de cet élément se lit encore dans l’interface précédente.",
++    "Den Einmalcode dieses Eintrags siehst du noch in der früheren Oberfläche.",
++  ],
++  "Tags: {names}": ["Etichette: {names}", "Etiquetas: {names}", "Étiquettes : {names}", "Tags: {names}"],
++  Favorite: ["Preferita", "Favorito", "Favori", "Favorit"],
++  "Take out of the archive": ["Togli dall’archivio", "Sacar del archivo", "Sortir des archives", "Aus dem Archiv holen"],
++  "Move to the archive": ["Archivia", "Archivar", "Archiver", "Archivieren"],
++  "Move to the trash": ["Sposta nel cestino", "Mover a la papelera", "Mettre à la corbeille", "In den Papierkorb"],
++  "Confirm the deletion": ["Conferma eliminazione", "Confirmar la eliminación", "Confirmer la suppression", "Löschen bestätigen"],
++  "There’s no way back: nobody will be able to recover it.": ["Non si torna indietro: nessuno potrà recuperarla.", "No hay vuelta atrás: nadie podrá recuperarlo.", "Pas de retour possible : personne ne pourra le récupérer.", "Das ist endgültig: Niemand kann den Eintrag wiederherstellen."],
++  "Delete forever": ["Elimina per sempre", "Eliminar para siempre", "Supprimer définitivement", "Endgültig löschen"],
++  "Keep it": ["Tienila", "Conservarlo", "Le garder", "Behalten"],
++
++  Type: ["Tipo", "Tipo", "Type", "Art"],
++  Characters: ["Caratteri", "Caracteres", "Caractères", "Zeichen"],
++  "English words": ["Parole inglesi", "Palabras inglesas", "Mots anglais", "Englische Wörter"],
++  "{count} words, about {bits} theoretical bits": ["{count} parole, circa {bits} bit teorici", "{count} palabras, unos {bits} bits teóricos", "{count} mots, environ {bits} bits théoriques", "{count} Wörter, theoretisch rund {bits} Bit"],
++  "{count} characters, about {bits} theoretical bits": ["{count} caratteri, circa {bits} bit teorici", "{count} caracteres, unos {bits} bits teóricos", "{count} caractères, environ {bits} bits théoriques", "{count} Zeichen, theoretisch rund {bits} Bit"],
++  "Use symbols too": ["Usa anche i simboli", "Usar también símbolos", "Utiliser aussi des symboles", "Auch Sonderzeichen verwenden"],
++  Another: ["Un’altra", "Otra", "Un autre", "Ein anderes"],
++  Copy: ["Copia", "Copiar", "Copier", "Kopieren"],
++  "Copy: {name}": ["Copia: {name}", "Copiar: {name}", "Copier : {name}", "Kopieren: {name}"],
++  "Show: {name}": ["Mostra: {name}", "Mostrar: {name}", "Afficher : {name}", "Anzeigen: {name}"],
++  "Hide: {name}": ["Nascondi: {name}", "Ocultar: {name}", "Masquer : {name}", "Verbergen: {name}"],
++  "{name}: copied. The vault will try to clear it from the clipboard in {seconds} seconds. Until then other apps can read it too.": [
++    "{name}: copia fatta. Provo a toglierla dagli appunti fra {seconds} secondi. Fino ad allora anche altre app possono leggerla.",
++    "{name}: copiado. La caja fuerte intentará borrarlo del portapapeles en {seconds} segundos. Hasta entonces, otras aplicaciones también pueden leerlo.",
++    "{name} : copié. Le coffre-fort essaiera de l’effacer du presse-papiers dans {seconds} secondes. D’ici là, d’autres applications peuvent aussi le lire.",
++    "{name}: kopiert. Der Tresor versucht, es in {seconds} Sekunden aus der Zwischenablage zu löschen. Bis dahin können auch andere Apps es lesen.",
++  ],
++  "There’s nothing to copy.": ["Non c’è niente da copiare.", "No hay nada que copiar.", "Il n’y a rien à copier.", "Es gibt nichts zu kopieren."],
++  "This browser doesn’t allow copying from here.": ["Questo browser non permette di copiare da qui.", "Este navegador no permite copiar desde aquí.", "Ce navigateur ne permet pas de copier d’ici.", "Dieser Browser erlaubt hier kein Kopieren."],
++  "Couldn’t copy it. Try again.": ["Copia non riuscita. Riprova.", "No se ha podido copiar. Inténtalo de nuevo.", "Copie impossible. Réessayez.", "Kopieren fehlgeschlagen. Versuche es noch einmal."],
++  Hidden: ["Nascosta", "Oculto", "Masqué", "Verborgen"],
++  Protected: ["Protetta", "Protegido", "Protégé", "Geschützt"],
++  "You asked for one more confirmation for this item.": ["Per questa voce hai chiesto una conferma in più.", "Para este elemento pediste una confirmación más.", "Pour cet élément, vous avez demandé une confirmation de plus.", "Für diesen Eintrag hast du eine zusätzliche Bestätigung verlangt."],
++  "Checking…": ["Controllo…", "Comprobando…", "Vérification…", "Wird geprüft …"],
++  Confirm: ["Conferma", "Confirmar", "Confirmer", "Bestätigen"],
++
++  "The vault changed in another tab or on another device. Open it again and retry.": [
++    "La cassaforte è cambiata in un’altra scheda o su un altro dispositivo. Riaprila e riprova.",
++    "La caja fuerte ha cambiado en otra pestaña o en otro dispositivo. Vuelve a abrirla e inténtalo de nuevo.",
++    "Le coffre-fort a changé dans un autre onglet ou sur un autre appareil. Rouvrez-le et réessayez.",
++    "Der Tresor wurde in einem anderen Tab oder auf einem anderen Gerät geändert. Öffne ihn wieder und versuche es noch einmal.",
++  ],
++  "The vault closed: the recovery key wasn’t created.": ["La cassaforte si è chiusa: la chiave di recupero non è stata creata.", "La caja fuerte se ha cerrado: la clave de recuperación no se ha creado.", "Le coffre-fort s’est fermé : la clé de récupération n’a pas été créée.", "Der Tresor hat sich geschlossen: Der Wiederherstellungsschlüssel wurde nicht erstellt."],
++  "The recovery key was created, but the vault closed before showing it. Open it again and create another one.": [
++    "La chiave di recupero è stata creata, ma la cassaforte si è chiusa prima di mostrarla. Riaprila e creane un’altra.",
++    "La clave de recuperación se ha creado, pero la caja fuerte se ha cerrado antes de mostrarla. Vuelve a abrirla y crea otra.",
++    "La clé de récupération a été créée, mais le coffre-fort s’est fermé avant de l’afficher. Rouvrez-le et créez-en une autre.",
++    "Der Wiederherstellungsschlüssel wurde erstellt, aber der Tresor hat sich vor dem Anzeigen geschlossen. Öffne ihn wieder und erstelle einen neuen.",
++  ],
++  "It isn’t clear whether the new key was saved. Create another one now.": ["Non so se la nuova chiave è stata salvata. Creane un’altra adesso.", "No está claro si la nueva clave se ha guardado. Crea otra ahora.", "Impossible de savoir si la nouvelle clé a été enregistrée. Créez-en une autre maintenant.", "Es ist unklar, ob der neue Schlüssel gespeichert wurde. Erstelle jetzt einen weiteren."],
++  "You created too many keys in a row. Try again in a quarter of an hour.": ["Hai creato troppe chiavi di seguito. Riprova fra un quarto d’ora.", "Has creado demasiadas claves seguidas. Inténtalo de nuevo en un cuarto de hora.", "Vous avez créé trop de clés à la suite. Réessayez dans un quart d’heure.", "Du hast zu viele Schlüssel hintereinander erstellt. Versuche es in einer Viertelstunde noch einmal."],
++  "Keep it away from this computer, for example on paper. It won’t be shown again.": ["Conservala fuori da questo computer, per esempio stampata. Non la mostrerò più.", "Guárdala fuera de este ordenador, por ejemplo impresa. No se volverá a mostrar.", "Conservez-la hors de cet ordinateur, par exemple imprimée. Elle ne s’affichera plus.", "Bewahre ihn außerhalb dieses Computers auf, zum Beispiel ausgedruckt. Er wird nicht noch einmal angezeigt."],
++  "I’ve put it somewhere safe": ["L’ho messa al sicuro", "La he puesto a salvo", "Je l’ai mise en lieu sûr", "Ich habe ihn sicher verwahrt"],
++  Done: ["Fatto", "Listo", "Terminé", "Fertig"],
++  "Recovery key": ["Chiave di recupero", "Clave de recuperación", "Clé de récupération", "Wiederherstellungsschlüssel"],
++  "You already have one. If you create another, the old one stops working.": ["Ne hai già una. Se ne crei un’altra, quella vecchia smette di funzionare.", "Ya tienes una. Si creas otra, la anterior deja de funcionar.", "Vous en avez déjà une. Si vous en créez une autre, l’ancienne ne fonctionnera plus.", "Du hast schon einen. Wenn du einen neuen erstellst, funktioniert der alte nicht mehr."],
++  "The one you had no longer works. Without a new one, if you forget the master password you lose everything.": [
++    "Quella che avevi non funziona più. Senza una nuova, se dimentichi la password principale perdi tutto.",
++    "La que tenías ya no funciona. Sin una nueva, si olvidas la contraseña maestra lo pierdes todo.",
++    "Celle que vous aviez ne fonctionne plus. Sans une nouvelle, si vous oubliez le mot de passe principal, vous perdez tout.",
++    "Dein bisheriger funktioniert nicht mehr. Ohne einen neuen verlierst du alles, wenn du das Hauptpasswort vergisst.",
++  ],
++  "It opens the vault again if you forget the master password. Without it you lose everything: nobody can reset it for you.": [
++    "Riapre la cassaforte se dimentichi la password principale. Senza, perdi tutto: nessuno può reimpostarla per te.",
++    "Vuelve a abrir la caja fuerte si olvidas la contraseña maestra. Sin ella lo pierdes todo: nadie puede restablecerla por ti.",
++    "Elle rouvre le coffre-fort si vous oubliez le mot de passe principal. Sans elle, vous perdez tout : personne ne peut le réinitialiser pour vous.",
++    "Er öffnet den Tresor wieder, wenn du das Hauptpasswort vergisst. Ohne ihn verlierst du alles: Niemand kann es für dich zurücksetzen.",
++  ],
++  "Creating the key…": ["Creo la chiave…", "Creando la clave…", "Création de la clé…", "Der Schlüssel wird erstellt …"],
++  "Create the recovery key": ["Crea la chiave di recupero", "Crear la clave de recuperación", "Créer la clé de récupération", "Wiederherstellungsschlüssel erstellen"],
++  "Change the master password": ["Cambia la password principale", "Cambiar la contraseña maestra", "Changer le mot de passe principal", "Hauptpasswort ändern"],
++  "Export an encrypted copy": ["Esporta una copia cifrata", "Exportar una copia cifrada", "Exporter une copie chiffrée", "Verschlüsselte Kopie exportieren"],
++  "Import from another program": ["Importa da un altro programma", "Importar desde otro programa", "Importer depuis un autre programme", "Aus einem anderen Programm importieren"],
++  "Renew the encryption key": ["Rinnova la chiave di cifratura", "Renovar la clave de cifrado", "Renouveler la clé de chiffrement", "Verschlüsselungsschlüssel erneuern"],
++  "The rest": ["Il resto", "El resto", "Le reste", "Alles Weitere"],
++  "These pages still have the previous look, in English. The vault stays open.": [
++    "Queste pagine hanno ancora l’aspetto precedente e sono in inglese. La cassaforte resta aperta.",
++    "Estas páginas todavía tienen el aspecto anterior y están en inglés. La caja fuerte sigue abierta.",
++    "Ces pages ont encore l’apparence précédente et sont en anglais. Le coffre-fort reste ouvert.",
++    "Diese Seiten sehen noch aus wie früher und sind auf Englisch. Der Tresor bleibt offen.",
++  ],
++  "Sign out of this account": ["Esci da questo account", "Salir de esta cuenta", "Se déconnecter de ce compte", "Von diesem Konto abmelden"],
++} as const satisfies Record<string, readonly [it: string, es: string, fr: string, de: string]>;
++
++/** An English phrase of these screens, which is also its key. */
++export type Phrase = keyof typeof texts;
++
++const columns = { it: 0, es: 1, fr: 2, de: 3 } as const;
++export const phraseIn = (language: Language, phrase: Phrase): string =>
++  language === "en" ? phrase : texts[phrase][columns[language]];
 diff --git a/src/components/personal-vault/vault-data.ts b/src/components/personal-vault/vault-data.ts
 new file mode 100644
-index 0000000..24f8839
+index 0000000..ffc99ac
 --- /dev/null
 +++ b/src/components/personal-vault/vault-data.ts
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,196 @@
 +"use client";
 +
 +import { useCallback, useEffect, useMemo, useState } from "react";
@@ -8528,6 +9017,7 @@ index 0000000..24f8839
 +import { useVault } from "@/lib/vault/vault-context";
 +import type { DisplayEntry } from "@/types/display-entry";
 +import type { FullEntryData } from "@/types/entry";
++import { language } from "./text";
 +
 +export type Scope = "active" | "archive" | "trash";
 +export type EntryKind = "login" | "note" | "key";
@@ -8631,11 +9121,11 @@ index 0000000..24f8839
 +      const entries = opened.filter((entry) => entry !== null);
 +      setContents({
 +        scope,
-+        entries: entries.sort((a, b) => a.title.localeCompare(b.title, "it")),
++        entries: entries.sort((a, b) => a.title.localeCompare(b.title, language())),
 +        unreadable: rows.length - entries.length,
 +        findings: new Map(report.findings.map((finding) => [finding.id, finding])),
 +        skipped: report.skipped,
-+        folders: folders.sort((a, b) => a.name.localeCompare(b.name, "it")),
++        folders: folders.sort((a, b) => a.name.localeCompare(b.name, language())),
 +      });
 +      if (scope === "active") setFixes(report.findings.length);
 +      setProblem("");
