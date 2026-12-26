@@ -363,7 +363,7 @@ index 0000000..c239c2b
 +}
 diff --git a/src/app/[locale]/(faldone)/dashboard/cassaforte/page.tsx b/src/app/[locale]/(faldone)/dashboard/cassaforte/page.tsx
 new file mode 100644
-index 0000000..c72f141
+index 0000000..4df50ec
 --- /dev/null
 +++ b/src/app/[locale]/(faldone)/dashboard/cassaforte/page.tsx
 @@ -0,0 +1,10 @@
@@ -372,7 +372,7 @@ index 0000000..c72f141
 +
 +export default function CassafortePage() {
 +  return (
-+    <TravelModeProvider>
++    <TravelModeProvider available={false}>
 +      <Cassaforte preview={process.env.FORMA_VAULT_PREVIEW === "1"} />
 +    </TravelModeProvider>
 +  );
@@ -1349,6 +1349,21 @@ index 0000000..ae96ca2
 +    </>
 +  );
 +}
+diff --git a/src/components/layout/dashboard-shell.test.tsx b/src/components/layout/dashboard-shell.test.tsx
+index 7b52be9..0828d75 100644
+--- a/src/components/layout/dashboard-shell.test.tsx
++++ b/src/components/layout/dashboard-shell.test.tsx
+@@ -17,6 +17,10 @@ const { capturedSidebarProps } = vi.hoisted(() => ({
+   capturedSidebarProps: { open: false } as { open: boolean },
+ }));
+ 
++vi.mock("@/i18n/navigation", () => ({
++  Link: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
++}));
++
+ vi.mock("./header", () => ({
+   Header: ({ onMenuToggle }: { onMenuToggle: () => void }) => (
+     <button data-testid="header-menu" onClick={onMenuToggle}>
 diff --git a/src/components/layout/dashboard-shell.tsx b/src/components/layout/dashboard-shell.tsx
 index 517f1f2..c96331b 100644
 --- a/src/components/layout/dashboard-shell.tsx
@@ -10044,10 +10059,10 @@ HcmV?d00001
 
 diff --git a/src/components/personal-vault/cassaforte.tsx b/src/components/personal-vault/cassaforte.tsx
 new file mode 100644
-index 0000000..829b860
+index 0000000..da000cf
 --- /dev/null
 +++ b/src/components/personal-vault/cassaforte.tsx
-@@ -0,0 +1,315 @@
+@@ -0,0 +1,319 @@
 +"use client";
 +
 +import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10062,6 +10077,7 @@ index 0000000..829b860
 +import { ClosedBody, SessionEnded, SetupGate, UnlockGate } from "./gate";
 +import { Generator } from "./generator";
 +import { Head, Icon, Solid, SOLIDS } from "./parts";
++import { RecoveryGate } from "./recovery-gate";
 +import { Settings } from "./settings";
 +import { language, t } from "./text";
 +import type { Phrase } from "./texts";
@@ -10237,7 +10253,7 @@ index 0000000..829b860
 +            <Solid name="safe" />
 +            <h1>{t("Vault")}</h1>
 +            <p>{contents ? countOf(contents.entries.length) : t("Only yours")}</p>
-+            <button type="button" className="button primary" onClick={() => open({ name: "choose" })}><Icon name="plus" /><span>{t("New item")}</span></button>
++            <button type="button" className="button primary" title={t("New item")} onClick={() => open({ name: "choose" })}><Icon name="plus" /><span>{t("New item")}</span></button>
 +          </header>
 +          <label className="search">
 +            <Icon name="search" />
@@ -10348,6 +10364,7 @@ index 0000000..829b860
 +export function Cassaforte({ preview }: { preview: boolean }) {
 +  const { status } = useVault();
 +  const access = useAccess();
++  const [recovering, setRecovering] = useState(false);
 +  // Unmounting the open screen on lock drops every decrypted value it held.
 +  useEffect(() => { document.title = status === VAULT_STATUS.UNLOCKED ? t("Vault open") : t("Vault"); }, [status]);
 +  if (status === VAULT_STATUS.UNLOCKED) return <OpenVault access={access} />;
@@ -10357,7 +10374,9 @@ index 0000000..829b860
 +      <ClosedBody>
 +        {status === VAULT_STATUS.LOADING && <p className="gate" role="status">{t("Checking the vault…")}</p>}
 +        {status === VAULT_STATUS.SETUP_REQUIRED && <SetupGate />}
-+        {status === VAULT_STATUS.LOCKED && <UnlockGate access={access} />}
++        {status === VAULT_STATUS.LOCKED && (recovering
++          ? <RecoveryGate back={() => setRecovering(false)} />
++          : <UnlockGate access={access} recover={() => setRecovering(true)} />)}
 +      </ClosedBody>
 +      {preview && <p className="trial">{t("Trial version: use only made-up data.")}</p>}
 +    </>
@@ -10970,10 +10989,10 @@ index 0000000..b1b7802
 +}
 diff --git a/src/components/personal-vault/gate.tsx b/src/components/personal-vault/gate.tsx
 new file mode 100644
-index 0000000..81d52a1
+index 0000000..9d3d6d7
 --- /dev/null
 +++ b/src/components/personal-vault/gate.tsx
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,213 @@
 +"use client";
 +
 +import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -11033,6 +11052,39 @@ index 0000000..81d52a1
 +  );
 +}
 +
++export const longEnough = (password: string) => password.length >= PASSPHRASE_MIN_LENGTH;
++
++/** A new master password, written twice. */
++export function NewPassword({ label, first, second, onFirst, onSecond, focus }: {
++  label: string;
++  first: string;
++  second: string;
++  onFirst: (value: string) => void;
++  onSecond: (value: string) => void;
++  focus?: boolean;
++}) {
++  return (
++    <>
++      <label className="field">
++        {label}
++        <input className="input" type="password" autoComplete="new-password" value={first} required autoFocus={focus}
++          aria-describedby="new-password-help" onChange={(event) => onFirst(event.target.value)} />
++      </label>
++      <p id="new-password-help" className="hint">
++        {longEnough(first)
++          ? t("{strength}. The longer, the better.", { strength: t(STRENGTH[getStrength(first).level]) })
++          : t("At least {count} characters.", { count: PASSPHRASE_MIN_LENGTH })}
++      </p>
++      <label className="field">
++        {t("Write it again")}
++        <input className="input" type="password" autoComplete="new-password" value={second} required
++          onChange={(event) => onSecond(event.target.value)} />
++      </label>
++      {second && first !== second && <p className="hint">{t("The two passwords don’t match.")}</p>}
++    </>
++  );
++}
++
 +export function SetupGate() {
 +  const { setup } = useVault();
 +  const [first, setFirst] = useState("");
@@ -11040,11 +11092,11 @@ index 0000000..81d52a1
 +  const [busy, setBusy] = useState(false);
 +  const [problem, setProblem] = useState("");
 +  const [ended, setEnded] = useState(false);
-+  const longEnough = first.length >= PASSPHRASE_MIN_LENGTH;
++  const ready = longEnough(first) && first === second;
 +
 +  async function submit(event: FormEvent) {
 +    event.preventDefault();
-+    if (!longEnough || first !== second) return;
++    if (!ready) return;
 +    setBusy(true);
 +    setProblem("");
 +    try {
@@ -11069,25 +11121,10 @@ index 0000000..81d52a1
 +      <p>
 +        {t("Choose a master password, different from the one you use for the workspace. It encrypts everything in this browser: if you forget it, only the recovery key can open the vault again.")}
 +      </p>
-+      <label className="field">
-+        {t("Master password")}
-+        <input className="input" type="password" autoComplete="new-password" value={first} required
-+          aria-describedby="new-password-help" onChange={(event) => setFirst(event.target.value)} />
-+      </label>
-+      <p id="new-password-help" className="hint">
-+        {longEnough
-+          ? t("{strength}. The longer, the better.", { strength: t(STRENGTH[getStrength(first).level]) })
-+          : t("At least {count} characters.", { count: PASSPHRASE_MIN_LENGTH })}
-+      </p>
-+      <label className="field">
-+        {t("Write it again")}
-+        <input className="input" type="password" autoComplete="new-password" value={second} required
-+          onChange={(event) => setSecond(event.target.value)} />
-+      </label>
-+      {second && first !== second && <p className="hint">{t("The two passwords don’t match.")}</p>}
++      <NewPassword label={t("Master password")} first={first} second={second} onFirst={setFirst} onSecond={setSecond} />
 +      {problem && <p role="alert" className="problem">{problem}</p>}
 +      <div className="actions">
-+        <button className="button primary" disabled={busy || !longEnough || first !== second}>
++        <button className="button primary" disabled={busy || !ready}>
 +          {busy ? t("Creating the vault…") : t("Create the vault")}
 +        </button>
 +      </div>
@@ -11095,7 +11132,7 @@ index 0000000..81d52a1
 +  );
 +}
 +
-+export function UnlockGate({ access: { devices, here } }: { access: Access }) {
++export function UnlockGate({ access: { devices, here }, recover }: { access: Access; recover: () => void }) {
 +  const { unlock, unlockWithPasskey } = useVault();
 +  const [password, setPassword] = useState("");
 +  const [busy, setBusy] = useState<"password" | "device" | null>(null);
@@ -11103,6 +11140,8 @@ index 0000000..81d52a1
 +  const [ended, setEnded] = useState(false);
 +  const main = useRef<HTMLButtonElement & HTMLInputElement>(null);
 +  const recognised = devices?.some(opens) ?? false;
++  // Without a sensor on this device, writing the password is the shorter way.
++  const quick = recognised && here;
 +  const method = here ? t(gestureName()) : t("a phone or a security key");
 +
 +  // The workspace loads this page before it shows it, so the first control
@@ -11122,9 +11161,7 @@ index 0000000..81d52a1
 +    try {
 +      if (!(await attempt())) setProblem(refused);
 +    } catch (error) {
-+      const text = error instanceof Error && error.message === "AUTHENTICATION_CANCELLED"
-+        ? t("It stopped before recognising you. Try again, or write the master password.")
-+        : problemText(error, t("Couldn’t open it. Try again."));
++      const text = problemText(error, t("Couldn’t open it. Try again."));
 +      if (text === null) setEnded(true);
 +      else setProblem(text);
 +    } finally {
@@ -11145,17 +11182,17 @@ index 0000000..81d52a1
 +        {t("It opens with your master password, different from the one you use for the workspace. The people who manage the workspace can’t read it or reset it.")}
 +      </p>
 +      {recognised && (
-+        <button ref={main} type="button" className="button primary recognise" disabled={busy !== null}
-+          onClick={() => void open("device", unlockWithPasskey, t("It didn’t recognise this device. Write the master password."))}>
++        <button ref={quick ? main : undefined} type="button" className={quick ? "button primary recognise" : "button recognise"} disabled={busy !== null}
++          onClick={() => void open("device", unlockWithPasskey, t("It didn’t recognise you. Try again, or write the master password."))}>
 +          <Icon name="finger" size={26} />
 +          {busy === "device" ? t("Follow the browser…") : t("Open with {method}", { method })}
 +        </button>
 +      )}
 +      <label className="field" htmlFor="master-password">{recognised ? t("Or the master password") : t("Master password")}</label>
 +      <div className="unlock">
-+        <input ref={recognised ? undefined : main} id="master-password" className="input" type="password" autoComplete="current-password" required
++        <input ref={quick ? undefined : main} id="master-password" className="input" type="password" autoComplete="current-password" required
 +          value={password} onChange={(event) => { setPassword(event.target.value); setProblem(""); }} />
-+        <button className={recognised ? "button" : "button primary"} disabled={busy !== null || !password}>
++        <button className={quick ? "button" : "button primary"} disabled={busy !== null || !password}>
 +          {busy === "password" ? t("Opening…") : t("Open")}
 +        </button>
 +      </div>
@@ -11164,7 +11201,7 @@ index 0000000..81d52a1
 +      )}
 +      <p role="alert" className="problem">{problem}</p>
 +      <div className="gate-links">
-+        <Link className="link" href="/recovery">{t("Use the recovery key")}</Link>
++        <button type="button" className="link" onClick={recover}>{t("Use the recovery key")}</button>
 +      </div>
 +    </form>
 +  );
@@ -11331,10 +11368,10 @@ index 0000000..6a56a24
 +}
 diff --git a/src/components/personal-vault/personal-vault.css b/src/components/personal-vault/personal-vault.css
 new file mode 100644
-index 0000000..c83b8de
+index 0000000..6408f2f
 --- /dev/null
 +++ b/src/components/personal-vault/personal-vault.css
-@@ -0,0 +1,343 @@
+@@ -0,0 +1,342 @@
 +/*
 + * Cassaforte: the type, controls and solids of the workspace, in its theme.
 + * Yellow always means that the reader has a decision to take.
@@ -11535,7 +11572,9 @@ index 0000000..c83b8de
 +.personal-vault .list-head .solid { width: 96px; margin: -10px 0 -14px -6px; grid-row: 1 / span 2; }
 +.personal-vault .list-head h1 { align-self: end; }
 +.personal-vault .list-head p { grid-column: 2; align-self: start; color: var(--muted); }
-+.personal-vault .list-head .button { grid-area: 1 / 3 / span 2; }
++/* The title and the count need the room of the words. */
++.personal-vault .list-head .button { grid-area: 1 / 3 / span 2; width: 44px; padding: 0; }
++.personal-vault .list-head .button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 +.personal-vault .search { position: sticky; z-index: 1; top: 8px; min-height: 48px; padding: 0 16px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; border-radius: 24px; background: var(--sunk); box-shadow: 0 0 0 8px var(--paper); }
 +.personal-vault .search input { flex: 1; height: 48px; background: none; font: inherit; font-size: 16px; outline: 0; }
 +.personal-vault .search:focus-within { outline: 2px solid var(--ink); }
@@ -11638,9 +11677,6 @@ index 0000000..c83b8de
 +
 +@media (max-width: 1180px) {
 +  .personal-vault .vault-body { grid-template-columns: 176px 300px minmax(0, 1fr); gap: 14px; }
-+  /* The title and the count need the room of the words. */
-+  .personal-vault .list-head .button { width: 44px; padding: 0; }
-+  .personal-vault .list-head .button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 +  .personal-vault .sheet-head .solid { width: 124px; }
 +}
 +@media (max-width: 980px) {
@@ -11677,6 +11713,77 @@ index 0000000..c83b8de
 +@media (max-width: 560px) {
 +  .personal-vault[data-inside] .vault-body { padding-inline: 6px; }
 +  .personal-vault[data-inside] :is(.notice.bar, .closed) { margin-inline: 6px; }
++}
+diff --git a/src/components/personal-vault/recovery-gate.tsx b/src/components/personal-vault/recovery-gate.tsx
+new file mode 100644
+index 0000000..f43708b
+--- /dev/null
++++ b/src/components/personal-vault/recovery-gate.tsx
+@@ -0,0 +1,65 @@
++"use client";
++
++import { useRecoveryFlow } from "@/hooks/vault/use-recovery-flow";
++import { preventIMESubmit } from "@/lib/ui/ime-guard";
++import { NewPassword } from "./gate";
++import { t } from "./text";
++import type { Phrase } from "./texts";
++
++const PROBLEMS = {
++  invalidRecoveryKey: "This isn’t the right key. Check what you wrote.",
++  invalidChecksum: "This isn’t the right key. Check what you wrote.",
++  recoveryKeyNotSet: "This vault has no recovery key.",
++  rateLimitExceeded: "Too many attempts. Wait a few minutes and try again.",
++  sessionChanged: "Another account signed in to this browser. Reloading the page.",
++  resetOutcomeUnknown: "It isn’t clear whether the password changed. Go back and try to open the vault with the new one first.",
++  resetCompletedEarlier: "The earlier attempt had already changed the password. Go back and open the vault with the one you wrote then.",
++} as const satisfies Record<string, Phrase>;
++const say = (key: string) => t(PROBLEMS[key as keyof typeof PROBLEMS] ?? "It didn’t work. Try again.");
++
++/** Opens a closed vault with the key kept on paper and gives it a new master password. */
++export function RecoveryGate({ back }: { back: () => void }) {
++  const flow = useRecoveryFlow({ destination: "/dashboard/cassaforte", say });
++  if (flow.step === "reset-invalidation-failed") {
++    return (
++      <section className="gate" aria-labelledby="recovery-title">
++        <h2 id="recovery-title">{t("Password changed")}</h2>
++        <p role="alert">{t("Your other devices couldn’t be signed out. Sign out from each of them.")}</p>
++        <div className="actions">
++          <button type="button" className="button primary" autoFocus onClick={flow.continueToDashboard}>{t("Open the vault")}</button>
++        </div>
++      </section>
++    );
++  }
++  const written = flow.step === "input";
++  return (
++    <form className="gate" onSubmit={written ? flow.handleVerify : flow.handleReset} onKeyDown={preventIMESubmit}>
++      <h2>{written ? t("Recovery key") : t("A new password")}</h2>
++      <p>
++        {written
++          ? t("Write the key you kept when you created it. Then you choose a new master password.")
++          : t("The key is right. Choose the master password you’ll use from now on: your items stay as they are.")}
++      </p>
++      {written ? (
++        <label className="field">
++          {t("Recovery key")}
++          <input key="key" className="input" type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} required autoFocus
++            value={flow.recoveryKeyInput} onChange={(event) => flow.setRecoveryKeyInput(event.target.value)} />
++        </label>
++      ) : (
++        <NewPassword label={t("New master password")} first={flow.newPassphrase} second={flow.confirmPassphrase}
++          onFirst={flow.setNewPassphrase} onSecond={flow.setConfirmPassphrase} focus />
++      )}
++      <p role="alert" className="problem">{flow.error}</p>
++      <div className="actions">
++        <button className="button primary" disabled={flow.loading || !(written ? flow.recoveryKeyInput : flow.isValid)}>
++          {written
++            ? flow.loading ? t("Checking…") : t("Go on")
++            : flow.loading ? t("Changing it…") : t("Change the master password")}
++        </button>
++        {/* A reset on its way may still finish, so there is no way back until it answers. */}
++        <button type="button" className="button" disabled={flow.loading} onClick={back}>{t("Back")}</button>
++      </div>
++    </form>
++  );
 +}
 diff --git a/src/components/personal-vault/secret.tsx b/src/components/personal-vault/secret.tsx
 new file mode 100644
@@ -11796,10 +11903,10 @@ index 0000000..5b9db3b
 +}
 diff --git a/src/components/personal-vault/settings.tsx b/src/components/personal-vault/settings.tsx
 new file mode 100644
-index 0000000..433ee0a
+index 0000000..96169bd
 --- /dev/null
 +++ b/src/components/personal-vault/settings.tsx
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,218 @@
 +"use client";
 +
 +import { signOut } from "next-auth/react";
@@ -11808,7 +11915,14 @@ index 0000000..433ee0a
 +import { generateRecoveryKeyFlow } from "@/components/vault/recovery-key-dialog";
 +import { Link } from "@/i18n/navigation";
 +import { API_ERROR } from "@/lib/http/api-error-codes";
-+import { useVault } from "@/lib/vault/vault-context";
++import { preventIMESubmit } from "@/lib/ui/ime-guard";
++import {
++  PASSPHRASE_CHANGE_NOT_STARTED_VAULT_LOCKED,
++  useVault,
++  VaultChangedElsewhereError,
++  VaultChangeOutcomeUnknownError,
++} from "@/lib/vault/vault-context";
++import { longEnough, NewPassword } from "./gate";
 +import { Head } from "./parts";
 +import { copyValue } from "./secret";
 +import { t } from "./text";
@@ -11907,8 +12021,70 @@ index 0000000..433ee0a
 +  );
 +}
 +
++function ChangePassword({ done, cancel }: { done: (text: string) => void; cancel: () => void }) {
++  const { changePassphrase } = useVault();
++  const [current, setCurrent] = useState("");
++  const [first, setFirst] = useState("");
++  const [second, setSecond] = useState("");
++  const [busy, setBusy] = useState(false);
++  const [problem, setProblem] = useState("");
++  const ready = current && longEnough(first) && first === second;
++  // These outcomes come with a closed vault, which removes this screen.
++  const tellAfterLock = (text: string) => toast.warning(text, { duration: Infinity });
++
++  async function change(event: FormEvent) {
++    event.preventDefault();
++    if (!ready) return;
++    setBusy(true);
++    setProblem("");
++    try {
++      const result = await changePassphrase(current, first);
++      if (result === PASSPHRASE_CHANGE_NOT_STARTED_VAULT_LOCKED) {
++        return void tellAfterLock(t("The vault closed: the master password didn’t change."));
++      }
++      const closed = "outcome" in result;
++      if (closed) tellAfterLock(t("The master password changed. Open the vault with the new one."));
++      if ((closed ? result.effects : result).invalidationFailed) {
++        tellAfterLock(t("Your other devices couldn’t be signed out. Sign out from each of them."));
++      }
++      if (!closed) done(t("Done. The new master password works from now on."));
++    } catch (error) {
++      const code = (error as { error?: string } | null)?.error;
++      if (error instanceof VaultChangeOutcomeUnknownError) {
++        tellAfterLock(t("It isn’t clear whether the master password changed. Try the new one, then the old one."));
++      } else if (error instanceof VaultChangedElsewhereError) {
++        tellAfterLock(t("The vault changed in another tab or on another device. Open it again and retry."));
++      } else if (code === API_ERROR.INVALID_PASSPHRASE) {
++        setProblem(t("Wrong password."));
++        setCurrent("");
++      } else if (code === API_ERROR.RATE_LIMIT_EXCEEDED) {
++        setProblem(t("Too many attempts. Wait a few minutes and try again."));
++      } else {
++        setProblem(t("It didn’t work. Try again."));
++      }
++    } finally {
++      setBusy(false);
++    }
++  }
++  return (
++    <form className="recovery" onSubmit={change} onKeyDown={preventIMESubmit}>
++      <p>{t("Your items stay as they are, and your fingerprint and the recovery key keep working.")}</p>
++      <label className="field">
++        {t("Current master password")}
++        <input className="input" type="password" autoComplete="current-password" required autoFocus value={current}
++          onChange={(event) => { setCurrent(event.target.value); setProblem(""); }} />
++      </label>
++      <NewPassword label={t("New master password")} first={first} second={second} onFirst={setFirst} onSecond={setSecond} />
++      {problem && <p role="alert" className="problem">{problem}</p>}
++      <div className="actions">
++        <button className="button primary" disabled={busy || !ready}>{busy ? t("Changing it…") : t("Change the master password")}</button>
++        <button type="button" className="button" disabled={busy} onClick={cancel}>{t("Cancel")}</button>
++      </div>
++    </form>
++  );
++}
++
 +const PREVIOUS = [
-+  ["Change the master password", "/dashboard/settings/auth/passphrase"],
 +  ["Export an encrypted copy", "/dashboard/export"],
 +  ["Import from another program", "/dashboard/import"],
 +  ["Renew the encryption key", "/dashboard/settings/vault/key-rotation"],
@@ -11916,11 +12092,26 @@ index 0000000..433ee0a
 +
 +export function Settings() {
 +  const heading = useRef<HTMLHeadingElement>(null);
-+  useEffect(() => heading.current?.focus(), []);
++  const [changing, setChanging] = useState(false);
++  const [said, setSaid] = useState("");
++  useEffect(() => { if (!changing) heading.current?.focus(); }, [changing]);
++  if (changing) {
++    return (
++      <div className="sheet">
++        <Head kind={t("Recovery and more")} title={t("Change the master password")} solid="key" />
++        <ChangePassword done={(text) => { setSaid(text); setChanging(false); }} cancel={() => setChanging(false)} />
++      </div>
++    );
++  }
 +  return (
 +    <div className="sheet">
 +      <Head kind={t("Recovery and more")} title={t("Recovery key")} solid="key" heading={heading} />
 +      <RecoveryKey />
++      <h3>{t("Master password")}</h3>
++      <div className="actions">
++        <button type="button" className="button" onClick={() => { setSaid(""); setChanging(true); }}>{t("Change the master password")}</button>
++      </div>
++      <p role="status" className="hint">{said}</p>
 +      <h3>{t("The rest")}</h3>
 +      <p className="hint">{t("These pages still have the previous look, in English. The vault stays open.")}</p>
 +      <ul className="link-list">
@@ -11936,7 +12127,7 @@ index 0000000..433ee0a
 +}
 diff --git a/src/components/personal-vault/shell.tsx b/src/components/personal-vault/shell.tsx
 new file mode 100644
-index 0000000..a028a54
+index 0000000..a630624
 --- /dev/null
 +++ b/src/components/personal-vault/shell.tsx
 @@ -0,0 +1,67 @@
@@ -11945,7 +12136,7 @@ index 0000000..a028a54
 +import { useEffect, useState, type ReactNode } from "react";
 +import { isTheme, themeCookie, type Language, type Theme } from "./language";
 +import { Icon } from "./parts";
-+import { t, TextProvider } from "./text";
++import { Say, TextProvider } from "./text";
 +
 +/**
 + * Shell of the vault screens. Inside the workspace they fill a frame, which
@@ -11999,7 +12190,7 @@ index 0000000..a028a54
 +        {!framed && (
 +          <a className="button home" href={`${workspace}/settimana`} rel="noreferrer">
 +            <Icon name="back" />
-+            <span>{t("Back to work")}</span>
++            <span><Say phrase="Back to work" /></span>
 +          </a>
 +        )}
 +        <main className="vault-main">{children}</main>
@@ -12072,10 +12263,10 @@ index 0000000..cc681e4
 +export const Say = ({ phrase }: { phrase: Exclude<Phrase, `${string}{${string}`> }) => t(phrase);
 diff --git a/src/components/personal-vault/texts.ts b/src/components/personal-vault/texts.ts
 new file mode 100644
-index 0000000..73a3c83
+index 0000000..04ba941
 --- /dev/null
 +++ b/src/components/personal-vault/texts.ts
-@@ -0,0 +1,489 @@
+@@ -0,0 +1,597 @@
 +import type { Language } from "./language";
 +
 +/** The English phrases of these screens in Italian, Spanish, French and German. */
@@ -12434,6 +12625,120 @@ index 0000000..73a3c83
 +  "Export an encrypted copy": ["Esporta una copia cifrata", "Exportar una copia cifrada", "Exporter une copie chiffrée", "Verschlüsselte Kopie exportieren"],
 +  "Import from another program": ["Importa da un altro programma", "Importar desde otro programa", "Importer depuis un autre programme", "Aus einem anderen Programm importieren"],
 +  "Renew the encryption key": ["Rinnova la chiave di cifratura", "Renovar la clave de cifrado", "Renouveler la clé de chiffrement", "Verschlüsselungsschlüssel erneuern"],
++  "This isn’t the right key. Check what you wrote.": [
++    "Non è la chiave giusta. Ricontrolla cosa hai scritto.",
++    "No es la clave correcta. Revisa lo que has escrito.",
++    "Ce n’est pas la bonne clé. Vérifiez ce que vous avez saisi.",
++    "Das ist nicht der richtige Schlüssel. Prüfe deine Eingabe.",
++  ],
++  "This vault has no recovery key.": [
++    "Questa cassaforte non ha una chiave di recupero.",
++    "Esta caja fuerte no tiene clave de recuperación.",
++    "Ce coffre-fort n’a pas de clé de récupération.",
++    "Dieser Tresor hat keinen Wiederherstellungsschlüssel.",
++  ],
++  "It isn’t clear whether the password changed. Go back and try to open the vault with the new one first.": [
++    "Non è chiaro se la password sia cambiata. Torna indietro e prova prima ad aprire la cassaforte con quella nuova.",
++    "No está claro si la contraseña ha cambiado. Vuelve atrás y prueba primero a abrir la caja fuerte con la nueva.",
++    "On ne sait pas si le mot de passe a changé. Revenez en arrière et essayez d’abord d’ouvrir le coffre-fort avec le nouveau.",
++    "Es ist unklar, ob das Passwort geändert wurde. Geh zurück und versuche zuerst, den Tresor mit dem neuen zu öffnen.",
++  ],
++  "The earlier attempt had already changed the password. Go back and open the vault with the one you wrote then.": [
++    "Il tentativo precedente aveva già cambiato la password. Torna indietro e apri la cassaforte con quella che avevi scritto allora.",
++    "El intento anterior ya había cambiado la contraseña. Vuelve atrás y abre la caja fuerte con la que escribiste entonces.",
++    "La tentative précédente avait déjà changé le mot de passe. Revenez en arrière et ouvrez le coffre-fort avec celui saisi alors.",
++    "Der frühere Versuch hatte das Passwort schon geändert. Geh zurück und öffne den Tresor mit dem damals eingegebenen.",
++  ],
++  "Password changed": [
++    "Password cambiata",
++    "Contraseña cambiada",
++    "Mot de passe changé",
++    "Passwort geändert",
++  ],
++  "Your other devices couldn’t be signed out. Sign out from each of them.": [
++    "Non è stato possibile scollegare gli altri tuoi dispositivi. Esci da ciascuno di essi.",
++    "No se ha podido cerrar la sesión en tus otros dispositivos. Ciérrala en cada uno.",
++    "Vos autres appareils n’ont pas pu être déconnectés. Déconnectez-vous de chacun d’eux.",
++    "Deine anderen Geräte konnten nicht abgemeldet werden. Melde dich auf jedem einzeln ab.",
++  ],
++  "Open the vault": [
++    "Apri la cassaforte",
++    "Abrir la caja fuerte",
++    "Ouvrir le coffre-fort",
++    "Tresor öffnen",
++  ],
++  "Write the key you kept when you created it. Then you choose a new master password.": [
++    "Scrivi la chiave che hai messo da parte quando l’hai creata. Poi scegli una nuova password principale.",
++    "Escribe la clave que guardaste cuando la creaste. Después eliges una nueva contraseña maestra.",
++    "Saisissez la clé que vous avez gardée lors de sa création. Vous choisirez ensuite un nouveau mot de passe principal.",
++    "Gib den Schlüssel ein, den du beim Erstellen aufbewahrt hast. Danach wählst du ein neues Hauptpasswort.",
++  ],
++  "The key is right. Choose the master password you’ll use from now on: your items stay as they are.": [
++    "La chiave è giusta. Scegli la password principale che userai da ora in poi: le tue voci restano come sono.",
++    "La clave es correcta. Elige la contraseña maestra que usarás a partir de ahora: tus elementos siguen igual.",
++    "La clé est bonne. Choisissez le mot de passe principal que vous utiliserez désormais : vos éléments ne changent pas.",
++    "Der Schlüssel stimmt. Wähle das Hauptpasswort, das du ab jetzt verwendest: Deine Einträge bleiben, wie sie sind.",
++  ],
++  "New master password": [
++    "Nuova password principale",
++    "Nueva contraseña maestra",
++    "Nouveau mot de passe principal",
++    "Neues Hauptpasswort",
++  ],
++  "Current master password": [
++    "Password principale attuale",
++    "Contraseña maestra actual",
++    "Mot de passe principal actuel",
++    "Aktuelles Hauptpasswort",
++  ],
++  "Go on": [
++    "Continua",
++    "Continuar",
++    "Continuer",
++    "Weiter",
++  ],
++  Back: [
++    "Indietro",
++    "Atrás",
++    "Retour",
++    "Zurück",
++  ],
++  "Changing it…": [
++    "La cambio…",
++    "Cambiándola…",
++    "Changement en cours…",
++    "Wird geändert …",
++  ],
++  "Your items stay as they are, and your fingerprint and the recovery key keep working.": [
++    "Le tue voci restano come sono, e l’impronta e la chiave di recupero continuano a funzionare.",
++    "Tus elementos siguen igual, y tu huella y la clave de recuperación siguen funcionando.",
++    "Vos éléments ne changent pas, et votre empreinte et la clé de récupération continuent de fonctionner.",
++    "Deine Einträge bleiben, wie sie sind, und dein Fingerabdruck und der Wiederherstellungsschlüssel funktionieren weiter.",
++  ],
++  "Done. The new master password works from now on.": [
++    "Fatto. Da ora vale la nuova password principale.",
++    "Listo. A partir de ahora vale la nueva contraseña maestra.",
++    "C’est fait. Le nouveau mot de passe principal est désormais valable.",
++    "Fertig. Ab jetzt gilt das neue Hauptpasswort.",
++  ],
++  "The vault closed: the master password didn’t change.": [
++    "La cassaforte si è chiusa: la password principale non è cambiata.",
++    "La caja fuerte se ha cerrado: la contraseña maestra no ha cambiado.",
++    "Le coffre-fort s’est fermé : le mot de passe principal n’a pas changé.",
++    "Der Tresor hat sich geschlossen: Das Hauptpasswort wurde nicht geändert.",
++  ],
++  "The master password changed. Open the vault with the new one.": [
++    "La password principale è cambiata. Apri la cassaforte con quella nuova.",
++    "La contraseña maestra ha cambiado. Abre la caja fuerte con la nueva.",
++    "Le mot de passe principal a changé. Ouvrez le coffre-fort avec le nouveau.",
++    "Das Hauptpasswort wurde geändert. Öffne den Tresor mit dem neuen.",
++  ],
++  "It isn’t clear whether the master password changed. Try the new one, then the old one.": [
++    "Non è chiaro se la password principale sia cambiata. Prova quella nuova, poi quella vecchia.",
++    "No está claro si la contraseña maestra ha cambiado. Prueba la nueva y luego la antigua.",
++    "On ne sait pas si le mot de passe principal a changé. Essayez le nouveau, puis l’ancien.",
++    "Es ist unklar, ob das Hauptpasswort geändert wurde. Versuche das neue, dann das alte.",
++  ],
 +  "The rest": ["Il resto", "El resto", "Le reste", "Alles Weitere"],
 +  "These pages still have the previous look, in English. The vault stays open.": [
 +    "Queste pagine hanno ancora l’aspetto precedente e sono in inglese. La cassaforte resta aperta.",
@@ -12467,17 +12772,11 @@ index 0000000..73a3c83
 +    "Une fois ouvert, vous pourrez activer {method} pour les prochaines fois.",
 +    "Wenn er offen ist, kannst du {method} für die nächsten Male aktivieren.",
 +  ],
-+  "It stopped before recognising you. Try again, or write the master password.": [
-+    "Si è fermato prima di riconoscerti. Riprova, oppure scrivi la password principale.",
-+    "Se detuvo antes de reconocerte. Inténtalo de nuevo o escribe la contraseña maestra.",
-+    "Arrêt avant de vous reconnaître. Réessayez ou saisissez le mot de passe principal.",
-+    "Du wurdest noch nicht erkannt. Versuche es noch einmal oder gib das Hauptpasswort ein.",
-+  ],
-+  "It didn’t recognise this device. Write the master password.": [
-+    "Non ha riconosciuto questo dispositivo. Scrivi la password principale.",
-+    "No ha reconocido este dispositivo. Escribe la contraseña maestra.",
-+    "Cet appareil n’a pas été reconnu. Saisissez le mot de passe principal.",
-+    "Dieses Gerät wurde nicht erkannt. Gib das Hauptpasswort ein.",
++  "It didn’t recognise you. Try again, or write the master password.": [
++    "Non ti ha riconosciuto. Riprova, oppure scrivi la password principale.",
++    "No te ha reconocido. Inténtalo de nuevo o escribe la contraseña maestra.",
++    "Vous n’avez pas été reconnu. Réessayez, ou saisissez le mot de passe principal.",
++    "Du wurdest nicht erkannt. Versuche es noch einmal oder gib das Hauptpasswort ein.",
 +  ],
 +  "The vault recognises you and opens without the master password, which keeps working. Your fingerprint and your face never leave your device.": [
 +    "La cassaforte ti riconosce e si apre senza la password principale, che continua a funzionare. L’impronta e il volto non escono mai dal tuo dispositivo.",
@@ -13215,6 +13514,73 @@ index 3189420..d65e9d5 100644
      if (!res.ok) {
        await toastApiError(res, tErrors);
        setDeletingTag(null);
+diff --git a/src/hooks/use-travel-mode.tsx b/src/hooks/use-travel-mode.tsx
+index 90eed01..20aedba 100644
+--- a/src/hooks/use-travel-mode.tsx
++++ b/src/hooks/use-travel-mode.tsx
+@@ -40,11 +40,15 @@ function readActive(body: unknown, fallback: boolean): boolean {
+   return typeof body.active === "boolean" ? body.active : fallback;
+ }
+ 
+-export function TravelModeProvider({ children }: { children: ReactNode }) {
++export function TravelModeProvider({ available = true, children }: {
++  /** The personal preview leaves travel mode out, so its screen never asks for it. */
++  available?: boolean;
++  children: ReactNode;
++}) {
+   const [state, setState] = useState<TravelModeState>({
+     active: false,
+     activatedAt: null,
+-    loading: true,
++    loading: available,
+     error: null,
+   });
+ 
+@@ -69,8 +73,8 @@ export function TravelModeProvider({ children }: { children: ReactNode }) {
+   }, []);
+ 
+   useEffect(() => {
+-    void fetchStatus();
+-  }, [fetchStatus]);
++    if (available) void fetchStatus();
++  }, [available, fetchStatus]);
+ 
+   const enable = useCallback(async (): Promise<TravelModeEnableResult> => {
+     try {
+diff --git a/src/hooks/vault/use-recovery-flow.ts b/src/hooks/vault/use-recovery-flow.ts
+index 4e3b657..c5913a8 100644
+--- a/src/hooks/vault/use-recovery-flow.ts
++++ b/src/hooks/vault/use-recovery-flow.ts
+@@ -60,10 +60,17 @@ function readVerifiedData(body: unknown): VerifiedData | null {
+  * Two-step vault recovery: verify a recovery key with the server, then re-wrap
+  * the vault secret key under a new passphrase and a fresh recovery wrapping.
+  */
+-export function useRecoveryFlow() {
++export function useRecoveryFlow({ destination = "/dashboard", say }: {
++  /** Page that opens after the reset. */
++  destination?: string;
++  /** Words of the caller for the keys of `Recovery` and `ApiErrors`. */
++  say?: (key: string) => string;
++} = {}) {
+   const locale = useLocale();
+-  const t = useTranslations("Recovery");
+-  const tApi = useTranslations("ApiErrors");
++  const tRecovery = useTranslations("Recovery");
++  const tErrors = useTranslations("ApiErrors");
++  const t = say ?? tRecovery;
++  const tApi = say ?? tErrors;
+   const { setHasRecoveryKey } = useVault();
+ 
+   const [step, setStep] = useState<Step>("input");
+@@ -282,7 +289,7 @@ export function useRecoveryFlow() {
+ 
+   function continueToDashboard() {
+     // Full reload to re-initialize VaultProvider (client-side nav keeps stale state)
+-    hardNavigate(`/${locale}/dashboard`);
++    hardNavigate(`/${locale}${destination}`);
+   }
+ 
+   return {
 diff --git a/src/lib/auth/session/auth-adapter.ts b/src/lib/auth/session/auth-adapter.ts
 index 91aedbf..1c8c801 100644
 --- a/src/lib/auth/session/auth-adapter.ts
@@ -13593,7 +13959,7 @@ index 09cb755..d1a7122 100644
    return value % max;
  }
 diff --git a/src/lib/security/csp-builder.ts b/src/lib/security/csp-builder.ts
-index 7b33588..6516c27 100644
+index 7b33588..4d72d8c 100644
 --- a/src/lib/security/csp-builder.ts
 +++ b/src/lib/security/csp-builder.ts
 @@ -54,14 +54,20 @@ const _reportUri = `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/api/csp-report`;
@@ -13620,6 +13986,17 @@ index 7b33588..6516c27 100644
    "report-to csp-endpoint",
    `report-uri ${_reportUri}`,
  ].join("; ");
+@@ -92,7 +98,9 @@ const _staticDirectives = [
+  * would let any page in the app submit a form to any https origin, which is
+  * the exfiltration this directive exists to stop.
+  */
+-const _formActionBase = "'self' http://localhost:* http://127.0.0.1:* http://[::1]:*";
++const _formActionBase = "'self' http://localhost:* http://127.0.0.1:*" +
++  // Each page would report this source, which no browser accepts.
++  (process.env.FORMA_VAULT_PREVIEW === "1" ? "" : " http://[::1]:*");
+ 
+ /**
+  * @param extraFormActionSources additional `form-action` origins for THIS
 diff --git a/src/lib/security/password-analyzer.ts b/src/lib/security/password-analyzer.ts
 index 0722802..f881fb8 100644
 --- a/src/lib/security/password-analyzer.ts
