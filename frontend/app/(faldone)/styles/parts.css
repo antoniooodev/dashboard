@@ -545,6 +545,216 @@ input.title-input:focus {
   color: var(--muted);
 }
 
+/* People: a row that opens the card, a name inside a line, the card itself. */
+.person {
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+.person > span:last-child {
+  overflow-wrap: anywhere;
+}
+.person > span:last-child > * {
+  display: block;
+}
+.person strong {
+  font-weight: 600;
+}
+.person strong + span {
+  color: var(--muted);
+}
+.person:hover strong,
+.person-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.person-name {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: inherit;
+  text-align: left;
+}
+.sheet-body > .person-card,
+.person-photo {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.person-card .face,
+.person-photo .face {
+  width: 96px;
+  height: 96px;
+  font-size: 32px;
+}
+.person-card > div,
+.person-photo > div {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+}
+.person-about {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.steps.people {
+  max-height: 340px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.steps.people label > span:not(.face) {
+  flex: 1;
+}
+.steps.people :checked + span:not(.face) {
+  color: inherit;
+}
+.steps .face + span > .quiet {
+  display: block;
+}
+
+/* Things of one kind, gathered below their name. */
+.gathered h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.gathered h3 span {
+  color: var(--muted);
+  font-weight: 500;
+}
+.gathered li + li {
+  border-top: 1px solid var(--line);
+}
+.gathered li > :is(a, button):not(.person) {
+  width: 100%;
+  min-height: 60px;
+  padding: 6px 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.gathered li > * > :is(.object, .solid) {
+  width: 46px;
+  margin: -4px 0 -4px -4px;
+  flex: none;
+}
+.gathered li > * > .file-mark {
+  scale: 0.86;
+}
+.gathered li > * > span > * {
+  display: block;
+}
+.gathered li strong {
+  font-weight: 600;
+  line-height: 1.3;
+}
+.gathered li > *:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.names li {
+  padding: 11px 0;
+}
+.names li:has(> .person) {
+  padding: 0;
+}
+.sheet-section {
+  display: grid;
+  gap: 14px;
+}
+.thread-mark {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+  font-weight: 620;
+}
+/* Words of someone else, quoted as the bubble they came from. */
+.quote {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.quote > span {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.quote > p {
+  width: fit-content;
+  padding: 11px 15px;
+  border-radius: 18px 18px 18px 4px;
+  background: var(--sunk);
+  white-space: pre-wrap;
+}
+/* A list that floats over the field it completes. */
+.linker {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: var(--card);
+  background: var(--lifted, var(--paper));
+  box-shadow: var(--float);
+}
+.linker .find {
+  max-width: none;
+  margin-bottom: 4px;
+}
+.linker :is(li > button, [role="option"]) {
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--chip);
+  font-weight: 560;
+  text-align: left;
+}
+.linker .object {
+  width: 38px;
+  margin: -4px 0 -4px -4px;
+  flex: none;
+}
+.linker button > span:not(.object) {
+  order: 1;
+  margin-left: auto;
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 460;
+}
+.linker strong {
+  font-weight: 560;
+}
+.linker :is(li > button:hover, [aria-selected="true"]) {
+  background: var(--wash);
+}
+.linker button:focus-visible {
+  outline-offset: -3px;
+}
+.linker [role="status"]:not(:empty) {
+  padding: 10px 12px;
+  color: var(--muted);
+}
+.linker [role="option"] {
+  cursor: pointer;
+}
+
 /* Tasks by state, in the task list and in a project. */
 .states {
   display: grid;

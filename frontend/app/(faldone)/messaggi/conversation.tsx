@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { localEventDay } from "../../model";
 import { useDirectPresence } from "../../use-direct-presence";
+import { AreaObject } from "../art";
 import { Confirm } from "../amministrazione/parts";
 import { Icon } from "../icons";
 import { Emoji } from "../emoji";
@@ -22,6 +23,7 @@ import {
   type MessagePage,
   type ReactionCode,
 } from "./chat";
+import { ThreadPicture } from "./thread-list";
 import { Composer } from "./composer";
 import { FileCard, LinkCard } from "./resources";
 
@@ -215,9 +217,9 @@ export function Conversation({
           aria-label="Torna alle conversazioni"
           onClick={back}
         >
-          <Icon name="back" size={16} />
+          <Icon name="back" size={20} />
         </button>
-        {peer && <Face person={peer} workspace={workspace} />}
+        <ThreadPicture title={thread.title} person={peer} project={project} />
         <div>
           <h2>
             {peer ? (
@@ -246,13 +248,14 @@ export function Conversation({
             <button
               type="button"
               className="button"
+              aria-label="Mostra che ci sono"
               aria-pressed={presence.sharing}
               disabled={presence.starting}
               title="Mostra che ci sono"
               onClick={() => void presence.toggle()}
             >
               <span className="presence-dot" aria-hidden="true" />
-              <span>Mostra che ci sono</span>
+              <span className="phone-hidden">Ci sono</span>
             </button>
           )}
           {overview.canScheduleMeeting && (
@@ -326,7 +329,10 @@ export function Conversation({
           )}
           <Problem>{paging.problem}</Problem>
           {messages.length === 0 && (
-            <p className="quiet">Nessun messaggio. Scrivi il primo.</p>
+            <div className="empty">
+              <AreaObject name="messages" />
+              <p>Nessun messaggio. Scrivi il primo.</p>
+            </div>
           )}
         </div>
         <ol data-color={color}>
@@ -393,7 +399,7 @@ export function Conversation({
                         setChosen(chosen === message.seq ? null : message.seq)
                       }
                     >
-                      <span aria-hidden="true">⋯</span>
+                      <Icon name="more" />
                     </button>
                   )}
                   {actions && (

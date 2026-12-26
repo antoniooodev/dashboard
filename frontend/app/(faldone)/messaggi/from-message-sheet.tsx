@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { request, type TaskDetails } from "../../model";
+import { ChoiceField, DayField, ProjectField, TitleField } from "../form-parts";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import { addDays, isDay, shortDayLabel } from "../week";
 import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
@@ -77,6 +78,7 @@ function TaskForm({
   const { run, busy, problem, fresh, clear } = useAction(refresh);
   const receipt = useReceipt();
   const assigned = useRef("");
+  const form = useId();
 
   async function submit() {
     const body = JSON.stringify({
@@ -120,86 +122,68 @@ function TaskForm({
   return (
     <Sheet
       title={title.trim() || "Senza titolo"}
-      kind={"Nuova attività" + (project ? ", " + project.name : "")}
+      kind="Attività da un messaggio"
       project={project}
       object="messages"
+      field={
+        <TitleField
+          form={form}
+          placeholder="Che cosa c’è da fare?"
+          value={title}
+          change={setTitle}
+        />
+      }
+      foot={
+        <button
+          form={form}
+          className="button primary"
+          disabled={busy || !title.trim() || !project || !isDay(due)}
+        >
+          Crea e collega al messaggio
+        </button>
+      }
     >
+      <blockquote className="quote">
+        <span>{message.own ? "Il tuo messaggio" : message.author}</span>
+        <p>{message.body}</p>
+      </blockquote>
       <form
+        id={form}
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
-        <label className="field">
-          Titolo
-          <input
-            className="input"
-            value={title}
-            maxLength={160}
-            required
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </label>
         {!thread.project_id && (
-          <label className="field">
-            Progetto
-            <select
-              className="input"
-              value={projectId}
-              onChange={(event) => setProjectId(event.target.value)}
-            >
-              {choices.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ProjectField
+            value={projectId}
+            choices={choices}
+            change={setProjectId}
+          />
         )}
         {people && people.length > 1 && (
-          <fieldset className="field">
-            <legend>A chi</legend>
-            <div className="choices">
-              {people.map((person) => (
-                <button
-                  key={person.id}
-                  type="button"
-                  aria-pressed={assignee === person.id}
-                  onClick={() => setAssignee(person.id)}
-                >
-                  {person.id === profile.account_id ? "A me" : person.name}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          <ChoiceField
+            label="A chi"
+            value={assignee}
+            choices={people.map(
+              (person) =>
+                [
+                  person.id,
+                  person.id === profile.account_id ? "A me" : person.name,
+                ] as const,
+            )}
+            change={setAssignee}
+          />
         )}
-        <fieldset className="field">
-          <legend>Entro</legend>
-          <div className="choices">
-            {days.map((day, index) => (
-              <button
-                key={day}
-                type="button"
-                aria-pressed={due === day}
-                onClick={() => setDue(day)}
-              >
-                {["Oggi", "Domani"][index] ?? shortDayLabel(day)}
-              </button>
-            ))}
-            <input
-              className="input"
-              type="date"
-              aria-label="Altra data"
-              value={due}
-              required
-              onChange={(event) => setDue(event.target.value)}
-            />
-          </div>
-        </fieldset>
-        <blockquote className="quote">
-          <span>Dal messaggio di {message.own ? "te" : message.author}</span>
-          {message.body}
-        </blockquote>
+        <DayField
+          label="Entro"
+          value={due}
+          days={days.map(
+            (day, index) =>
+              [day, ["Oggi", "Domani"][index] ?? shortDayLabel(day)] as const,
+          )}
+          change={setDue}
+        />
         <p className="quiet">
           {share
             ? "Nel messaggio il collegamento appare a chi la svolge e a chi gestisce il progetto."
@@ -212,14 +196,6 @@ function TaskForm({
           />
         )}
         <Problem>{problem}</Problem>
-        <div className="actions">
-          <button
-            className="button primary"
-            disabled={busy || !title.trim() || !project || !isDay(due)}
-          >
-            Crea e collega al messaggio
-          </button>
-        </div>
       </form>
     </Sheet>
   );

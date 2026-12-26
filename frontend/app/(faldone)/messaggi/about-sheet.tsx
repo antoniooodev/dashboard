@@ -47,6 +47,30 @@ export function AboutSheet({
       kind="Dettagli della conversazione"
       project={project}
       object="messages"
+      foot={
+        thread?.is_group &&
+        !thread.can_manage_channel && (
+          <>
+            <button
+              type="button"
+              className="button"
+              disabled={exit.busy}
+              onClick={() => (leaving ? void leave() : setLeaving(true))}
+            >
+              {leaving ? "Conferma, esci" : "Esci dal " + place}
+            </button>
+            {leaving && (
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => setLeaving(false)}
+              >
+                Resta
+              </button>
+            )}
+          </>
+        )
+      }
     >
       {!thread ? (
         <SheetStatus error={error} retry={retry} />
@@ -109,34 +133,11 @@ export function AboutSheet({
                 </button>
               </div>
             )}
-            {thread.is_group && !thread.can_manage_channel && (
-              <div>
-                {leaving && (
-                  <p>
-                    Uscendo dal {place} non vedrai più i messaggi. Per rientrare
-                    serve un nuovo invito.
-                  </p>
-                )}
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="button"
-                    disabled={exit.busy}
-                    onClick={() => (leaving ? void leave() : setLeaving(true))}
-                  >
-                    {leaving ? "Conferma, esci" : "Esci dal " + place}
-                  </button>
-                  {leaving && (
-                    <button
-                      type="button"
-                      className="button"
-                      onClick={() => setLeaving(false)}
-                    >
-                      Resta
-                    </button>
-                  )}
-                </div>
-              </div>
+            {leaving && (
+              <p role="status">
+                Uscendo dal {place} non vedrai più i messaggi. Per rientrare
+                serve un nuovo invito.
+              </p>
             )}
             <Problem>{problem || exit.problem}</Problem>
           </div>

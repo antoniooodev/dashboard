@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
+import { AreaObject } from "../art";
 import { localEventDay } from "../../model";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
@@ -213,6 +214,7 @@ function Messages({
                   className="spine"
                   onClick={() => go({ sheets: [] })}
                 >
+                  <AreaObject name="messages" />
                   <span className="spine-title">Messaggi</span>
                 </button>
               ) : (
@@ -242,11 +244,14 @@ function Messages({
                   latest={() => go({ message: null })}
                 />
               ) : (
-                <p className="chat-wait quiet">
-                  {list.data
-                    ? "Scegli una conversazione o iniziane una."
-                    : "Carico…"}
-                </p>
+                <div className="empty">
+                  <AreaObject name="messages" />
+                  <p role="status">
+                    {list.data
+                      ? "Scegli una conversazione o iniziane una."
+                      : "Carico…"}
+                  </p>
+                </div>
               )}
             </section>
             <SheetStack {...{ sheets, context, open, keep, content }} />

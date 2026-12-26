@@ -2,6 +2,9 @@
 
 import { useRef, useState } from "react";
 import { isOpenTask } from "../../model";
+import { AreaObject, type Area } from "../art";
+import { IconButton } from "../form-parts";
+import { Icon } from "../icons";
 import { useMentions, useSettled } from "../mentions";
 import { Problem } from "../sheet";
 import { useAction, useWorkspace } from "../workspace";
@@ -9,6 +12,7 @@ import {
   chatErrors,
   chatPrefix,
   chatRequest,
+  linkAreas,
   linkLabels,
   useChat,
   type FileItem,
@@ -22,6 +26,8 @@ type Attached =
 const limit = 5;
 const label = (item: Attached) =>
   item.type === "file" ? "File" : linkLabels[item.kind];
+const area = (item: Attached): Area =>
+  item.type === "file" ? "documents" : linkAreas[item.kind];
 
 export function Composer({
   thread,
@@ -146,22 +152,24 @@ export function Composer({
     <div className="composer">
       {linking && (
         <div className="linker" role="group" aria-label="Collega al messaggio">
-          <input
-            autoFocus
-            className="input"
-            type="search"
-            aria-label="Cerca attività, note, riunioni e file"
-            placeholder="Cerca attività, note, riunioni e file"
-            maxLength={100}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              event.preventDefault();
-              setLinking(false);
-              opener.current?.focus();
-            }}
-          />
+          <div className="find">
+            <Icon name="search" size={16} />
+            <input
+              autoFocus
+              type="search"
+              aria-label="Cerca attività, note, riunioni e file"
+              placeholder="Cerca attività, note, riunioni e file"
+              maxLength={100}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape") return;
+                event.preventDefault();
+                setLinking(false);
+                opener.current?.focus();
+              }}
+            />
+          </div>
           <ul>
             {free.map((item) => (
               <li key={item.type + item.id}>
@@ -170,6 +178,7 @@ export function Composer({
                   disabled={full(item.type)}
                   onClick={() => attach(item)}
                 >
+                  <AreaObject name={area(item)} />
                   <span>{label(item)}</span>
                   <strong>{item.title}</strong>
                 </button>
@@ -195,18 +204,16 @@ export function Composer({
           {attached.map((item) => (
             <li key={item.type + item.id}>
               <span className="quiet">{label(item)}</span> {item.title}
-              <button
-                type="button"
-                aria-label={"Togli " + item.title}
+              <IconButton
+                icon="close"
+                label={"Togli " + item.title}
                 onClick={() => {
                   setAttached((items) =>
                     items.filter((entry) => entry !== item),
                   );
                   text.current?.focus();
                 }}
-              >
-                <span aria-hidden="true">×</span>
-              </button>
+              />
             </li>
           ))}
         </ul>
@@ -225,20 +232,18 @@ export function Composer({
           void send();
         }}
       >
-        <button
+        <IconButton
           ref={opener}
-          type="button"
-          className="button quiet-button"
+          icon="clip"
+          label="Collega"
           aria-expanded={linking}
           onClick={() => setLinking(!linking)}
-        >
-          Collega
-        </button>
+        />
         <textarea
           ref={text}
           rows={1}
           aria-label="Scrivi un messaggio"
-          placeholder="Scrivi qui"
+          placeholder={"Scrivi a " + thread.title}
           maxLength={4000}
           {...mentions.properties}
           onKeyDown={(event) => {
@@ -255,9 +260,13 @@ export function Composer({
             }
           }}
         />
-        <button className="button primary" disabled={busy || !body}>
-          Invia
-        </button>
+        <IconButton
+          icon="send"
+          label="Invia"
+          type="submit"
+          className="square send"
+          disabled={busy || !body}
+        />
       </form>
     </div>
   );
