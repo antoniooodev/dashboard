@@ -25,6 +25,7 @@
     "test:guests": "node tests/guests.mjs",
     "test:agenda": "node tests/agenda.mjs",
     "test:expenses": "node tests/expenses.mjs",
+    "test:warehouse": "node tests/warehouse.mjs",
     "test:project-edit": "node tests/project-edit.mjs",
     "test:search": "node tests/search.mjs",
     "test:administration": "node tests/administration.mjs",

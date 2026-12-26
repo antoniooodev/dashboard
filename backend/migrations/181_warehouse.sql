@@ -202,6 +202,14 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
   WHERE (m.workspace_id,m.user_id)=(target,person) AND public.stock_level(target) IS NOT NULL
 $$;
 
+-- Who works in the warehouse hands things to colleagues, so the names of active members are theirs to see.
+CREATE FUNCTION read_stock_people(target uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+  SELECT coalesce(jsonb_agg(public.person_summary(i.id) ORDER BY lower(i.name),i.id),'[]')
+  FROM public.memberships m JOIN public.identities i ON i.id=m.user_id AND i.enabled
+  WHERE m.workspace_id=target AND m.active AND public.stock_level(target) IN ('move','manage')
+$$;
+
 -- Writers of one workspace take turns on this row. Its numbers tell readers
 -- whether what they keep in memory is still current.
 CREATE TABLE stock_state (
@@ -605,7 +613,7 @@ CREATE POLICY warehouse_requests ON create_requests AS RESTRICTIVE TO dashboard_
   USING (operation<>'warehouse' OR stock_moves(workspace_id))
   WITH CHECK (operation<>'warehouse' OR stock_moves(workspace_id));
 
-REVOKE ALL ON FUNCTION stock_level(uuid),stock_moves(uuid),stock_role_admin(uuid),stock_person(uuid,uuid),start_stock_change(uuid,boolean),
+REVOKE ALL ON FUNCTION stock_level(uuid),stock_moves(uuid),stock_role_admin(uuid),stock_person(uuid,uuid),read_stock_people(uuid),start_stock_change(uuid,boolean),
   apply_stock_movement(),change_stock_role(uuid,uuid,text,integer),read_stock_roles(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION stock_level(uuid),stock_moves(uuid),stock_role_admin(uuid),stock_person(uuid,uuid),start_stock_change(uuid,boolean),
+GRANT EXECUTE ON FUNCTION stock_level(uuid),stock_moves(uuid),stock_role_admin(uuid),stock_person(uuid,uuid),read_stock_people(uuid),start_stock_change(uuid,boolean),
   change_stock_role(uuid,uuid,text,integer),read_stock_roles(uuid) TO dashboard_runtime;

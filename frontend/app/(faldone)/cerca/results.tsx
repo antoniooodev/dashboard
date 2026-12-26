@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { request } from "../../model";
-import { AreaObject, ProjectSolid, type Area } from "../art";
+import { AreaObject, ProjectSolid, Solid, type Area } from "../art";
+import { articleShape } from "../magazzino/model";
 import { ScreenLink } from "../screen-link";
 import { useWorkspace } from "../workspace";
 import {
@@ -22,6 +23,7 @@ const kindAreas: Record<Match["kind"], Area> = {
   event: "calendar",
   meeting: "meetings",
   message: "messages",
+  article: "warehouse",
 };
 /** Results of each kind that show together before the reader picks one. */
 const shown = 5;
@@ -67,6 +69,8 @@ function Result({
     <>
       {project && (match.kind === "project" || match.kind === "task") ? (
         <ProjectSolid project={project} />
+      ) : match.kind === "article" ? (
+        <Solid shape={articleShape(match)} color={project?.color} />
       ) : (
         <AreaObject name={kindAreas[match.kind]} />
       )}

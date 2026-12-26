@@ -28,14 +28,18 @@ const expectedLines = `SELECT DISTINCT b.item_id,b.place_id FROM stock_balances 
     WHERE i.workspace_id=$1 AND p.shelf=$2 AND i.archived_at IS NULL`;
 const item = `jsonb_build_object('id',i.id,'name',i.name,'code',i.code,'barcode',i.barcode,'shape',i.shape,'unit',i.unit,'project_id',i.project_id)`;
 
+/** A van or a room is one place and has no positions. */
+const rack = `EXISTS(SELECT FROM stock_places p WHERE (p.workspace_id,p.shelf)=(c.workspace_id,c.shelf) AND p.code<>p.shelf)`;
+
 interface Count {
   shelf: string;
+  rack: boolean;
   status: string;
   created_by: string;
 }
 async function readCount({ db, workspace }: Warehouse, id: string) {
   const { rows } = await db.query<Count>(
-    "SELECT shelf,status,created_by FROM stock_counts WHERE workspace_id=$1 AND id=$2",
+    `SELECT c.shelf,${rack} AS rack,c.status,c.created_by FROM stock_counts c WHERE c.workspace_id=$1 AND c.id=$2`,
     [workspace, id],
   );
   if (!rows[0]) throw new NotFoundException();
@@ -68,13 +72,13 @@ export class WarehouseCountsController {
   ) {
     return inWarehouse(req, workspace, "move", async ({ db, level }) => {
       const { rows: shelves } = await db.query(
-        `SELECT s.shelf,s.places,busy.articles,busy.busy,last.closed_at AS counted_at,last.name AS counted_by,
+        `SELECT s.shelf,s.rack,s.places,busy.articles,busy.busy,last.closed_at AS counted_at,last.name AS counted_by,
            -- What moves a lot is counted every month, the rest every three.
            (coalesce(last.closed_at,now())+CASE WHEN last.closed_at IS NULL THEN interval '0' WHEN busy.busy THEN interval '30 days'
              ELSE interval '90 days' END)::date AS due_on,
            CASE WHEN r.id IS NOT NULL THEN jsonb_build_object('id',r.id,'status',r.status,'by',stock_person($1,r.created_by),
              'counted',(SELECT count(*) FROM stock_count_lines l WHERE (l.workspace_id,l.count_id)=($1,r.id))) END AS running
-         FROM (SELECT shelf,count(*)::int AS places FROM stock_places WHERE workspace_id=$1 GROUP BY shelf) s
+         FROM (SELECT shelf,bool_or(code<>shelf) AS rack,count(*)::int AS places FROM stock_places WHERE workspace_id=$1 GROUP BY shelf) s
          LEFT JOIN LATERAL (
            SELECT (SELECT count(DISTINCT b.item_id)::int FROM stock_balances b JOIN stock_places p
                ON (p.workspace_id,p.id)=(b.workspace_id,b.place_id) WHERE b.workspace_id=$1 AND p.shelf=s.shelf AND b.quantity>0) AS articles,
@@ -92,14 +96,14 @@ export class WarehouseCountsController {
       );
       if (level !== "manage") return { shelves, reviews: [] };
       const { rows: reviews } = await db.query(
-        `SELECT c.id,c.shelf,stock_person($1,c.created_by) AS by,
+        `SELECT c.id,c.shelf,${rack} AS rack,stock_person($1,c.created_by) AS by,
            jsonb_agg(jsonb_build_object('item',${item},'place',p.code,'expected',l.expected,'counted',l.counted) ORDER BY p.code,i.name) AS lines,
            round(sum((l.counted-l.expected)*o.unit_cost),2)::float8 AS value
          FROM stock_counts c JOIN stock_count_lines l ON (l.workspace_id,l.count_id)=(c.workspace_id,c.id) AND l.counted<>l.expected
          JOIN stock_items i ON (i.workspace_id,i.id)=(l.workspace_id,l.item_id)
          JOIN stock_places p ON (p.workspace_id,p.id)=(l.workspace_id,l.place_id)
          LEFT JOIN stock_offers o ON (o.workspace_id,o.item_id)=(l.workspace_id,l.item_id) AND o.preferred
-         WHERE c.workspace_id=$1 AND c.status='review' GROUP BY c.id,c.shelf,c.created_by,c.created_at ORDER BY c.created_at`,
+         WHERE c.workspace_id=$1 AND c.status='review' GROUP BY c.workspace_id,c.id,c.shelf,c.created_by,c.created_at ORDER BY c.created_at`,
         [workspace],
       );
       return { shelves, reviews };
@@ -137,7 +141,10 @@ export class WarehouseCountsController {
     @Param("id", ParseUUIDPipe) id: string,
   ) {
     return inWarehouse(req, workspace, "move", async (warehouse) => {
-      const { shelf, status, created_by } = await readCount(warehouse, id);
+      const { shelf, rack, status, created_by } = await readCount(
+        warehouse,
+        id,
+      );
       const { rows: lines } = await warehouse.db.query(
         `SELECT ${item} AS item,p.id AS place_id,p.code AS place,l.counted::float8 AS counted
          FROM (${expectedLines} UNION SELECT item_id,place_id FROM stock_count_lines WHERE workspace_id=$1 AND count_id=$3) wanted
@@ -147,7 +154,14 @@ export class WarehouseCountsController {
          ORDER BY p.code,i.name`,
         [workspace, shelf, id],
       );
-      return { id, shelf, status, own: created_by === warehouse.user, lines };
+      return {
+        id,
+        shelf,
+        rack,
+        status,
+        own: created_by === warehouse.user,
+        lines,
+      };
     });
   }
 

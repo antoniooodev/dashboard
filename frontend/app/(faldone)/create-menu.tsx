@@ -64,6 +64,13 @@ export function CreateMenu({
       "project-new:",
       modules.projects && overview.canCreateProject,
     ],
+    [
+      "Articolo",
+      "warehouse",
+      "/magazzino",
+      "article-new:",
+      overview.warehouseLevel === "manage",
+    ],
     ["File", "documents", "/documenti", "upload:", modules.storage],
     ["Messaggio", "messages", "/messaggi", "start:", modules.chat],
   ];

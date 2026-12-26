@@ -512,10 +512,6 @@ input[type="checkbox"][role="switch"]:checked::after {
   font-weight: 580;
   white-space: nowrap;
 }
-[data-color] .pill.tinted {
-  background: var(--tint);
-  color: var(--deep);
-}
 .visually-hidden {
   position: absolute;
   width: 1px;

@@ -35,6 +35,7 @@ const shapes = {
   scan: "M3 7V4h3M14 4h3v3M17 13v3h-3M6 16H3v-3M6 7.5v5M9 7.5v5M11 7.5v5M14 7.5v5",
   box: "M3.5 6.5L10 3l6.5 3.5v7L10 17l-6.5-3.5zM3.5 6.5L10 10l6.5-3.5M10 10v7",
   print: "M6 8V3.5h8V8M6 14H3.5V8h13v6H14M6 12h8v4.5H6z",
+  undo: "M4.5 7.5H12a4 4 0 0 1 0 8H7M7.5 4.5l-3 3 3 3",
   hand: "M4 12h4l3 2h5M4 16h9l4-3M7 9V4h6v5z",
 } as const;
 export type IconName = keyof typeof shapes;

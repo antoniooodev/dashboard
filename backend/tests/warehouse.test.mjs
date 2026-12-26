@@ -156,6 +156,14 @@ test("Warehouse", async (t) => {
     const { people } = await ok("/roles", manager);
     assert.equal(people.find(({ id }) => id === mover.id).level, "move");
     assert.equal((await ok("", mover)).level, "move");
+    // Whoever hands things out sees names. Whoever only looks does not.
+    assert.equal((await call("/people", viewer)).status, 403);
+    assert.deepEqual(
+      (await ok("/people", mover)).people
+        .map(({ id }) => id)
+        .includes(viewer.id),
+      true,
+    );
     const article = { name: "Prova", quantity: 0 };
     assert.equal((await call("/articles", mover, "POST", article)).status, 403);
     assert.equal(
@@ -586,7 +594,7 @@ test("Warehouse", async (t) => {
         unit,
         place_id,
         minimum,
-        shape: "matita",
+        shape: "pencil",
         aliases: "stilo",
       };
       assert.equal(

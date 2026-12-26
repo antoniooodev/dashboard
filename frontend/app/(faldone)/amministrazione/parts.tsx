@@ -19,6 +19,7 @@ export const moduleObjects: Record<WorkspaceModule, Emblem> = {
   projects: "projects",
   storage: "documents",
   tasks: "tasks",
+  warehouse: "warehouse",
 };
 export const nobody = "Una persona non più disponibile";
 

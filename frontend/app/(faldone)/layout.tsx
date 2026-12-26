@@ -11,6 +11,7 @@ import "./styles/documents.css";
 import "./styles/notes.css";
 import "./styles/expenses.css";
 import "./styles/numbers.css";
+import "./styles/warehouse.css";
 import "./styles/messages.css";
 import "./styles/meetings.css";
 import "./styles/search.css";

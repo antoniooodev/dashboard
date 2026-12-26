@@ -193,7 +193,7 @@ export async function createFixtures(db: PoolClient) {
 /** Shape, name, code, category, supplier, place, quantity, minimum, cost and barcode. */
 const articles = [
   [
-    "scatola",
+    "box",
     "Scatola per spedizioni 40 x 30 x 20 cm",
     "IMB-0001",
     "Imballaggio",
@@ -205,7 +205,7 @@ const articles = [
     "2000000407005",
   ],
   [
-    "rotolo",
+    "roll",
     "Nastro adesivo trasparente 50 mm",
     "IMB-0002",
     "Imballaggio",
@@ -217,7 +217,7 @@ const articles = [
     "2000000407376",
   ],
   [
-    "busta",
+    "envelope",
     "Buste imbottite A4",
     "IMB-0003",
     "Imballaggio",
@@ -229,7 +229,7 @@ const articles = [
     "2000000407747",
   ],
   [
-    "fotocamera",
+    "camera",
     "Fotocamera mirrorless",
     "ATT-0001",
     "Attrezzatura",
@@ -241,7 +241,7 @@ const articles = [
     "2000000408119",
   ],
   [
-    "cuffie",
+    "headphones",
     "Cuffie con microfono",
     "ATT-0002",
     "Attrezzatura",
@@ -253,7 +253,7 @@ const articles = [
     "2000000408485",
   ],
   [
-    "anello",
+    "ring",
     "Cavo USB-C 2 m",
     "ELE-0001",
     "Elettrico",
@@ -265,7 +265,7 @@ const articles = [
     "2000000408850",
   ],
   [
-    "matita",
+    "pencil",
     "Penna a sfera blu",
     "CAN-0001",
     "Cancelleria",
@@ -277,7 +277,7 @@ const articles = [
     "2000000409222",
   ],
   [
-    "maglietta",
+    "shirt",
     "Maglietta con logo, taglia M",
     "OMA-0001",
     "Omaggi",

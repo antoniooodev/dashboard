@@ -35,6 +35,7 @@ const moduleOrder: WorkspaceModule[] = [
   "notes",
   "storage",
   "finance",
+  "warehouse",
   "meetings",
   "chat",
 ];

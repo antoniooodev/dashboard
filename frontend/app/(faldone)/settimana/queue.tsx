@@ -9,6 +9,7 @@ import {
   type WorkLog,
 } from "../attention";
 import { Icon } from "../icons";
+import { ofShelf } from "../magazzino/model";
 import { FreshSignIn, Problem } from "../sheet";
 import { formatAmount } from "../spese/model";
 import { eventDays, nearDayLabel, sentence, timeLabel } from "../week";
@@ -26,7 +27,7 @@ interface Waiting {
   title: string;
   detail: string;
   sheet: string;
-  /** Claims have none, because they need a reason or a payment first. */
+  /** Claims and counts have none, because their details come first. */
   accept?: Answer;
   refuse?: Answer;
 }
@@ -53,8 +54,10 @@ export function Queue({
   const claims = attention?.claims.items ?? [];
   const logs = attention?.work_logs.items ?? [];
   const invitations = attention?.invitations.items ?? [];
+  const counts = attention?.counts.items ?? [];
   const count = attention?.total ?? 0;
-  const hidden = count - claims.length - logs.length - invitations.length;
+  const hidden =
+    count - claims.length - logs.length - invitations.length - counts.length;
 
   async function answer(
     { id: event, title, version }: Invitation,
@@ -128,6 +131,13 @@ export function Queue({
         },
       };
     }),
+    ...counts.map(({ id: review, shelf, rack, author, lines }): Waiting => ({
+      key: review,
+      figure: lines === 1 ? "1 differenza" : lines + " differenze",
+      title: "Conta " + ofShelf(shelf, rack),
+      detail: author ? "Ha contato " + author : "Conta finita",
+      sheet: "stock-count:" + review,
+    })),
     ...invitations.map((invitation): Waiting => {
       const [day] = eventDays(invitation, zone);
       const project = projects.get(invitation.project_id ?? "");

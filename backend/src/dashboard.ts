@@ -359,7 +359,7 @@ export class DashboardController {
           [workspace],
         );
         const permission = await db.query(
-          `SELECT may_create_projects,can_publish_workspace_event(workspace_id) AS may_publish_calendar,
+          `SELECT may_create_projects,stock_level(workspace_id) AS stock_level,can_publish_workspace_event(workspace_id) AS may_publish_calendar,
             can_read_workspace_members(workspace_id) AS may_read_members,
             can_read_workspace_membership_audit(workspace_id) AS may_read_membership_audit,
             can_read_workspace_settings_audit(workspace_id) AS may_read_settings_audit,
@@ -472,6 +472,7 @@ export class DashboardController {
             ...(chat && { chat: true }),
           },
           canCreateProject: modules.projects && snapshot.may_create_projects,
+          warehouseLevel: snapshot.stock_level,
           canPublishWorkspaceEvent:
             modules.calendar && snapshot.may_publish_calendar,
           canReadMemberDirectory: snapshot.may_read_members,

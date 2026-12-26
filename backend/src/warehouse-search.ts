@@ -563,7 +563,10 @@ export function searchArticles(
       id,
       keys[0]
         ? "similar"
-        : matches.some(({ kind }) => kind === synonym)
+        : matches.some(
+              ({ kind, field }) =>
+                kind === synonym || fields[field] === "aliases",
+            )
           ? "synonym"
           : "",
       matches,

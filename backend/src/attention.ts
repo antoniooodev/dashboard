@@ -72,7 +72,8 @@ export class AttentionController {
         const counts = modules.warehouse
           ? await page(
               `SELECT count(*) OVER()::int AS total,jsonb_build_object(
-                 'id',c.id,'shelf',c.shelf,'author',stock_person($1,c.created_by)->>'name','lines',
+                 'id',c.id,'shelf',c.shelf,'rack',EXISTS(SELECT FROM stock_places p
+                   WHERE (p.workspace_id,p.shelf)=($1,c.shelf) AND p.code<>p.shelf),'author',stock_person($1,c.created_by)->>'name','lines',
                  (SELECT count(*) FROM stock_count_lines l
                    WHERE (l.workspace_id,l.count_id)=(c.workspace_id,c.id) AND l.counted<>l.expected)) AS item
                FROM stock_counts c

@@ -358,13 +358,15 @@ export async function readSnapshot({
 
 /** What a list shows of one article. Costs are not part of it. */
 export function summary({ articles, numbers }: Snapshot, position: number) {
-  const { id, name, code, shape, unit, project_id } = articles[position]!;
+  const { id, name, code, barcode, shape, unit, project_id } =
+    articles[position]!;
   const { hand, held, free, lent, coming, minimum, places, moves } =
     numbers[position]!;
   return {
     id,
     name,
     code,
+    barcode,
     shape,
     unit,
     project_id,

@@ -580,20 +580,17 @@ input.title-input:focus {
   letter-spacing: inherit;
   text-align: left;
 }
-.sheet-body > .person-card,
-.person-photo {
+.sheet-body > .person-card {
   display: flex;
   align-items: center;
   gap: 18px;
 }
-.person-card .face,
-.person-photo .face {
+.person-card .face {
   width: 96px;
   height: 96px;
   font-size: 32px;
 }
-.person-card > div,
-.person-photo > div {
+.person-card > div {
   flex: 1;
   display: grid;
   gap: 6px;

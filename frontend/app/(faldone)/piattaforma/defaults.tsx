@@ -24,6 +24,7 @@ const offered: WorkspaceModule[] = [
   "notes",
   "finance",
   "storage",
+  "warehouse",
 ];
 const path = "platform/workspace-defaults";
 const gigabyte = 1024 ** 3;

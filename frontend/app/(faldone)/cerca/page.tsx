@@ -227,8 +227,9 @@ function Search({
     return (
       <ResourceSheet
         kind={type}
-        id={id}
+        id={type === "article-new" ? title : id}
         project={projects.get(match?.project_id ?? "")}
+        created={created}
       />
     );
   }
@@ -511,6 +512,12 @@ function Create({ title }: { title: string }) {
     ["Appuntamento", "appointment:", modules.calendar, "calendar"],
     ["Riunione", "meeting-new:", overview.canScheduleMeeting, "meetings"],
     ["Spesa", "expense-new:", modules.finance, "expenses"],
+    [
+      "Articolo",
+      "article-new:",
+      overview.warehouseLevel === "manage",
+      "warehouse",
+    ],
   ] as const satisfies [string, string, boolean | undefined, Area][];
   return (
     <section aria-label="Crea">

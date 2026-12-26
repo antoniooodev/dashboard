@@ -179,6 +179,7 @@ export const workspaceModuleLabels = {
   projects: "Progetti",
   storage: "File",
   tasks: "Attività",
+  warehouse: "Magazzino",
 };
 export type WorkspaceModule = keyof typeof workspaceModuleLabels;
 
@@ -235,6 +236,8 @@ export interface Overview {
     >)[];
   assignments: { id: string; title: string; occurred_at: string }[];
   canCreateProject: boolean;
+  /** What the reader may do in the warehouse. Null while it is off. */
+  warehouseLevel: "read" | "move" | "manage" | null;
   canPublishWorkspaceEvent: boolean;
   canReadMemberDirectory: boolean;
   canReadMembershipAudit: boolean;

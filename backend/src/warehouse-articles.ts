@@ -217,9 +217,9 @@ export class WarehouseController {
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,
     @Query("q") input: unknown = "",
-    @Query("offset") offsetInput: unknown = "0",
+    @Query("after") after: unknown = "0",
   ) {
-    const offset = Number(offsetInput);
+    const offset = Number(after);
     if (
       typeof input !== "string" ||
       input.length > 160 ||
@@ -260,7 +260,8 @@ export class WarehouseController {
             ...(name && { marks: name }),
             ...(reason && { reason }),
           })),
-        next: ordered.length > offset + pageSize ? offset + pageSize : null,
+        next:
+          ordered.length > offset + pageSize ? String(offset + pageSize) : null,
       };
     });
   }
@@ -649,6 +650,20 @@ export class WarehouseController {
       },
       { catalogue: true },
     );
+  }
+
+  /** To whom something can be handed. */
+  @Get("people") people(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return inWarehouse(req, workspace, "move", async ({ db }) => {
+      const { rows } = await db.query<{ people: unknown[] }>(
+        "SELECT read_stock_people($1) AS people",
+        [workspace],
+      );
+      return { people: rows[0]!.people };
+    });
   }
 
   @Get("roles") roles(

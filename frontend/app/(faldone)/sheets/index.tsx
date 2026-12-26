@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import type { ProjectLook } from "../art";
 import { AttachmentSheet } from "./attachment-sheet";
 import { ClaimSheet } from "./claim-sheet";
@@ -12,16 +13,24 @@ import { PersonSheet } from "./person-sheet";
 import { TaskEditSheet } from "./task-form";
 import { TaskSheet } from "./task-sheet";
 
+/** The warehouse has many sheets, and most screens never open one. */
+const WarehouseSheet = dynamic(() => import("../magazzino/sheets"));
+
 /** Sheets that every Faldone screen can open. Notes take the look of their parent's project. */
 export function ResourceSheet({
   kind,
   id,
   project,
+  created = () => {},
 }: {
   kind: string;
   id: string;
   project?: ProjectLook;
+  /** Replaces a finished form of the warehouse with what it made. */
+  created?: (sheet: string) => void;
 }) {
+  if (/^(article|stock)(-|$)/.test(kind))
+    return <WarehouseSheet kind={kind} id={id} created={created} />;
   if (kind === "task") {
     const [task, panel] = id.split("/");
     return <TaskSheet id={task} panel={panel} />;
