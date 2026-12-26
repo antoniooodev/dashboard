@@ -35,6 +35,7 @@
     "test:profile": "node tests/profile.mjs",
     "test:meeting-media": "node tests/meeting-media.mjs",
     "test:vault": "node tests/vault.mjs",
+    "test:vault-inside": "node tests/vault-inside.mjs",
     "test:restore": "pnpm -C backend test:restore",
     "test:oidc": "pnpm -C backend build && node tests/keycloak.mjs",
     "start:release": "node scripts/serve-release.mjs",
