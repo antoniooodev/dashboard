@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Media, useMeetingMedia, type Tile } from "../../meeting-media";
 import { localEventDay, request } from "../../model";
+import { AreaObject, ProjectSolid } from "../art";
+import { IconButton } from "../form-parts";
 import { Icon } from "../icons";
 import { Face } from "../person";
-import { initials } from "../rail";
 import { Problem } from "../sheet";
 import { useWide } from "../shelf";
 import { timeLabel } from "../week";
@@ -69,13 +70,17 @@ function KeyStep({
   const [generated, setGenerated] = useState(false);
   const valid = keyShape.test(key.trim());
   return (
-    <section className="stage stage-key" aria-label="Chiave della riunione">
+    <section
+      className="stage stage-key night"
+      aria-label="Chiave della riunione"
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault();
           if (valid) connect(key.trim());
         }}
       >
+        <AreaObject name="meetings" />
         <h1>Serve la chiave</h1>
         <p>
           Audio e video sono cifrati tra i partecipanti. Chi organizza comunica
@@ -222,7 +227,6 @@ function Room({
         refuse: () => moderation.guest(id, "revoke"),
       })),
   ];
-  const color = project?.color ?? "none";
   // Audio sits beside both views, so shrinking the room never interrupts it.
   const sound = media.audioTracks.map((track) => (
     <Media key={track.mediaStreamTrack.id} track={track} audio />
@@ -232,15 +236,18 @@ function Room({
     return (
       <>
         {sound}
-        <aside className="strip" aria-label="Riunione in corso">
+        <aside className="strip night" aria-label="Riunione in corso">
           <button
             type="button"
             className="strip-room"
-            data-color={color}
             aria-label="Torna nella sala"
             onClick={restore}
           >
-            <Icon name="camera" size={24} />
+            {project ? (
+              <ProjectSolid project={project} />
+            ) : (
+              <AreaObject name="meetings" />
+            )}
           </button>
           <Elapsed since={since} />
           <DeviceButton kind="microphone" media={media} bare />
@@ -275,12 +282,14 @@ function Room({
   return (
     <>
       {sound}
-      <div className="stage" data-panel={showPanel || undefined}>
+      <div className="stage night" data-panel={showPanel || undefined}>
         <section className="stage-room" aria-label="Sala">
           <header className="stage-head">
-            <span className="thread-mark" data-color={color} aria-hidden="true">
-              {initials(project?.name ?? meeting.title)}
-            </span>
+            {project ? (
+              <ProjectSolid project={project} />
+            ) : (
+              <AreaObject name="meetings" />
+            )}
             <div>
               <h1 ref={heading} tabIndex={-1}>
                 {meeting.title}
@@ -297,7 +306,10 @@ function Room({
               </p>
             )}
             <button type="button" className="button" onClick={() => work()}>
-              Riduci e continua a lavorare
+              <span>
+                Riduci
+                <span className="phone-hidden"> e continua a lavorare</span>
+              </span>
             </button>
           </header>
           {waiting.length > 0 && (
@@ -428,31 +440,32 @@ function Room({
         </section>
         {showPanel && (
           <aside className="stage-panel" aria-label="Verbale, chat e persone">
-            <div className="stage-tabs" role="group" aria-label="Pannello">
-              {(Object.keys(panels) as Panel[])
-                .filter((name) => name !== "chat" || !e2ee)
-                .map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    aria-pressed={panel === name}
-                    onClick={() => setPanel(name)}
-                  >
-                    {panels[name]}
-                    {name === "chat" &&
-                      unread > 0 &&
-                      !reading &&
-                      ` (${unread})`}
-                  </button>
-                ))}
-              <button
-                type="button"
-                className="phone-only"
-                aria-label="Torna al video"
-                onClick={() => setAsked(false)}
-              >
-                <Icon name="close" />
-              </button>
+            <div className="stage-tabs">
+              <div className="choices track" role="group" aria-label="Pannello">
+                {(Object.keys(panels) as Panel[])
+                  .filter((name) => name !== "chat" || !e2ee)
+                  .map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-pressed={panel === name}
+                      onClick={() => setPanel(name)}
+                    >
+                      {panels[name]}
+                      {name === "chat" &&
+                        unread > 0 &&
+                        !reading &&
+                        ` (${unread})`}
+                    </button>
+                  ))}
+              </div>
+              <span className="phone-only">
+                <IconButton
+                  icon="close"
+                  label="Torna al video"
+                  onClick={() => setAsked(false)}
+                />
+              </span>
             </div>
             {panel === "minutes" && (
               <MinutesPanel
@@ -664,8 +677,11 @@ function VideoTile({
         />
       )}
       <figcaption>
+        {tile.silent && <Icon name="microphoneOff" size={14} />}
         {tile.label}
-        {tile.silent && ", microfono spento"}
+        {tile.silent && (
+          <span className="visually-hidden">, microfono spento</span>
+        )}
         {person?.title && <span>{person.title}</span>}
       </figcaption>
     </figure>

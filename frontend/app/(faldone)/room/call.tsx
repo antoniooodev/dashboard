@@ -12,6 +12,7 @@ import {
 } from "react";
 import type { RoomGrant } from "../../meeting-media";
 import { request } from "../../model";
+import type { ProjectLook } from "../art";
 import { isScreen, meetingScreen } from "../screen-link";
 import type { Meeting } from "./meeting";
 
@@ -23,7 +24,7 @@ const Stage = dynamic(() => import("./stage").then((module) => module.Stage), {
 export interface Call {
   workspace: string;
   meeting: Meeting;
-  project: { name: string; color: string } | null;
+  project: (ProjectLook & { name: string }) | null;
   zone: string;
   /** The reader can create tasks in the project of the meeting. */
   tasks: boolean;

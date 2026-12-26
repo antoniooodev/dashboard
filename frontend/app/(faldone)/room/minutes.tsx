@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ApiError, request } from "../../model";
+import { IconButton } from "../form-parts";
 import { Problem } from "../sheet";
 import { addDays, isDay } from "../week";
 import { useAction, useResource } from "../workspace";
@@ -34,7 +35,7 @@ export function Agenda({ text }: { text: string }) {
     points.length > 0 && (
       <section>
         <h3>Ordine del giorno</h3>
-        <ol className="points">
+        <ol className="points numbered">
           {points.map((point, index) => (
             <li key={index}>{point.replace(/^(?:[-*•]|\d+[.)])\s+/, "")}</li>
           ))}
@@ -221,11 +222,10 @@ export function MinutesPanel({
               <li key={index}>
                 <span>{decision}</span>
                 {editable && (
-                  <button
-                    type="button"
-                    className="link"
+                  <IconButton
+                    icon="close"
+                    label={"Togli la decisione " + decision}
                     disabled={busy}
-                    aria-label={"Togli la decisione " + decision}
                     onClick={() =>
                       void run(() =>
                         amend(path + "/minutes", (current) => ({
@@ -235,9 +235,7 @@ export function MinutesPanel({
                         })),
                       )
                     }
-                  >
-                    Togli
-                  </button>
+                  />
                 )}
               </li>
             ))}
@@ -323,7 +321,7 @@ export function MinutesPanel({
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
-                <ul className="results">
+                <ul className="choice-list">
                   {notes.data?.items.map((note) => (
                     <li key={note.id}>
                       <button
@@ -356,7 +354,7 @@ export function MinutesPanel({
             void add();
           }}
         >
-          <div className="choices" role="group" aria-label="Tipo">
+          <div className="choices track" role="group" aria-label="Tipo">
             {(
               [
                 ["action", "Da fare"],
@@ -373,9 +371,8 @@ export function MinutesPanel({
               </button>
             ))}
           </div>
-          <div>
+          <div className="quick-line">
             <input
-              className="input"
               aria-label="Scrivi nel verbale"
               placeholder={
                 entry === "action"
@@ -386,9 +383,12 @@ export function MinutesPanel({
               value={text}
               onChange={(event) => setText(event.target.value)}
             />
-            <button className="button primary" disabled={busy || !text.trim()}>
-              Aggiungi
-            </button>
+            <IconButton
+              icon="plus"
+              label="Aggiungi"
+              type="submit"
+              disabled={busy || !text.trim()}
+            />
           </div>
         </form>
       )}

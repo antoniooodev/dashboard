@@ -152,19 +152,14 @@
   justify-content: space-between;
   gap: 12px;
 }
-.bar {
+.budgets .bar {
   height: 12px;
-  overflow: hidden;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--ink) 16%, var(--paper));
 }
-.bar i {
-  display: block;
-  height: 100%;
+.budgets .bar > span {
   border-radius: 6px;
-  background: var(--ink);
 }
-.bar[data-over] i {
+.bar[data-over] > span {
   background: repeating-linear-gradient(
     -45deg,
     var(--ink) 0 8px,

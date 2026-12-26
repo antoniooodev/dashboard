@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { request } from "../../model";
 import { Emoji } from "../emoji";
 import { Face, personSheet } from "../person";
+import { IconButton } from "../form-parts";
 import { Problem } from "../sheet";
 import { useAction } from "../workspace";
 import type { RoomPerson } from "./meeting";
@@ -180,18 +181,20 @@ export function RoomChat({
         }}
       >
         <Problem>{problem}</Problem>
-        <div>
+        <div className="quick-line">
           <input
-            className="input"
             aria-label="Messaggio alla sala"
             placeholder="Scrivi a chi è in sala"
             maxLength={2000}
             value={body}
             onChange={(event) => setBody(event.target.value)}
           />
-          <button className="button primary" disabled={busy || !body.trim()}>
-            Invia
-          </button>
+          <IconButton
+            icon="send"
+            label="Invia"
+            type="submit"
+            disabled={busy || !body.trim()}
+          />
         </div>
       </form>
     </div>

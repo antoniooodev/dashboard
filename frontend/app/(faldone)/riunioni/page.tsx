@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
+import { AreaObject } from "../art";
 import { localEventDay, type CalendarEvent } from "../../model";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
@@ -184,6 +185,7 @@ function Meetings({
             >
               {!wide && sheets.length > 0 ? (
                 <button type="button" className="spine" onClick={() => keep(0)}>
+                  <AreaObject name="meetings" />
                   <span className="spine-title">Riunioni</span>
                 </button>
               ) : (
@@ -220,11 +222,14 @@ function Meetings({
                   back={back}
                 />
               ) : (
-                <p className="chat-wait quiet">
-                  {list.data || list.error !== undefined
-                    ? "Scegli una riunione dall’elenco."
-                    : "Carico…"}
-                </p>
+                <div className="empty">
+                  <AreaObject name="meetings" />
+                  <p role="status">
+                    {list.data || list.error !== undefined
+                      ? "Scegli una riunione dall’elenco."
+                      : "Carico…"}
+                  </p>
+                </div>
               )}
             </section>
             <SheetStack {...{ sheets, context, open, keep, content }} />

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { RoomGrant } from "../../meeting-media";
 import { localEventDay, request } from "../../model";
 import { useDevicePreview } from "../../use-device-preview";
+import { AreaObject, ProjectSolid } from "../art";
 import { Icon } from "../icons";
 import { useCall } from "../room/call";
 import {
@@ -117,7 +118,7 @@ export function MeetingView({
     call.join({
       workspace: workspace.id,
       meeting: ready,
-      project: project ? { name: project.name, color: project.color } : null,
+      project: project ?? null,
       zone,
       tasks: Boolean(overview.modules.tasks && project?.joined),
       grant: access,
@@ -169,38 +170,30 @@ export function MeetingView({
       }),
     );
 
+  const door = !joined && !removed && canEnter;
   return (
-    <>
-      <header className="chat-head" data-color={project?.color ?? "none"}>
-        <button
-          type="button"
-          className="chat-back phone-only"
-          aria-label="Torna alle riunioni"
-          onClick={back}
-        >
-          <Icon name="back" size={16} />
-        </button>
-        <div>
-          <h2>{meeting.title}</h2>
-          <p>{project?.name ?? "Tutto il workspace"}</p>
-        </div>
-        {host && phase === "scheduled" && (
-          <div className="actions">
+    <div className="lobby">
+      <div className="lobby-top" data-door={door || undefined}>
+        <div className="lobby-main">
+          <div className="lobby-place">
             <button
               type="button"
-              className="button"
-              data-opens={"edit:" + id}
-              onClick={() => open("edit:" + id)}
+              className="chat-back phone-only"
+              aria-label="Torna alle riunioni"
+              onClick={back}
             >
-              Modifica
+              <Icon name="back" size={20} />
             </button>
+            {project ? (
+              <ProjectSolid project={project} />
+            ) : (
+              <AreaObject name="meetings" />
+            )}
+            <p>{project?.name ?? "Tutto il workspace"}</p>
           </div>
-        )}
-      </header>
-      <div className="lobby">
-        <div className="lobby-main">
+          <h2>{meeting.title}</h2>
           <p className="lobby-time">{meetingTime(meeting, zone, today)}</p>
-          <p>
+          <p className="quiet">
             {phaseLabels[phase]}.{" "}
             {host ? "Organizzi tu." : `Organizza ${meeting.host_name}.`}
             {meeting.e2ee && " Audio e video cifrati tra i partecipanti."}
@@ -209,12 +202,15 @@ export function MeetingView({
             <Problem>I dati potrebbero non essere aggiornati.</Problem>
           )}
           {!host && phase === "scheduled" && (
-            <div className="actions" role="group" aria-label="La tua risposta">
+            <div
+              className="choices track"
+              role="group"
+              aria-label="La tua risposta"
+            >
               {answers.map(([value, label]) => (
                 <button
                   key={value}
                   type="button"
-                  className="button"
                   aria-pressed={meeting.response === value}
                   disabled={busy}
                   onClick={() => void answer(value)}
@@ -229,26 +225,30 @@ export function MeetingView({
               Potrai entrare quando {meeting.host_name} apre la sala.
             </p>
           )}
-          {joined ? (
-            <div className="actions">
-              <button
-                type="button"
-                className="button primary"
-                onClick={call.restore}
-              >
-                Torna nella sala
-              </button>
-            </div>
-          ) : removed ? (
+          {removed ? (
             <p role="status">Chi organizza ti ha allontanato dalla sala.</p>
-          ) : live && !host && meeting.access === "waiting" ? (
-            <p role="status" className="lobby-wait">
-              Aspetti fuori. Entri appena {meeting.host_name} ti apre.
-            </p>
           ) : (
-            canEnter && (
-              <>
-                <div className="actions">
+            live &&
+            !joined &&
+            !host &&
+            meeting.access === "waiting" && (
+              <p role="status" className="lobby-wait">
+                Aspetti fuori. Entri appena {meeting.host_name} ti apre.
+              </p>
+            )
+          )}
+          {(joined || door || (host && phase === "scheduled")) && (
+            <div className="actions">
+              {joined ? (
+                <button
+                  type="button"
+                  className="button primary large"
+                  onClick={call.restore}
+                >
+                  Torna nella sala
+                </button>
+              ) : (
+                door && (
                   <button
                     type="button"
                     className="button primary large"
@@ -261,54 +261,67 @@ export function MeetingView({
                         ? "Entra"
                         : "Chiedi di entrare"}
                   </button>
-                  {(["microphone", "camera"] as const).map((kind) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      className="button toggle"
-                      aria-pressed={start[kind]}
-                      onClick={() =>
-                        setStart({ ...start, [kind]: !start[kind] })
-                      }
-                    >
-                      <Icon
-                        name={start[kind] ? kind : `${kind}Off`}
-                        size={18}
-                      />
-                      {kind === "microphone" ? "Microfono" : "Video"}
-                      {start[kind] ? " acceso" : " spento"}
-                    </button>
-                  ))}
-                </div>
-                {!live && early && (
-                  <p className="quiet">
-                    Puoi aprire la sala dalle {timeLabel(doors, zone)}
-                    {localEventDay(doors, zone) !== today &&
-                      " di " +
-                        nearDayLabel(
-                          localEventDay(doors, zone),
-                          today,
-                        ).toLowerCase()}
-                    .
-                  </p>
-                )}
-                {preview ? (
-                  <Preview close={() => setPreview(false)} />
-                ) : (
-                  <p>
-                    <button
-                      type="button"
-                      className="link"
-                      onClick={() => setPreview(true)}
-                    >
-                      Prova microfono e videocamera
-                    </button>
-                  </p>
-                )}
-              </>
-            )
+                )
+              )}
+              {host && phase === "scheduled" && (
+                <button
+                  type="button"
+                  className="button large"
+                  data-opens={"edit:" + id}
+                  onClick={() => open("edit:" + id)}
+                >
+                  Modifica
+                </button>
+              )}
+            </div>
+          )}
+          {door && !live && early && (
+            <p className="quiet">
+              Puoi aprire la sala dalle {timeLabel(doors, zone)}
+              {localEventDay(doors, zone) !== today &&
+                " di " +
+                  nearDayLabel(localEventDay(doors, zone), today).toLowerCase()}
+              .
+            </p>
           )}
           <Problem>{problem || moderation.problem}</Problem>
+        </div>
+        {door && (
+          <div className="lobby-door">
+            {preview ? (
+              <Preview close={() => setPreview(false)} />
+            ) : (
+              <>
+                <AreaObject name="meetings" />
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => setPreview(true)}
+                >
+                  Prova microfono e videocamera
+                </button>
+              </>
+            )}
+            <div className="actions">
+              {(["microphone", "camera"] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className="button"
+                  aria-pressed={start[kind]}
+                  onClick={() => setStart({ ...start, [kind]: !start[kind] })}
+                >
+                  <Icon name={start[kind] ? kind : `${kind}Off`} size={18} />
+                  {kind === "microphone" ? "Microfono" : "Video"}
+                  {start[kind] ? " acceso" : " spento"}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="lobby-more">
+        <div className="lobby-main">
           <Recording path={path} capture={capture} />
           {(live || phase === "ended") && (host || admittedTo(meeting)) ? (
             <section className="lobby-minutes" aria-label="Verbale">
@@ -396,7 +409,7 @@ export function MeetingView({
             </section>
           )}
           {host && phase === "scheduled" && (
-            <div>
+            <div className={cancelling ? "confirm" : undefined}>
               {cancelling && (
                 <p>L’annullamento avvisa le persone e non si può disfare.</p>
               )}
@@ -437,7 +450,7 @@ export function MeetingView({
           )}
         </div>
       </div>
-    </>
+    </div>
   );
 }
 const admittedTo = ({ access }: Meeting) => access === "admitted";
@@ -468,7 +481,7 @@ function Preview({ close }: { close: () => void }) {
           >
             <span style={{ width: level * 100 + "%" }} />
           </div>
-          <p className="quiet">Parla per provare. Nessun altro ti vede.</p>
+          <p>Parla per provare. Nessun altro ti vede.</p>
         </>
       )}
       <button type="button" className="link" onClick={close}>
@@ -504,23 +517,21 @@ export function RoomView({
       </div>
     );
   return (
-    <>
-      <header className="chat-head" data-color="none">
-        <button
-          type="button"
-          className="chat-back phone-only"
-          aria-label="Torna alle riunioni"
-          onClick={back}
-        >
-          <Icon name="back" size={16} />
-        </button>
-        <div>
-          <h2>{data.title}</h2>
-          <p>Sala permanente</p>
-        </div>
-      </header>
-      <div className="lobby">
+    <div className="lobby">
+      <div className="lobby-top" data-door="">
         <div className="lobby-main">
+          <div className="lobby-place">
+            <button
+              type="button"
+              className="chat-back phone-only"
+              aria-label="Torna alle riunioni"
+              onClick={back}
+            >
+              <Icon name="back" size={20} />
+            </button>
+            <p>Sala permanente</p>
+          </div>
+          <h2>{data.title}</h2>
           <p className="lobby-time">
             {data.meeting_id ? "Aperta ora" : "Chiusa"}
           </p>
@@ -559,7 +570,10 @@ export function RoomView({
           )}
           <Problem>{problem}</Problem>
         </div>
+        <div className="lobby-door">
+          <AreaObject name="meetings" />
+        </div>
       </div>
-    </>
+    </div>
   );
 }

@@ -79,7 +79,7 @@ export function BudgetPanel({ month, name }: { month: string; name: string }) {
                   data-over={over || undefined}
                   aria-hidden="true"
                 >
-                  <i
+                  <span
                     style={{
                       width: Math.min(100, Math.max(0, share * 100)) + "%",
                     }}
