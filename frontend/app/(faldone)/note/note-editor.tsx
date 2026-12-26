@@ -70,17 +70,20 @@ export default function NoteEditor({
   document,
   incoming,
   readOnly = false,
+  start = false,
   edited,
 }: {
   /** Read once. Later documents arrive through incoming or a new key. */
   document: object;
   incoming?: object;
   readOnly?: boolean;
+  /** Puts the cursor in the text as soon as the editor is ready. */
+  start?: boolean;
   edited: (blocks: object, text: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const first = useRef({ document, readOnly });
+  const first = useRef({ document, readOnly, start });
   const notify = useRef(edited);
   const [active, setActive] = useState<string[]>(["Testo"]);
   const [slash, setSlash] = useState<SlashQuery | null>(null);
@@ -158,6 +161,7 @@ export default function NoteEditor({
         }),
     });
     view.current = editor;
+    if (first.current.start) editor.focus();
     return () => {
       view.current = null;
       editor.destroy();

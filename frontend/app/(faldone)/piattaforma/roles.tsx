@@ -6,7 +6,10 @@ import {
 } from "../../model";
 import { Confirm, SectionStatus } from "../amministrazione/parts";
 import { Outdated, useDraft } from "../draft";
+import { AreaSection } from "../places";
 import { usePages } from "../pages";
+import { Face } from "../person";
+import { initials } from "../rail";
 import { useReceipt, useResource, useScreen } from "../workspace";
 import {
   DurationField,
@@ -53,12 +56,11 @@ const rolesPath = (workspace: string) =>
 export function RoleWorkspaces() {
   const { profile } = useScreen();
   return (
-    <>
-      <h1>Ruoli nei workspace</h1>
-      <p className="quiet">
-        Un ruolo permette di amministrare il workspace, non di leggere i
-        contenuti privati.
-      </p>
+    <AreaSection
+      object="crown"
+      title="Ruoli nei workspace"
+      summary="Un ruolo permette di amministrare, non di leggere i contenuti privati"
+    >
       {profile.platform_ownership_role === "owner" ? (
         <EveryWorkspace />
       ) : (
@@ -69,7 +71,7 @@ export function RoleWorkspaces() {
           }))}
         />
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -97,6 +99,9 @@ function WorkspaceLinks({ items }: { items: Scope[] }) {
     <ul className="settings-list">
       {items.map(({ id, name, state }) => (
         <li key={id}>
+          <span className="monogram" aria-hidden="true">
+            {initials(name)}
+          </span>
           {state === "active" ? (
             <button
               type="button"
@@ -123,7 +128,12 @@ export function RolesSheet({ workspace }: { workspace: string }) {
   const { revision } = useScreen();
   const resource = useResource<Roles>(rolesPath(workspace), revision);
   return (
-    <SubjectSheet title="Ruoli" workspace={workspace} resource={resource}>
+    <SubjectSheet
+      title="Ruoli"
+      object="crown"
+      workspace={workspace}
+      resource={resource}
+    >
       {(roles) => (
         <>
           <Admins workspace={workspace} members={roles.members} />
@@ -180,6 +190,7 @@ function Admins({
             const action = admin ? "Togli Admin" : "Rendi Admin";
             return (
               <li key={member.id}>
+                <Face person={{ name: member.name }} workspace="" />
                 <div>
                   <strong>{member.name}</strong>
                   <span>{admin ? "Admin" : "Membro"}</span>
@@ -271,6 +282,7 @@ function Grants({
             const name = account_name ?? "Account " + account_id;
             return (
               <li key={account_id}>
+                <Face person={{ name }} workspace="" />
                 <div>
                   <strong>{name}</strong>
                   <span>Fino al {moment(expires_at!)}</span>
@@ -442,6 +454,7 @@ export function CustomRoleSheet({
   return (
     <SubjectSheet
       title={id === "new" ? "Nuovo ruolo" : (role?.name ?? "Ruolo su misura")}
+      object="crown"
       workspace={workspace}
       resource={resource}
     >
@@ -530,12 +543,13 @@ function CustomRoleForm({
           onChange={({ target }) => setDraft({ ...draft, name: target.value })}
         />
       </label>
-      <fieldset>
+      <fieldset className="switches">
         <legend>Che cosa può fare</legend>
         {capabilities.map((capability) => (
           <label key={capability} className="check">
             <input
               type="checkbox"
+              role="switch"
               checked={draft.capabilities.includes(capability)}
               onChange={({ target }) =>
                 setDraft({

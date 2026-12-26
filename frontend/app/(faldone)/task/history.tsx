@@ -34,18 +34,14 @@ export function TaskHistory({ path }: { path: string }) {
       {!data ? (
         <SheetStatus error={error} retry={retry} />
       ) : data.entries.length ? (
-        <ul className="settings-list">
+        <ul className="trail">
           {data.entries.map((entry) => (
             <li key={entry.version}>
-              <div>
-                <strong>{describe(entry)}</strong>
-                <span>
-                  {sentence(
-                    fullDayLabel(localEventDay(entry.changed_at, zone)),
-                  )}{" "}
-                  {timeLabel(entry.changed_at, zone)}
-                </span>
-              </div>
+              <strong>{describe(entry)}</strong>
+              <span>
+                {sentence(fullDayLabel(localEventDay(entry.changed_at, zone)))}{" "}
+                {timeLabel(entry.changed_at, zone)}
+              </span>
             </li>
           ))}
         </ul>

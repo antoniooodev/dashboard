@@ -231,6 +231,7 @@ test("§5.11 · grouped search follows the access rule of every module", async (
       "meetings",
       "messages",
       "events",
+      "articles",
     ]);
     assert.equal(
       found.projects.items[0].excerpt,

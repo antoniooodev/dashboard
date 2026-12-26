@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { request } from "../../model";
+import { AreaObject, ProjectSolid, Solid, type Area } from "../art";
+import { articleShape } from "../magazzino/model";
 import { ScreenLink } from "../screen-link";
 import { useWorkspace } from "../workspace";
 import {
@@ -13,6 +15,16 @@ import {
   type Page,
 } from "./matches";
 
+const kindAreas: Record<Match["kind"], Area> = {
+  project: "projects",
+  task: "tasks",
+  note: "documents",
+  file: "documents",
+  event: "calendar",
+  meeting: "meetings",
+  message: "messages",
+  article: "warehouse",
+};
 /** Results of each kind that show together before the reader picks one. */
 const shown = 5;
 
@@ -54,17 +66,26 @@ function Result({
     .filter(Boolean)
     .join(", ");
   const content = (
-    <span className="result-text">
-      <strong>
-        <Marked text={match.title} query={query} />
-      </strong>
-      {match.excerpt && find(match.title, query) < 0 && (
-        <span>
-          <Marked text={match.excerpt} query={query} />
-        </span>
+    <>
+      {project && (match.kind === "project" || match.kind === "task") ? (
+        <ProjectSolid project={project} />
+      ) : match.kind === "article" ? (
+        <Solid shape={articleShape(match)} color={project?.color} />
+      ) : (
+        <AreaObject name={kindAreas[match.kind]} />
       )}
-      {details && <span className="quiet">{details}</span>}
-    </span>
+      <span className="result-text">
+        <strong>
+          <Marked text={match.title} query={query} />
+        </strong>
+        {match.excerpt && find(match.title, query) < 0 && (
+          <span>
+            <Marked text={match.excerpt} query={query} />
+          </span>
+        )}
+        {details && <span className="quiet">{details}</span>}
+      </span>
+    </>
   );
   return (
     <li data-color={project?.color ?? "none"}>

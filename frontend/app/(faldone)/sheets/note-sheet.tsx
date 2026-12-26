@@ -1,5 +1,6 @@
 "use client";
 
+import type { ProjectLook } from "../art";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { localEventDay, request } from "../../model";
@@ -10,11 +11,15 @@ import {
   noteBlocks,
   noteTitle,
   noteTitleLimit,
+  readTags,
+  tagsProblem,
   type Note,
 } from "../note/model";
 import { NoteAudience } from "../note/note-audience";
 import { NoteBody } from "../note/note-body";
 import { NoteExport } from "../note/note-export";
+import { Icon } from "../icons";
+import { IconButton } from "../form-parts";
 import { NotePlace } from "../note/note-place";
 import { NoteVersions } from "../note/note-versions";
 import type { RevisionContent } from "../note/revision-changes";
@@ -79,7 +84,7 @@ function TitleField({
   return (
     <textarea
       ref={field}
-      className="title-field"
+      className="title-input"
       aria-label="Titolo della nota"
       rows={1}
       maxLength={noteTitleLimit}
@@ -115,20 +120,9 @@ function TagField({
           maxLength={550}
           onChange={(event) => setText(event.target.value)}
           onBlur={() => {
-            const next = [
-              ...new Set(
-                text
-                  .split(",")
-                  .map((tag) => tag.trim())
-                  .filter(Boolean),
-              ),
-            ];
-            const valid =
-              next.length <= 12 && next.every((tag) => tag.length <= 40);
-            setProblem(
-              valid ? "" : "Usa al massimo 12 etichette di 40 caratteri.",
-            );
-            if (valid && next.join(", ") !== joined) change(next);
+            const next = readTags(text);
+            setProblem(next ? "" : tagsProblem);
+            if (next && next.join(", ") !== joined) change(next);
           }}
         />
       </label>
@@ -205,7 +199,7 @@ function Panels({
   }
   return (
     <div className="note-panels">
-      <div className="choices" role="group" aria-label="Sulla nota">
+      <div className="choices track" role="group" aria-label="Sulla nota">
         {shown.map((name) => (
           <button
             key={name}
@@ -233,50 +227,46 @@ function Panels({
         )}
         {panel === "more" && (
           <>
-            {note.owned && <TagField tags={tags} change={setTags} />}
-            <div className="actions">
-              <button
-                type="button"
-                className="button"
-                disabled={busy}
-                onClick={() => void copy()}
-              >
+            <NotePlace note={note} path={path} settle={settle} />
+            <div className="tiles">
+              <button type="button" disabled={busy} onClick={() => void copy()}>
+                <Icon name="copy" />
                 Duplica
               </button>
               {note.owned && (
-                <button
-                  type="button"
-                  className="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void create({
-                      parent_id: note.id,
-                      title: "Senza titolo",
-                      content: "",
-                      tags: [],
-                    })
-                  }
-                >
-                  Nuova sottopagina
-                </button>
-              )}
-              {note.owned && (
-                <button
-                  type="button"
-                  className="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void settle().then(() =>
-                      run(() => changeDetails(path, { archived: true })),
-                    )
-                  }
-                >
-                  Archivia
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void create({
+                        parent_id: note.id,
+                        title: "Senza titolo",
+                        content: "",
+                        tags: [],
+                      })
+                    }
+                  >
+                    <Icon name="plus" />
+                    Nuova sottopagina
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void settle().then(() =>
+                        run(() => changeDetails(path, { archived: true })),
+                      )
+                    }
+                  >
+                    <Icon name="box" />
+                    Archivia
+                  </button>
+                </>
               )}
             </div>
             <Problem>{problem}</Problem>
-            <NotePlace note={note} path={path} settle={settle} />
+            {note.owned && <TagField tags={tags} change={setTags} />}
             <NoteExport path={path} settle={settle} />
             {note.owned && (
               <TemplateManager
@@ -307,14 +297,12 @@ function FavoriteButton({
   change: (favorite: boolean) => void;
 }) {
   return (
-    <button
-      type="button"
-      className="button"
+    <IconButton
+      icon="star"
+      label="Preferita"
       aria-pressed={active}
       onClick={() => change(!active)}
-    >
-      Preferita
-    </button>
+    />
   );
 }
 
@@ -330,11 +318,11 @@ const draftLabels: Record<DraftState, string> = {
 function OwnNote({
   note,
   path,
-  color,
+  project,
 }: {
   note: Note;
   path: string;
-  color: string;
+  project?: ProjectLook;
 }) {
   const { refresh } = useWorkspace();
   const work = useNoteDraft(path, note, refresh);
@@ -343,9 +331,11 @@ function OwnNote({
   const title = draft.title.trim() || "Senza titolo";
   return (
     <Sheet
+      wide
       title={title}
       kind="Nota"
-      color={color}
+      project={project}
+      object="documents"
       field={
         <TitleField
           value={draft.title}
@@ -366,7 +356,7 @@ function OwnNote({
           />
         </div>
         {state === "conflict" && (
-          <div className="problem" role="alert">
+          <div className="confirm" role="alert">
             <p>
               La nota è stata salvata altrove, forse da un’altra scheda. Se
               tieni il tuo testo, l’altro resta tra le versioni.
@@ -405,6 +395,8 @@ function OwnNote({
         <Problem>{problem}</Problem>
         <NoteEditor
           key={edition}
+          // A page without words is there to be written.
+          start={!note.content && note.title !== "Senza titolo"}
           document={noteBlocks(draft)}
           edited={(blocks, content) => edit({ blocks, content })}
         />
@@ -426,11 +418,11 @@ function OwnNote({
 function SharedNote({
   note,
   path,
-  color,
+  project,
 }: {
   note: Note;
   path: string;
-  color: string;
+  project?: ProjectLook;
 }) {
   const { refresh } = useWorkspace();
   const shared = useNoteCollaboration(path + "/collaboration", signIn);
@@ -450,9 +442,11 @@ function SharedNote({
   }, [dirty]);
   return (
     <Sheet
+      wide
       title={note.title}
       kind="Nota scritta insieme"
-      color={color}
+      project={project}
+      object="documents"
       field={
         note.owned ? (
           <TitleField
@@ -537,19 +531,21 @@ function SharedNote({
 function ReadNote({
   note,
   path,
-  color,
+  project,
 }: {
   note: Note;
   path: string;
-  color: string;
+  project?: ProjectLook;
 }) {
   const { zone, refresh } = useWorkspace();
   const { run, busy, problem } = useAction(refresh);
   return (
     <Sheet
+      wide
       title={note.title}
       kind={note.archived ? "Nota archiviata" : "Nota di un’altra persona"}
-      color={color}
+      project={project}
+      object="documents"
     >
       <div>
         <p className="quiet">
@@ -588,13 +584,19 @@ function ReadNote({
 }
 
 /** Owners write here, invited people write together, and others read. */
-export function NoteSheet({ id, color }: { id: string; color: string }) {
+export function NoteSheet({
+  id,
+  project,
+}: {
+  id: string;
+  project?: ProjectLook;
+}) {
   const { id: workspace, revision } = useWorkspace();
   const path = `workspaces/${workspace}/notes/${id}`;
   const { data: note, error, retry } = useResource<Note>(path, revision);
   if (!note)
     return (
-      <Sheet title="Nota" kind="Nota" color={color}>
+      <Sheet title="Nota" kind="Nota" project={project} object="documents">
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
@@ -605,5 +607,5 @@ export function NoteSheet({ id, color }: { id: string; color: string }) {
       : note.owned
         ? OwnNote
         : ReadNote;
-  return <View note={note} path={path} color={color} />;
+  return <View note={note} path={path} project={project} />;
 }

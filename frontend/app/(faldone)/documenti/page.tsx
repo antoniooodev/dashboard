@@ -2,12 +2,12 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
-import { localEventDay, request } from "../../model";
+import { localEventDay } from "../../model";
 import { useAttention } from "../attention";
-import type { Note } from "../note/model";
 import { PhoneNav } from "../phone-nav";
 import { Areas, Rail } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
+import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
@@ -18,8 +18,6 @@ import {
   useWide,
 } from "../shelf";
 import {
-  useAction,
-  useReceipt,
   useResource,
   ScreenProvider,
   type WorkspaceContext,
@@ -27,6 +25,7 @@ import {
 import type { Directory } from "./files";
 import { FolderSheet } from "./folder-sheet";
 import { Library } from "./library";
+import { NewNoteSheet } from "./new-note-sheet";
 import { UploadSheet } from "./upload-sheet";
 
 export type Kind = "" | "note" | "file";
@@ -115,8 +114,6 @@ function Documents({
     modules.storage ? `workspaces/${workspace}/storage/folders` : null,
     revision,
   );
-  const creation = useAction(refresh);
-  const receipt = useReceipt();
   const zone = profile.timezone;
   const projects = new Map(
     overview.projects.map((project) => [project.id, project]),
@@ -128,7 +125,6 @@ function Documents({
   const project = projects.get(
     placeKind === "project" ? placeId : (folder?.project_id ?? ""),
   );
-  const color = project?.color ?? "none";
   const open = (sheet: string, after = -1) =>
     go({
       sheets: [...sheets.slice(0, after + 1), sheet].slice(-maximumSheets),
@@ -136,23 +132,6 @@ function Documents({
   const keep = (count: number) => go({ sheets: sheets.slice(0, count) });
   useFocusReturn(sheets);
   useShelfKeys(workspace, sheets, keep);
-
-  async function createNote(path: string, body: object) {
-    const text = JSON.stringify(body);
-    const created = await creation.run(
-      () =>
-        request<Note>(`workspaces/${workspace}/notes${path}`, {
-          method: "POST",
-          headers: receipt(text),
-          body: text,
-        }),
-      { 400: "Il file non contiene un testo Markdown che si può importare." },
-    );
-    if (!created) return;
-    // The next new note must not repeat this request.
-    receipt("");
-    open("note:" + created.value.id);
-  }
 
   const context: WorkspaceContext = {
     id: workspace,
@@ -174,6 +153,8 @@ function Documents({
         { sheets: [...sheets.slice(0, index), ...(next ? [next] : [])] },
         true,
       );
+    if (type === "note-new")
+      return <NewNoteSheet project={id} created={finish} />;
     if (type === "upload")
       return <UploadSheet folder={id} directory={directory.data} />;
     if (type === "folder")
@@ -189,7 +170,7 @@ function Documents({
           }}
         />
       );
-    return <ResourceSheet kind={type} id={id} color={color} />;
+    return <ResourceSheet kind={type} id={id} project={project} />;
   }
   const spine = sheets.length > (wide ? 1 : 0);
   return (
@@ -200,21 +181,19 @@ function Documents({
           <Areas {...{ profile, workspace, overview }} current="Documenti" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-            <section
-              className="panel library"
-              aria-label="Documenti"
-              data-color={color}
-              data-spine={spine || undefined}
+            <AreaPanel
+              label="Documenti"
+              object="documents"
+              className="library"
+              spine={spine}
+              reopen={() => keep(0)}
             >
-              {spine ? (
-                <button type="button" className="spine" onClick={() => keep(0)}>
-                  <span className="visually-hidden">Torna a </span>
-                  <span className="spine-title">Documenti</span>
-                </button>
-              ) : !modules.notes && !modules.storage ? (
-                <p className="project-wait">
-                  Note e file non sono attivi in questo workspace.
-                </p>
+              {!modules.notes && !modules.storage ? (
+                <ScreenHead
+                  object="documents"
+                  title="Documenti"
+                  summary="Note e file non sono attivi in questo workspace."
+                />
               ) : (
                 <Library
                   address={{ place, kind, query }}
@@ -222,24 +201,9 @@ function Documents({
                   directory={directory}
                   folder={folder}
                   stale={stale}
-                  create={(template) =>
-                    void createNote("", {
-                      parent_id: null,
-                      title: template?.title ?? "Senza titolo",
-                      ...(template?.blocks
-                        ? { blocks: template.blocks }
-                        : { content: template?.content ?? "", blocks: null }),
-                      tags: template?.tags ?? [],
-                    })
-                  }
-                  importNote={(title, markdown) =>
-                    void createNote("/import", { title, markdown })
-                  }
-                  busy={creation.busy}
-                  problem={creation.problem}
                 />
               )}
-            </section>
+            </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}

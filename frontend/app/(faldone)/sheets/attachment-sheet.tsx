@@ -1,5 +1,7 @@
+import type { ProjectLook } from "../art";
 import type { Attachments } from "../attachments";
 import { sizeLabel } from "../documenti/files";
+import { Icon } from "../icons";
 import { Sheet, SheetStatus } from "../sheet";
 import { useResource, useWorkspace } from "../workspace";
 import { FilePreview } from "./file-preview";
@@ -7,10 +9,10 @@ import { FilePreview } from "./file-preview";
 /** A file of a note or a task. The key holds the kind, the item and the file. */
 export function AttachmentSheet({
   id: key,
-  color,
+  project,
 }: {
   id: string;
-  color: string;
+  project?: ProjectLook;
 }) {
   const { id: workspace, revision, open } = useWorkspace();
   const [kind, parent, id] = key.split("/");
@@ -25,7 +27,7 @@ export function AttachmentSheet({
   );
   if (!file)
     return (
-      <Sheet title="File" kind="Allegato" color={color}>
+      <Sheet title="File" kind="Allegato" project={project} object="documents">
         <SheetStatus
           error={error ?? (!known || data ? 404 : undefined)}
           retry={retry}
@@ -35,17 +37,14 @@ export function AttachmentSheet({
   const href = `/api/v1/${path}/${id}`;
   const place = kind + ":" + parent;
   return (
-    <Sheet title={file.filename} kind="Allegato" color={color}>
-      <FilePreview href={href} filename={file.filename} />
-      <div>
-        <dl className="facts">
-          <dt>Dimensione</dt>
-          <dd>{sizeLabel(file.size_bytes)}</dd>
-        </dl>
-        <div className="actions">
-          <a className="button primary" href={href} download={file.filename}>
-            Scarica
-          </a>
+    <Sheet
+      title={file.filename}
+      kind="Allegato"
+      project={project}
+      object="documents"
+      wide
+      foot={
+        <>
           <button
             type="button"
             className="button"
@@ -54,7 +53,19 @@ export function AttachmentSheet({
           >
             {kind === "note" ? "Apri la nota" : "Apri l’attività"}
           </button>
-        </div>
+          <a className="button primary" href={href} download={file.filename}>
+            <Icon name="download" size={18} />
+            Scarica
+          </a>
+        </>
+      }
+    >
+      <FilePreview href={href} filename={file.filename} />
+      <div>
+        <dl className="facts">
+          <dt>Dimensione</dt>
+          <dd>{sizeLabel(file.size_bytes)}</dd>
+        </dl>
       </div>
     </Sheet>
   );

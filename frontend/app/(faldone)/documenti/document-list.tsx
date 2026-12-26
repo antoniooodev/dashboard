@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { localEventDay, request } from "../../model";
+import { AreaObject, ProjectSolid } from "../art";
 import type { Note } from "../note/model";
 import { nearDayLabel, sentence, timeLabel } from "../week";
 import { useResource, useWorkspace } from "../workspace";
@@ -34,10 +35,11 @@ interface Page {
 function noteFacts({ own, detail }: { own: boolean; detail: NoteDetail }) {
   return [
     !own
-      ? "Di un’altra persona"
+      ? "di un’altra persona"
       : detail.scope === "private"
-        ? "Solo tu"
-        : "Condivisa",
+        ? "solo tu"
+        : "condivisa",
+    detail.favorite && "preferita",
     detail.parent && "in " + detail.parent,
     ...detail.tags.slice(0, 3),
   ]
@@ -45,40 +47,51 @@ function noteFacts({ own, detail }: { own: boolean; detail: NoteDetail }) {
     .join(", ");
 }
 
-function Row({ entry }: { entry: Entry }) {
+/** A document drawn as its first page: words for a note, the format for a file. */
+function Card({ entry }: { entry: Entry }) {
   const { projects, today, zone, open } = useWorkspace();
   const { kind, title, at, detail } = entry;
   const day = localEventDay(at, zone);
+  const project = projects.get(entry.project_id ?? "");
+  const format = title.split(".").at(-1)!.toUpperCase();
   const sheet =
     kind === "note"
       ? "note:" + entry.id
       : `file:${detail.folder_id}/${entry.id}`;
   return (
-    <li data-color={projects.get(entry.project_id ?? "")?.color ?? "none"}>
+    <li data-color={project?.color ?? "none"}>
       <button
         type="button"
-        className="document-row"
+        className="page-card"
         data-kind={kind}
         data-opens={sheet}
         onClick={() => open(sheet)}
       >
-        <span className="document-kind">
-          {kind === "note" ? "Nota" : title.split(".").at(-1)!.toUpperCase()}
+        <span className="page" aria-hidden="true">
+          {kind === "note" ? (
+            <span>{detail.excerpt || title}</span>
+          ) : (
+            <>
+              <b>{format}</b>
+              {project && <ProjectSolid project={project} />}
+            </>
+          )}
         </span>
-        <span className="document-text">
-          <strong>{title}</strong>
-          {kind === "note" && detail.excerpt && <span>{detail.excerpt}</span>}
-          <span className="quiet">
-            {kind === "note"
-              ? noteFacts(entry)
-              : `${detail.folder}, ${sizeLabel(detail.size_bytes)}`}
-          </span>
+        <span className="visually-hidden">
+          {kind === "note" ? "Nota" : format}
         </span>
-        <time dateTime={at}>
-          {day === today
-            ? timeLabel(at, zone)
-            : sentence(nearDayLabel(day, today))}
-        </time>
+        <strong>{title}</strong>
+        <span className="quiet">
+          <time dateTime={at}>
+            {day === today
+              ? timeLabel(at, zone)
+              : sentence(nearDayLabel(day, today))}
+          </time>
+          {", "}
+          {kind === "note"
+            ? noteFacts(entry)
+            : `${detail.folder}, ${sizeLabel(detail.size_bytes)}`}
+        </span>
       </button>
     </li>
   );
@@ -133,12 +146,18 @@ export function DocumentList({
       setState("failed");
     }
   }
-  if (!items.length) return <p className="quiet">{empty}</p>;
+  if (!items.length)
+    return (
+      <div className="empty">
+        <AreaObject name="documents" />
+        <p>{empty}</p>
+      </div>
+    );
   return (
     <>
-      <ul className="documents">
+      <ul className="pages">
         {items.map((entry) => (
-          <Row key={entry.kind + entry.id} entry={entry} />
+          <Card key={entry.kind + entry.id} entry={entry} />
         ))}
       </ul>
       {next && (
@@ -189,9 +208,9 @@ export function NoteArchive({ query }: { query: string }) {
       </p>
     );
   return (
-    <ul className="documents">
+    <ul className="pages">
       {data.map((note) => (
-        <Row
+        <Card
           key={note.id}
           entry={{
             kind: "note",

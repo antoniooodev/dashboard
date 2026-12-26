@@ -102,7 +102,7 @@ export function ReportSheet() {
   }
   const months = [...new Set(report?.months.map(({ month }) => month))];
   return (
-    <Sheet title="Report dei rimborsi" kind="Spese" color="none">
+    <Sheet title="Report dei rimborsi" kind="Spese" object="expenses">
       <form
         onSubmit={(event) => {
           event.preventDefault();

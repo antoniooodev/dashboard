@@ -1,0 +1,570 @@
+/* Messages: conversations on the ground, the open one on a sheet of paper. */
+.panel:is(.threads, .gather) {
+  background: none;
+  box-shadow: none;
+}
+.panel.threads:not([data-spine]) {
+  flex: 0 0 284px;
+}
+.panel.gather {
+  flex: 0 0 264px;
+  gap: 22px;
+  padding: 12px 4px 24px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.panel.gather h2 {
+  font-size: 20px;
+}
+.chat .panel.sheet:not([data-spine]):not([data-leaving]) {
+  flex: 0 0 412px;
+}
+.thread-scroll {
+  flex: 1;
+  overflow-y: auto;
+  /* Room for the shadow of the open conversation. */
+  margin: 0 -10px;
+  padding: 0 10px 20px;
+  scrollbar-width: thin;
+}
+.thread-scroll > :is(p, .problem, .button) {
+  margin: 8px 12px 12px;
+}
+.thread-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 4px 12px 12px;
+}
+.thread-head h1 {
+  flex: 1;
+  font-size: 24px;
+}
+.thread {
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: var(--box);
+  text-align: left;
+}
+.thread:hover {
+  background: var(--wash);
+}
+.thread[aria-current] {
+  background: var(--paper);
+  box-shadow: var(--lift);
+}
+:is(.thread, .chat-head) .solid {
+  width: 52px;
+  margin: -6px;
+  flex: none;
+}
+.thread-text {
+  flex: 1;
+}
+.thread-text > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-text strong {
+  font-weight: 600;
+}
+.thread-text span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.unread {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 640;
+}
+.chat-wait {
+  padding: 24px;
+}
+.conversation {
+  overflow: hidden;
+}
+.conversation > .empty {
+  margin: auto;
+}
+.chat-head {
+  min-height: 84px;
+  display: flex;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px 20px;
+  background: var(--tint);
+  color: var(--deep);
+}
+.chat-head > div:first-of-type {
+  flex: 1 1 200px;
+}
+.chat-head h2 {
+  font-size: 22px;
+  line-height: 1.2;
+}
+.chat-head p {
+  margin-top: 2px;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 14px;
+}
+.chat-head .actions {
+  flex: none;
+}
+.chat-head .button {
+  background: var(--paper);
+  color: var(--deep);
+}
+.chat-head .button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--deep) 12%, var(--paper));
+}
+.chat-head .button[aria-pressed="true"] {
+  background: var(--deep);
+  color: var(--paper);
+}
+.chat-head :focus-visible {
+  outline-color: currentColor;
+}
+.presence-dot {
+  width: 13px;
+  height: 13px;
+  border: 2.5px solid currentColor;
+  border-radius: 50%;
+}
+[aria-pressed="true"] > .presence-dot {
+  background: currentColor;
+}
+.chat-back {
+  width: 44px;
+  height: 44px;
+  margin-left: -10px;
+  flex: none;
+}
+.chat-notice {
+  margin: 10px 16px 0;
+  padding: 10px 16px;
+  border-radius: var(--box);
+  background: var(--sunk);
+  font-weight: 540;
+}
+.chat-notice:last-child {
+  margin-bottom: 16px;
+}
+.conversation > .problem {
+  margin: 8px 20px 0;
+}
+.timeline {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 22px 12px;
+  scrollbar-width: thin;
+  /* Few messages rest near the composer. */
+  display: flex;
+  flex-direction: column;
+}
+.timeline:focus-visible {
+  outline-offset: -4px;
+}
+.timeline > :first-child {
+  margin-top: auto;
+}
+.timeline-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.message {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding-top: 5px;
+}
+.message-removal {
+  width: min(520px, 100%);
+}
+.message[data-first] {
+  padding-top: 18px;
+}
+.message[data-own] {
+  align-items: flex-end;
+}
+.message:not([data-own]) {
+  padding-left: 46px;
+}
+.message:not([data-own]) > .message-day {
+  margin-left: -46px;
+}
+.message-day {
+  align-self: center;
+  padding: 6px 0 4px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.message-author {
+  position: relative;
+  font-size: 13px;
+}
+.message-author > .face {
+  position: absolute;
+  top: 24px;
+  left: -46px;
+  width: 36px;
+  height: 36px;
+  font-size: 13px;
+}
+.message-author time {
+  color: var(--muted);
+}
+.message-row {
+  position: relative;
+  max-width: min(560px, 92%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.message[data-own] .message-row {
+  flex-direction: row-reverse;
+}
+.message-row .bubble {
+  max-width: 560px;
+}
+.bubble {
+  padding: 11px 16px;
+  border-radius: 18px 18px 18px 5px;
+  background: var(--sunk);
+  font-size: 16px;
+  line-height: 1.42;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.message[data-own] .bubble {
+  border-radius: 18px 18px 5px;
+  background: var(--color);
+  color: var(--on);
+}
+[data-color="none"] > .message[data-own] .bubble {
+  background: var(--ink);
+  color: var(--paper);
+}
+.message .bubble[data-removed] {
+  background: transparent !important;
+  box-shadow: inset 0 0 0 1.5px var(--edge-line);
+  color: var(--muted) !important;
+}
+.message[data-anchor] .bubble {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.message-more {
+  display: none;
+  width: 44px;
+  min-height: 44px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+}
+.message-actions {
+  display: flex;
+  padding: 3px;
+  border-radius: 20px;
+  background: var(--lifted, var(--paper));
+  box-shadow: var(--float);
+}
+.message-actions button {
+  min-height: 34px;
+  padding: 0 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 17px;
+  font-size: 14px;
+  font-weight: 560;
+}
+.message-actions button:hover {
+  background: var(--wash);
+}
+.message-actions button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.message-actions button:focus-visible {
+  outline-offset: -3px;
+}
+.emoji {
+  font-size: 17px;
+  line-height: 1;
+}
+/* The actions keep their own place beside the bubble, so they never cover text.
+   Below this width they would squeeze it, and a button opens them instead. */
+@media (hover: hover) and (min-width: 1201px) {
+  .message-row {
+    max-width: 100%;
+  }
+  .message-actions {
+    flex: none;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s;
+  }
+  .message-actions button {
+    min-width: 36px;
+    padding: 0 9px;
+  }
+  .message-actions button > span:not(.emoji) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .message:is(:hover, :focus-within) .message-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (hover: none), (max-width: 1200px) {
+  .message-row {
+    flex-wrap: wrap;
+  }
+  .message-row .bubble {
+    max-width: calc(100% - 48px);
+  }
+  .message-more {
+    display: grid;
+  }
+  .message:not([data-chosen]) .message-actions {
+    display: none;
+  }
+  .message-actions {
+    flex-wrap: wrap;
+  }
+  .message-actions button {
+    min-width: 48px;
+    min-height: 44px;
+  }
+}
+/* Work or a file that came with a message. */
+.card {
+  width: min(400px, 100%);
+  min-height: 64px;
+  padding: 8px 16px 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 18px;
+  background: var(--tint);
+  color: var(--deep);
+  text-align: left;
+  text-decoration: none;
+  transition: translate 0.16s;
+}
+.card:hover {
+  translate: 0 -2px;
+}
+.card > :is(.solid, .object) {
+  width: 48px;
+  margin: -4px 0;
+  flex: none;
+}
+.card > .file-mark {
+  margin-left: 4px;
+  scale: 0.86;
+  background: var(--paper);
+}
+.card > svg {
+  flex: none;
+}
+.card > span:not(.solid, .object, .file-mark) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.card > span > * {
+  display: block;
+}
+.card > span > span {
+  font-size: 13px;
+}
+.card strong {
+  font-weight: 600;
+  line-height: 1.25;
+}
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.reactions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 16px;
+  background: var(--sunk);
+  font-size: 14px;
+  font-weight: 580;
+}
+.reactions button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px 16px;
+}
+.composer form {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 28px;
+  background: var(--sunk);
+}
+.composer form:focus-within {
+  outline: 2px solid var(--ink);
+}
+.composer textarea {
+  flex: 1;
+  min-height: 44px;
+  max-height: 180px;
+  padding: 10px 6px;
+  field-sizing: content;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  line-height: 24px;
+}
+.composer textarea::placeholder,
+.input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.composer .send,
+.composer .send:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
+}
+.composer .send:disabled {
+  background: none;
+  color: var(--muted);
+}
+.composer [aria-expanded="true"] {
+  background: var(--paper);
+}
+.attached {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.attached li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 14px;
+  border-radius: 22px;
+  background: var(--sunk);
+  font-weight: 560;
+}
+.attached .quiet {
+  font-weight: 440;
+}
+
+@media (max-width: 1100px) {
+  .panel.threads:not([data-spine]) {
+    flex-basis: 250px;
+  }
+  .panel.gather {
+    display: none;
+  }
+}
+@media (max-width: 820px) {
+  /* Messages show the list, one conversation or one sheet. */
+  .panel.threads:not([data-spine]) {
+    flex: 1 1 0;
+    padding: 18px 16px 0;
+    background: var(--paper);
+    box-shadow: var(--shadow);
+  }
+  .thread-head {
+    padding: 0 4px 12px;
+  }
+  .thread-head .object {
+    width: 76px;
+    margin: -8px -4px -8px -8px;
+  }
+  .thread-head h1 {
+    font-size: 34px;
+  }
+  .thread[aria-current] {
+    background: none;
+    box-shadow: none;
+  }
+  .chat[data-thread] .threads,
+  .chat:not([data-thread]) .conversation,
+  .chat:has(.sheet:not([data-leaving])) :is(.threads, .conversation) {
+    display: none;
+  }
+  .chat .panel.sheet:not([data-spine]):not([data-leaving]) {
+    flex: 1 1 0;
+  }
+  .chat-head {
+    min-height: 0;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .chat-head > div:first-of-type {
+    flex: 1 1 0;
+  }
+  .chat-head .face {
+    width: 36px;
+    height: 36px;
+  }
+  .chat-head .solid {
+    width: 46px;
+  }
+  .chat-head .actions {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .chat-head .button {
+    padding-inline: 13px;
+  }
+  .chat-head h2 {
+    font-size: 18px;
+  }
+  .chat-head p {
+    -webkit-line-clamp: 1;
+  }
+  .timeline {
+    padding: 12px 14px;
+  }
+  .composer {
+    padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+  }
+}

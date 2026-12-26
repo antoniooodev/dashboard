@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import { ApiError, request } from "../../model";
 import { photoToPng } from "../../photo-receipt";
 import { readFile, sizeLabel } from "../documenti/files";
+import { AreaObject } from "../art";
+import { FileMark, IconButton } from "../form-parts";
 import { Problem } from "../sheet";
 import { signIn } from "../../sign-in";
 import { useResource, useWorkspace } from "../workspace";
@@ -107,10 +109,11 @@ export function Receipts({
     <section className="receipts">
       <h3>Giustificativi</h3>
       {items.length > 0 && (
-        <ul className="bookings">
+        <ul className="settings-list">
           {items.map((receipt) => (
             <li key={receipt.id}>
-              <span>
+              <FileMark name={receipt.filename} />
+              <div>
                 {receipt.ready ? (
                   <a
                     className="link"
@@ -127,29 +130,27 @@ export function Receipts({
                     ? sizeLabel(Number(receipt.size_bytes))
                     : "Caricamento non finito: scegli di nuovo il file oppure toglilo"}
                 </span>
-              </span>
+              </div>
               {data.removable && !locked && (
-                <button
-                  type="button"
-                  className="button"
+                <IconButton
+                  icon="close"
+                  label={"Togli " + receipt.filename}
                   disabled={busy}
-                  aria-label={"Togli " + receipt.filename}
                   onClick={() =>
                     void change(
                       () => request(base + receipt.id, { method: "DELETE" }),
                       receipt.filename + " non è più allegato.",
                     )
                   }
-                >
-                  Togli
-                </button>
+                />
               )}
             </li>
           ))}
         </ul>
       )}
       {data.writable && !locked && (
-        <div className="actions">
+        <div className="drop">
+          <AreaObject name="expenses" />
           <button
             type="button"
             className="button"

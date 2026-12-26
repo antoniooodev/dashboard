@@ -6,6 +6,8 @@ export interface Project {
   name: string;
   category: string;
   color: string;
+  /** Solid chosen for the project. Without one, the color decides. */
+  shape?: string | null;
   total: number;
   completed: number;
   code: string;
@@ -25,7 +27,7 @@ export const projectStatusLabels = {
 } as const;
 export interface ProjectDetails extends Pick<
   Project,
-  "id" | "name" | "category" | "color"
+  "id" | "name" | "category" | "color" | "shape"
 > {
   code: string;
   description: string;
@@ -177,6 +179,7 @@ export const workspaceModuleLabels = {
   projects: "Progetti",
   storage: "File",
   tasks: "Attività",
+  warehouse: "Magazzino",
 };
 export type WorkspaceModule = keyof typeof workspaceModuleLabels;
 
@@ -233,6 +236,8 @@ export interface Overview {
     >)[];
   assignments: { id: string; title: string; occurred_at: string }[];
   canCreateProject: boolean;
+  /** What the reader may do in the warehouse. Null while it is off. */
+  warehouseLevel: "read" | "move" | "manage" | null;
   canPublishWorkspaceEvent: boolean;
   canReadMemberDirectory: boolean;
   canReadMembershipAudit: boolean;

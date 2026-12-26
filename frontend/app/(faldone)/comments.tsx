@@ -2,6 +2,7 @@ import { useState } from "react";
 import { localEventDay, request } from "../model";
 import { useMentions } from "./mentions";
 import { usePages } from "./pages";
+import { Face } from "./person";
 import { Problem } from "./sheet";
 import { fullDayLabel, timeLabel } from "./week";
 import { useAction, useReceipt, useWorkspace } from "./workspace";
@@ -100,6 +101,7 @@ export function Comments({
         <ul className="remarks">
           {items.map((comment) => (
             <li key={comment.id}>
+              <Face person={{ name: comment.author }} workspace="" />
               <p className="quiet">
                 {comment.author},{" "}
                 {fullDayLabel(localEventDay(comment.created_at, zone))}{" "}

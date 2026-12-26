@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { request } from "../../model";
+import { localEventDay, request } from "../../model";
+import { AreaObject, ProjectSolid } from "../art";
+import { IconButton } from "../form-parts";
 import {
   meetingPhase,
   meetingTime,
@@ -10,6 +12,7 @@ import {
   type PermanentRoom,
 } from "../room/meeting";
 import { Problem } from "../sheet";
+import { shortDayLabel } from "../week";
 import { useAction, useWorkspace } from "../workspace";
 
 export interface MeetingPage {
@@ -83,18 +86,22 @@ export function MeetingList({
         <ul>
           {meetings.map((meeting) => {
             const phase = meetingPhase(meeting);
+            const project = projects.get(meeting.project_id ?? "");
+            const [weekday, number] = shortDayLabel(
+              localEventDay(meeting.starts_at, zone),
+            ).split(" ");
             return (
               <li key={meeting.id}>
                 <button
                   type="button"
                   className="thread"
-                  data-color={
-                    projects.get(meeting.project_id ?? "")?.color ?? "none"
-                  }
                   aria-current={meeting.id === selected ? "true" : undefined}
                   onClick={() => choose("meeting", meeting.id)}
                 >
-                  <span className="edge" aria-hidden="true" />
+                  <span className="thread-day" aria-hidden="true">
+                    <span>{weekday}</span>
+                    {number}
+                  </span>
                   <span className="thread-text">
                     <strong>{meeting.title}</strong>
                     <span>
@@ -103,6 +110,7 @@ export function MeetingList({
                         ", " + phaseLabels[phase].toLowerCase()}
                     </span>
                   </span>
+                  {project && <ProjectSolid project={project} />}
                 </button>
               </li>
             );
@@ -114,17 +122,18 @@ export function MeetingList({
   return (
     <div className="thread-scroll">
       <div className="thread-head">
+        <span className="phone-only">
+          <AreaObject name="meetings" />
+        </span>
         <h1>Riunioni</h1>
         {schedule && (
-          <button
-            type="button"
-            className="square"
-            aria-label="Nuova riunione"
+          <IconButton
+            icon="plus"
+            label="Nuova riunione"
+            bare={false}
             data-opens="new"
             onClick={schedule}
-          >
-            <span aria-hidden="true">+</span>
-          </button>
+          />
         )}
       </div>
       {error !== undefined && (
@@ -139,11 +148,14 @@ export function MeetingList({
       )}
       {!page && error === undefined && <p role="status">Carico…</p>}
       {page && !items.length && !rooms.length && (
-        <p className="quiet">
-          {schedule
-            ? "Nessuna riunione. Programma la prima."
-            : "Nessuna riunione. Qui trovi quelle a cui ti invitano."}
-        </p>
+        <div className="empty">
+          <AreaObject name="meetings" />
+          <p>
+            {schedule
+              ? "Nessuna riunione. Programma la prima."
+              : "Nessuna riunione. Qui trovi quelle a cui ti invitano."}
+          </p>
+        </div>
       )}
       {group("Adesso", live)}
       {group("In programma", planned)}
@@ -156,11 +168,10 @@ export function MeetingList({
                 <button
                   type="button"
                   className="thread"
-                  data-color="none"
                   aria-current={room.id === selected ? "true" : undefined}
                   onClick={() => choose("room", room.id)}
                 >
-                  <span className="edge" aria-hidden="true" />
+                  <AreaObject name="meetings" />
                   <span className="thread-text">
                     <strong>{room.title}</strong>
                     <span>{room.meeting_id ? "Aperta ora" : "Chiusa"}</span>

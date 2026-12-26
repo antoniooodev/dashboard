@@ -200,9 +200,7 @@ try {
   await page.getByRole("heading", { name: "Progetti", exact: true }).waitFor();
 
   // Dark theme.
-  await page.getByRole("button", { name: "Profilo di" }).click();
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
-  await page.keyboard.press("Escape");
   await page.getByRole("link", { name: /Portale clienti/ }).click();
   await chat.waitFor();
   await check(page, "project-dark");

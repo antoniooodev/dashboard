@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { Area } from "../art";
 import { request, statusLabels, type TaskStatus } from "../../model";
 import { eventDays, nearDayLabel, timeLabel } from "../week";
 import type { PersonSummary } from "../person";
@@ -127,6 +128,12 @@ export const linkLabels: Record<LinkKind, string> = {
   note: "Nota",
   meeting: "Riunione",
 };
+/** Area whose object stands for a linked item. */
+export const linkAreas = {
+  task: "tasks",
+  note: "documents",
+  meeting: "meetings",
+} as const satisfies Record<LinkKind, Area>;
 /** Sheet that shows a linked item. A meeting opens as its calendar event. */
 export const linkSheet = ({ kind, id }: LinkedItem) =>
   (kind === "meeting" ? "event" : kind) + ":" + id;

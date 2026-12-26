@@ -1,9 +1,11 @@
+import { useRef } from "react";
 import {
   projectStatusLabels,
   type Project,
   type ProjectDetails,
   type TaskStatus,
 } from "../../model";
+import { TurningSolid } from "../art";
 import { Icon } from "../icons";
 import { ScreenLink } from "../screen-link";
 import { fullDayLabel } from "../week";
@@ -53,7 +55,12 @@ function SheetButton({
 }) {
   const { open } = useWorkspace();
   return (
-    <button type="button" data-opens={sheet} onClick={() => open(sheet)}>
+    <button
+      type="button"
+      className="button"
+      data-opens={sheet}
+      onClick={() => open(sheet)}
+    >
       {children}
     </button>
   );
@@ -80,6 +87,7 @@ export function ProjectView({
     today,
     open,
   } = useWorkspace();
+  const stage = useRef<HTMLElement>(null);
   const base = `workspaces/${workspace}/projects/${project.id}`;
   const details = useResource<ProjectDetails>(base + "/details", revision);
   const contents = useResource<ProjectOverview>(base + "/overview", revision);
@@ -97,97 +105,97 @@ export function ProjectView({
 
   return (
     <div className="project-scroll">
-      <header className="project-head">
-        <div>
-          <button type="button" className="project-back" onClick={back}>
-            <Icon name="back" size={14} />
-            Tutti i progetti
-          </button>
-          <h1>{project.name}</h1>
+      <header ref={stage} className="project-head">
+        <button type="button" className="button project-back" onClick={back}>
+          <Icon name="back" size={16} />
+          Tutti i progetti
+        </button>
+        <h1>{project.name}</h1>
+        <p>
+          {[
+            projectCode(project),
+            projectStatusLabels[project.status].toLowerCase(),
+            facts && period(facts),
+          ]
+            .filter(Boolean)
+            .join(", ")
+            .replace(/^\p{L}/u, (letter) => letter.toUpperCase())}
+        </p>
+        {facts && (
           <p>
-            {[
-              projectCode(project),
-              projectStatusLabels[project.status].toLowerCase(),
-              facts && period(facts),
-            ]
-              .filter(Boolean)
-              .join(", ")
-              .replace(/^\p{L}/u, (letter) => letter.toUpperCase())}
+            {facts.lead_name
+              ? `Responsabile ${facts.lead_name}.`
+              : "Senza responsabile."}
+            {facts.workspace_team && ` Team ${facts.workspace_team.name}.`}
           </p>
-          {facts && (
-            <p>
-              {facts.lead_name
-                ? `Responsabile ${facts.lead_name}.`
-                : "Senza responsabile."}
-              {facts.workspace_team && ` Team ${facts.workspace_team.name}.`}
-            </p>
-          )}
-          <div className="project-actions">
-            {facts?.can_edit && (
-              <SheetButton sheet="project-edit:">Modifica</SheetButton>
-            )}
-            {project.can_manage && (
-              <SheetButton sheet="project-people:">Persone</SheetButton>
-            )}
-            <SheetButton sheet="project-plan:">Piano</SheetButton>
-            {hasTasks && (
-              <ScreenLink
-                href={
-                  "/numeri?" +
-                  new URLSearchParams({ w: workspace, project: project.id })
-                }
-              >
-                Numeri
-              </ScreenLink>
-            )}
-          </div>
-        </div>
+        )}
+        <TurningSolid project={project} stage={stage} />
+      </header>
+      <div className="project-summary">
         {hasTasks && progress.total > 0 && (
-          <div className="project-progress">
+          <div className="total">
             <p>
-              <strong>{progress.completed}</strong> attività fatte su{" "}
-              {progress.total}
+              <strong>{progress.completed}</strong>{" "}
+              <span>attività fatte su {progress.total}</span>
             </p>
-            {progress.total <= 40 && (
-              <div aria-hidden="true">
-                {Array.from({ length: progress.total }, (_, index) => (
-                  <span
-                    key={index}
-                    data-done={index < progress.completed || undefined}
-                  />
-                ))}
-              </div>
-            )}
+            <span className="bar" aria-hidden="true">
+              <span
+                style={{
+                  width: (progress.completed / progress.total) * 100 + "%",
+                }}
+              />
+            </span>
           </div>
         )}
-      </header>
+        <div className="actions">
+          {facts?.can_edit && (
+            <SheetButton sheet="project-edit:">Modifica</SheetButton>
+          )}
+          {project.can_manage && (
+            <SheetButton sheet="project-people:">Persone</SheetButton>
+          )}
+          <SheetButton sheet="project-plan:">Piano</SheetButton>
+          {hasTasks && (
+            <ScreenLink
+              className="button"
+              href={
+                "/numeri?" +
+                new URLSearchParams({ w: workspace, project: project.id })
+              }
+            >
+              Numeri
+            </ScreenLink>
+          )}
+          {hasTasks && (
+            <button
+              type="button"
+              className="button primary"
+              data-opens={sheet}
+              onClick={() => open(sheet)}
+            >
+              <Icon name="plus" size={18} />
+              Aggiungi
+            </button>
+          )}
+        </div>
+      </div>
       {facts?.description && (
         <p className="project-description">{facts.description}</p>
       )}
       <div className="project-body">
         <section aria-label={views[view]}>
           {hasTasks && (
-            <div className="project-tools">
-              <div className="choices" role="group" aria-label="Vista">
-                {Object.entries(views).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={view === key}
-                    onClick={() => choose(key as View)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                className="button primary"
-                data-opens={sheet}
-                onClick={() => open(sheet)}
-              >
-                Aggiungi
-              </button>
+            <div className="choices track" role="group" aria-label="Vista">
+              {Object.entries(views).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={view === key}
+                  onClick={() => choose(key as View)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           )}
           {stale && <Stale retry={refresh} />}

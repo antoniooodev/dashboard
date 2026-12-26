@@ -1,0 +1,325 @@
+/* Settimana: past days keep marks, today stands on its own ground. */
+.week-grid {
+  --names: 196px;
+  --past: 58px;
+  --day: 132px;
+  width: 100%;
+  min-width: calc(
+    var(--names) + var(--narrow) * var(--past) + var(--wide) * var(--day)
+  );
+  display: flex;
+  flex-direction: column;
+}
+.week-days,
+.week-row {
+  display: grid;
+  grid-template-columns: var(--columns);
+}
+.week-days {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+  color: var(--muted);
+  font-weight: 560;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.week-days > * {
+  padding: 8px 10px 12px;
+  display: flex;
+  align-items: flex-end;
+}
+.week-days [data-past] {
+  padding-inline: 2px;
+  justify-content: center;
+  text-align: center;
+}
+.week-days [data-today] {
+  border-radius: 18px 18px 0 0;
+  background: var(--sunk);
+}
+.week-days b {
+  margin: 0 0 -4px -4px;
+  padding: 6px 13px;
+  border-radius: 15px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 620;
+}
+.week-row {
+  flex: none;
+  border-top: 1px solid var(--line);
+}
+.week-project {
+  padding: 12px 8px 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--box);
+}
+.week-project .solid {
+  width: 64px;
+  margin: -4px 0 -4px -8px;
+}
+.week-project > span {
+  flex: 1;
+}
+.week-project h2 {
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+.week-project .quiet {
+  font-size: 13px;
+}
+a.week-project:hover h2 {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+a.week-project:focus-visible {
+  outline-offset: -3px;
+}
+.week-cell {
+  position: relative;
+  padding: 10px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.week-cell[data-past] {
+  padding-inline: 2px;
+  align-items: center;
+}
+.week-cell[data-today] {
+  margin-top: -1px;
+  background: var(--sunk);
+}
+.week-row:last-child .week-cell[data-today] {
+  border-radius: 0 0 18px 18px;
+}
+.week-weekend {
+  display: flex;
+  flex-direction: column;
+}
+.week-weekend .week-cell {
+  flex: 1 0 auto;
+}
+/* A day of the weekend writes its name once it has something to show. */
+.cell-day {
+  display: none;
+}
+.week-weekend .week-cell:has(.entry) .cell-day {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+}
+.week-weekend .week-cell + .week-cell {
+  padding-top: 4px;
+}
+.entry {
+  width: 100%;
+  padding: 8px 11px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--deep);
+  font-size: 13px;
+  font-weight: 570;
+  line-height: 1.28;
+  text-align: left;
+  hyphens: auto;
+  hyphenate-limit-chars: 10 4 4;
+  transition: transform 0.15s;
+}
+.entry:hover {
+  transform: translateY(-2px);
+}
+.entry small {
+  display: block;
+  font-size: 12px;
+  font-weight: 480;
+}
+.entry[data-kind="event"] {
+  background: var(--color);
+  color: var(--on);
+}
+.entry[data-late] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.entry[data-done]:not(.mark) {
+  padding: 4px;
+  background: none;
+  color: var(--muted);
+  font-weight: 460;
+}
+.entry[data-done] svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--edge);
+}
+.entry[aria-expanded="true"] {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 2px;
+}
+.entry.mark {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.entry.mark svg {
+  margin: 0;
+  color: inherit;
+}
+.entry.mark > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.add {
+  min-height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: transparent;
+}
+.week-cell .add {
+  flex: 1 1 28px;
+}
+.week-cell[data-past] .add {
+  width: 30px;
+  flex-grow: 0;
+  border-radius: 50%;
+}
+.add:hover,
+.add:focus-visible,
+.week-cell:hover > .add {
+  background: var(--wash);
+  color: var(--ink);
+}
+@media (hover: none) {
+  .add {
+    color: var(--muted);
+  }
+}
+/* A sheet stands beside the week, so names give way to days. */
+@container panel (max-width: 780px) {
+  .week-grid {
+    --names: 164px;
+    --past: 40px;
+    --day: 118px;
+  }
+  .week-project .solid {
+    width: 48px;
+    margin-left: -4px;
+  }
+}
+
+/* Phones list one day at a time, under a strip with the seven days. */
+@media (max-width: 820px) {
+  .phone-day {
+    padding: 0 8px 14px;
+    display: grid;
+    grid-template-columns: 34px repeat(7, minmax(0, 1fr)) 34px;
+  }
+  .phone-day button {
+    min-height: 58px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 18px;
+    font-size: 18px;
+    font-weight: 580;
+    line-height: 1.2;
+  }
+  .phone-day button span {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 440;
+  }
+  .phone-day button[data-today] {
+    background: var(--sunk);
+  }
+  .phone-day button[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .phone-day button[aria-pressed="true"] span {
+    color: inherit;
+  }
+  .week-days,
+  .week-weekend .week-cell:has(.entry) .cell-day {
+    display: none;
+  }
+  .week-grid {
+    min-width: 0;
+  }
+  .week-row {
+    padding-bottom: 8px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .week-project {
+    padding: 10px 0 2px;
+  }
+  .week-project .solid {
+    width: 56px;
+    margin: -4px 0 -4px -4px;
+  }
+  .week-weekend {
+    display: contents;
+  }
+  .week-cell:not([data-selected]) {
+    display: none;
+  }
+  .week-row .week-cell[data-selected] {
+    margin: 0;
+    padding: 2px 0 4px 58px;
+    align-items: stretch;
+    background: none;
+  }
+  .entry,
+  .entry.mark {
+    width: 100%;
+    height: auto;
+    min-height: 44px;
+    padding: 11px 14px;
+    display: flex;
+    border-radius: 14px;
+    font-size: 15px;
+  }
+  .entry.mark > span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .entry small {
+    font-size: 13px;
+  }
+  .entry[data-done]:not(.mark) {
+    padding: 10px 4px;
+  }
+  .week-cell .add,
+  .week-cell[data-past] .add {
+    width: 44px;
+    height: 36px;
+    flex: none;
+    margin-left: -4px;
+    border-radius: 18px;
+    background: none;
+    color: var(--muted);
+  }
+}

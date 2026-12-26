@@ -24,6 +24,7 @@ export const workspaceModules = [
   "projects",
   "storage",
   "tasks",
+  "warehouse",
 ] as const;
 export const chatConfigured = process.env.CHAT_SERVICE_ENABLED === "1";
 export type WorkspaceModule = (typeof workspaceModules)[number];
@@ -96,7 +97,7 @@ export async function inWorkspace<T>(
       [workspace, user.id],
     );
     const { rows } = await db.query(
-      "SELECT workspace_module_enabled($1,'projects') AS projects,workspace_module_enabled($1,'tasks') AS tasks, workspace_module_enabled($1,'calendar') AS calendar,notes_enabled($1) AS notes,storage_enabled($1) AND $2::boolean AS storage,finance_enabled($1) AS finance, meeting_enabled($1) AS meetings,chat_enabled($1) AND $3::boolean AS chat",
+      "SELECT workspace_module_enabled($1,'projects') AS projects,workspace_module_enabled($1,'tasks') AS tasks, workspace_module_enabled($1,'calendar') AS calendar,notes_enabled($1) AS notes,storage_enabled($1) AND $2::boolean AS storage,finance_enabled($1) AS finance, meeting_enabled($1) AS meetings,chat_enabled($1) AND $3::boolean AS chat,stock_level($1) IS NOT NULL AS warehouse",
       [
         workspace,
         Boolean(

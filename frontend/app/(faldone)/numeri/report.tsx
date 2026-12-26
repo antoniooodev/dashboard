@@ -63,8 +63,8 @@ export function ActivityReport({
   return (
     <section aria-labelledby="report-title" className="activity-report">
       <h2 id="report-title">Come procede il lavoro</h2>
-      <div className="library-filters">
-        <div className="choices" role="group" aria-label="Periodo">
+      <div className="filters">
+        <div className="choices track" role="group" aria-label="Periodo">
           {periods.map((count) => (
             <button
               key={count}
@@ -84,7 +84,7 @@ export function ActivityReport({
           </button>
         </div>
         <select
-          className="input"
+          className="filter"
           aria-label="Progetto"
           value={project}
           onChange={({ target }) => change({ project: target.value })}
@@ -98,7 +98,7 @@ export function ActivityReport({
         </select>
         {(team || teams.data?.teams.length) && (
           <select
-            className="input"
+            className="filter"
             aria-label="Team"
             value={team}
             onChange={({ target }) => change({ team: target.value })}

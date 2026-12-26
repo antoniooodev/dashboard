@@ -1,8 +1,12 @@
 "use client";
 
+import { AreaObject, ProjectSolid } from "../art";
+import { FileMark } from "../form-parts";
+import { Icon } from "../icons";
 import { useWorkspace } from "../workspace";
 import {
   fileAddress,
+  linkAreas,
   linkDetail,
   linkLabels,
   linkSheet,
@@ -11,6 +15,16 @@ import {
   type LinkKind,
   type Resources,
 } from "./chat";
+
+/** The solid of the project, or the object of the area it comes from. */
+function LinkPicture({ item }: { item: LinkedItem }) {
+  const project = useWorkspace().projects.get(item.project_id ?? "");
+  return project ? (
+    <ProjectSolid project={project} />
+  ) : (
+    <AreaObject name={linkAreas[item.kind]} />
+  );
+}
 
 export function LinkCard({ item }: { item: LinkedItem }) {
   const { projects, today, zone, open } = useWorkspace();
@@ -23,11 +37,16 @@ export function LinkCard({ item }: { item: LinkedItem }) {
       data-opens={sheet}
       onClick={() => open(sheet)}
     >
-      <span className="card-kind">{linkLabels[item.kind]}</span>
-      <span className="card-body">
+      <LinkPicture item={item} />
+      <span>
         <strong>{item.title}</strong>
-        <span>{linkDetail(item, today, zone)}</span>
+        <span>
+          {[linkLabels[item.kind], linkDetail(item, today, zone)]
+            .filter(Boolean)
+            .join(", ")}
+        </span>
       </span>
+      <Icon name="forward" size={18} />
     </button>
   );
 }
@@ -49,11 +68,12 @@ export function FileCard({
       href={fileAddress(id, thread, seq, file.id)}
       download
     >
-      <span className="card-kind">File</span>
-      <span className="card-body">
+      <FileMark name={file.name} />
+      <span>
         <strong>{file.name}</strong>
-        <span>Scarica</span>
+        <span>Scarica il file</span>
       </span>
+      <Icon name="download" size={18} />
     </a>
   );
 }
@@ -100,9 +120,12 @@ export function ResourceList({
                       data-opens={linkSheet(item)}
                       onClick={() => open(linkSheet(item))}
                     >
-                      <strong>{item.title}</strong>
-                      <span className="quiet">
-                        {linkDetail(item, today, zone)}
+                      <LinkPicture item={item} />
+                      <span>
+                        <strong>{item.title}</strong>
+                        <span className="quiet">
+                          {linkDetail(item, today, zone)}
+                        </span>
                       </span>
                     </button>
                   </li>
@@ -121,6 +144,7 @@ export function ResourceList({
             {files.map((file) => (
               <li key={file.id}>
                 <a href={fileAddress(id, thread, file.seq, file.id)} download>
+                  <FileMark name={file.name} />
                   <strong>{file.name}</strong>
                 </a>
               </li>

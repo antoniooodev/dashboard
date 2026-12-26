@@ -103,7 +103,7 @@ export function Guests({ path }: { path: string }) {
                 <div className="actions">
                   <button
                     type="button"
-                    className="link"
+                    className="button"
                     disabled={busy}
                     onClick={() =>
                       void save(grant.account_id, null, grant.sections)
@@ -142,6 +142,7 @@ export function Guests({ path }: { path: string }) {
       )}
       {data && adding && (
         <form
+          className="part"
           onSubmit={(event) => {
             event.preventDefault();
             void save(
@@ -173,6 +174,7 @@ export function Guests({ path }: { path: string }) {
               <label key={section} className="check">
                 <input
                   type="checkbox"
+                  role="switch"
                   checked={allowed.includes(section)}
                   onChange={({ target }) =>
                     setAllowed(
@@ -204,7 +206,7 @@ export function Guests({ path }: { path: string }) {
             </button>
             <button
               type="button"
-              className="button quiet-button"
+              className="button"
               onClick={() => setAdding(false)}
             >
               Annulla

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { calendarAudience, request } from "../../model";
 import { meetingScreen, ScreenLink } from "../screen-link";
+import { Face } from "../person";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { eventDays, fullDayLabel, sentence, timeLabel } from "../week";
 import { useAction, useResource, useWorkspace } from "../workspace";
@@ -35,7 +36,11 @@ function Changes({ event }: { event: EventDetail }) {
   return (
     <div>
       {asked ? (
-        <div role="group" aria-label="Annullare l’appuntamento?">
+        <div
+          className="confirm"
+          role="group"
+          aria-label="Annullare l’appuntamento?"
+        >
           <p>
             {event.visibility === "personal"
               ? "Lo annulli? Non si può ripristinare."
@@ -119,9 +124,7 @@ export function EventSheet({ id }: { id: string }) {
   const { run, busy, problem } = useAction(refresh);
 
   const project = event && projects.get(event.project_id ?? "");
-  const invited = roster.data?.participants
-    .filter((person) => person.invited)
-    .map((person) => person.name);
+  const invited = roster.data?.participants.filter((person) => person.invited);
   const answer = (response: (typeof answers)[number][0]) =>
     run(() =>
       request(base + id + "/rsvp", {
@@ -144,7 +147,8 @@ export function EventSheet({ id }: { id: string }) {
         (project ? project.name + ", " : "") +
           (event?.meeting_id ? "riunione" : "evento"),
       )}
-      color={project?.color ?? "none"}
+      project={project}
+      object="calendar"
     >
       {!event ? (
         <SheetStatus error={error} retry={retry} />
@@ -157,13 +161,22 @@ export function EventSheet({ id }: { id: string }) {
           <dl className="facts">
             <dt>Con</dt>
             <dd>
-              {event.external_provider
-                ? "Calendario esterno collegato"
-                : event.visibility === "personal"
-                  ? "Solo tu"
-                  : invited?.length
-                    ? invited.join(", ")
-                    : calendarAudience(event, projects)}
+              {event.external_provider ? (
+                "Calendario esterno collegato"
+              ) : event.visibility === "personal" ? (
+                "Solo tu"
+              ) : invited?.length ? (
+                <ul className="attendees">
+                  {invited.map((person) => (
+                    <li key={person.id}>
+                      <Face person={person} workspace={workspace.id} />
+                      {person.name}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                calendarAudience(event, projects)
+              )}
             </dd>
             {event.series_id && (
               <>
@@ -187,12 +200,17 @@ export function EventSheet({ id }: { id: string }) {
             </div>
           )}
           {event.response && !event.cancelled && (
-            <div className="actions" role="group" aria-label="La tua risposta">
+            <div
+              className={
+                "choices track" + (event.response === "pending" ? " asked" : "")
+              }
+              role="group"
+              aria-label="La tua risposta"
+            >
               {answers.map(([value, label]) => (
                 <button
                   key={value}
                   type="button"
-                  className="button"
                   aria-pressed={event.response === value}
                   disabled={busy}
                   onClick={() => void answer(value)}

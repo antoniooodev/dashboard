@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { fullDayLabel, shortDayLabel, timeLabel } from "../week";
+import { Icon } from "../icons";
+import { dayNumber, fullDayLabel, timeLabel, weekdayLabel } from "../week";
 import { useWorkspace } from "../workspace";
 import { itemContext, itemState, itemsOn, type Item } from "./period";
 import { RoomRows } from "./rooms";
@@ -94,6 +95,12 @@ export function HourGrid({
       data-opens={item.sheet}
       aria-expanded={sheets.includes(item.sheet)}
       data-short={short || undefined}
+      data-brief={
+        (item.timed &&
+          Date.parse(item.timed.ends_at) - Date.parse(item.timed.starts_at) <
+            5_400_000) ||
+        undefined
+      }
       style={style}
       onClick={() => open(item.sheet)}
     >
@@ -118,7 +125,13 @@ export function HourGrid({
     <div className="hour-scroll" ref={scroll}>
       <div
         className="hour-grid"
-        style={{ "--days": days.length } as React.CSSProperties}
+        style={
+          {
+            "--days": days.length,
+            // Phones scroll the whole page, so empty early hours stay away.
+            "--early": Math.max(0, Math.min(420, first - (first % 60) - 60)),
+          } as React.CSSProperties
+        }
       >
         <div className="hour-head">
           <span className="hour-zone">Tutto il giorno</span>
@@ -131,8 +144,11 @@ export function HourGrid({
             >
               <header>
                 <h2>
-                  {shortDayLabel(day)}
-                  {day === today && <span>, oggi</span>}
+                  <span>{weekdayLabel(day)} </span>
+                  {dayNumber(day)}
+                  {day === today && (
+                    <span className="visually-hidden">, oggi</span>
+                  )}
                 </h2>
                 {canAdd && (
                   <button
@@ -144,7 +160,7 @@ export function HourGrid({
                     }
                     onClick={() => open("appointment:" + day)}
                   >
-                    +
+                    <Icon name="plus" size={16} />
                   </button>
                 )}
               </header>

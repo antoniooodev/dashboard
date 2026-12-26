@@ -289,7 +289,7 @@ export class DashboardController {
       "overview",
       async (db, user, modules) => {
         const projects = await db.query(
-          `SELECT p.id,p.name,p.category,p.color,p.lead_id IS NOT NULL AS has_lead,project_manager(p.workspace_id,p.id) AS can_manage,
+          `SELECT p.id,p.name,p.category,p.color,p.shape,p.lead_id IS NOT NULL AS has_lead,project_manager(p.workspace_id,p.id) AS can_manage,
         EXISTS(SELECT 1 FROM project_members pm WHERE pm.workspace_id=p.workspace_id AND pm.project_id=p.id AND pm.user_id=$2) AS joined,
         count(t.id) FILTER (WHERE NOT t.shared OR t.assignee_id=$2)::int AS total,
         count(t.completed_at) FILTER (WHERE NOT t.shared OR t.assignee_id=$2)::int AS completed,
@@ -359,7 +359,7 @@ export class DashboardController {
           [workspace],
         );
         const permission = await db.query(
-          `SELECT may_create_projects,can_publish_workspace_event(workspace_id) AS may_publish_calendar,
+          `SELECT may_create_projects,stock_level(workspace_id) AS stock_level,can_publish_workspace_event(workspace_id) AS may_publish_calendar,
             can_read_workspace_members(workspace_id) AS may_read_members,
             can_read_workspace_membership_audit(workspace_id) AS may_read_membership_audit,
             can_read_workspace_settings_audit(workspace_id) AS may_read_settings_audit,
@@ -472,6 +472,7 @@ export class DashboardController {
             ...(chat && { chat: true }),
           },
           canCreateProject: modules.projects && snapshot.may_create_projects,
+          warehouseLevel: snapshot.stock_level,
           canPublishWorkspaceEvent:
             modules.calendar && snapshot.may_publish_calendar,
           canReadMemberDirectory: snapshot.may_read_members,

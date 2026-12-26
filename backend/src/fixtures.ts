@@ -99,9 +99,10 @@ export async function createFixtures(db: PoolClient) {
       "INSERT INTO workspace_settings_audit_readers(workspace_id,user_id,expires_at) VALUES($1,$2,now()+interval '30 days')",
       [workspace, user],
     );
-    await db.query("INSERT INTO workspace_modules VALUES ($1,'finance')", [
-      workspace,
-    ]);
+    await db.query(
+      "INSERT INTO workspace_modules VALUES ($1,'finance'),($1,'warehouse')",
+      [workspace],
+    );
     if (process.env.LOCAL_MEETINGS_FIXTURES === "1")
       await db.query(
         "INSERT INTO workspace_modules(workspace_id,module) VALUES ($1,'meetings')",
@@ -184,6 +185,160 @@ export async function createFixtures(db: PoolClient) {
         );
       }
     }
+    await createWarehouse(db, workspace, user);
   }
   return user as string;
+}
+
+/** Shape, name, code, category, supplier, place, quantity, minimum, cost and barcode. */
+const articles = [
+  [
+    "box",
+    "Scatola per spedizioni 40 x 30 x 20 cm",
+    "IMB-0001",
+    "Imballaggio",
+    "Imballi Emilia",
+    "B-01-1",
+    34,
+    60,
+    0.62,
+    "2000000407005",
+  ],
+  [
+    "roll",
+    "Nastro adesivo trasparente 50 mm",
+    "IMB-0002",
+    "Imballaggio",
+    "Imballi Emilia",
+    "B-01-2",
+    18,
+    24,
+    1.35,
+    "2000000407376",
+  ],
+  [
+    "envelope",
+    "Buste imbottite A4",
+    "IMB-0003",
+    "Imballaggio",
+    "Imballi Emilia",
+    "B-01-2",
+    140,
+    100,
+    0.38,
+    "2000000407747",
+  ],
+  [
+    "camera",
+    "Fotocamera mirrorless",
+    "ATT-0001",
+    "Attrezzatura",
+    "Foto Centro",
+    "A-01-1",
+    3,
+    1,
+    1850,
+    "2000000408119",
+  ],
+  [
+    "headphones",
+    "Cuffie con microfono",
+    "ATT-0002",
+    "Attrezzatura",
+    "Tecno Sud",
+    "A-01-2",
+    12,
+    5,
+    74,
+    "2000000408485",
+  ],
+  [
+    "ring",
+    "Cavo USB-C 2 m",
+    "ELE-0001",
+    "Elettrico",
+    "Elettro Po",
+    "A-02-1",
+    0,
+    8,
+    9.5,
+    "2000000408850",
+  ],
+  [
+    "pencil",
+    "Penna a sfera blu",
+    "CAN-0001",
+    "Cancelleria",
+    "Ufficio Più",
+    "B-02-1",
+    210,
+    100,
+    0.35,
+    "2000000409222",
+  ],
+  [
+    "shirt",
+    "Maglietta con logo, taglia M",
+    "OMA-0001",
+    "Omaggi",
+    "Stampa Viva",
+    "B-02-2",
+    22,
+    15,
+    9.8,
+    "2000000409598",
+  ],
+] as const;
+async function createWarehouse(
+  db: PoolClient,
+  workspace: string,
+  user: string,
+) {
+  await db.query("SELECT change_stock_role($1,$2,'manage',0)", [
+    workspace,
+    user,
+  ]);
+  await db.query("SELECT start_stock_change($1,true)", [workspace]);
+  await db.query(
+    `INSERT INTO stock_places(workspace_id,id,code) SELECT $1,gen_random_uuid(),shelf||'-0'||place||'-'||level
+     FROM unnest(ARRAY['A','B']) shelf,generate_series(1,2) place,generate_series(1,3) level`,
+    [workspace],
+  );
+  for (const [
+    shape,
+    name,
+    code,
+    category,
+    supplier,
+    place,
+    quantity,
+    minimum,
+    cost,
+    barcode,
+  ] of articles)
+    await db.query(
+      `WITH home AS (SELECT id FROM stock_places WHERE workspace_id=$1 AND code=$8), article AS (
+         INSERT INTO stock_items(workspace_id,id,shape,name,code,category,barcode,min_quantity,place_id,created_by)
+         SELECT $1,gen_random_uuid(),$3,$4,$5,$6,$7,$10,id,$2 FROM home RETURNING id,place_id
+       ), offer AS (
+         INSERT INTO stock_offers(workspace_id,id,item_id,supplier,unit_cost,lead_days,preferred)
+         SELECT $1,gen_random_uuid(),id,$11,$12,5,true FROM article
+       )
+       INSERT INTO stock_movements(workspace_id,id,item_id,kind,quantity,to_place,actor_id)
+       SELECT $1,gen_random_uuid(),id,'in',$9::numeric,place_id,$2 FROM article WHERE $9::numeric>0`,
+      [
+        workspace,
+        user,
+        shape,
+        name,
+        code,
+        category,
+        barcode,
+        place,
+        quantity,
+        minimum,
+        supplier,
+        cost,
+      ],
+    );
 }

@@ -1,10 +1,21 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   priorities,
   request,
   type ChecklistItem,
   type TaskDetails,
 } from "../../model";
+import {
+  ChoiceField,
+  DayField,
+  likelyDays,
+  IconButton,
+  Parts,
+  ProjectField,
+  TitleField,
+  type Part,
+} from "../form-parts";
+import { Icon } from "../icons";
 import {
   FreshSignIn,
   Problem,
@@ -14,7 +25,7 @@ import {
 } from "../sheet";
 import { DurationField } from "../task/duration";
 import { TemplateChoice } from "../templates";
-import { addDays, isDay, shortDayLabel } from "../week";
+import { addDays, isDay } from "../week";
 import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
 import {
   noRepeat,
@@ -98,6 +109,7 @@ function StepFields({
             <input
               className="input"
               aria-label={`Passo ${index + 1}`}
+              placeholder="Scrivi e premi Invio per il prossimo"
               maxLength={180}
               // A new step is ready for its text.
               autoFocus={!item.text}
@@ -120,25 +132,23 @@ function StepFields({
                   change(steps.toSpliced(index + 1, 0, step()));
               }}
             />
-            <button
-              type="button"
-              className="button quiet-button"
+            <IconButton
+              icon="close"
+              label={`Togli passo ${index + 1}`}
               onClick={() =>
                 change(steps.filter((entry) => entry.id !== item.id))
               }
-            >
-              Togli
-              <span className="visually-hidden"> passo {index + 1}</span>
-            </button>
+            />
           </li>
         ))}
       </ul>
       {steps.length < stepLimit && (
         <button
           type="button"
-          className="link"
+          className="button"
           onClick={() => change([...steps, step()])}
         >
+          <Icon name="plus" size={16} />
           Aggiungi un passo
         </button>
       )}
@@ -146,39 +156,57 @@ function StepFields({
   );
 }
 
-function DetailFields({
-  value,
-  set,
-}: {
-  value: Fields;
-  set: (change: Partial<Fields>) => void;
-}) {
-  return (
-    <>
-      <label className="field">
-        Descrizione
-        <textarea
-          className="input"
-          rows={4}
-          maxLength={4000}
-          value={value.description}
-          onChange={({ target }) => set({ description: target.value })}
-        />
-      </label>
-      <StepFields steps={value.steps} change={(steps) => set({ steps })} />
-      <div className="when-fields" data-whole>
+type Detail =
+  "steps" | "description" | "starts" | "estimate" | "tags" | "milestone";
+/** What each part goes back to when the reader removes it. */
+const emptyDetails: Record<Detail, Partial<Fields>> = {
+  steps: { steps: [] },
+  description: { description: "" },
+  starts: { starts: "" },
+  estimate: { estimate: null },
+  tags: { tags: "" },
+  milestone: { milestone: false },
+};
+const filledDetails = (value: Fields) =>
+  new Set<string>(
+    (Object.keys(emptyDetails) as Detail[]).filter((name) =>
+      name === "steps" ? value.steps.length : value[name],
+    ),
+  );
+
+/** The parts that a task can have, shared by a new one and an old one. */
+function detailParts(
+  value: Fields,
+  set: (change: Partial<Fields>) => void,
+): Part<string>[] {
+  return [
+    {
+      id: "steps",
+      label: "Passi",
+      content: (
+        <StepFields steps={value.steps} change={(steps) => set({ steps })} />
+      ),
+    },
+    {
+      id: "description",
+      label: "Descrizione",
+      content: (
         <label className="field">
-          Priorità
-          <select
+          Descrizione
+          <textarea
             className="input"
-            value={value.priority}
-            onChange={({ target }) => set({ priority: target.value })}
-          >
-            {priorities.map((priority) => (
-              <option key={priority}>{priority}</option>
-            ))}
-          </select>
+            rows={4}
+            maxLength={4000}
+            value={value.description}
+            onChange={({ target }) => set({ description: target.value })}
+          />
         </label>
+      ),
+    },
+    {
+      id: "starts",
+      label: "Inizio",
+      content: (
         <label className="field">
           Inizio
           <input
@@ -188,34 +216,70 @@ function DetailFields({
             onChange={({ target }) => set({ starts: target.value })}
           />
         </label>
-      </div>
-      <DurationField
-        legend="Tempo previsto"
-        value={value.estimate}
-        change={(estimate) => set({ estimate })}
-      />
-      <label className="field">
-        Etichette, separate da virgole
-        <input
-          className="input"
-          maxLength={420}
-          value={value.tags}
-          onChange={({ target }) => set({ tags: target.value })}
+      ),
+    },
+    {
+      id: "estimate",
+      label: "Tempo previsto",
+      content: (
+        <DurationField
+          legend="Tempo previsto"
+          value={value.estimate}
+          change={(estimate) => set({ estimate })}
         />
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={value.milestone}
-          onChange={({ target }) => set({ milestone: target.checked })}
-        />
-        <span>È un traguardo del progetto</span>
-      </label>
-    </>
-  );
+      ),
+    },
+    {
+      id: "tags",
+      label: "Etichette",
+      content: (
+        <label className="field">
+          Etichette, separate da virgole
+          <input
+            className="input"
+            maxLength={420}
+            value={value.tags}
+            onChange={({ target }) => set({ tags: target.value })}
+          />
+        </label>
+      ),
+    },
+    {
+      id: "milestone",
+      label: "Traguardo",
+      content: (
+        <label className="check">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={value.milestone}
+            onChange={({ target }) => set({ milestone: target.checked })}
+          />
+          <span>
+            È un traguardo del progetto
+            <span className="quiet">Si vede nel piano del progetto</span>
+          </span>
+        </label>
+      ),
+    },
+  ];
 }
 
-/** A task for the reader. The details stay closed until they are needed. */
+const PriorityField = ({
+  value,
+  set,
+}: {
+  value: Fields;
+  set: (change: Partial<Fields>) => void;
+}) => (
+  <ChoiceField
+    label="Priorità"
+    value={value.priority}
+    choices={priorities.map((name) => [name, name] as const)}
+    change={(priority) => set({ priority })}
+  />
+);
+/** A task for the reader. The details wait as pills until they are needed. */
 export function NewTaskSheet({
   title = "",
   project: picked,
@@ -251,7 +315,10 @@ export function NewTaskSheet({
   }));
   const set = (change: Partial<Fields>) =>
     setValue((current) => ({ ...current, ...change }));
-  const [open, setOpen] = useState(detailed);
+  const form = useId();
+  const [open, setOpen] = useState<ReadonlySet<string>>(
+    () => new Set(detailed ? ["steps", "description"] : []),
+  );
   const [repeat, setRepeat] = useState(noRepeat);
   const [share, setShare] = useState(false);
   const { run, busy, problem, fresh, clear } = useAction(refresh);
@@ -281,8 +348,36 @@ export function NewTaskSheet({
   return (
     <Sheet
       title="Nuova attività"
-      kind={project?.name ?? "Attività"}
-      color={project?.color ?? "none"}
+      kind="Nuova attività"
+      project={project}
+      object="tasks"
+      foot={
+        choices.length > 0 && (
+          <button
+            form={form}
+            className="button primary"
+            disabled={
+              busy ||
+              !value.title.trim() ||
+              !isDay(value.due) ||
+              !validRepeat(repeat) ||
+              Boolean(invalid)
+            }
+          >
+            Aggiungi
+          </button>
+        )
+      }
+      field={
+        choices.length > 0 && (
+          <TitleField
+            form={form}
+            placeholder="Che cosa c’è da fare?"
+            value={value.title}
+            change={(next) => set({ title: next })}
+          />
+        )
+      }
     >
       {!choices.length ? (
         <p>
@@ -290,15 +385,28 @@ export function NewTaskSheet({
         </p>
       ) : (
         <form
+          id={form}
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
+          <ProjectField
+            value={value.project}
+            choices={choices}
+            change={(next) => set({ project: next })}
+          />
+          <DayField
+            label="Entro"
+            value={value.due}
+            days={likelyDays(today)}
+            change={(due) => set({ due })}
+          />
+          <PriorityField value={value} set={set} />
           <TemplateChoice<TemplateFields>
             kind="task"
             apply={(template) => {
-              set({
+              const change = {
                 title: value.title.trim() ? value.title : template.title,
                 priority: template.priority,
                 description: template.description,
@@ -306,91 +414,58 @@ export function NewTaskSheet({
                 steps: template.checklist.map(step),
                 milestone: template.milestone,
                 estimate: template.estimated_minutes,
-              });
-              setOpen(true);
+              };
+              set(change);
+              setOpen(filledDetails({ ...value, ...change }));
             }}
           />
-          <label className="field">
-            Titolo
-            <input
-              className="input"
-              value={value.title}
-              maxLength={160}
-              required
-              onChange={({ target }) => set({ title: target.value })}
-            />
-          </label>
-          <label className="field">
-            Progetto
-            <select
-              className="input"
-              value={value.project}
-              onChange={({ target }) => set({ project: target.value })}
-            >
-              {choices.map((choice) => (
-                <option key={choice.id} value={choice.id}>
-                  {choice.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <fieldset className="field">
-            <legend>Entro</legend>
-            <div className="choices">
-              {[0, 1, 2, 7].map((count, index) => {
-                const quick = addDays(today, count);
-                return (
-                  <button
-                    key={quick}
-                    type="button"
-                    aria-pressed={value.due === quick}
-                    onClick={() => set({ due: quick })}
-                  >
-                    {["Oggi", "Domani"][index] ?? shortDayLabel(quick)}
-                  </button>
-                );
-              })}
-              <input
-                className="input"
-                type="date"
-                aria-label="Altra data"
-                value={value.due}
-                required
-                onChange={({ target }) => set({ due: target.value })}
-              />
-            </div>
-          </fieldset>
-          {open ? (
-            <>
-              <DetailFields value={value} set={set} />
-              <RepeatFields value={repeat} change={setRepeat} />
-              {project?.joined && (
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={share}
-                    onChange={({ target }) => setShare(target.checked)}
-                  />
-                  <span>
-                    Condividi con chi gestisce il progetto
-                    <span className="quiet">
-                      Potrà vederla e assegnarla ad altri
-                    </span>
-                  </span>
-                </label>
-              )}
-            </>
-          ) : (
-            <p>
-              <button
-                type="button"
-                className="link"
-                onClick={() => setOpen(true)}
-              >
-                Descrizione, passi, ripetizione e altri dettagli
-              </button>
-            </p>
-          )}
+          <Parts
+            parts={[
+              ...detailParts(value, set),
+              {
+                id: "repeat",
+                label: "Ripetizione",
+                content: <RepeatFields value={repeat} change={setRepeat} />,
+              },
+              ...(project?.joined
+                ? [
+                    {
+                      id: "share",
+                      label: "Condivisione",
+                      content: (
+                        <label className="check">
+                          <input
+                            type="checkbox"
+                            role="switch"
+                            checked={share}
+                            onChange={({ target }) => setShare(target.checked)}
+                          />
+                          <span>
+                            Condividi con chi gestisce il progetto
+                            <span className="quiet">
+                              Potrà vederla e assegnarla ad altri
+                            </span>
+                          </span>
+                        </label>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+            open={open}
+            toggle={(part) => {
+              const closing = open.has(part);
+              const next = new Set(open);
+              if (closing) next.delete(part);
+              else next.add(part);
+              setOpen(next);
+              if (part === "repeat") setRepeat(noRepeat);
+              else if (part === "share") setShare(!closing);
+              else if (part === "milestone") set({ milestone: !closing });
+              else if (closing) set(emptyDetails[part as Detail]);
+              else if (part === "steps") set({ steps: [step()] });
+            }}
+          />
           <p className="quiet">
             {recurrence && validRepeat(repeat)
               ? `Creo ${repeat.count} attività, tutte assegnate a te.`
@@ -403,20 +478,6 @@ export function NewTaskSheet({
             />
           )}
           <Problem>{invalid || problem}</Problem>
-          <div className="actions">
-            <button
-              className="button primary"
-              disabled={
-                busy ||
-                !value.title.trim() ||
-                !isDay(value.due) ||
-                !validRepeat(repeat) ||
-                Boolean(invalid)
-              }
-            >
-              Aggiungi
-            </button>
-          </div>
         </form>
       )}
     </Sheet>
@@ -434,7 +495,7 @@ export function TaskEditSheet({ id }: { id: string }) {
   const task = edition ?? data;
   if (!task || !own)
     return (
-      <Sheet title="Modifica attività" kind="Attività" color="none">
+      <Sheet title="Modifica attività" kind="Attività" object="tasks">
         <SheetStatus error={error ?? (own ? undefined : 403)} retry={retry} />
       </Sheet>
     );
@@ -452,8 +513,9 @@ function TaskForm({
   path: string;
   restart: (latest: TaskDetails) => void;
 }) {
-  const { overview, projects, refresh } = useWorkspace();
+  const { overview, projects, today, refresh } = useWorkspace();
   const { close } = useSheetFrame();
+  const form = useId();
   const [value, setValue] = useState<Fields>({
     title: task.title,
     project: task.project_id,
@@ -468,6 +530,10 @@ function TaskForm({
   });
   const set = (change: Partial<Fields>) =>
     setValue((current) => ({ ...current, ...change }));
+  // The description is always at hand, because most changes touch it.
+  const [open, setOpen] = useState<ReadonlySet<string>>(
+    () => new Set([...filledDetails(value), "description"]),
+  );
   const [conflict, setConflict] = useState(false);
   const { run, busy, problem } = useAction(refresh);
   const project = projects.get(value.project);
@@ -500,60 +566,79 @@ function TaskForm({
     <Sheet
       title={"Modifica " + task.title}
       kind={(project?.name ?? "Attività") + ", modifica"}
-      color={project?.color ?? "none"}
+      project={project}
+      object="tasks"
+      foot={
+        <>
+          {" "}
+          <button type="button" className="button" onClick={close}>
+            Annulla
+          </button>
+          <button
+            form={form}
+            className="button primary"
+            disabled={
+              busy ||
+              conflict ||
+              !value.title.trim() ||
+              !isDay(value.due) ||
+              Boolean(invalid)
+            }
+          >
+            Salva
+          </button>
+        </>
+      }
+      field={
+        <TitleField
+          form={form}
+          value={value.title}
+          change={(title) => set({ title })}
+        />
+      }
     >
       <form
+        id={form}
         onSubmit={(event) => {
           event.preventDefault();
           void save(task.version);
         }}
       >
-        <label className="field">
-          Titolo
-          <input
-            className="input"
-            value={value.title}
-            maxLength={160}
-            required
-            onChange={({ target }) => set({ title: target.value })}
-          />
-        </label>
-        <label className="field">
-          Progetto
-          <select
-            className="input"
-            value={value.project}
-            disabled={task.shared}
-            onChange={({ target }) => set({ project: target.value })}
-          >
-            {overview.projects
-              .filter(
-                ({ id, status }) =>
-                  id === task.project_id || !closed.includes(status),
-              )
-              .map((choice) => (
-                <option key={choice.id} value={choice.id}>
-                  {choice.name}
-                </option>
-              ))}
-          </select>
-        </label>
+        <ProjectField
+          value={value.project}
+          disabled={task.shared}
+          choices={overview.projects.filter(
+            ({ id, status }) =>
+              id === task.project_id || !closed.includes(status),
+          )}
+          change={(next) => set({ project: next })}
+        />
         {task.shared && (
           <p className="quiet">
             È condivisa con chi gestisce il progetto, quindi resta qui.
           </p>
         )}
-        <label className="field">
-          Entro
-          <input
-            className="input"
-            type="date"
-            value={value.due}
-            required
-            onChange={({ target }) => set({ due: target.value })}
-          />
-        </label>
-        <DetailFields value={value} set={set} />
+        <DayField
+          label="Entro"
+          value={value.due}
+          days={likelyDays(today)}
+          change={(due) => set({ due })}
+        />
+        <PriorityField value={value} set={set} />
+        <Parts
+          parts={detailParts(value, set)}
+          open={open}
+          toggle={(part) => {
+            const closing = open.has(part);
+            const next = new Set(open);
+            if (closing) next.delete(part);
+            else next.add(part);
+            setOpen(next);
+            if (closing) set(emptyDetails[part as Detail]);
+            else if (part === "steps") set({ steps: [step()] });
+            else if (part === "milestone") set({ milestone: true });
+          }}
+        />
         {task.series_ordinal && (
           <p className="quiet">
             Cambia solo questa: le altre ripetizioni restano come sono.
@@ -595,23 +680,6 @@ function TaskForm({
         ) : (
           <Problem>{invalid || problem}</Problem>
         )}
-        <div className="actions">
-          <button
-            className="button primary"
-            disabled={
-              busy ||
-              conflict ||
-              !value.title.trim() ||
-              !isDay(value.due) ||
-              Boolean(invalid)
-            }
-          >
-            Salva
-          </button>
-          <button type="button" className="button quiet-button" onClick={close}>
-            Annulla
-          </button>
-        </div>
       </form>
     </Sheet>
   );

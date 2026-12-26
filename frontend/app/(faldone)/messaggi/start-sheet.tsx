@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Face } from "../person";
 import { FreshSignIn, Problem, Sheet } from "../sheet";
 import { useAction, useReceipt, useWorkspace } from "../workspace";
@@ -10,6 +10,7 @@ const maximumPeople = 19;
 
 export function StartSheet({ started }: { started: (thread: string) => void }) {
   const { id } = useWorkspace();
+  const form = useId();
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<Person[]>([]);
   const [title, setTitle] = useState("");
@@ -48,13 +49,59 @@ export function StartSheet({ started }: { started: (thread: string) => void }) {
     if (saved) started(saved.value.id);
   }
   return (
-    <Sheet title="Nuova conversazione" kind="Messaggi" color="none">
+    <Sheet
+      title="Nuova conversazione"
+      kind="Messaggi"
+      object="messages"
+      foot={
+        <button
+          form={form}
+          className="button primary"
+          disabled={busy || !chosen.length || (named && !title.trim())}
+        >
+          {channel
+            ? "Crea il canale"
+            : named
+              ? "Crea il gruppo"
+              : "Apri la conversazione"}
+        </button>
+      }
+    >
       <form
+        id={form}
         onSubmit={(event) => {
           event.preventDefault();
           void start();
         }}
       >
+        <div className="choices track" role="group" aria-label="Tipo">
+          {[
+            [false, "Persone"],
+            [true, "Canale privato"],
+          ].map(([value, name]) => (
+            <button
+              key={name as string}
+              type="button"
+              aria-pressed={channel === value}
+              disabled={busy}
+              onClick={() => setChannel(value as boolean)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        {named && (
+          <label className="field">
+            {channel ? "Nome del canale" : "Nome del gruppo"}
+            <input
+              className="input"
+              value={title}
+              maxLength={100}
+              required
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </label>
+        )}
         <label className="field">
           Con chi
           <input
@@ -72,6 +119,13 @@ export function StartSheet({ started }: { started: (thread: string) => void }) {
             return (
               <li key={person.id}>
                 <label>
+                  <Face person={person} workspace={id} />
+                  <span>
+                    {person.name}{" "}
+                    {person.title && (
+                      <span className="quiet">{person.title}</span>
+                    )}
+                  </span>
                   <input
                     type="checkbox"
                     checked={checked}
@@ -86,13 +140,6 @@ export function StartSheet({ started }: { started: (thread: string) => void }) {
                       )
                     }
                   />
-                  <Face person={person} workspace={id} />
-                  <span>
-                    {person.name}{" "}
-                    {person.title && (
-                      <span className="quiet">{person.title}</span>
-                    )}
-                  </span>
                 </label>
               </li>
             );
@@ -106,44 +153,13 @@ export function StartSheet({ started }: { started: (thread: string) => void }) {
             <p className="quiet">Nessuna persona trovata.</p>
           )
         )}
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={channel}
-            disabled={busy}
-            onChange={(event) => setChannel(event.target.checked)}
-          />
-          <span>
-            Canale privato
-            <span className="quiet">Decidi tu chi entra e chi esce</span>
-          </span>
-        </label>
-        {named && (
-          <label className="field">
-            {channel ? "Nome del canale" : "Nome del gruppo"}
-            <input
-              className="input"
-              value={title}
-              maxLength={100}
-              required
-              onChange={(event) => setTitle(event.target.value)}
-            />
-          </label>
-        )}
+        <p className="quiet">
+          {channel
+            ? "Decidi tu chi entra e chi esce. Chi entra legge anche i messaggi già scritti."
+            : "Con più persone nasce un gruppo, da cui ognuno può uscire."}
+        </p>
         {fresh && <FreshSignIn confirmed={clear} />}
         <Problem>{problem}</Problem>
-        <div className="actions">
-          <button
-            className="button primary"
-            disabled={busy || !chosen.length || (named && !title.trim())}
-          >
-            {channel
-              ? "Crea il canale"
-              : named
-                ? "Crea il gruppo"
-                : "Apri la conversazione"}
-          </button>
-        </div>
       </form>
     </Sheet>
   );

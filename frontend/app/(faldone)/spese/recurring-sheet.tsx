@@ -1,9 +1,15 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { ChoiceField } from "../form-parts";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { fullDayLabel } from "../week";
 import { useAction, useResource, useWorkspace } from "../workspace";
-import { invalidAmount, MoneyFields, readAmount } from "./expense-fields";
+import {
+  AmountField,
+  CategoryField,
+  expenseProblem,
+  readAmount,
+} from "./expense-fields";
 import { formatAmount, useExpensePath } from "./model";
 
 interface Schedule {
@@ -50,7 +56,7 @@ export function RecurringSheet() {
     setDone(`${schedule.description} non si ripete più.`);
   }
   return (
-    <Sheet title="Spese che si ripetono" kind="Spese" color="none">
+    <Sheet title="Spese che si ripetono" kind="Spese" object="expenses">
       <p className="quiet">
         A ogni scadenza trovi una bozza pronta tra le tue spese. Controllala,
         poi chiedi il rimborso.
@@ -84,24 +90,24 @@ export function RecurringSheet() {
       {!data ? (
         <SheetStatus error={error} retry={retry} />
       ) : data.items.length ? (
-        <ul className="bookings">
+        <ul className="settings-list">
           {data.items.map((schedule) => (
             <li key={schedule.id}>
-              <span>
+              <div>
                 <strong>{schedule.description}</strong>
                 <span>
                   {formatAmount(schedule.amount, schedule.currency)},{" "}
                   {frequencies[schedule.frequency].toLowerCase()}
                   {schedule.kind === "subscription" && ", abbonamento"}
                 </span>
-                <span className="quiet">
+                <span>
                   {schedule.next_on
                     ? "Prossima bozza " + fullDayLabel(schedule.next_on)
                     : schedule.stopped_at
                       ? "Interrotta"
                       : "Conclusa"}
                 </span>
-              </span>
+              </div>
               {schedule.next_on &&
                 (asked === schedule.id ? (
                   <button
@@ -189,8 +195,8 @@ function ScheduleForm({
   };
   async function save() {
     const amount = readAmount(text);
-    setInvalid(amount ? "" : invalidAmount);
-    if (!amount) return;
+    setInvalid(expenseProblem(text));
+    if (expenseProblem(text)) return;
     const result = await run(
       () =>
         request(path + "/" + id, {
@@ -211,12 +217,13 @@ function ScheduleForm({
   }
   return (
     <form
+      className="part"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
       }}
     >
-      <div className="choices" role="group" aria-label="Tipo">
+      <div className="choices track" role="group" aria-label="Tipo">
         {[
           ["expense", "Spesa"],
           ["subscription", "Abbonamento"],
@@ -241,21 +248,17 @@ function ScheduleForm({
           onChange={({ target }) => change({ description: target.value })}
         />
       </label>
-      <MoneyFields value={text} change={change} />
-      <label className="field">
-        Si ripete
-        <select
-          className="input"
-          value={text.frequency}
-          onChange={({ target }) => change({ frequency: target.value })}
-        >
-          {Object.entries(frequencies).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <AmountField value={text} change={change} />
+      <CategoryField
+        value={text.category}
+        change={(category) => change({ category })}
+      />
+      <ChoiceField
+        label="Si ripete"
+        value={text.frequency}
+        choices={Object.entries(frequencies)}
+        change={(frequency) => change({ frequency })}
+      />
       <div className="when-fields" data-whole>
         <label className="field">
           Dal

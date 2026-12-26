@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { localEventDay, request } from "../../model";
+import { ChoiceField } from "../form-parts";
 import { LinkBox } from "../link-box";
 import { FreshSignIn, Problem } from "../sheet";
 import { nearDayLabel, timeLabel } from "../week";
@@ -10,45 +11,42 @@ interface ExternalLink {
   expires_at: string;
 }
 const durations = [
-  [15, "15 minuti"],
-  [30, "30 minuti"],
-  [60, "un’ora"],
+  ["15", "15 minuti"],
+  ["30", "30 minuti"],
+  ["60", "Un’ora"],
 ] as const;
 
 /**
- * Temporary links that open one file without an account. The service answers
- * 404 where the workspace does not allow them, and nothing is shown.
+ * Links that open one file without an account. The service answers 404 where
+ * the workspace does not allow them, and then nothing mentions them.
  */
-export function FileLinks({
-  path,
-  revision,
-}: {
-  path: string;
+export function useFileLinks(
+  path: string | null,
   /** Changes with the content, because a new content ends earlier links. */
-  revision: number;
-}) {
-  const { zone, today } = useWorkspace();
+  revision: number,
+) {
   const [changes, setChanges] = useState(0);
-  const { data, error, retry } = useResource<{ items: ExternalLink[] }>(
+  const { data } = useResource<{ items: ExternalLink[] }>(
     path,
     revision + changes,
   );
-  const [minutes, setMinutes] = useState(60);
+  return { data, changed: () => setChanges((count) => count + 1) };
+}
+
+export function FileLinks({
+  path,
+  links: { data, changed },
+}: {
+  path: string;
+  links: ReturnType<typeof useFileLinks>;
+}) {
+  const { zone, today } = useWorkspace();
+  const [minutes, setMinutes] = useState<(typeof durations)[number][0]>("60");
   const [created, setCreated] = useState<{ id: string; url: string } | null>(
     null,
   );
-  const { run, busy, problem, fresh, clear } = useAction(() =>
-    setChanges((count) => count + 1),
-  );
-  if (!data)
-    return error === undefined || error === 403 || error === 404 ? null : (
-      <p>
-        I link per persone esterne non sono disponibili ora.{" "}
-        <button type="button" className="link" onClick={retry}>
-          Riprova
-        </button>
-      </p>
-    );
+  const { run, busy, problem, fresh, clear } = useAction(changed);
+  if (!data) return null;
   const shown = data.items.some(({ id }) => id === created?.id)
     ? created
     : null;
@@ -59,7 +57,7 @@ export function FileLinks({
       () =>
         request<ExternalLink & { url?: string }>(`${path}/${id}`, {
           method: "PUT",
-          body: JSON.stringify({ minutes }),
+          body: JSON.stringify({ minutes: Number(minutes) }),
         }),
       { 409: "Questo file ha già 30 link attivi. Revocane uno." },
     );
@@ -77,29 +75,22 @@ export function FileLinks({
         valere anche se sostituisci il file.
       </p>
       <form
-        className="with-button"
         onSubmit={(event) => {
           event.preventDefault();
           void create();
         }}
       >
-        <label className="field">
-          Vale per
-          <select
-            className="input"
-            value={minutes}
-            onChange={({ target }) => setMinutes(Number(target.value))}
-          >
-            {durations.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="button" disabled={busy}>
-          Crea un link
-        </button>
+        <ChoiceField
+          label="Vale per"
+          value={minutes}
+          choices={durations}
+          change={setMinutes}
+        />
+        <div className="actions">
+          <button className="button primary" disabled={busy}>
+            Crea un link
+          </button>
+        </div>
       </form>
       {fresh && (
         <FreshSignIn

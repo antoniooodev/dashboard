@@ -1,5 +1,7 @@
 import { SectionStatus } from "../amministrazione/parts";
+import { AreaSection } from "../places";
 import { usePages } from "../pages";
+import { initials } from "../rail";
 import { useResource, useScreen } from "../workspace";
 import {
   countLabel,
@@ -54,7 +56,9 @@ function Figures({
 }) {
   return (
     <section>
-      <h2>{title}</h2>
+      <div className="list-head">
+        <h2>{title}</h2>
+      </div>
       {note && <p className="quiet">{note}</p>}
       <dl className="figures">
         {rows.map(([label, value]) => (
@@ -76,22 +80,29 @@ export function Health() {
   );
   const moment = useMoment();
   return (
-    <>
-      <div className="library-head">
-        <h1>Salute della piattaforma</h1>
-        {data && error !== 428 && (
+    <AreaSection
+      object="heart"
+      title="Salute della piattaforma"
+      reading
+      summary={
+        data &&
+        error !== 428 && (
+          <span role="status">Dati del {moment(data.as_of)}</span>
+        )
+      }
+      actions={
+        data &&
+        error !== 428 && (
           <button type="button" className="button" onClick={refresh}>
             Aggiorna
           </button>
-        )}
-      </div>
+        )
+      }
+    >
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
       ) : (
         <>
-          <p className="quiet" role="status">
-            Dati del {moment(data.as_of)}.
-          </p>
           <Figures
             title="Backup"
             note="Ultimo esito di ogni workspace attivo."
@@ -134,7 +145,7 @@ export function Health() {
           />
         </>
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -164,12 +175,11 @@ export function Backups() {
     "Mostra altri workspace",
   );
   return (
-    <>
-      <h1>Backup e verifiche</h1>
-      <p className="quiet">
-        Una copia serve solo se si riesce a ripristinarla: per questo ogni
-        verifica la riapre e la controlla.
-      </p>
+    <AreaSection
+      object="umbrella"
+      title="Backup e verifiche"
+      summary="Una copia serve solo se si riesce a ripristinarla: per questo ogni verifica la riapre e la controlla."
+    >
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
       ) : items.length ? (
@@ -179,6 +189,9 @@ export function Backups() {
               const { backup, restore_preflight: check } = item;
               return (
                 <li key={item.id}>
+                  <span className="monogram" aria-hidden="true">
+                    {initials(item.name)}
+                  </span>
                   <div>
                     <strong>{item.name}</strong>
                     <span data-bad={backup?.outcome === "failed" || undefined}>
@@ -217,6 +230,6 @@ export function Backups() {
       ) : (
         <p role="status">Nessun workspace è affidato a te.</p>
       )}
-    </>
+    </AreaSection>
   );
 }

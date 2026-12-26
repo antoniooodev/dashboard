@@ -16,7 +16,7 @@ export function SignOut({ className }: { className: string }) {
         Esci
       </button>
       {problem && (
-        <p className={className} role="alert">
+        <p className="problem" role="alert">
           Disconnessione non riuscita. Riprova.
         </p>
       )}

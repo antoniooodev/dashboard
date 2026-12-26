@@ -103,8 +103,15 @@ export default function EntryPage() {
   }
   return (
     <main className="front">
-      <p className="front-name">Forma</p>
+      <img
+        className="front-mark"
+        src="/art/mark.webp"
+        alt=""
+        width={1200}
+        height={1200}
+      />
       <div className="front-door">
+        <p className="front-name">Forma</p>
         {entry === undefined ? (
           <p role="status">Apro il tuo lavoro…</p>
         ) : entry === "failed" ? (

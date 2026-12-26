@@ -1,0 +1,240 @@
+/* Numbers: one tile for each count, then the report of a period. */
+.numbers {
+  display: grid;
+  align-content: start;
+  gap: 26px;
+}
+.numbers section {
+  min-width: 0;
+}
+.numbers h2 {
+  margin-bottom: 12px;
+}
+.counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-auto-rows: minmax(124px, auto);
+  gap: 10px;
+}
+/* The large tile stands beside two rows of two. */
+.counts:has([data-large]) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.counts [data-large] {
+  grid-area: span 2 / span 2;
+}
+.counts a {
+  position: relative;
+  height: 100%;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--card);
+  background: var(--sunk);
+  color: inherit;
+  text-decoration: none;
+  transition: translate 0.18s;
+}
+.counts a:hover {
+  translate: 0 -2px;
+}
+.counts [data-strong] a {
+  background: var(--ink);
+  color: var(--paper);
+}
+.counts strong {
+  margin-bottom: auto;
+  font-size: 44px;
+  font-weight: 520;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.counts [data-large] strong {
+  font-size: clamp(72px, 13cqi, 116px);
+}
+.counts a > span:not(.object) {
+  margin-top: 16px;
+  font-weight: 600;
+}
+.counts a:hover > span:not(.object) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.counts [data-large] .object {
+  position: absolute;
+  right: 0;
+  bottom: -16px;
+  width: 48%;
+  max-width: 220px;
+  pointer-events: none;
+}
+.counts [data-large] :is(small, a > span:not(.object)) {
+  max-width: 52%;
+}
+:is(.counts, .activity-result) small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 460;
+}
+.counts [data-strong] small {
+  color: inherit;
+  opacity: 0.84;
+}
+.activity-report,
+.activity-result {
+  display: grid;
+  gap: 18px;
+}
+.activity-report h2 {
+  margin-bottom: 0;
+}
+.activity-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.activity-dates .problem {
+  flex-basis: 100%;
+}
+.activity-result[aria-busy="true"] {
+  opacity: 0.5;
+}
+.activity-result .figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px 24px;
+}
+.activity-result .figures > div {
+  justify-content: flex-end;
+}
+.activity-result dt {
+  display: grid;
+  color: var(--ink);
+}
+.activity {
+  margin: 0;
+  --created: #a9abaf;
+}
+:root[data-theme="dark"] .activity {
+  --created: #74777e;
+}
+.activity figcaption {
+  min-height: 44px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+}
+.activity figcaption [role="status"] {
+  margin-left: auto;
+  font-weight: 560;
+}
+.activity-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.activity-key::before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  border-radius: 5px;
+  background: var(--ink);
+}
+.activity [data-series="created"]:not(.activity-key),
+.activity-key[data-series="created"]::before {
+  background: var(--created);
+}
+.activity-plot {
+  position: relative;
+  padding-left: 40px;
+  border-radius: 8px;
+  outline-offset: 6px;
+}
+.activity-scale {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 220px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.activity-scale span {
+  height: 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+.activity-scale span:last-child {
+  height: 20px;
+  margin-top: -20px;
+  border-top: 0;
+  border-bottom: 1px solid var(--edge-line);
+}
+.activity-plot ol {
+  position: relative;
+  display: flex;
+}
+.activity-plot li {
+  flex: 1;
+}
+.activity-plot li > div {
+  height: 220px;
+  padding: 0 12%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 10px 10px 0 0;
+}
+.activity-plot li > div > span {
+  flex: 0 1 20px;
+  border-radius: 7px 7px 0 0;
+  background: var(--ink);
+}
+.activity-plot li[data-chosen] > div {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.activity-day {
+  height: 28px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  overflow: visible;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.activity-table {
+  overflow-x: auto;
+}
+.activity-table .report {
+  width: 100%;
+  border-collapse: collapse;
+}
+@container panel (max-width: 680px) {
+  .counts:has([data-large]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 820px) {
+  .counts,
+  .counts:has([data-large]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .activity-result .figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .activity figcaption [role="status"] {
+    margin: 0;
+    flex-basis: 100%;
+  }
+  .activity-plot {
+    padding-left: 28px;
+  }
+}

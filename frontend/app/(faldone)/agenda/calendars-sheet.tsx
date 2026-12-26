@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ApiError, localEventDay, request } from "../../model";
 import { rememberReturn } from "../../sign-in";
+import { AreaObject } from "../art";
 import { FreshSignIn, Problem, Sheet } from "../sheet";
 import { addDays, fullDayLabel, isDay, timeLabel } from "../week";
 import { useAction, useResource, useWorkspace } from "../workspace";
@@ -15,7 +16,7 @@ const names = { google: "Google Calendar", microsoft: "Outlook" };
 /** External calendars, calendar files and what others learn about free time. */
 export function CalendarsSheet({ sync }: { sync: string | null }) {
   return (
-    <Sheet title="Calendari collegati" kind="Agenda" color="none">
+    <Sheet title="Calendari collegati" kind="Agenda" object="calendar">
       <Sources sync={sync} />
       <Export />
       <Import />
@@ -75,6 +76,7 @@ function Sources({ sync }: { sync: string | null }) {
           <ul className="bookings">
             {visible.map((source) => (
               <li key={source.provider}>
+                <AreaObject name="calendar" />
                 <span>
                   <strong>{names[source.provider]}</strong>
                   <span className="quiet">
@@ -138,7 +140,7 @@ function PeriodFields({
   change: (from: string, through: string) => void;
 }) {
   return (
-    <div className="actions">
+    <div className="when-fields">
       <label className="field">
         Dal
         <input
@@ -195,6 +197,7 @@ function Export() {
   }
   return (
     <form
+      className="part"
       onSubmit={(event) => {
         event.preventDefault();
         void download();
@@ -259,7 +262,7 @@ function Import() {
     );
   }
   return (
-    <section>
+    <section className="part">
       <h3>Importa un file ICS</h3>
       <p className="quiet">
         Gli eventi entrano nella tua agenda personale, senza inviti.
@@ -343,6 +346,7 @@ function Sharing() {
           <label key={scope.path} className="check">
             <input
               type="checkbox"
+              role="switch"
               checked={scope.enabled}
               disabled={busy}
               onChange={({ target }) =>

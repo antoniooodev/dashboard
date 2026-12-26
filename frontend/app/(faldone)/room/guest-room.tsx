@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Media, useMeetingMedia, type RoomGrant } from "../../meeting-media";
+import { AreaObject } from "../art";
 import { Problem } from "../sheet";
 import { Elapsed, MediaTools, Options, RoomTiles } from "./stage";
 
@@ -23,12 +24,13 @@ export function GuestRoom({
   const [since] = useState(() => Date.now());
   const [options, setOptions] = useState(false);
   return (
-    <main className="stage stage-guest">
+    <main className="stage stage-guest night">
       {media.audioTracks.map((track) => (
         <Media key={track.mediaStreamTrack.id} track={track} audio />
       ))}
       <section className="stage-room" aria-label="Sala">
         <header className="stage-head">
+          <AreaObject name="meetings" />
           <div>
             <h1>Riunione</h1>
             <p>

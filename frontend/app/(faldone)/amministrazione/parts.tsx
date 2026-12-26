@@ -1,3 +1,5 @@
+import type { WorkspaceModule } from "../../model";
+import type { Emblem } from "../art";
 import { FreshSignIn } from "../sheet";
 import { useScreen } from "../workspace";
 
@@ -7,6 +9,17 @@ export const stateLabels = {
   active: "Attivo",
   suspended: "Sospeso",
   revoked: "Revocato",
+};
+export const moduleObjects: Record<WorkspaceModule, Emblem> = {
+  calendar: "calendar",
+  chat: "messages",
+  finance: "expenses",
+  meetings: "meetings",
+  notes: "book",
+  projects: "projects",
+  storage: "documents",
+  tasks: "tasks",
+  warehouse: "warehouse",
 };
 export const nobody = "Una persona non più disponibile";
 
@@ -85,12 +98,7 @@ export function Confirm({
         >
           {action}
         </button>
-        <button
-          type="button"
-          className="button quiet-button"
-          autoFocus
-          onClick={cancel}
-        >
+        <button type="button" className="button" autoFocus onClick={cancel}>
           {cancelLabel}
         </button>
       </div>

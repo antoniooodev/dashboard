@@ -1,9 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { request, type CalendarEvent } from "../../model";
 import { meetingScreen, ScreenLink } from "../screen-link";
 import { Problem, Sheet, SheetStatus, useSheetFrame } from "../sheet";
+import { Face } from "../person";
+import {
+  DayField,
+  likelyDays,
+  Parts,
+  ProjectField,
+  TitleField,
+} from "../form-parts";
 import {
   addDays,
   eventDays,
@@ -82,7 +90,7 @@ export function EventEditSheet({ id }: { id: string }) {
   const locked = data && (!data.can_edit || data.cancelled) ? 403 : undefined;
   if (!data || locked || (manages && !roster.data))
     return (
-      <Sheet title="Modifica appuntamento" kind="Agenda" color="none">
+      <Sheet title="Modifica appuntamento" kind="Agenda" object="calendar">
         <SheetStatus
           error={event.error ?? locked ?? roster.error}
           retry={() => {
@@ -165,6 +173,19 @@ function EventForm({
       end: String(hour % 24).padStart(2, "0") + start.slice(2),
     };
   });
+  const form = useId();
+  const [opened, setOpened] = useState<
+    ReadonlySet<"repeat" | "description" | "zone">
+  >(
+    () =>
+      new Set([
+        ...(event?.description ? (["description"] as const) : []),
+        // Hours of another zone would mislead without its name.
+        ...(event?.time_zone && event.time_zone !== zone
+          ? (["zone"] as const)
+          : []),
+      ]),
+  );
   const [when, setWhen] = useState(initial);
   const [repeat, setRepeat] = useState(noRepeat);
   const [select, setSelect] = useState(false);
@@ -297,57 +318,118 @@ function EventForm({
   return (
     <Sheet
       title={event ? "Modifica appuntamento" : "Nuovo appuntamento"}
-      kind={place}
-      color={project?.color ?? "none"}
+      kind={event ? place : "Nuovo appuntamento"}
+      project={project}
+      object="calendar"
+      field={
+        <TitleField
+          form={form}
+          placeholder="Di che cosa si tratta?"
+          value={title}
+          change={setTitle}
+        />
+      }
+      foot={
+        <button
+          form={form}
+          className="button primary"
+          disabled={busy || !title.trim()}
+        >
+          {event ? "Salva le modifiche" : "Aggiungi all’agenda"}
+        </button>
+      }
     >
       <form
+        id={form}
         onSubmit={(submitted) => {
           submitted.preventDefault();
           void submit();
         }}
       >
-        <label className="field">
-          Titolo
-          <input
-            className="input"
-            value={title}
-            maxLength={160}
-            required
-            onChange={({ target }) => setTitle(target.value)}
-          />
-        </label>
         {!event &&
           (managed.length > 0 || overview.canPublishWorkspaceEvent) && (
-            <label className="field">
-              Per chi
-              <select
-                className="input"
-                value={audience}
-                onChange={({ target }) => {
-                  setAudience(target.value);
-                  setSelect(false);
-                  setInvited([]);
-                }}
-              >
-                <option value="personal">Solo per me</option>
-                {overview.canPublishWorkspaceEvent && (
-                  <option value="workspace">Tutto il workspace</option>
-                )}
-                {managed.length > 0 && (
-                  <optgroup label="Progetti">
-                    {managed.map((entry) => (
-                      <option key={entry.id} value={entry.id}>
-                        {entry.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
-            </label>
+            <ProjectField
+              label="Per chi"
+              value={audience}
+              choices={managed}
+              others={[
+                ["personal", "Solo per me"],
+                ...(overview.canPublishWorkspaceEvent
+                  ? ([["workspace", "Tutto il workspace"]] as const)
+                  : []),
+              ]}
+              change={(next) => {
+                setAudience(next);
+                setSelect(false);
+                setInvited([]);
+              }}
+            />
           )}
+        <DayField
+          label={when.whole ? "Dal" : "Giorno"}
+          input={when.whole ? "Dal" : "Inizio"}
+          value={when.from}
+          days={likelyDays(today)}
+          change={(from) =>
+            // The end follows the start and keeps the same distance.
+            set({
+              from,
+              ...(isDay(from) &&
+                isDay(when.from) &&
+                isDay(when.through) && {
+                  through: addDays(
+                    from,
+                    Math.max(
+                      0,
+                      (Date.parse(when.through) - Date.parse(when.from)) /
+                        86400000,
+                    ),
+                  ),
+                }),
+            })
+          }
+        />
+        <div className="when-fields">
+          {!when.whole && (
+            <>
+              <label className="field">
+                Dalle
+                <input
+                  className="input"
+                  type="time"
+                  required
+                  value={when.start}
+                  onChange={({ target }) => set({ start: target.value })}
+                />
+              </label>
+              <label className="field">
+                Alle
+                <input
+                  className="input"
+                  type="time"
+                  required
+                  value={when.end}
+                  onChange={({ target }) => set({ end: target.value })}
+                />
+              </label>
+            </>
+          )}
+          <label className="field">
+            {when.whole ? "Al" : "Fine"}
+            <input
+              className="input"
+              type="date"
+              required
+              min={when.from}
+              value={when.through}
+              onChange={({ target }) => set({ through: target.value })}
+            />
+          </label>
+        </div>
         <label className="check">
           <input
             type="checkbox"
+            role="switch"
             checked={when.whole}
             onChange={({ target }) =>
               set({
@@ -362,109 +444,82 @@ function EventForm({
           />
           <span>Tutto il giorno</span>
         </label>
-        <div className="when-fields" data-whole={when.whole || undefined}>
-          <label className="field">
-            {when.whole ? "Dal" : "Inizio"}
-            <input
-              className="input"
-              type="date"
-              required
-              value={when.from}
-              onChange={({ target }) =>
-                // The end follows the start and keeps the same distance.
-                set({
-                  from: target.value,
-                  ...(isDay(target.value) &&
-                    isDay(when.from) &&
-                    isDay(when.through) && {
-                      through: addDays(
-                        target.value,
-                        Math.max(
-                          0,
-                          (Date.parse(when.through) - Date.parse(when.from)) /
-                            86400000,
-                        ),
-                      ),
-                    }),
-                })
-              }
-            />
-          </label>
-          {!when.whole && (
-            <label className="field">
-              Dalle
-              <input
-                className="input"
-                type="time"
-                required
-                value={when.start}
-                onChange={({ target }) => set({ start: target.value })}
-              />
-            </label>
-          )}
-          <label className="field">
-            {when.whole ? "Al" : "Fine"}
-            <input
-              className="input"
-              type="date"
-              required
-              min={when.from}
-              value={when.through}
-              onChange={({ target }) => set({ through: target.value })}
-            />
-          </label>
-          {!when.whole && (
-            <label className="field">
-              Alle
-              <input
-                className="input"
-                type="time"
-                required
-                value={when.end}
-                onChange={({ target }) => set({ end: target.value })}
-              />
-            </label>
-          )}
-        </div>
-        {!when.whole && (
-          <label className="field">
-            Fuso orario
-            <select
-              className="input"
-              value={eventZone}
-              onChange={({ target }) => setZone(target.value)}
-            >
-              {[
-                ...new Set([
-                  eventZone,
-                  zone,
-                  "UTC",
-                  ...Intl.supportedValuesOf("timeZone"),
+        <Parts
+          open={opened}
+          toggle={(part) => {
+            const next = new Set(opened);
+            if (next.delete(part)) {
+              if (part === "repeat") setRepeat(noRepeat);
+              else if (part === "description") setDescription("");
+              else setZone("");
+            } else next.add(part);
+            setOpened(next);
+          }}
+          parts={[
+            ...(event
+              ? []
+              : [
+                  {
+                    id: "repeat" as const,
+                    label: "Ripetizione",
+                    content: <RepeatFields value={repeat} change={setRepeat} />,
+                  },
                 ]),
-              ].map((name) => (
-                <option key={name} value={name}>
-                  {name.replaceAll("_", " ")}
-                  {name === zone && ", il tuo"}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {!event && <RepeatFields value={repeat} change={setRepeat} />}
-        <label className="field">
-          Descrizione
-          <textarea
-            className="input"
-            rows={3}
-            maxLength={2000}
-            value={description}
-            onChange={({ target }) => setDescription(target.value)}
-          />
-        </label>
+            {
+              id: "description",
+              label: "Descrizione",
+              content: (
+                <label className="field">
+                  Descrizione
+                  <textarea
+                    className="input"
+                    rows={3}
+                    maxLength={2000}
+                    value={description}
+                    onChange={({ target }) => setDescription(target.value)}
+                  />
+                </label>
+              ),
+            },
+            ...(when.whole
+              ? []
+              : [
+                  {
+                    id: "zone" as const,
+                    label: "Fuso orario",
+                    content: (
+                      <label className="field">
+                        Fuso orario
+                        <select
+                          className="input"
+                          value={eventZone}
+                          onChange={({ target }) => setZone(target.value)}
+                        >
+                          {[
+                            ...new Set([
+                              eventZone,
+                              zone,
+                              "UTC",
+                              ...Intl.supportedValuesOf("timeZone"),
+                            ]),
+                          ].map((name) => (
+                            <option key={name} value={name}>
+                              {name.replaceAll("_", " ")}
+                              {name === zone && ", il tuo"}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ),
+                  },
+                ]),
+          ]}
+        />
         {!event && project && (
           <label className="check">
             <input
               type="checkbox"
+              role="switch"
               checked={select}
               onChange={({ target }) => {
                 setSelect(target.checked);
@@ -498,6 +553,7 @@ function EventForm({
                         )
                       }
                     />
+                    <Face person={person} workspace={id} />
                     <span>
                       {person.name}
                       {person.organizer && ", organizza"}
@@ -552,11 +608,6 @@ function EventForm({
           )}
         </div>
         <Problem>{invalid || problem}</Problem>
-        <div className="actions">
-          <button className="button primary" disabled={busy || !title.trim()}>
-            {event ? "Salva le modifiche" : "Aggiungi all’agenda"}
-          </button>
-        </div>
         {!event && overview.canScheduleMeeting && (
           <p>
             <ScreenLink

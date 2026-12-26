@@ -35,6 +35,7 @@ const monthDay = format({ day: "numeric", month: "long" });
 const shortDay = format({ weekday: "short", day: "numeric" });
 const fullDay = format({ weekday: "long", day: "numeric", month: "long" });
 const weekday = format({ weekday: "short" });
+const longWeekday = format({ weekday: "long" });
 
 export function weekLabel(monday: string) {
   const sunday = addDays(monday, 6);
@@ -65,6 +66,10 @@ export function timeLabel(instant: string, zone: string) {
     timeZone: zone,
   }).format(new Date(instant));
 }
+
+/** Names a past day in a sentence: "mercoledì" within a week, a date before. */
+export const sinceLabel = (day: string, today: string) =>
+  day > addDays(today, -7) ? longWeekday.format(utc(day)) : dayMonthLabel(day);
 
 /** First and last civil day an event covers in the reader's time zone. */
 export function eventDays(
@@ -99,6 +104,10 @@ export interface WeekEntry {
   kind: "task" | "event";
   title: string;
   time: string | null;
+  /** End of an event that stays within one day. */
+  until?: string;
+  /** Due day of a late task. */
+  due?: string;
   late: boolean;
   done: boolean;
 }
@@ -117,8 +126,8 @@ export function isLate(task: Task, today: string) {
 }
 
 /**
- * Arranges tasks and events in one row per project. Unfinished tasks due
- * before the current week go to the row's late entries.
+ * Arranges tasks and events in one row per project. In the current week every
+ * late task moves to the row's late entries, which stand under today.
  */
 export function weekRows(
   overview: Pick<Overview, "projects" | "tasks">,
@@ -149,8 +158,9 @@ export function weekRows(
       time: null,
       late: isLate(task, today),
       done: task.done,
+      due: task.due,
     };
-    if (current && entry.late && task.due < first) target.late.push(entry);
+    if (current && entry.late) target.late.push(entry);
     else target.days.get(task.due)?.push(entry);
   }
   for (const event of events) {
@@ -167,6 +177,10 @@ export function weekRows(
           event.starts_at && day === from
             ? timeLabel(event.starts_at, zone)
             : null,
+        until:
+          event.starts_at && event.ends_at && from === through
+            ? timeLabel(event.ends_at, zone)
+            : undefined,
         late: false,
         done: false,
       });

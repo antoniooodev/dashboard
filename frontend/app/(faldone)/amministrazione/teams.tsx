@@ -1,5 +1,9 @@
 import { useId, useState } from "react";
 import { request } from "../../model";
+import { TitleField } from "../form-parts";
+import { Icon } from "../icons";
+import { Face } from "../person";
+import { AreaSection } from "../places";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import { useAction, useResource, useWorkspace } from "../workspace";
 import { Outdated, useDraft } from "../draft";
@@ -46,31 +50,25 @@ const peopleCount = (count: number) =>
 
 /** Teams gather people. Departments only describe the organization. */
 export function Teams() {
-  const { open } = useWorkspace();
+  const { id: workspace, open } = useWorkspace();
   const teams = useTeams();
   const departments = useDepartments();
   const failed = teams.data ? departments : teams;
   if (!teams.data || !departments.data)
     return (
-      <>
-        <h1>Team e reparti</h1>
+      <AreaSection object="rings" title="Team e reparti">
         <SectionStatus error={failed.error} retry={failed.retry} />
-      </>
+      </AreaSection>
     );
+  const people = new Map(teams.data.people.map(({ id, name }) => [id, name]));
   const names = new Map(departments.data.map(({ id, name }) => [id, name]));
   return (
-    <>
-      <div className="library-head">
-        <h1>Team e reparti</h1>
-        <div className="actions">
-          <button
-            type="button"
-            className="button primary"
-            data-opens="team:"
-            onClick={() => open("team:")}
-          >
-            Nuovo team
-          </button>
+    <AreaSection
+      object="rings"
+      title="Team e reparti"
+      summary="Un team riunisce persone. Un reparto descrive l’organizzazione e non dà permessi."
+      actions={
+        <>
           <button
             type="button"
             className="button"
@@ -79,17 +77,28 @@ export function Teams() {
           >
             Nuovo reparto
           </button>
-        </div>
-      </div>
+          <button
+            type="button"
+            className="button primary"
+            data-opens="team:"
+            onClick={() => open("team:")}
+          >
+            <Icon name="plus" size={16} />
+            Nuovo team
+          </button>
+        </>
+      }
+    >
       <section aria-labelledby="teams-title">
-        <h2 id="teams-title">Team</h2>
+        <div className="list-head">
+          <h2 id="teams-title">Team</h2>
+        </div>
         {teams.data.teams.length ? (
-          <ul className="settings-list">
+          <ul className="team-cards">
             {teams.data.teams.map(({ id, name, members, department_id }) => (
               <li key={id}>
                 <button
                   type="button"
-                  className="settings-open"
                   data-opens={"team:" + id}
                   onClick={() => open("team:" + id)}
                 >
@@ -98,6 +107,10 @@ export function Teams() {
                     {peopleCount(members.length)}
                     {department_id && `, ${names.get(department_id)}`}
                   </span>
+                  <Faces
+                    names={members.flatMap((id) => people.get(id) ?? [])}
+                    workspace={workspace}
+                  />
                 </button>
               </li>
             ))}
@@ -110,17 +123,31 @@ export function Teams() {
         )}
       </section>
       <section aria-labelledby="departments-title">
-        <h2 id="departments-title">Reparti</h2>
+        <div className="list-head">
+          <h2 id="departments-title">Reparti</h2>
+        </div>
         {departments.data.length ? (
           <Branch departments={departments.data} parent={null} />
         ) : (
           <p className="quiet">
-            Nessun reparto. I reparti descrivono l’organizzazione e non danno
-            permessi.
+            Nessun reparto. Puoi metterli uno dentro l’altro.
           </p>
         )}
       </section>
-    </>
+    </AreaSection>
+  );
+}
+
+const facesShown = 5;
+function Faces({ names, workspace }: { names: string[]; workspace: string }) {
+  const more = names.length - facesShown;
+  return (
+    <span className="team-faces" aria-hidden="true">
+      {names.slice(0, facesShown).map((name, index) => (
+        <Face key={index} person={{ name }} workspace={workspace} />
+      ))}
+      {more > 0 && <span className="face">+{more}</span>}
+    </span>
   );
 }
 
@@ -135,16 +162,15 @@ function Branch({
   const children = departments.filter(({ parent_id }) => parent_id === parent);
   if (!children.length) return null;
   return (
-    <ul className="settings-list">
+    <ul className="branch">
       {children.map(({ id, name }) => (
         <li key={id}>
           <button
             type="button"
-            className="settings-open"
             data-opens={"department:" + id}
             onClick={() => open("department:" + id)}
           >
-            <strong>{name}</strong>
+            {name}
           </button>
           <Branch departments={departments} parent={id} />
         </li>
@@ -165,7 +191,7 @@ export function TeamSheet({
   if (data && (team || !id))
     return <TeamForm directory={data} team={team} created={created} />;
   return (
-    <Sheet title="Team" kind="Team" color="none">
+    <Sheet title="Team" kind="Team" object="rings">
       <SheetStatus error={data ? 404 : error} retry={retry} />
     </Sheet>
   );
@@ -194,6 +220,7 @@ function TeamForm({
   const { run, busy, problem, fresh, clear } = useAction(refresh);
   const [filter, setFilter] = useState("");
   const [done, setDone] = useState(false);
+  const form = useId();
   const warning = useId();
   const active = new Set(people.map(({ id }) => id));
   // The service only accepts active members, so a save drops the others.
@@ -234,35 +261,48 @@ function TeamForm({
     setDone(true);
   }
   return (
-    <Sheet title={team?.name ?? "Nuovo team"} kind="Team" color="none">
+    <Sheet
+      title={team?.name ?? "Nuovo team"}
+      kind="Team"
+      object="rings"
+      field={
+        <TitleField
+          form={form}
+          label="Nome"
+          placeholder="Come si chiama?"
+          maxLength={100}
+          value={draft.name}
+          problem={duplicate ? warning : undefined}
+          change={(name) => change({ name })}
+        />
+      }
+      foot={
+        <button
+          form={form}
+          className="button primary"
+          disabled={busy || !dirty || duplicate || !draft.name.trim()}
+        >
+          {team ? "Salva le modifiche" : "Crea il team"}
+        </button>
+      }
+    >
       <form
+        id={form}
         onSubmit={(event) => {
           event.preventDefault();
           void save();
         }}
       >
-        <label className="field">
-          Nome
-          <input
-            className="input"
-            required
-            maxLength={100}
-            value={draft.name}
-            aria-invalid={duplicate || undefined}
-            aria-describedby={duplicate ? warning : undefined}
-            onChange={({ target }) => change({ name: target.value })}
-          />
-        </label>
         {duplicate && (
           <p id={warning} className="problem">
             Un altro team si chiama già così.
           </p>
         )}
         {(departments.length > 0 || draft.department_id) && (
-          <label className="field">
-            Reparto
+          <label className="line-field">
+            <span>Reparto</span>
             <select
-              className="input"
+              className="filter"
               value={draft.department_id ?? ""}
               onChange={({ target }) =>
                 change({ department_id: target.value || null })
@@ -289,7 +329,7 @@ function TeamForm({
               onChange={({ target }) => setFilter(target.value)}
             />
           )}
-          <ul className="picks">
+          <ul className="steps people">
             {shown.map(({ id, name }) => {
               const chosen = draft.members.includes(id);
               // Managers cannot let themselves into an existing team.
@@ -299,7 +339,16 @@ function TeamForm({
                 !base.members.includes(id);
               return (
                 <li key={id}>
-                  <label className="check">
+                  <label>
+                    <Face person={{ name }} workspace={workspace} />
+                    <span>
+                      {name}
+                      {barred && (
+                        <span className="quiet">
+                          Non puoi aggiungerti da te
+                        </span>
+                      )}
+                    </span>
                     <input
                       type="checkbox"
                       checked={chosen}
@@ -312,15 +361,6 @@ function TeamForm({
                         })
                       }
                     />
-                    <span>
-                      {name}
-                      {barred && (
-                        <span className="quiet">
-                          {" "}
-                          (non puoi aggiungerti da te)
-                        </span>
-                      )}
-                    </span>
                   </label>
                 </li>
               );
@@ -341,14 +381,6 @@ function TeamForm({
         {outdated && <Outdated adopt={() => adopt()} />}
         {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
         {done && !dirty && <p role="status">Salvato.</p>}
-        <div className="actions">
-          <button
-            className="button primary"
-            disabled={busy || !dirty || duplicate || !draft.name.trim()}
-          >
-            {team ? "Salva le modifiche" : "Crea il team"}
-          </button>
-        </div>
       </form>
     </Sheet>
   );
@@ -368,7 +400,7 @@ export function DepartmentSheet({
       <DepartmentForm all={data} department={department} created={created} />
     );
   return (
-    <Sheet title="Reparto" kind="Reparto" color="none">
+    <Sheet title="Reparto" kind="Reparto" object="building">
       <SheetStatus error={data ? 404 : error} retry={retry} />
     </Sheet>
   );
@@ -404,6 +436,7 @@ function DepartmentForm({
   );
   const { run, busy, problem, fresh, clear } = useAction(refresh);
   const [done, setDone] = useState(false);
+  const form = useId();
   const warning = useId();
   const duplicate = all.some(
     ({ id, name }) => id !== draft.id && name === draft.name.trim(),
@@ -440,35 +473,44 @@ function DepartmentForm({
     <Sheet
       title={department?.name ?? "Nuovo reparto"}
       kind="Reparto"
-      color="none"
+      object="building"
+      field={
+        <TitleField
+          form={form}
+          label="Nome"
+          placeholder="Come si chiama?"
+          maxLength={100}
+          value={draft.name}
+          problem={duplicate ? warning : undefined}
+          change={(name) => change({ name })}
+        />
+      }
+      foot={
+        <button
+          form={form}
+          className="button primary"
+          disabled={busy || !dirty || duplicate || !draft.name.trim()}
+        >
+          {department ? "Salva le modifiche" : "Crea il reparto"}
+        </button>
+      }
     >
       <form
+        id={form}
         onSubmit={(event) => {
           event.preventDefault();
           void save();
         }}
       >
-        <label className="field">
-          Nome
-          <input
-            className="input"
-            required
-            maxLength={100}
-            value={draft.name}
-            aria-invalid={duplicate || undefined}
-            aria-describedby={duplicate ? warning : undefined}
-            onChange={({ target }) => change({ name: target.value })}
-          />
-        </label>
         {duplicate && (
           <p id={warning} className="problem">
             Un altro reparto si chiama già così.
           </p>
         )}
-        <label className="field">
-          Fa parte di
+        <label className="line-field">
+          <span>Fa parte di</span>
           <select
-            className="input"
+            className="filter"
             value={draft.parent_id ?? ""}
             onChange={({ target }) =>
               change({ parent_id: target.value || null })
@@ -486,14 +528,6 @@ function DepartmentForm({
         {outdated && <Outdated adopt={() => adopt()} />}
         {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
         {done && !dirty && <p role="status">Salvato.</p>}
-        <div className="actions">
-          <button
-            className="button primary"
-            disabled={busy || !dirty || duplicate || !draft.name.trim()}
-          >
-            {department ? "Salva le modifiche" : "Crea il reparto"}
-          </button>
-        </div>
       </form>
     </Sheet>
   );

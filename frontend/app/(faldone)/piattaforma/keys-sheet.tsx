@@ -25,6 +25,7 @@ export function KeysSheet({ workspace }: { workspace: string }) {
   return (
     <SubjectSheet
       title="Credenziali di servizio"
+      object="key"
       workspace={workspace}
       resource={resource}
     >

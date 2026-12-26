@@ -101,12 +101,12 @@ function eventPlace(
   return projects.get(event.project_id)?.name ?? "Progetto";
 }
 
-/** "all", "personal", "workspace" or a project ID. */
+/** Hidden calendars are "personal", "workspace" or project IDs. */
 export function agendaItems(
   overview: Pick<Overview, "tasks">,
   events: CalendarEvent[],
   projects: Map<string, Project>,
-  show: string,
+  hidden: ReadonlySet<string>,
   today: string,
   zone: string,
 ): Item[] {
@@ -114,8 +114,7 @@ export function agendaItems(
   const tasks = overview.tasks
     .filter(
       (task: Task) =>
-        task.status !== "cancelled" &&
-        (show === "all" || show === task.project_id),
+        task.status !== "cancelled" && !hidden.has(task.project_id),
     )
     .map((task): Item => ({
       sheet: "task:" + task.id,
@@ -132,11 +131,7 @@ export function agendaItems(
   const appointments = events
     .filter(
       (event) =>
-        !event.cancelled &&
-        (show === "all" ||
-          (show === "personal" || show === "workspace"
-            ? event.visibility === show
-            : event.project_id === show)),
+        !event.cancelled && !hidden.has(event.project_id ?? event.visibility),
     )
     .map((event): Item => {
       const [from, through] = eventDays(event, zone);

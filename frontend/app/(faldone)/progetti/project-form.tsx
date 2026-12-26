@@ -5,23 +5,19 @@ import {
   type Project,
   type ProjectDetails,
 } from "../../model";
+import { Parts, TitleField, type Part } from "../form-parts";
+import { LookField } from "../shape-picker";
+import { projectColors, type ProjectColor } from "../shapes";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { TemplateChoice, TemplateManager } from "../templates";
 import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
 import { projectCode } from "./project-list";
 
-const colors = {
-  blue: "Blu",
-  violet: "Viola",
-  teal: "Verde",
-  amber: "Arancione",
-} as const;
-type Color = keyof typeof colors;
-
 interface Fields {
   name: string;
   category: string;
   color: string;
+  shape: string | null;
   code: string;
   description: string;
   status: Project["status"];
@@ -33,6 +29,7 @@ const fieldsOf = (details: ProjectDetails): Fields => ({
   name: details.name,
   category: details.category,
   color: details.color,
+  shape: details.shape ?? null,
   code: projectCode(details),
   description: details.description,
   status: details.status,
@@ -51,6 +48,7 @@ const bodyOf = (fields: Fields) => ({
   name: fields.name,
   category: fields.category,
   color: fields.color,
+  shape: fields.shape,
   ...(fields.code && { code: fields.code }),
   description: fields.description,
   status: fields.status,
@@ -68,7 +66,7 @@ function freeColor(projects: Project[]) {
     projects.filter(
       (project) => project.color === color && project.status === "active",
     ).length;
-  return (Object.keys(colors) as Color[]).reduce((best, color) =>
+  return (Object.keys(projectColors) as ProjectColor[]).reduce((best, color) =>
     uses(color) < uses(best) ? color : best,
   );
 }
@@ -80,11 +78,13 @@ export function NewProjectSheet({
   title?: string;
   created: (project: string) => void;
 }) {
-  const { id, profile, overview, refresh } = useWorkspace();
+  const { id, overview, refresh } = useWorkspace();
+  const form = useId();
   const [text, setText] = useState<Fields>(() => ({
     name: title.slice(0, 100),
     category: "",
     color: freeColor(overview.projects),
+    shape: null,
     code: "",
     description: "",
     status: "active",
@@ -118,11 +118,31 @@ export function NewProjectSheet({
   return (
     <Sheet
       title="Nuovo progetto"
-      kind={profile.workspaces.find((entry) => entry.id === id)?.name ?? ""}
-      color={text.color}
+      kind="Nuovo progetto"
+      project={text}
+      field={
+        overview.canCreateProject && (
+          <TitleField
+            form={form}
+            label="Nome"
+            placeholder="Come si chiama?"
+            maxLength={100}
+            value={text.name}
+            change={(name) => setText({ ...text, name })}
+          />
+        )
+      }
+      foot={
+        overview.canCreateProject && (
+          <button form={form} className="button primary" disabled={busy}>
+            Crea il progetto
+          </button>
+        )
+      }
     >
       {overview.canCreateProject ? (
         <form
+          id={form}
           onSubmit={(event) => {
             event.preventDefault();
             void save();
@@ -130,13 +150,14 @@ export function NewProjectSheet({
         >
           <TemplateChoice<TemplateFields>
             kind="project"
-            apply={({ name, category, color, description }) =>
+            apply={({ name, category, color, shape = null, description }) =>
               setText({
                 ...text,
                 // The name already typed says more than the one of the template.
                 name: text.name || name,
                 category,
                 color,
+                shape,
                 description,
               })
             }
@@ -146,11 +167,6 @@ export function NewProjectSheet({
             Sarai responsabile del progetto. Dopo puoi aggiungere le persone.
           </p>
           <Problem>{problem}</Problem>
-          <div className="actions">
-            <button className="button primary" disabled={busy}>
-              Crea il progetto
-            </button>
-          </div>
         </form>
       ) : (
         <p>Qui non hai il permesso di creare progetti.</p>
@@ -169,7 +185,8 @@ export function EditProjectSheet({ id }: { id: string }) {
     <Sheet
       title="Dettagli del progetto"
       kind={project?.name ?? "Progetto"}
-      color={project?.color ?? "none"}
+      project={project}
+      object="projects"
     >
       {data ? (
         <p>Solo chi è responsabile del progetto può modificarlo.</p>
@@ -199,6 +216,11 @@ function EditForm({ path, latest }: { path: string; latest: ProjectDetails }) {
   // Typed text is never replaced without asking.
   if (outdated && !dirty) adopt();
 
+  const form = useId();
+  function update(next: Fields) {
+    setText(next);
+    setDone(false);
+  }
   async function save() {
     setDone(false);
     const fields = tidy(text);
@@ -229,8 +251,31 @@ function EditForm({ path, latest }: { path: string; latest: ProjectDetails }) {
     setDone(true);
   }
   return (
-    <Sheet title="Dettagli del progetto" kind={latest.name} color={text.color}>
+    <Sheet
+      title="Dettagli del progetto"
+      kind="Dettagli del progetto"
+      project={text}
+      field={
+        <TitleField
+          form={form}
+          label="Nome"
+          maxLength={100}
+          value={text.name}
+          change={(name) => update({ ...text, name })}
+        />
+      }
+      foot={
+        <button
+          form={form}
+          className="button primary"
+          disabled={busy || !dirty}
+        >
+          Salva le modifiche
+        </button>
+      }
+    >
       <form
+        id={form}
         onSubmit={(event) => {
           event.preventDefault();
           void save();
@@ -238,10 +283,7 @@ function EditForm({ path, latest }: { path: string; latest: ProjectDetails }) {
       >
         <ProjectFields
           value={text}
-          change={(next) => {
-            setText(next);
-            setDone(false);
-          }}
+          change={update}
           team={latest.workspace_team}
           generated={!projectCode(latest)}
           edit
@@ -255,19 +297,20 @@ function EditForm({ path, latest }: { path: string; latest: ProjectDetails }) {
           </p>
         )}
         {done && !dirty && <p role="status">Salvato.</p>}
-        <div className="actions">
-          <button className="button primary" disabled={busy || !dirty}>
-            Salva le modifiche
-          </button>
-        </div>
       </form>
       {overview.canCreateProject && (
         <TemplateManager
           kind="project"
           name={latest.name}
           fields={(): TemplateFields => {
-            const { name, category, color, description } = tidy(text);
-            return { name, category, color, description };
+            const { name, category, color, shape, description } = tidy(text);
+            return {
+              name,
+              category,
+              color,
+              ...(shape && { shape }),
+              description,
+            };
           }}
         />
       )}
@@ -291,6 +334,13 @@ function ProjectFields({
 }) {
   const { id, overview } = useWorkspace();
   const areas = useId();
+  const category = useId();
+  const status = useId();
+  const group = useId();
+  // An existing project shows every detail, because most changes touch them.
+  const [opened, setOpened] = useState<ReadonlySet<Detail>>(
+    () => new Set(edit ? ["description", "dates", "code"] : []),
+  );
   const teams = useResource<{ id: string; name: string }[]>(
     `workspaces/${id}/projects/team-options`,
     0,
@@ -302,38 +352,54 @@ function ProjectFields({
       : []),
     ...(teams.data ?? []),
   ];
-  return (
-    <>
-      <label className="field">
-        Nome
-        <input
-          className="input"
-          required
-          maxLength={100}
-          value={value.name}
-          onChange={({ target }) => set({ name: target.value })}
-        />
-      </label>
-      <div className="when-fields">
+  const parts: Part<Detail>[] = [
+    {
+      id: "description",
+      label: "A che cosa serve",
+      content: (
         <label className="field">
-          Area
-          <input
+          A che cosa serve
+          <textarea
             className="input"
-            required
-            maxLength={60}
-            list={areas}
-            placeholder="Per esempio Marketing"
-            value={value.category}
-            onChange={({ target }) => set({ category: target.value })}
+            rows={4}
+            maxLength={4000}
+            value={value.description}
+            onChange={({ target }) => set({ description: target.value })}
           />
         </label>
-        <datalist id={areas}>
-          {[...new Set(overview.projects.map(({ category }) => category))].map(
-            (category) => (
-              <option key={category} value={category} />
-            ),
-          )}
-        </datalist>
+      ),
+    },
+    {
+      id: "dates",
+      label: "Date",
+      content: (
+        <div className="when-fields">
+          <label className="field">
+            Dal
+            <input
+              className="input"
+              type="date"
+              value={value.starts_on}
+              onChange={({ target }) => set({ starts_on: target.value })}
+            />
+          </label>
+          <label className="field">
+            Al
+            <input
+              className="input"
+              type="date"
+              min={value.starts_on || undefined}
+              value={value.ends_on}
+              onChange={({ target }) => set({ ends_on: target.value })}
+            />
+          </label>
+        </div>
+      ),
+    },
+    {
+      id: "code",
+      label: "Codice",
+      content: (
         <label className="field">
           Codice
           <input
@@ -342,77 +408,60 @@ function ProjectFields({
             maxLength={36}
             pattern="[A-Za-z0-9][A-Za-z0-9_\-]*"
             title="Lettere, numeri e trattini, senza spazi"
-            placeholder="Facoltativo"
+            placeholder="Per esempio FARO-1"
             autoComplete="off"
             value={value.code}
             onChange={({ target }) => set({ code: target.value })}
           />
         </label>
-      </div>
-      <fieldset className="plain">
-        <legend>Colore</legend>
-        <div className="swatches">
-          {(Object.keys(colors) as Color[]).map((color) => (
-            <button
-              key={color}
-              type="button"
-              data-color={color}
-              aria-pressed={value.color === color}
-              onClick={() => set({ color })}
-            >
-              {colors[color]}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      <label className="field">
-        A che cosa serve
-        <textarea
+      ),
+    },
+  ];
+  const filled = new Set(opened);
+  if (value.description) filled.add("description");
+  if (value.starts_on || value.ends_on) filled.add("dates");
+  if (value.code) filled.add("code");
+  return (
+    <>
+      <LookField value={value} change={set} />
+      <div className="line-field">
+        <label htmlFor={category}>Area</label>
+        <input
+          id={category}
           className="input"
-          rows={4}
-          maxLength={4000}
-          value={value.description}
-          onChange={({ target }) => set({ description: target.value })}
+          required
+          maxLength={60}
+          list={areas}
+          placeholder="Per esempio Marketing"
+          value={value.category}
+          onChange={({ target }) => set({ category: target.value })}
         />
-      </label>
-      <div className="when-fields" data-whole>
-        <label className="field">
-          Dal
-          <input
-            className="input"
-            type="date"
-            value={value.starts_on}
-            onChange={({ target }) => set({ starts_on: target.value })}
-          />
-        </label>
-        <label className="field">
-          Al
-          <input
-            className="input"
-            type="date"
-            min={value.starts_on || undefined}
-            value={value.ends_on}
-            onChange={({ target }) => set({ ends_on: target.value })}
-          />
-        </label>
+        <datalist id={areas}>
+          {[
+            ...new Set(overview.projects.map((project) => project.category)),
+          ].map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
       </div>
       {edit && (
-        <label className="field">
-          Stato
+        <div className="line-field">
+          <label htmlFor={status}>Stato</label>
           <select
-            className="input"
+            id={status}
+            className="filter"
             value={value.status}
             onChange={({ target }) =>
               set({ status: target.value as Fields["status"] })
             }
           >
-            {Object.entries(projectStatusLabels).map(([status, label]) => (
-              <option key={status} value={status}>
+            {Object.entries(projectStatusLabels).map(([name, label]) => (
+              <option key={name} value={name}>
                 {label}
               </option>
             ))}
           </select>
-        </label>
+        </div>
       )}
       {teams.error !== undefined && !teams.data ? (
         <p>
@@ -423,10 +472,11 @@ function ProjectFields({
         </p>
       ) : (
         options.length > 0 && (
-          <label className="field">
-            Team del workspace
+          <div className="line-field">
+            <label htmlFor={group}>Team</label>
             <select
-              className="input"
+              id={group}
+              className="filter"
               value={value.team}
               onChange={({ target }) => set({ team: target.value })}
             >
@@ -437,14 +487,34 @@ function ProjectFields({
                 </option>
               ))}
             </select>
-          </label>
+          </div>
         )
       )}
+      <Parts
+        parts={parts}
+        open={filled}
+        toggle={(part) => {
+          const next = new Set(opened);
+          if (filled.has(part)) {
+            next.delete(part);
+            set(emptyDetails[part]);
+          } else next.add(part);
+          setOpened(next);
+        }}
+      />
     </>
   );
 }
 
+type Detail = "description" | "dates" | "code";
+/** What each part goes back to when the reader removes it. */
+const emptyDetails: Record<Detail, Partial<Fields>> = {
+  description: { description: "" },
+  dates: { starts_on: "", ends_on: "" },
+  code: { code: "" },
+};
+
 type TemplateFields = Pick<
   Fields,
   "name" | "category" | "color" | "description"
->;
+> & { shape?: string };

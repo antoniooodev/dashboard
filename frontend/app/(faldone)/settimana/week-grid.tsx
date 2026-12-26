@@ -1,12 +1,30 @@
+import { ProjectSolid, Solid } from "../art";
+import { Icon } from "../icons";
 import { projectScreen, ScreenLink } from "../screen-link";
 import { useWorkspace } from "../workspace";
 import {
+  dayNumber,
   fullDayLabel,
   shortDayLabel,
+  sinceLabel,
   weekdayLabel,
   type WeekEntry,
   type WeekRow,
 } from "../week";
+
+/** Past days keep only marks, today is the widest, and the weekend shares one column. */
+function weekColumns(days: string[], today: string) {
+  const current = days.includes(today);
+  const weekend = days.slice(5);
+  const joined = !weekend.includes(today);
+  const columns = (joined ? days.slice(0, 5) : days).map((day) => ({
+    days: [day],
+    past: current && day < today,
+    today: day === today,
+  }));
+  if (joined) columns.push({ days: weekend, past: false, today: false });
+  return columns;
+}
 
 export function WeekGrid({
   rows,
@@ -21,53 +39,66 @@ export function WeekGrid({
   sheets: string[];
 }) {
   const { id, overview, today, open } = useWorkspace();
-  const current = days.includes(today);
-  const weekend = days.slice(5);
+  const columns = weekColumns(days, today);
 
-  const entry = (item: WeekEntry, place: string) => (
-    <button
-      key={item.sheet}
-      type="button"
-      className="entry"
-      data-kind={item.kind}
-      data-late={item.late || undefined}
-      data-done={item.done || undefined}
-      data-opens={item.sheet}
-      aria-expanded={sheets.includes(item.sheet)}
-      aria-label={[
-        (item.time ? item.time + " " : "") + item.title,
-        item.late ? "in ritardo" : item.done && "fatta",
-        place,
-      ]
-        .filter(Boolean)
-        .join(", ")}
-      onClick={() => open(item.sheet)}
-    >
-      {item.time && <strong>{item.time} </strong>}
-      {item.title}
-    </button>
-  );
-  const cell = (row: WeekRow, day: string, named = false) => {
+  const entry = (item: WeekEntry, day: string, mark: boolean) => {
+    const since = item.late && item.due && sinceLabel(item.due, today);
+    const detail = since
+      ? "in ritardo da " + since
+      : item.time && item.time + (item.until ? "–" + item.until : "");
+    return (
+      <button
+        key={item.sheet}
+        type="button"
+        className={"entry" + (mark ? " mark" : "")}
+        data-kind={item.kind}
+        data-late={item.late || undefined}
+        data-done={item.done || undefined}
+        data-opens={item.sheet}
+        aria-expanded={sheets.includes(item.sheet)}
+        aria-label={[
+          item.title,
+          detail || (item.done && "fatta"),
+          !since && fullDayLabel(day),
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        title={mark ? item.title : undefined}
+        onClick={() => open(item.sheet)}
+      >
+        {(mark || item.done) && (
+          <Icon name={item.kind === "event" ? "clock" : "check"} size={15} />
+        )}
+        <span>
+          {item.title}
+          {detail && <small> {detail}</small>}
+        </span>
+      </button>
+    );
+  };
+  const cell = (row: WeekRow, day: string, past: boolean) => {
     const name = row.project?.name ?? "Senza progetto";
     const sheet = `new:${row.id}/${day}`;
     const canAdd = row.project
       ? overview.modules.tasks ||
         (overview.modules.calendar && row.project.can_manage)
       : overview.modules.calendar;
-    const entries = row.days.get(day) ?? [];
+    const entries = [
+      ...(day === today ? row.late : []),
+      ...(row.days.get(day) ?? []),
+    ];
     return (
       <div
         key={day}
         className="week-cell"
+        data-past={past || undefined}
         data-today={day === today || undefined}
         data-selected={day === selected || undefined}
       >
-        {named && (
-          <span className="cell-day" aria-hidden="true">
-            {weekdayLabel(day)}
-          </span>
-        )}
-        {entries.map((item) => entry(item, fullDayLabel(day)))}
+        <span className="cell-day" aria-hidden="true">
+          {weekdayLabel(day)}
+        </span>
+        {entries.map((item) => entry(item, day, past))}
         {canAdd && (
           <button
             type="button"
@@ -76,7 +107,7 @@ export function WeekGrid({
             aria-label={`Aggiungi in ${name}, ${fullDayLabel(day)}`}
             onClick={() => open(sheet)}
           >
-            +
+            <Icon name="plus" size={16} />
           </button>
         )}
       </div>
@@ -88,34 +119,60 @@ export function WeekGrid({
       className="week-grid"
       style={
         {
-          "--late-column": current ? "minmax(0, 0.8fr)" : "",
+          "--narrow": columns.filter(({ past }) => past).length,
+          "--wide": columns.filter(({ past }) => !past).length,
+          "--columns":
+            "var(--names) " +
+            columns
+              .map((column) =>
+                column.past
+                  ? "var(--past)"
+                  : `minmax(var(--day), ${column.today ? 1.25 : 1}fr)`,
+              )
+              .join(" "),
         } as React.CSSProperties
       }
     >
       <div className="week-days" aria-hidden="true">
         <span />
-        {current && <span>In ritardo</span>}
-        {days.slice(0, 5).map((day) => (
-          <span key={day} data-today={day === today || undefined}>
-            {shortDayLabel(day)}
-            {day === today && ", oggi"}
+        {columns.map((column) => (
+          <span
+            key={column.days[0]}
+            data-past={column.past || undefined}
+            data-today={column.today || undefined}
+          >
+            {column.past ? (
+              <>
+                {weekdayLabel(column.days[0])}
+                <br />
+                {dayNumber(column.days[0])}
+              </>
+            ) : column.today ? (
+              <b>Oggi, {shortDayLabel(column.days[0])}</b>
+            ) : (
+              column.days.map(shortDayLabel).join(", ")
+            )}
           </span>
         ))}
-        <span data-today={weekend.includes(today) || undefined}>
-          {weekend.map(weekdayLabel).join(", ")}
-        </span>
       </div>
       {rows.map((row) => {
         const progress = row.project?.visible_progress ?? row.project;
         const head = (
           <>
-            <h2>{row.project?.name ?? "Senza progetto"}</h2>
-            <span className="desktop-only">
-              {!row.project
-                ? "Solo in agenda"
-                : progress?.total
-                  ? `${progress.completed} attività su ${progress.total} fatte`
-                  : "Nessuna attività"}
+            {row.project ? (
+              <ProjectSolid project={row.project} />
+            ) : (
+              <Solid shape="hourglass" />
+            )}
+            <span>
+              <h2>{row.project?.name ?? "Senza progetto"}</h2>
+              <span className="quiet">
+                {!row.project
+                  ? "Solo in agenda"
+                  : progress?.total
+                    ? `${progress.completed} su ${progress.total} fatte`
+                    : "Nessuna attività"}
+              </span>
             </span>
           </>
         );
@@ -135,21 +192,15 @@ export function WeekGrid({
             ) : (
               <div className="week-project">{head}</div>
             )}
-            {current && (
-              <div
-                className="week-cell"
-                data-late-column=""
-                data-selected={
-                  (selected === today && row.late.length > 0) || undefined
-                }
-              >
-                {row.late.map((item) => entry(item, "da prima di lunedì"))}
-              </div>
+            {columns.map((column) =>
+              column.days.length > 1 ? (
+                <div key="weekend" className="week-weekend">
+                  {column.days.map((day) => cell(row, day, false))}
+                </div>
+              ) : (
+                cell(row, column.days[0], column.past)
+              ),
             )}
-            {days.slice(0, 5).map((day) => cell(row, day))}
-            <div className="week-weekend">
-              {weekend.map((day) => cell(row, day, true))}
-            </div>
           </section>
         );
       })}

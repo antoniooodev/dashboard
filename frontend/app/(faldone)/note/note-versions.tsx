@@ -72,7 +72,7 @@ export function NoteVersions({
                 {revision.data ? (
                   <>
                     <div
-                      className="choices"
+                      className="choices track"
                       role="group"
                       aria-label="Come mostrarla"
                     >

@@ -39,6 +39,10 @@ import { TaskCommentsController } from "./task-comments.js";
 import { NoteCommentsController } from "./note-comments.js";
 import { NotesController } from "./notes.js";
 import { ExpensesController } from "./expenses.js";
+import { WarehouseController } from "./warehouse-articles.js";
+import { WarehouseCountsController } from "./warehouse-counts.js";
+import { WarehouseMovementsController } from "./warehouse-movements.js";
+import { WarehouseOrdersController } from "./warehouse-orders.js";
 import { CalendarController } from "./calendar.js";
 import { CalendarProviderSyncController } from "./calendar-provider-sync.js";
 import { CalendarResourcesController } from "./calendar-resources.js";
@@ -148,6 +152,10 @@ import { pool } from "./database.js";
     CalendarPublisherAdministrationController,
     NotesController,
     ExpensesController,
+    WarehouseController,
+    WarehouseMovementsController,
+    WarehouseOrdersController,
+    WarehouseCountsController,
     ExpenseReceiptsController,
     AttachmentController,
     FolderFilesController,
@@ -255,6 +263,12 @@ app.use(
   "/api/v1/workspaces/:workspace/calendar/import.ics",
   (req: Request, res: Response, next: NextFunction) =>
     parseCalendarImport(req, res, next),
+);
+const parseWarehouseImport = json({ limit: "1mb" });
+app.use(
+  "/api/v1/workspaces/:workspace/warehouse/import",
+  (req: Request, res: Response, next: NextFunction) =>
+    parseWarehouseImport(req, res, next),
 );
 app.use(validateMeetingSignal);
 attachMeetingSignal(app.getHttpServer());

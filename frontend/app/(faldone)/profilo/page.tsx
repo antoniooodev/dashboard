@@ -5,10 +5,12 @@ import { useCallback, useEffect, useState } from "react";
 import { localEventDay, type Overview, type Profile } from "../../model";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
+import { PlaceChoice, Places } from "../places";
+import { PlainRail } from "../plain-rail";
 import { Stale } from "../progetti/stale";
 import { Areas, Rail } from "../rail";
 import { ScreenLink } from "../screen-link";
-import { SignOut } from "../sign-out";
+import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
@@ -25,6 +27,7 @@ import {
   type WorkspaceContext,
 } from "../workspace";
 import { CardSection } from "./card";
+import { FigureSheet } from "./figure-sheet";
 import { Inbox } from "./inbox";
 import { Personal } from "./personal";
 import { DeliveryChoices, NoticeChoices } from "./preferences";
@@ -237,110 +240,65 @@ function ProfileScreen({
     : screen;
   function content(sheet: string) {
     const [kind, id] = splitSheet(sheet);
-    // Sheets show resources of the workspace.
-    return place && <ResourceSheet kind={kind} id={id} color="none" />;
+    if (kind === "figure") return place && <FigureSheet />;
+    // The other sheets show resources of the workspace.
+    return place && <ResourceSheet kind={kind} id={id} />;
   }
-  const choose = (next: string) =>
+  const choose = (next: Section) =>
     go({ section: next, source: "", unread: false, sheets: [] });
   const spine = sheets.length > (wide ? 1 : 0);
   const rail = place && { profile, ...place, current: "Profilo" as const };
   return (
     <ScreenProvider value={context}>
-      <div className="shell">
+      <div className={"shell" + (rail ? "" : " plain")}>
         {rail ? (
           <Rail {...rail} />
         ) : (
-          <header className="rail plain-rail">
-            <span>Profilo</span>
-            <nav aria-label="Dove andare" className="plain-links">
-              {profile.has_guest_projects && (
-                <ScreenLink className="link" href="/accessi-ospite">
-                  Condivisi con te
-                </ScreenLink>
-              )}
-              <SignOut className="link" />
-            </nav>
-          </header>
+          <PlainRail title="Profilo" object="profile">
+            {profile.has_guest_projects && (
+              <ScreenLink className="button" href="/accessi-ospite">
+                Condivisi con te
+              </ScreenLink>
+            )}
+          </PlainRail>
         )}
         {areas && rail ? (
           <Areas {...rail} />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-            <section
-              className="panel library"
-              aria-label="Profilo"
-              data-color="none"
-              data-spine={spine || undefined}
+            {!spine && (
+              <Places groups={available} current={section} choose={choose} />
+            )}
+            <AreaPanel
+              label="Profilo"
+              object="profile"
+              spine={spine}
+              reopen={() => keep(0)}
+              key={section}
             >
-              {spine ? (
-                <button type="button" className="spine" onClick={() => keep(0)}>
-                  <span className="visually-hidden">Torna a </span>
-                  <span className="spine-title">Profilo</span>
-                </button>
-              ) : (
-                <div className="library-body">
-                  <nav className="places" aria-label="Sezioni">
-                    {available.map(([title, list]) => (
-                      <section key={title}>
-                        <h2>{title}</h2>
-                        <ul>
-                          {list.map(([id, label]) => (
-                            <li key={id} data-color="none">
-                              <button
-                                type="button"
-                                aria-current={
-                                  id === section ? "true" : undefined
-                                }
-                                onClick={() => choose(id)}
-                              >
-                                {label}
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    ))}
-                  </nav>
-                  <div className="library-main" key={section}>
-                    <label className="places-choice">
-                      <span className="visually-hidden">Sezione</span>
-                      <select
-                        className="input"
-                        value={section}
-                        onChange={({ target }) => choose(target.value)}
-                      >
-                        {available.map(([title, list]) => (
-                          <optgroup key={title} label={title}>
-                            {list.map(([id, label]) => (
-                              <option key={id} value={id}>
-                                {label}
-                              </option>
-                            ))}
-                          </optgroup>
-                        ))}
-                      </select>
-                    </label>
-                    {stale && <Stale retry={refresh} />}
-                    {section === "personal" && <Personal />}
-                    {section === "card" && <CardSection />}
-                    {section === "inbox" && (
-                      <Inbox
-                        workspace={place?.workspace}
-                        modules={place?.overview.modules}
-                        source={address.source}
-                        unread={address.unread}
-                        change={(filters) => go(filters, true)}
-                      />
-                    )}
-                    {section === "notices" && <NoticeChoices />}
-                    {section === "delivery" && <DeliveryChoices />}
-                    {section === "access" && <Credentials />}
-                    {section === "devices" && <Devices />}
-                    {section === "activity" && <AccountActivity />}
-                  </div>
-                </div>
+              <PlaceChoice
+                groups={available}
+                current={section}
+                choose={choose}
+              />
+              {stale && <Stale retry={refresh} />}
+              {section === "personal" && <Personal />}
+              {section === "card" && <CardSection />}
+              {section === "inbox" && (
+                <Inbox
+                  workspace={place?.workspace}
+                  modules={place?.overview.modules}
+                  source={address.source}
+                  unread={address.unread}
+                  change={(filters) => go(filters, true)}
+                />
               )}
-            </section>
+              {section === "notices" && <NoticeChoices />}
+              {section === "delivery" && <DeliveryChoices />}
+              {section === "access" && <Credentials />}
+              {section === "devices" && <Devices />}
+              {section === "activity" && <AccountActivity />}
+            </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}

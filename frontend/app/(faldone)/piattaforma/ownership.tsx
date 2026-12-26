@@ -2,6 +2,8 @@ import { useState } from "react";
 import { request } from "../../model";
 import { PasswordReset } from "../amministrazione/member-sheet";
 import { Confirm, SectionStatus } from "../amministrazione/parts";
+import { AreaSection } from "../places";
+import { Face } from "../person";
 import { useReceipt, useResource, useScreen } from "../workspace";
 import { PersonField, useChange, useMoment, type Person } from "./parts";
 
@@ -34,10 +36,13 @@ export function OwnershipSection() {
   const [asking, setAsking] = useState(false);
   if (!data || error === 428)
     return (
-      <>
-        <h1>Titolare</h1>
+      <AreaSection
+        object="crown"
+        title="Titolare"
+        summary="Chi assegna le deleghe. Non legge i contenuti dei workspace."
+      >
         <SectionStatus error={error} retry={retry} />
-      </>
+      </AreaSection>
     );
   const { offer, owner, can_accept, can_offer } = data;
   const can_cancel = owner.id === profile.account_id;
@@ -60,12 +65,18 @@ export function OwnershipSection() {
     setPerson(null);
   }
   return (
-    <>
-      <h1>Titolare</h1>
-      <p>
-        {called(owner)} è titolare della piattaforma. Assegna le deleghe, ma non
-        legge i contenuti dei workspace.
-      </p>
+    <AreaSection
+      object="crown"
+      title="Titolare"
+      summary="Chi assegna le deleghe. Non legge i contenuti dei workspace."
+    >
+      <div className="person">
+        <Face person={{ name: called(owner) }} workspace="" />
+        <span>
+          <strong>{called(owner)}</strong>
+          <span>È titolare della piattaforma</span>
+        </span>
+      </div>
       {offer && (
         <p>
           {can_accept
@@ -107,9 +118,10 @@ export function OwnershipSection() {
       ) : (
         can_offer && (
           <section>
-            <h2>Proponi un successore</h2>
+            <div className="list-head">
+              <h2>Proponi un successore</h2>
+            </div>
             <form
-              className="zone-form"
               onSubmit={(event) => {
                 event.preventDefault();
                 if (person) setAsking(true);
@@ -145,7 +157,7 @@ export function OwnershipSection() {
           </section>
         )
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -157,8 +169,11 @@ export function PasswordHelp() {
   );
   const [person, setPerson] = useState<Person | null>(null);
   return (
-    <>
-      <h1>Password</h1>
+    <AreaSection
+      object="key"
+      title="Password"
+      summary="Aiuta chi non riesce più a entrare. Non vedrai mai la sua password."
+    >
       {!access.data || access.error === 428 ? (
         <SectionStatus error={access.error} retry={access.retry} />
       ) : !access.data.enabled ? (
@@ -167,10 +182,7 @@ export function PasswordHelp() {
           piattaforma.
         </p>
       ) : (
-        <div className="zone-form">
-          <p className="quiet">
-            Aiuta chi non riesce più a entrare. Non vedrai mai la sua password.
-          </p>
+        <div className="place-form">
           <PersonField label="Persona" value={person} change={setPerson} />
           {person && (
             <PasswordReset
@@ -182,6 +194,6 @@ export function PasswordHelp() {
           )}
         </div>
       )}
-    </>
+    </AreaSection>
   );
 }

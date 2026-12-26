@@ -13,6 +13,7 @@ import { Stale } from "../progetti/stale";
 import { States } from "../progetti/states";
 import { Areas, Rail } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
+import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { NewTaskSheet } from "../sheets/task-form";
@@ -24,7 +25,7 @@ import {
   useWide,
 } from "../shelf";
 import { useTypedQuery } from "../typed-query";
-import { fullDayLabel } from "../week";
+import { fullDayLabel, isLate } from "../week";
 import {
   ScreenProvider,
   useWorkspace,
@@ -173,7 +174,7 @@ function Tasks({
       <ResourceSheet
         kind={kind}
         id={id}
-        color={projects.get(task?.project_id ?? "")?.color ?? "none"}
+        project={projects.get(task?.project_id ?? "")}
       />
     );
   }
@@ -192,26 +193,23 @@ function Tasks({
           <Areas {...rail} />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-            <section
-              className="panel library"
-              aria-label="Attività"
-              data-color="none"
-              data-spine={spine || undefined}
+            <AreaPanel
+              label="Attività"
+              object="tasks"
+              className="library"
+              spine={spine}
+              reopen={() => keep(0)}
             >
-              {spine ? (
-                <button type="button" className="spine" onClick={() => keep(0)}>
-                  <span className="visually-hidden">Torna a </span>
-                  <span className="spine-title">Attività</span>
-                </button>
-              ) : !overview.modules.tasks ? (
-                <div className="library-main work-main">
-                  <h1>Attività</h1>
-                  <p>Le attività non sono attive in questo workspace.</p>
-                </div>
+              {!overview.modules.tasks ? (
+                <ScreenHead
+                  object="tasks"
+                  title="Attività"
+                  summary="Le attività non sono attive in questo workspace."
+                />
               ) : (
                 <Workbench {...{ filters, go, create, stale }} />
               )}
-            </section>
+            </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
@@ -258,6 +256,9 @@ function Workbench({
     (task) => state === "all" || isOpenTask(task) === (state === "open"),
   );
   const filtered = Boolean(project || priority || query);
+  const pending = overview.tasks.filter(isOpenTask);
+  const openTasks = pending.length;
+  const late = pending.filter((task) => isLate(task, today)).length;
   // Projects appear once they have a task to show.
   const used = new Set(overview.tasks.map((task) => task.project_id));
 
@@ -274,10 +275,16 @@ function Workbench({
     place: projects.get(task.project_id)?.name,
   });
   return (
-    <div className="library-main work-main">
-      <header className="library-head">
-        <h1>Attività</h1>
-        <div className="choices" role="group" aria-label="Vista">
+    <>
+      <ScreenHead
+        object="tasks"
+        title="Attività"
+        summary={
+          (openTasks === 1 ? "1 aperta" : openTasks + " aperte") +
+          (late ? `, ${late} in ritardo` : "")
+        }
+      >
+        <div className="choices track" role="group" aria-label="Vista">
           {(Object.keys(views) as View[]).map((name) => (
             <button
               key={name}
@@ -289,120 +296,118 @@ function Workbench({
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className="button primary"
-          data-opens="task-new:"
-          onClick={() => create()}
+      </ScreenHead>
+      <div className="screen-body work-main">
+        {stale && <Stale retry={refresh} />}
+        <form
+          className="quick-line"
+          onSubmit={(event) => {
+            event.preventDefault();
+            create(line.trim() ? parsed : undefined);
+            setLine("");
+          }}
         >
-          Nuova attività
-        </button>
-      </header>
-      {stale && <Stale retry={refresh} />}
-      <form
-        className="with-button work-quick"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!line.trim()) return;
-          create(parsed);
-          setLine("");
-        }}
-      >
-        <label>
-          <span className="visually-hidden">Scrivi una nuova attività</span>
           <input
-            className="input"
+            aria-label="Scrivi una nuova attività"
             maxLength={160}
-            placeholder="Nuova attività… #progetto !alta domani"
+            placeholder="Nuova attività, per esempio: chiamare Ada domani !alta"
             value={line}
             onChange={({ target }) => setLine(target.value)}
           />
-        </label>
-        <button className="button" disabled={!line.trim()}>
-          Continua
-        </button>
-        <p role="status" className="quiet">
-          {[
-            projects.get(parsed.projectId ?? "")?.name,
-            parsed.priority && "priorità " + parsed.priority.toLowerCase(),
-            parsed.due && "entro " + fullDayLabel(parsed.due),
-          ]
-            .filter(Boolean)
-            .join(", ")}
-        </p>
-      </form>
-      <div className="library-filters">
-        <label className="library-search">
-          <Icon name="search" size={16} />
-          <input
-            type="search"
-            aria-label="Cerca nei titoli"
-            placeholder="Cerca nei titoli"
-            maxLength={160}
-            value={text}
-            onChange={({ target }) => setText(target.value)}
+          <button
+            className="square"
+            data-opens="task-new:"
+            aria-label={line.trim() ? "Continua" : "Nuova attività"}
+          >
+            <Icon name="plus" />
+          </button>
+          <p role="status">
+            {[
+              projects.get(parsed.projectId ?? "")?.name,
+              parsed.priority && "priorità " + parsed.priority.toLowerCase(),
+              parsed.due && "entro " + fullDayLabel(parsed.due),
+            ]
+              .filter(Boolean)
+              .join(", ")}
+          </p>
+        </form>
+        <div className="filters">
+          <label className="find">
+            <Icon name="search" size={18} />
+            <input
+              type="search"
+              aria-label="Cerca nei titoli"
+              placeholder="Cerca nei titoli"
+              maxLength={160}
+              value={text}
+              onChange={({ target }) => setText(target.value)}
+            />
+          </label>
+          <select
+            className="filter"
+            aria-label="Progetto"
+            value={project}
+            onChange={({ target }) => go({ project: target.value }, true)}
+          >
+            <option value="">Tutti i progetti</option>
+            {overview.projects
+              .filter(({ id }) => used.has(id) || id === project)
+              .map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+          </select>
+          <select
+            className="filter"
+            aria-label="Priorità"
+            value={priority}
+            onChange={({ target }) => go({ priority: target.value }, true)}
+          >
+            <option value="">Ogni priorità</option>
+            {priorities.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+          {view === "list" && (
+            <div
+              className="choices track"
+              role="group"
+              aria-label="Quali attività"
+            >
+              {(Object.keys(states) as State[]).map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={state === name}
+                  onClick={() => go({ state: name }, true)}
+                >
+                  {states[name]}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {view === "states" ? (
+          <States tasks={matching.map(card)} />
+        ) : view === "time" ? (
+          <Schedule tasks={matching.map(card)} />
+        ) : (
+          <TaskList
+            tasks={listed}
+            empty={
+              filtered
+                ? "Nessuna attività corrisponde ai filtri."
+                : state === "open"
+                  ? "Non hai attività aperte."
+                  : "Non ci sono ancora attività qui."
+            }
           />
-        </label>
-        <select
-          className="input"
-          aria-label="Progetto"
-          value={project}
-          onChange={({ target }) => go({ project: target.value }, true)}
-        >
-          <option value="">Tutti i progetti</option>
-          {overview.projects
-            .filter(({ id }) => used.has(id) || id === project)
-            .map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-        </select>
-        <select
-          className="input"
-          aria-label="Priorità"
-          value={priority}
-          onChange={({ target }) => go({ priority: target.value }, true)}
-        >
-          <option value="">Ogni priorità</option>
-          {priorities.map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
-        {view === "list" && (
-          <div className="choices" role="group" aria-label="Quali attività">
-            {(Object.keys(states) as State[]).map((name) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={state === name}
-                onClick={() => go({ state: name }, true)}
-              >
-                {states[name]}
-              </button>
-            ))}
-          </div>
         )}
+        <p className="quiet">
+          Qui trovi le attività assegnate a te e quelle che vedi solo tu.
+        </p>
       </div>
-      {view === "states" ? (
-        <States tasks={matching.map(card)} />
-      ) : view === "time" ? (
-        <Schedule tasks={matching.map(card)} />
-      ) : (
-        <TaskList
-          tasks={listed}
-          empty={
-            filtered
-              ? "Nessuna attività corrisponde ai filtri."
-              : state === "open"
-                ? "Non hai attività aperte."
-                : "Non ci sono ancora attività qui."
-          }
-        />
-      )}
-      <p className="quiet">
-        Qui trovi le attività assegnate a te e quelle che vedi solo tu.
-      </p>
-    </div>
+    </>
   );
 }

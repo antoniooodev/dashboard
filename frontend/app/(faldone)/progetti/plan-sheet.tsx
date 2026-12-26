@@ -7,6 +7,7 @@ import {
 } from "../../model";
 import { durationLabel } from "../attention";
 import { download } from "../download";
+import { ProjectSolid } from "../art";
 import { projectScreen, ScreenLink } from "../screen-link";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import { parseAmount } from "../spese/amount";
@@ -46,7 +47,7 @@ export function PlanSheet({ project }: { project: Project }) {
   const { id } = useWorkspace();
   const path = `workspaces/${id}/projects/${project.id}`;
   return (
-    <Sheet title="Piano" kind={project.name} color={project.color}>
+    <Sheet title="Piano" kind={project.name} project={project}>
       {project.can_manage && <Planning path={path} project={project} />}
       <Prerequisites path={path} />
       <Exports path={path} project={project} />
@@ -163,7 +164,7 @@ function BudgetForm({ path, plan }: { path: string; plan: Plan }) {
           {budget && (
             <button
               type="button"
-              className="button quiet-button"
+              className="button"
               disabled={busy}
               onClick={() => void save(null)}
             >
@@ -202,6 +203,9 @@ function Time({
   const total = planned.reduce(
     (sum, { allocation }) => sum + allocation!.minutes,
     0,
+  );
+  const most = Math.max(
+    ...planned.map(({ allocation }) => allocation!.minutes),
   );
   const set = (next: Partial<typeof empty>) =>
     setText({ ...(text ?? empty), ...next });
@@ -275,6 +279,13 @@ function Time({
                   <strong>
                     {name}, {durationLabel(allocation!.minutes)}
                   </strong>
+                  <span className="bar" aria-hidden="true">
+                    <span
+                      style={{
+                        width: (allocation!.minutes / most) * 100 + "%",
+                      }}
+                    />
+                  </span>
                   <span className="quiet">
                     Dal {fullDayLabel(allocation!.starts_on)} al{" "}
                     {fullDayLabel(allocation!.ends_on)}
@@ -283,7 +294,7 @@ function Time({
                 <div className="actions">
                   <button
                     type="button"
-                    className="link"
+                    className="button"
                     onClick={() => choose(id)}
                   >
                     Cambia
@@ -291,7 +302,7 @@ function Time({
                   </button>
                   <button
                     type="button"
-                    className="link"
+                    className="button"
                     disabled={busy}
                     onClick={() => void save(id, { minutes: null })}
                   >
@@ -317,6 +328,7 @@ function Time({
         </div>
       ) : (
         <form
+          className="part"
           onSubmit={(event) => {
             event.preventDefault();
             submit();
@@ -381,7 +393,7 @@ function Time({
             </button>
             <button
               type="button"
-              className="button quiet-button"
+              className="button"
               onClick={() => setText(null)}
             >
               Annulla
@@ -440,7 +452,10 @@ function PrerequisitePage({
       )}
       <ul className="roster">
         {data.items.map(({ id, name, status }) => (
-          <li key={id} data-color={projects.get(id)?.color ?? "none"}>
+          <li key={id}>
+            <ProjectSolid
+              project={projects.get(id) ?? { color: "none", shape: "cube" }}
+            />
             <div>
               <ScreenLink href={projectScreen(workspace, id)}>
                 <strong>{name}</strong>
@@ -451,7 +466,7 @@ function PrerequisitePage({
               <div className="actions">
                 <button
                   type="button"
-                  className="link"
+                  className="button"
                   disabled={busy}
                   onClick={() => void change(id, "DELETE")}
                 >
@@ -467,7 +482,11 @@ function PrerequisitePage({
         (more ? (
           <PrerequisitePage {...{ path, busy, change }} after={data.next} />
         ) : (
-          <button type="button" className="link" onClick={() => setMore(true)}>
+          <button
+            type="button"
+            className="button"
+            onClick={() => setMore(true)}
+          >
             Mostra gli altri
           </button>
         ))}
@@ -512,7 +531,7 @@ function AddPrerequisite({
         </label>
       )}
       <form
-        className="with-button"
+        className="part with-button"
         onSubmit={(event) => {
           event.preventDefault();
           if (project)

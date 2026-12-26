@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AreaObject, ProjectSolid, type ProjectLook } from "../art";
+import { IconButton } from "../form-parts";
 import { Face } from "../person";
 import { initials } from "../rail";
 import { Problem } from "../sheet";
@@ -10,6 +12,26 @@ import { chatRequest, type ThreadSummary } from "./chat";
 export interface ThreadPage {
   items: ThreadSummary[];
   next: string | null;
+}
+
+/** The solid of a project, the face of a person or the initials of a group. */
+export function ThreadPicture({
+  title,
+  person,
+  project,
+}: {
+  title: string;
+  person?: React.ComponentProps<typeof Face>["person"] | null;
+  project?: ProjectLook;
+}) {
+  const { id } = useWorkspace();
+  if (project) return <ProjectSolid project={project} />;
+  if (person) return <Face person={person} workspace={id} />;
+  return (
+    <span className="thread-mark" aria-hidden="true">
+      {initials(title)}
+    </span>
+  );
 }
 
 function preview({ last, is_group, project_id }: ThreadSummary) {
@@ -62,16 +84,17 @@ export function ThreadList({
   return (
     <div className="thread-scroll">
       <div className="thread-head">
+        <span className="phone-only">
+          <AreaObject name="messages" />
+        </span>
         <h1>Messaggi</h1>
-        <button
-          type="button"
-          className="square"
-          aria-label="Nuova conversazione"
+        <IconButton
+          icon="plus"
+          label="Nuova conversazione"
+          bare={false}
           data-opens="start"
           onClick={start}
-        >
-          <span aria-hidden="true">+</span>
-        </button>
+        />
       </div>
       {error !== undefined && (
         <p className="problem" role="alert">
@@ -85,7 +108,10 @@ export function ThreadList({
       )}
       {!page && error === undefined && <p role="status">Carico…</p>}
       {page && items.length === 0 && (
-        <p className="quiet">Non hai ancora conversazioni. Inizia tu.</p>
+        <div className="empty">
+          <AreaObject name="messages" />
+          <p>Non hai ancora conversazioni. Inizia tu.</p>
+        </div>
       )}
       <ul>
         {items.map((thread) => (
@@ -93,23 +119,14 @@ export function ThreadList({
             <button
               type="button"
               className="thread"
-              data-color={
-                projects.get(thread.project_id ?? "")?.color ?? "none"
-              }
               aria-current={thread.id === selected ? "true" : undefined}
               onClick={() => choose(thread.id)}
             >
-              {thread.person ? (
-                <Face person={thread.person} workspace={id} />
-              ) : (
-                <span
-                  className="thread-mark"
-                  data-project={thread.project_id ? true : undefined}
-                  aria-hidden="true"
-                >
-                  {initials(thread.title)}
-                </span>
-              )}
+              <ThreadPicture
+                title={thread.title}
+                person={thread.person}
+                project={projects.get(thread.project_id ?? "")}
+              />
               <span className="thread-text">
                 <strong>{thread.title}</strong>
                 <span>{preview(thread)}</span>

@@ -4,7 +4,9 @@ import {
   type MembershipStatus,
   type WorkspaceModule,
 } from "../../model";
+import { EmblemObject, type Emblem } from "../art";
 import { usePages } from "../pages";
+import { AreaSection } from "../places";
 import { fullDayLabel, timeLabel } from "../week";
 import { useScreen, useWorkspace } from "../workspace";
 import {
@@ -16,6 +18,7 @@ import {
 
 export interface Entry {
   at: string;
+  object: Emblem;
   text: string;
   detail?: string;
 }
@@ -34,15 +37,18 @@ export function RegisterDays({ entries }: { entries: Entry[] }) {
   }
   return [...days].map(([day, listed]) => (
     <section key={day}>
-      <h2 className="register-day">{fullDayLabel(day)}</h2>
+      <div className="list-head">
+        <h2 className="register-day">{fullDayLabel(day)}</h2>
+      </div>
       <ol className="register">
-        {listed.map(({ at, text, detail }, index) => (
+        {listed.map(({ at, object, text, detail }, index) => (
           <li key={at + index}>
-            <time dateTime={at}>{timeLabel(at, zone)}</time>
+            <EmblemObject name={object} />
             <div>
               <p>{text}</p>
               {detail && <p className="quiet">{detail}</p>}
             </div>
+            <time dateTime={at}>{timeLabel(at, zone)}</time>
           </li>
         ))}
       </ol>
@@ -52,7 +58,9 @@ export function RegisterDays({ entries }: { entries: Entry[] }) {
 
 /** One log with a choice of entries, newest first. */
 function Register<T>({
+  object,
   title,
+  summary,
   path,
   filter,
   choices,
@@ -60,7 +68,9 @@ function Register<T>({
   change,
   describe,
 }: {
+  object: Emblem;
   title: string;
+  summary: string;
   path: string;
   filter: string;
   choices: Record<string, string>;
@@ -76,25 +86,22 @@ function Register<T>({
     "Mostra le voci precedenti",
   );
   return (
-    <>
-      <h1>{title}</h1>
-      <div className="library-filters">
-        <label>
-          <span className="visually-hidden">Tipo di voce</span>
-          <select
-            className="input"
-            value={chosen}
-            onChange={({ target }) =>
-              change(target.value === "all" ? "" : target.value)
-            }
-          >
-            {Object.entries(choices).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+    <AreaSection object={object} title={title} summary={summary}>
+      <div className="filters">
+        <select
+          className="filter"
+          aria-label="Tipo di voce"
+          value={chosen}
+          onChange={({ target }) =>
+            change(target.value === "all" ? "" : target.value)
+          }
+        >
+          {Object.entries(choices).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
       </div>
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
@@ -106,7 +113,7 @@ function Register<T>({
       ) : (
         <p role="status">Nessuna voce di questo tipo.</p>
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -131,7 +138,9 @@ export function AccessRegister(choice: Choice) {
   const { id } = useWorkspace();
   return (
     <Register<AccessEvent>
+      object="key"
       title="Registro degli accessi"
+      summary="Sospensioni, riattivazioni e revoche, con chi le ha decise"
       path={`workspaces/${id}/admin/audit`}
       filter="status"
       choices={{
@@ -143,6 +152,7 @@ export function AccessRegister(choice: Choice) {
       {...choice}
       describe={(event) => ({
         at: event.occurred_at,
+        object: "profile",
         text: `${event.actor_name ?? nobody} ${accessVerbs[event.status]} ${event.member_name ?? "una persona non più disponibile"}`,
         detail:
           event.offboarding &&
@@ -185,10 +195,18 @@ type SettingsEvent = {
 const size = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 });
 const megabytes = (bytes: string) =>
   size.format(Number(bytes) / 1048576) + " MB";
+const settingObjects: Record<SettingsEvent["source"], Emblem> = {
+  module: "administration",
+  calendar_publisher: "calendar",
+  storage_quota: "documents",
+  timezone: "globe",
+  invitation_security: "envelope",
+  team: "rings",
+};
 const people = (count: number) =>
   count + (count === 1 ? " persona" : " persone");
 
-function describeSetting(event: SettingsEvent): Entry {
+function describeSetting(event: SettingsEvent): Omit<Entry, "object"> {
   const who = event.actor_name ?? nobody;
   const at = event.occurred_at;
   switch (event.source) {
@@ -255,7 +273,9 @@ export function SettingsRegister(choice: Choice) {
   const { id } = useWorkspace();
   return (
     <Register<SettingsEvent>
+      object="administration"
       title="Registro delle impostazioni"
+      summary="Ogni modifica, con chi l’ha fatta"
       path={`workspaces/${id}/admin/settings-audit`}
       filter="source"
       choices={{
@@ -268,7 +288,10 @@ export function SettingsRegister(choice: Choice) {
         invitation_security: "Sicurezza degli inviti",
       }}
       {...choice}
-      describe={describeSetting}
+      describe={(event) => ({
+        object: settingObjects[event.source],
+        ...describeSetting(event),
+      })}
     />
   );
 }

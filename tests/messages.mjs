@@ -383,9 +383,7 @@ try {
   assert.equal(await bubble("Ci penso io").count(), 0);
   await talk.getByRole("button", { name: "Vai agli ultimi messaggi" }).click();
   await bubble("Ci penso io").waitFor();
-  await page.getByRole("button", { name: "Profilo di" }).click();
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
-  await page.keyboard.press("Escape");
   await check(page, "messages-dark");
   await page.setViewportSize({ width: 900, height: 800 });
   await check(page, "messages-mid");

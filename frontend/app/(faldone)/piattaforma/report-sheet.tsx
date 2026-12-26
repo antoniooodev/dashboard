@@ -52,6 +52,7 @@ export function ReportSheet({ holding }: { holding: string }) {
   return (
     <SubjectSheet
       title="Ore pianificate"
+      object="chart"
       kind="holding"
       workspace={holding}
       resource={template}

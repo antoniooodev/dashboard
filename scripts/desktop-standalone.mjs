@@ -291,7 +291,7 @@ try {
         [settings.workspace, settings.account],
       );
       await owner.query(
-        "INSERT INTO workspace_modules(workspace_id,module) SELECT $1,module FROM unnest(ARRAY['projects','tasks','calendar','notes','finance']) AS module",
+        "INSERT INTO workspace_modules(workspace_id,module) SELECT $1,module FROM unnest(ARRAY['projects','tasks','calendar','notes','finance','warehouse']) AS module",
         [settings.workspace],
       );
       await owner.query(

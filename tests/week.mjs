@@ -260,9 +260,7 @@ try {
   // The other weeks, the dark theme and links to the previous screens work.
   await page.getByRole("button", { name: "Settimana successiva" }).click();
   await page.getByRole("button", { name: "Oggi", exact: true }).click();
-  await page.getByRole("button", { name: "Profilo di" }).click();
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
-  await page.keyboard.press("Escape");
   await check(page, "week-dark");
   await entry("Preparare la revisione accessi").click();
   await taskSheet.getByRole("button", { name: "Commenti" }).waitFor();

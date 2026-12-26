@@ -1,0 +1,211 @@
+/* Documents: folders in a line, then every document as its first page. */
+.library {
+  display: grid;
+  align-content: start;
+  gap: 22px;
+}
+.library > * {
+  min-width: 0;
+}
+.folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.folders button {
+  min-height: 52px;
+  padding: 4px 18px 4px 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 26px;
+  background: var(--tint);
+  color: var(--deep);
+  font-weight: 580;
+  text-align: left;
+}
+.folders button:hover {
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+}
+.folders :is(.solid, .object) {
+  width: 44px;
+  margin: -6px 0;
+  flex: none;
+}
+.folders .folder-new {
+  padding: 4px 18px 4px 14px;
+  border: 1.5px dashed var(--edge-line);
+  background: none;
+}
+.pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: 26px 18px;
+}
+.page-card {
+  width: 100%;
+  padding: 0;
+  display: grid;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.page-card > strong {
+  margin-top: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.page-card:hover > strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.page-card > .quiet {
+  margin-top: 2px;
+  font-size: 13px;
+}
+/* A sheet of paper with a folded corner, in the color of its project. */
+.page {
+  --fold: 26px;
+  position: relative;
+  height: 158px;
+  padding: 18px 18px 0;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--tint);
+  color: var(--deep);
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--fold)) 0,
+    100% var(--fold),
+    100% 100%,
+    0 100%
+  );
+  font-size: 13px;
+  line-height: 1.45;
+  transition: translate 0.18s;
+}
+.page::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--fold);
+  height: var(--fold);
+  border-radius: 0 0 0 8px;
+  background: color-mix(in srgb, var(--color) 44%, var(--paper));
+}
+[data-color="none"] .page::after {
+  background: color-mix(in srgb, var(--ink) 20%, var(--paper));
+}
+.page-card:hover .page {
+  translate: 0 -3px;
+}
+.page > span {
+  display: -webkit-box;
+  padding-right: 12px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+/* Ruled lines stand for the words of a file. */
+[data-kind="file"] .page {
+  background:
+    repeating-linear-gradient(
+        to bottom,
+        color-mix(in srgb, currentColor 20%, transparent) 0 3px,
+        transparent 3px 14px
+      )
+      18px 26px / 62% 56px no-repeat,
+    var(--tint);
+}
+.page > b {
+  position: absolute;
+  bottom: 14px;
+  left: 18px;
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.page > .solid {
+  position: absolute;
+  right: 0;
+  bottom: -4px;
+  width: 92px;
+}
+
+/* A stored file: its first look on a quiet ground, then its details. */
+.file-preview {
+  min-width: 0;
+  padding: 22px;
+  align-items: center;
+  border-radius: var(--card);
+  background: var(--sunk);
+}
+.file-preview :is(canvas, img) {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: var(--lift);
+}
+.file-preview pre {
+  width: 100%;
+  max-height: 60vh;
+  margin: 0;
+  padding: 20px;
+  overflow: auto;
+  border-radius: 14px;
+  background: var(--paper);
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.file-pages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drop.tall {
+  padding: 24px 20px;
+  flex-direction: column;
+  gap: 8px;
+}
+.drop.tall > .object {
+  width: 116px;
+}
+.drop.tall > .button {
+  margin-top: 8px;
+}
+
+@media (max-width: 820px) {
+  .pages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 12px;
+  }
+  .page {
+    height: 142px;
+    padding: 14px 14px 0;
+  }
+  .page > .solid {
+    width: 78px;
+  }
+  .folders {
+    margin-inline: -18px;
+    padding-inline: 18px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .folders > li {
+    flex: none;
+  }
+  .folders button {
+    white-space: nowrap;
+  }
+  .library .find {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .file-preview {
+    padding: 14px;
+  }
+}

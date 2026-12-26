@@ -1,5 +1,6 @@
 import { localEventDay, statusLabels, type TaskStatus } from "../../model";
 import { fileSheet } from "../documenti/files";
+import { measure } from "../magazzino/model";
 import { projectCode } from "../progetti/project-list";
 import { meetingScreen, projectScreen } from "../screen-link";
 import { dayMonthLabel, nearDayLabel, sentence, timeLabel } from "../week";
@@ -31,6 +32,14 @@ export type Match = Common &
         author: string;
       }
     | { kind: "event"; event_day: string; starts_at: string | null }
+    | {
+        kind: "article";
+        code: string;
+        shape: string;
+        unit: string;
+        place: string | null;
+        free: number;
+      }
   );
 export interface Page {
   items: Match[];
@@ -46,6 +55,7 @@ export const kinds = {
   events: ["Appuntamenti", "Tutti gli appuntamenti"],
   meetings: ["Riunioni", "Tutte le riunioni"],
   messages: ["Messaggi", "Tutti i messaggi"],
+  articles: ["Magazzino", "Tutti gli articoli"],
 } as const;
 export type Kind = keyof typeof kinds;
 export type Groups = { groups: ({ type: Kind } & Page)[] };
@@ -61,6 +71,8 @@ export function find(title: string, query: string) {
 
 /** Titles that start with the text come first, then recent or open items. */
 export function arrange(items: Match[], query: string) {
+  // The warehouse also finds words that the title does not have, best first.
+  if (items[0]?.kind === "article") return items;
   const place = ({ title }: Match) => {
     const at = find(title, query);
     return at === 0 ? 0 : at > 0 ? 1 : 2;
@@ -134,6 +146,12 @@ export function facts(match: Match, today: string, zone: string) {
         match.author,
         moment(match.sent_at).toLowerCase(),
         match.thread_title,
+      ];
+    case "article":
+      return [
+        match.code,
+        match.place,
+        match.free > 0 ? measure(match.free, match.unit) : "Finito",
       ];
     case "event":
       return [

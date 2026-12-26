@@ -2,6 +2,12 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { request } from "../model";
+import {
+  EmblemObject,
+  ProjectSolid,
+  type Emblem,
+  type ProjectLook,
+} from "./art";
 import { Icon } from "./icons";
 
 export interface SheetFrame {
@@ -27,27 +33,48 @@ export function useSheetFrame() {
 export function Sheet({
   title,
   kind,
-  color,
+  project,
+  object,
+  wide = false,
   field,
+  foot,
   children,
 }: {
   title: string;
   kind: string;
-  color: string;
+  /** The project gives the sheet its color and its solid. */
+  project?: ProjectLook | null;
+  /** Without a project, the sheet shows the object of its area or a solid. */
+  object?: Emblem;
+  /** Text and files take more room than facts. */
+  wide?: boolean;
   /** Edits the title in place. The heading stays for assistive technology. */
   field?: React.ReactNode;
+  /** Buttons that stay in view below the text, whatever its length. */
+  foot?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const section = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const { spine, leaving, reopen, close } = useSheetFrame();
   useEffect(() => {
-    if (!spine) heading.current?.focus({ preventScroll: true });
+    if (spine) return;
+    // Something new starts from its title. Everything else is read first.
+    const first =
+      section.current?.querySelector<HTMLElement>("[data-first-field]");
+    (first ?? heading.current)?.focus({ preventScroll: true });
   }, [spine]);
+  const picture = project ? (
+    <ProjectSolid project={project} large={!spine} />
+  ) : (
+    object && <EmblemObject name={object} large={!spine} />
+  );
   return (
     <section
-      className="panel sheet"
+      ref={section}
+      className={"panel sheet" + (wide ? " wide" : "")}
       aria-label={title}
-      data-color={color}
+      data-color={project?.color ?? "none"}
       data-spine={spine || undefined}
       data-leaving={leaving || undefined}
       inert={leaving}
@@ -59,13 +86,14 @@ export function Sheet({
           onClick={reopen}
           aria-label={"Torna a " + title}
         >
+          {picture}
           <span className="spine-title">{title}</span>
         </button>
       ) : (
-        <div className="sheet-scroll">
-          <header className="sheet-head">
-            <div>
-              <span>{kind}</span>
+        <>
+          <div className="sheet-scroll">
+            <header className="sheet-head">
+              <div>{kind}</div>
               <button
                 type="button"
                 className="sheet-close"
@@ -74,18 +102,20 @@ export function Sheet({
               >
                 <Icon name="close" />
               </button>
-            </div>
-            <h2
-              ref={heading}
-              tabIndex={-1}
-              className={field ? "visually-hidden" : undefined}
-            >
-              {title}
-            </h2>
-            {field}
-          </header>
-          <div className="sheet-body">{children}</div>
-        </div>
+              <h2
+                ref={heading}
+                tabIndex={-1}
+                className={field ? "visually-hidden" : undefined}
+              >
+                {title}
+              </h2>
+              {field}
+              {picture}
+            </header>
+            <div className="sheet-body">{children}</div>
+          </div>
+          {foot && <div className="actions sheet-foot">{foot}</div>}
+        </>
       )}
     </section>
   );

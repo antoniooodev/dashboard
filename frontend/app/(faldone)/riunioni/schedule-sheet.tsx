@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { localEventDay, request } from "../../model";
 import { mediaErrors, type Meeting, type Person } from "../room/meeting";
+import { DayField, likelyDays, ProjectField, TitleField } from "../form-parts";
+import { Face } from "../person";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { addDays, instant, isDay, timeLabel } from "../week";
 import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
@@ -30,7 +32,7 @@ export function ScheduleSheet({
   );
   if (edit && !data)
     return (
-      <Sheet title="Modifica riunione" kind="Riunioni" color="none">
+      <Sheet title="Modifica riunione" kind="Riunioni" object="meetings">
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
@@ -92,6 +94,7 @@ function ScheduleForm({
   );
   const { run, busy, problem } = useAction(refresh);
   const receipt = useReceipt();
+  const form = useId();
   const project = projects.get(projectId);
   const listed = [
     ...chosen,
@@ -139,57 +142,53 @@ function ScheduleForm({
   return (
     <Sheet
       title={meeting ? "Modifica riunione" : "Nuova riunione"}
-      kind={project?.name ?? "Tutto il workspace"}
-      color={project?.color ?? "none"}
+      kind={meeting ? "Modifica riunione" : "Nuova riunione"}
+      project={project}
+      object="meetings"
+      field={
+        <TitleField
+          form={form}
+          placeholder="Di che cosa parlate?"
+          value={title}
+          change={setTitle}
+        />
+      }
+      foot={
+        <button
+          form={form}
+          className="button primary"
+          disabled={busy || !title.trim() || !isDay(day) || !start || !end}
+        >
+          {meeting ? "Salva le modifiche" : "Programma la riunione"}
+        </button>
+      }
     >
       <form
+        id={form}
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
-        <label className="field">
-          Titolo
-          <input
-            className="input"
-            value={title}
-            maxLength={160}
-            required
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </label>
         {!meeting && (
-          <label className="field">
-            Progetto
-            <select
-              className="input"
-              value={projectId}
-              onChange={(event) => {
-                setProjectId(event.target.value);
-                setChosen([]);
-              }}
-            >
-              {open && <option value="">Tutto il workspace</option>}
-              {managed.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ProjectField
+            value={projectId}
+            others={open ? [["", "Tutto il workspace"]] : []}
+            choices={managed}
+            change={(next) => {
+              setProjectId(next);
+              setChosen([]);
+            }}
+          />
         )}
-        <div className="schedule">
-          <label className="field">
-            Giorno
-            <input
-              className="input"
-              type="date"
-              value={day}
-              min={today}
-              required
-              onChange={(event) => setDay(event.target.value)}
-            />
-          </label>
+        <DayField
+          label="Giorno"
+          value={day}
+          min={today}
+          days={likelyDays(today)}
+          change={setDay}
+        />
+        <div className="when-fields">
           <label className="field">
             Dalle
             <input
@@ -242,6 +241,8 @@ function ScheduleForm({
             return (
               <li key={person.id}>
                 <label>
+                  <Face person={person} workspace={id} />
+                  <span>{person.name}</span>
                   <input
                     type="checkbox"
                     checked={checked}
@@ -256,7 +257,6 @@ function ScheduleForm({
                       )
                     }
                   />
-                  <span>{person.name}</span>
                 </label>
               </li>
             );
@@ -279,6 +279,7 @@ function ScheduleForm({
           <label className="check">
             <input
               type="checkbox"
+              role="switch"
               checked={encrypted}
               onChange={(event) => setEncrypted(event.target.checked)}
             />
@@ -291,14 +292,6 @@ function ScheduleForm({
           </label>
         )}
         <Problem>{invalid || problem}</Problem>
-        <div className="actions">
-          <button
-            className="button primary"
-            disabled={busy || !title.trim() || !isDay(day) || !start || !end}
-          >
-            {meeting ? "Salva le modifiche" : "Programma la riunione"}
-          </button>
-        </div>
       </form>
     </Sheet>
   );

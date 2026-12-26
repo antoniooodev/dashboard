@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useState } from "react";
 import { ApiError } from "../../model";
+import { IconButton } from "../form-parts";
 import { usePdfDocument, usePdfPages } from "../../use-pdf-preview";
 
 function PdfPages({ document }: { document: PDFDocumentProxy }) {
@@ -15,24 +16,20 @@ function PdfPages({ document }: { document: PDFDocumentProxy }) {
         </p>
       )}
       {pages > 1 && (
-        <div className="actions">
-          <button
-            type="button"
-            className="button"
+        <div className="file-pages">
+          <IconButton
+            icon="back"
+            label="Indietro"
             disabled={page === 1}
             onClick={() => setPage(page - 1)}
-          >
-            Indietro
-          </button>
-          <button
-            type="button"
-            className="button"
+          />
+          <p role="status">{label}</p>
+          <IconButton
+            icon="forward"
+            label="Avanti"
             disabled={page === pages}
             onClick={() => setPage(page + 1)}
-          >
-            Avanti
-          </button>
-          <p role="status">{label}</p>
+          />
         </div>
       )}
     </>

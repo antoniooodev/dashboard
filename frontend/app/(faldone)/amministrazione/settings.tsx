@@ -4,17 +4,21 @@ import {
   workspaceModuleLabels,
   type WorkspaceModule,
 } from "../../model";
+import { EmblemObject } from "../art";
 import { usePages } from "../pages";
+import { Face } from "../person";
+import { AreaSection } from "../places";
 import { FreshSignIn, Problem } from "../sheet";
 import { useAction, useResource, useWorkspace } from "../workspace";
-import { Confirm, freshReason, SectionStatus } from "./parts";
+import { Confirm, freshReason, moduleObjects, SectionStatus } from "./parts";
 
 interface Switch {
   enabled: boolean;
   revision: number;
 }
-/** One setting that is on or off, with its confirmation in the same row. */
+/** One setting that is on or off. It asks before it changes for everybody. */
 function SwitchRow({
+  picture,
   name,
   state,
   detail,
@@ -28,6 +32,7 @@ function SwitchRow({
     `${name}: ${enabled ? "ora attivo" : "ora disattivato"}.`,
   done,
 }: {
+  picture: React.ReactNode;
   name: string;
   state: string;
   detail?: string;
@@ -62,7 +67,8 @@ function SwitchRow({
     done(result(saved.value.enabled));
   }
   return (
-    <li>
+    <li data-asking={asking || undefined}>
+      {picture}
       <div>
         <strong>{name}</strong>
         <span>
@@ -70,19 +76,17 @@ function SwitchRow({
           {detail && `. ${detail}`}
         </span>
       </div>
-      {!asking && !locked && (
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            done("");
-            setAsking(true);
-          }}
-        >
-          {action}
-          <span className="visually-hidden"> {name}</span>
-        </button>
-      )}
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={name}
+        checked={value.enabled}
+        disabled={asking || locked}
+        onChange={() => {
+          done("");
+          setAsking(true);
+        }}
+      />
       {asking && (
         <Confirm
           label={`${action} ${name}?`}
@@ -120,6 +124,10 @@ const turnedOff: Partial<Record<WorkspaceModule, string>> = {
   storage:
     "Per tutti si fermano anche gli allegati di note e attività. I file restano.",
 };
+const featureSolids = {
+  project_guests: "globe",
+  project_dashboard_templates: "puzzle",
+} as const;
 const features = {
   project_guests: "Ospiti nei progetti",
   project_dashboard_templates: "Modelli di pannello dei progetti",
@@ -135,24 +143,24 @@ export function Modules() {
   );
   const [done, setDone] = useState("");
   return (
-    <>
-      <h1>Moduli</h1>
-      <p className="quiet">
-        Un modulo disattivato sparisce per tutto il workspace, ma i suoi dati
-        restano.
-      </p>
+    <AreaSection
+      object="administration"
+      title="Moduli"
+      summary="Un modulo spento sparisce per tutti, ma i suoi dati restano"
+    >
       <div role="status">{done && <p>{done}</p>}</div>
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
       ) : (
         <>
-          <ul className="settings-list" aria-label="Moduli del workspace">
+          <ul className="module-cards" aria-label="Moduli del workspace">
             {data.modules.map((setting) => {
               const { module, enabled, can_enable } = setting;
               const name = workspaceModuleLabels[module];
               return (
                 <SwitchRow
                   key={module}
+                  picture={<EmblemObject name={moduleObjects[module]} large />}
                   name={name}
                   value={setting}
                   state={
@@ -184,7 +192,7 @@ export function Modules() {
           )}
         </>
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -201,7 +209,9 @@ function Features({
   }>(path, revision);
   return (
     <section aria-labelledby="features-title">
-      <h2 id="features-title">Funzioni dei progetti</h2>
+      <div className="list-head">
+        <h2 id="features-title">Funzioni dei progetti</h2>
+      </div>
       {!data ? (
         <SectionStatus error={error} retry={retry} />
       ) : (
@@ -209,6 +219,7 @@ function Features({
           {data.features.map((setting) => (
             <SwitchRow
               key={setting.feature}
+              picture={<EmblemObject name={featureSolids[setting.feature]} />}
               name={features[setting.feature]}
               value={setting}
               state={setting.enabled ? "Attivo" : "Disattivato"}
@@ -242,12 +253,11 @@ export function Publishers() {
   >(path, ({ members }) => members, "after", "Mostra altre persone");
   const [done, setDone] = useState("");
   return (
-    <>
-      <h1>Eventi per tutti</h1>
-      <p className="quiet">
-        Chi può pubblicare appuntamenti che compaiono nell’agenda di tutto il
-        workspace.
-      </p>
+    <AreaSection
+      object="calendar"
+      title="Eventi per tutti"
+      summary="Chi può pubblicare appuntamenti nell’agenda di tutto il workspace"
+    >
       <div role="status">{done && <p>{done}</p>}</div>
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
@@ -256,6 +266,9 @@ export function Publishers() {
           {items.map((person) => (
             <SwitchRow
               key={person.id}
+              picture={
+                <Face person={{ name: person.name }} workspace={workspace} />
+              }
               name={person.name}
               value={person}
               state={person.enabled ? "Può pubblicare" : "Non può pubblicare"}
@@ -281,7 +294,7 @@ export function Publishers() {
         <p role="status">Non ci sono persone che puoi abilitare.</p>
       )}
       {data && pager}
-    </>
+    </AreaSection>
   );
 }
 
@@ -294,14 +307,17 @@ export function TimeZone() {
   const path = `workspaces/${workspace}/admin/timezone`;
   const { data, error, retry } = useResource<ZoneSetting>(path, revision);
   return (
-    <>
-      <h1>Fuso orario</h1>
+    <AreaSection
+      object="globe"
+      title="Fuso orario"
+      summary="Vale per i nuovi appuntamenti. Quelli esistenti e l’orario di ciascuno non cambiano."
+    >
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
       ) : (
         <ZoneForm path={path} setting={data} />
       )}
-    </>
+    </AreaSection>
   );
 }
 
@@ -347,10 +363,6 @@ function ZoneForm({ path, setting }: { path: string; setting: ZoneSetting }) {
         void save();
       }}
     >
-      <p className="quiet">
-        Vale per i nuovi appuntamenti del workspace. Quelli esistenti e l’orario
-        di ciascuno non cambiano.
-      </p>
       <label className="field">
         Fuso orario del workspace
         <input

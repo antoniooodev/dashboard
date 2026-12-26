@@ -4,11 +4,13 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { localEventDay } from "../../model";
 import { useAttention } from "../attention";
+import { IconButton } from "../form-parts";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
 import { Stale } from "../progetti/stale";
 import { Areas, Rail } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
+import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { NewExpenseSheet } from "../sheets/expense-sheet";
@@ -189,7 +191,7 @@ function Expenses({
     if (kind === "recurring") return <RecurringSheet />;
     if (kind === "report") return <ReportSheet />;
     if (kind === "rules") return <RulesSheet reads={reads} />;
-    return <ResourceSheet kind={kind} id={id} color="none" />;
+    return <ResourceSheet kind={kind} id={id} />;
   }
   const spine = sheets.length > (wide ? 1 : 0);
   return (
@@ -200,20 +202,19 @@ function Expenses({
           <Areas {...{ profile, workspace, overview }} current="Spese" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-            <section
-              className="panel ledger"
-              aria-label="Spese"
-              data-spine={spine || undefined}
+            <AreaPanel
+              label="Spese"
+              object="expenses"
+              className="ledger"
+              spine={spine}
+              reopen={() => keep(0)}
             >
-              {spine ? (
-                <button type="button" className="spine" onClick={() => keep(0)}>
-                  <span className="visually-hidden">Torna a </span>
-                  <span className="spine-title">Spese</span>
-                </button>
-              ) : !finance ? (
-                <p className="project-wait">
-                  Le spese non sono attive in questo workspace.
-                </p>
+              {!finance ? (
+                <ScreenHead
+                  object="expenses"
+                  title="Spese"
+                  summary="Le spese non sono attive in questo workspace."
+                />
               ) : (
                 <Ledger
                   address={address}
@@ -222,7 +223,7 @@ function Expenses({
                   stale={stale}
                 />
               )}
-            </section>
+            </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
@@ -296,66 +297,98 @@ function Ledger({
   }, [text, go]);
 
   return (
-    <div className="ledger-scroll">
-      <div className="ledger-main">
-        <header className="ledger-head">
-          <h1 aria-live="polite">
+    <>
+      <ScreenHead
+        object="expenses"
+        title={
+          <span aria-live="polite">
             {assigned
               ? "Assegnate a te"
               : all
                 ? "Tutte le spese"
                 : "Spese di " + name}
-          </h1>
-          {!assigned && (
-            <div className="actions">
-              {!all && (
+          </span>
+        }
+      >
+        {!assigned && (
+          <>
+            {!all && (
+              <IconButton
+                icon="back"
+                label="Mese precedente"
+                bare={false}
+                onClick={() => go({ month: shiftMonth(month, -1) })}
+              />
+            )}
+            {!all && (
+              <>
+                <IconButton
+                  icon="forward"
+                  label="Mese successivo"
+                  bare={false}
+                  onClick={() => go({ month: shiftMonth(month, 1) })}
+                />
                 <button
                   type="button"
-                  className="square"
-                  aria-label="Mese precedente"
-                  onClick={() => go({ month: shiftMonth(month, -1) })}
+                  className="button"
+                  onClick={() => go({ month: "all" })}
                 >
-                  <Icon name="back" size={16} />
+                  Tutte
                 </button>
-              )}
+              </>
+            )}
+            {(all || month !== current) && (
               <button
                 type="button"
                 className="button"
-                disabled={!all && month === current}
                 onClick={() => go({ month: "" })}
               >
                 Questo mese
               </button>
-              {!all && (
-                <>
-                  <button
-                    type="button"
-                    className="square"
-                    aria-label="Mese successivo"
-                    onClick={() => go({ month: shiftMonth(month, 1) })}
-                  >
-                    <Icon name="forward" size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={() => go({ month: "all" })}
-                  >
-                    Tutte
-                  </button>
-                </>
-              )}
+            )}
+          </>
+        )}
+        <button
+          type="button"
+          className="button primary"
+          data-opens={create}
+          onClick={() => open(create)}
+        >
+          <Icon name="plus" size={18} />
+          Nuova spesa
+        </button>
+      </ScreenHead>
+      <div className="screen-body ledger-body">
+        <div className="filters">
+          {options?.can_review && (
+            <div
+              className="choices track"
+              role="group"
+              aria-label="Quali spese"
+            >
+              <button
+                type="button"
+                aria-pressed={!assigned}
+                onClick={() => go({ assigned: false })}
+              >
+                Le mie
+              </button>
+              <button
+                type="button"
+                aria-pressed={assigned}
+                onClick={() => go({ assigned: true })}
+              >
+                Assegnate a te
+                {waiting > 0 && (
+                  <span className="ledger-count">
+                    {" " + waiting}
+                    <span className="visually-hidden"> da decidere</span>
+                  </span>
+                )}
+              </button>
             </div>
           )}
-          <div className="actions ledger-create">
-            <button
-              type="button"
-              className="button primary"
-              data-opens={create}
-              onClick={() => open(create)}
-            >
-              Nuova spesa
-            </button>
+          <span className="actions push">
             <button
               type="button"
               className="button"
@@ -384,32 +417,8 @@ function Ledger({
                 Regole
               </button>
             )}
-          </div>
-        </header>
-        {options?.can_review && (
-          <div className="choices" role="group" aria-label="Quali spese">
-            <button
-              type="button"
-              aria-pressed={!assigned}
-              onClick={() => go({ assigned: false })}
-            >
-              Le mie
-            </button>
-            <button
-              type="button"
-              aria-pressed={assigned}
-              onClick={() => go({ assigned: true })}
-            >
-              Assegnate a te
-              {waiting > 0 && (
-                <span className="ledger-count">
-                  {" " + waiting}
-                  <span className="visually-hidden"> da decidere</span>
-                </span>
-              )}
-            </button>
-          </div>
-        )}
+          </span>
+        </div>
         {stale && <Stale retry={refresh} />}
         {assigned ? (
           options ? (
@@ -437,8 +446,8 @@ function Ledger({
             }}
           >
             {(found) => (
-              <div className="library-filters">
-                <label className="library-search">
+              <div className="filters">
+                <label className="find">
                   <Icon name="search" size={16} />
                   <input
                     type="search"
@@ -449,74 +458,69 @@ function Ledger({
                     onChange={(event) => setText(event.target.value)}
                   />
                 </label>
-                <label>
-                  <span className="visually-hidden">Stato</span>
+                <select
+                  className="filter"
+                  aria-label="Stato"
+                  value={state}
+                  onChange={({ target }) =>
+                    go({ state: target.value as ExpenseState | "" }, true)
+                  }
+                >
+                  <option value="">Tutti gli stati</option>
+                  {Object.entries(groupLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                {((choices?.length ?? 0) > 0 || project) && (
                   <select
-                    className="input"
-                    value={state}
+                    className="filter"
+                    aria-label="Progetto"
+                    value={project}
                     onChange={({ target }) =>
-                      go({ state: target.value as ExpenseState | "" }, true)
+                      go({ project: target.value }, true)
                     }
                   >
-                    <option value="">Tutti gli stati</option>
-                    {Object.entries(groupLabels).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
+                    <option value="">Tutti i progetti</option>
+                    {project && !choices?.some(({ id }) => id === project) && (
+                      <option value={project}>
+                        {projects.get(project)?.name ??
+                          "Progetto non disponibile"}
+                      </option>
+                    )}
+                    {choices?.map(({ id, name }) => (
+                      <option key={id} value={id}>
+                        {name}
                       </option>
                     ))}
                   </select>
-                </label>
-                {((choices?.length ?? 0) > 0 || project) && (
-                  <label>
-                    <span className="visually-hidden">Progetto</span>
-                    <select
-                      className="input"
-                      value={project}
-                      onChange={({ target }) =>
-                        go({ project: target.value }, true)
-                      }
-                    >
-                      <option value="">Tutti i progetti</option>
-                      {project &&
-                        !choices?.some(({ id }) => id === project) && (
-                          <option value={project}>
-                            {projects.get(project)?.name ??
-                              "Progetto non disponibile"}
-                          </option>
-                        )}
-                      {choices?.map(({ id, name }) => (
-                        <option key={id} value={id}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
                 )}
                 {(found.length > 1 || currency) && (
-                  <label>
-                    <span className="visually-hidden">Valuta</span>
-                    <select
-                      className="input"
-                      value={currency}
-                      onChange={({ target }) =>
-                        go({ currency: target.value }, true)
-                      }
-                    >
-                      <option value="">Tutte le valute</option>
-                      {[
-                        ...new Set([...found, ...(currency ? [currency] : [])]),
-                      ].map((code) => (
-                        <option key={code}>{code}</option>
-                      ))}
-                    </select>
-                  </label>
+                  <select
+                    className="filter"
+                    aria-label="Valuta"
+                    value={currency}
+                    onChange={({ target }) =>
+                      go({ currency: target.value }, true)
+                    }
+                  >
+                    <option value="">Tutte le valute</option>
+                    {[
+                      ...new Set([...found, ...(currency ? [currency] : [])]),
+                    ].map((code) => (
+                      <option key={code}>{code}</option>
+                    ))}
+                  </select>
                 )}
               </div>
             )}
           </OwnExpenses>
         )}
+        {reads && !assigned && !all && (
+          <BudgetPanel month={month} name={name} />
+        )}
       </div>
-      {reads && !assigned && !all && <BudgetPanel month={month} name={name} />}
-    </div>
+    </>
   );
 }

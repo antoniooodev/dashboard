@@ -239,6 +239,25 @@ export async function startLocalDatabase(
            WHERE d.module='calendar' AND d.expires_at IS NULL AND i.issuer='local-development'
            ON CONFLICT DO NOTHING`,
         );
+      if (name === "181_warehouse.sql")
+        await db.query(
+          `WITH operators AS (
+             SELECT d.workspace_id,d.user_id FROM workspace_module_delegations d
+             JOIN identities i ON i.id=d.user_id
+             WHERE d.module='calendar' AND d.expires_at IS NULL AND i.issuer='local-development'
+           ), enabled AS (
+             INSERT INTO workspace_modules(workspace_id,module)
+             SELECT DISTINCT workspace_id,'warehouse' FROM operators ON CONFLICT DO NOTHING
+           ), managers AS (
+             INSERT INTO stock_roles SELECT workspace_id,user_id,'manage',1 FROM operators
+             RETURNING workspace_id,user_id,revision,level
+           ), events AS (
+             INSERT INTO stock_role_events(workspace_id,user_id,revision,actor_id,level)
+             SELECT workspace_id,user_id,revision,user_id,level FROM managers
+           )
+           INSERT INTO workspace_module_delegations(workspace_id,user_id,module)
+           SELECT workspace_id,user_id,'warehouse' FROM operators ON CONFLICT DO NOTHING`,
+        );
       await db.query("INSERT INTO schema_migrations(name) VALUES($1)", [name]);
     }
     const demoRepair = "restore-demo-project-leads.sql";

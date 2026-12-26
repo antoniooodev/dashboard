@@ -51,7 +51,7 @@ export interface PlacePage {
 }
 
 export const StateBadge = ({ kind, state }: { kind: Kind; state: State }) => (
-  <span className="place-state" data-state={state}>
+  <span className="access" data-state={state}>
     {stateLabels[kind][state]}
   </span>
 );

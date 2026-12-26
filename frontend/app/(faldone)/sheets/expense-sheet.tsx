@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { request } from "../../model";
+import { useId, useState } from "react";
+import { request, type Project } from "../../model";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import {
+  AmountField,
   ExpenseFields,
   expenseBody,
   expenseText,
-  invalidAmount,
+  expenseProblem,
 } from "../spese/expense-fields";
 import {
   formatAmount,
@@ -36,6 +37,7 @@ export function NewExpenseSheet({
 }) {
   const { projects, today, refresh } = useWorkspace();
   const path = useExpensePath();
+  const form = useId();
   const [text, setText] = useState({
     description,
     spent_on: isDay(day) ? day : today,
@@ -49,7 +51,7 @@ export function NewExpenseSheet({
   const receipt = useReceipt();
   async function save() {
     const fields = expenseBody(text);
-    setInvalid(fields ? "" : invalidAmount);
+    setInvalid(expenseProblem(text));
     if (!fields) return;
     const body = JSON.stringify(fields);
     const saved = await run(
@@ -67,10 +69,24 @@ export function NewExpenseSheet({
   return (
     <Sheet
       title="Nuova spesa"
-      kind={chosen?.name ?? "Spesa"}
-      color={chosen?.color ?? "none"}
+      kind="Nuova spesa"
+      project={chosen}
+      object="expenses"
+      field={
+        <AmountField
+          form={form}
+          value={text}
+          change={(next) => setText({ ...text, ...next })}
+        />
+      }
+      foot={
+        <button form={form} className="button primary" disabled={busy}>
+          Salva la spesa
+        </button>
+      }
     >
       <form
+        id={form}
         onSubmit={(event) => {
           event.preventDefault();
           void save();
@@ -82,11 +98,6 @@ export function NewExpenseSheet({
           puoi allegare la ricevuta.
         </p>
         <Problem>{invalid || problem}</Problem>
-        <div className="actions">
-          <button className="button primary" disabled={busy}>
-            Salva la spesa
-          </button>
-        </div>
       </form>
     </Sheet>
   );
@@ -98,28 +109,32 @@ export function ExpenseSheet({ id }: { id: string }) {
   const path = useExpensePath() + "/" + id;
   const { data, error, retry } = useResource<Expense>(path, revision);
   if (data?.claim) return <ClaimSheet id={id} />;
-  const project = projects.get(data?.project?.id ?? "");
-  return (
-    <Sheet
-      title={data?.description ?? "Spesa"}
-      kind={
-        data?.project
-          ? data.project.name + ", bozza di spesa"
-          : "Bozza di spesa"
-      }
-      color={project?.color ?? "none"}
-    >
-      {data ? (
-        <Draft path={path} latest={data} />
-      ) : (
+  if (!data)
+    return (
+      <Sheet title="Spesa" kind="Spesa" object="expenses">
         <SheetStatus error={error} retry={retry} />
-      )}
-    </Sheet>
+      </Sheet>
+    );
+  return (
+    <Draft
+      path={path}
+      latest={data}
+      project={projects.get(data.project?.id ?? "")}
+    />
   );
 }
 
-function Draft({ path, latest }: { path: string; latest: Expense }) {
+function Draft({
+  path,
+  latest,
+  project,
+}: {
+  path: string;
+  latest: Expense;
+  project?: Project;
+}) {
   const { refresh } = useWorkspace();
+  const form = useId();
   const [base, setBase] = useState(latest);
   const saved = expenseText(base);
   const [text, setText] = useState(saved);
@@ -140,7 +155,7 @@ function Draft({ path, latest }: { path: string; latest: Expense }) {
   async function save() {
     setDone(false);
     const fields = expenseBody(text, saved);
-    setInvalid(fields ? "" : invalidAmount);
+    setInvalid(expenseProblem(text));
     if (!fields) return;
     const result = await run(
       () =>
@@ -159,14 +174,45 @@ function Draft({ path, latest }: { path: string; latest: Expense }) {
     setDone(true);
   }
   return (
-    <>
+    <Sheet
+      title={latest.description}
+      kind={
+        latest.project
+          ? latest.project.name + ", bozza di spesa"
+          : "Bozza di spesa"
+      }
+      project={project}
+      object="expenses"
+      field={
+        <AmountField
+          form={form}
+          value={text}
+          change={(next) => {
+            setText({ ...text, ...next });
+            setDone(false);
+          }}
+        />
+      }
+      foot={
+        <>
+          {done && !dirty && (
+            <p role="status" className="apart">
+              Salvata.
+            </p>
+          )}
+          <button form={form} className="button" disabled={busy || !dirty}>
+            Salva le modifiche
+          </button>
+        </>
+      }
+    >
       <form
+        id={form}
         onSubmit={(event) => {
           event.preventDefault();
           void save();
         }}
       >
-        <p className="amount">{formatAmount(base.amount, base.currency)}</p>
         <ExpenseFields
           value={text}
           change={(next) => {
@@ -182,12 +228,6 @@ function Draft({ path, latest }: { path: string; latest: Expense }) {
             </button>
           </p>
         )}
-        {done && !dirty && <p role="status">Salvata.</p>}
-        <div className="actions">
-          <button className="button" disabled={busy || !dirty}>
-            Salva le modifiche
-          </button>
-        </div>
       </form>
       <Receipts path={path} receipts={receipts} locked={false} />
       {options.data ? (
@@ -201,7 +241,7 @@ function Draft({ path, latest }: { path: string; latest: Expense }) {
       ) : (
         <SheetStatus error={options.error} retry={options.retry} />
       )}
-    </>
+    </Sheet>
   );
 }
 
@@ -273,7 +313,7 @@ function Submission({
   }
   return (
     <form
-      className="submission"
+      className="part"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();

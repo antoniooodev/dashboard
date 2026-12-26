@@ -86,7 +86,7 @@ export function HandoverSheet({ id }: { id: string }) {
     <Sheet
       title="Passaggio di consegne"
       kind={member?.name ?? "Persona"}
-      color="none"
+      object="key"
     >
       {result ? (
         <div role="status">
@@ -108,7 +108,7 @@ export function HandoverSheet({ id }: { id: string }) {
           <section>
             <h3>Che cosa passa</h3>
             {list.length ? (
-              <ul className="plain-list">
+              <ul className="handed">
                 {list.map((item) => (
                   <li key={item}>{item}</li>
                 ))}

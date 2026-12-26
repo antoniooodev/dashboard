@@ -179,17 +179,15 @@ try {
   const form = sheet("Nuova spesa");
   await form.getByLabel("Per cosa").fill("Treno Milano–Roma");
   await form.getByLabel("Importo").fill("148,555");
-  await form.getByLabel("Categoria").selectOption("Viaggi");
+  await form.getByRole("button", { name: "Viaggi" }).click();
   await form.getByLabel("Progetto").selectOption(portal);
   await form.getByRole("button", { name: "Salva la spesa" }).click();
   await form.getByText(/Scrivi un importo maggiore di zero/).waitFor();
   await form.getByLabel("Importo").fill("1.148,50");
   await form.getByRole("button", { name: "Salva la spesa" }).click();
   const train = sheet("Treno Milano–Roma");
-  await train
-    .getByText(/1\.?148,50/)
-    .first()
-    .waitFor();
+  await train.waitFor();
+  assert.equal(await train.getByLabel("Importo").inputValue(), "1148,50");
   await row(/^Treno Milano–Roma.*Portale clienti.*Bozza/).waitFor();
   const id = new URL(page.url()).searchParams.get("sheet").slice(8);
 
@@ -394,7 +392,7 @@ try {
   await recurring.getByRole("button", { name: "Abbonamento" }).click();
   await recurring.getByLabel("Per cosa").fill("Archivio foto");
   await recurring.getByLabel("Importo").fill("19,50");
-  await recurring.getByLabel("Categoria").selectOption("Viaggi");
+  await recurring.getByRole("button", { name: "Viaggi" }).click();
   await recurring.getByRole("button", { name: "Salva", exact: true }).click();
   await recurring.getByText(/19,50.*ogni mese, abbonamento/).waitFor();
   await check(page, "expenses-recurring");
@@ -436,7 +434,7 @@ try {
     "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE user_id=$1",
     [reader.id],
   );
-  const strict = rules.getByRole("checkbox", {
+  const strict = rules.getByRole("switch", {
     name: "Blocca le richieste che superano il budget",
   });
   await strict.click();
@@ -488,9 +486,7 @@ try {
     assert.equal(await outsider.getByRole("button", { name }).count(), 0);
 
   // Dark theme and phones.
-  await page.getByRole("button", { name: "Profilo di" }).click();
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
-  await page.keyboard.press("Escape");
   await budgets.getByText(/impegnati su/).waitFor();
   await check(page, "expenses-dark");
   await page.setViewportSize({ width: 390, height: 844 });

@@ -19,7 +19,12 @@ export function LookSheet({ workspace }: { workspace: string }) {
   const look = useResource<Look>(path, revision);
   const logo = useResource<Logo>(path + "/logo", revision);
   return (
-    <SubjectSheet title="Aspetto" workspace={workspace} resource={look}>
+    <SubjectSheet
+      title="Aspetto"
+      object="brush"
+      workspace={workspace}
+      resource={look}
+    >
       {(data) => (
         <>
           <LookForm path={path} look={data} />
@@ -154,7 +159,7 @@ function LogoForm({ path, logo }: { path: string; logo: Logo }) {
         {logo.has_logo && (
           <button
             type="button"
-            className="button quiet-button"
+            className="button"
             disabled={change.busy}
             onClick={() => void save(null)}
           >

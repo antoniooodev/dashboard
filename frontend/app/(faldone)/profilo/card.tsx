@@ -1,9 +1,11 @@
 import { useRef, useState } from "react";
 import { request } from "../../model";
 import { squarePhoto } from "../../photo-receipt";
+import { AreaObject } from "../art";
 import { SectionStatus } from "../amministrazione/parts";
 import { Outdated, useDraft } from "../draft";
 import { Face } from "../person";
+import { AreaSection } from "../places";
 import { Problem } from "../sheet";
 import { useAction, useResource, useWorkspace } from "../workspace";
 
@@ -21,23 +23,22 @@ export function CardSection() {
   const { revision } = useWorkspace();
   const { data, error, retry } = useResource<OwnCard>("me/card", revision);
   return (
-    <>
-      <h1>Il tuo profilo</h1>
-      <p className="quiet">
-        Lo vedono le persone dei tuoi workspace, nei messaggi e nelle riunioni.
-        Gli ospiti esterni no.
-      </p>
+    <AreaSection
+      object="profile"
+      title="Il tuo profilo"
+      summary="Lo vedono le persone dei tuoi workspace. Gli ospiti esterni no."
+    >
       {data ? (
         <CardForm card={data} />
       ) : (
         <SectionStatus error={error} retry={retry} />
       )}
-    </>
+    </AreaSection>
   );
 }
 
 function CardForm({ card }: { card: OwnCard }) {
-  const { id: workspace, profile, refresh } = useWorkspace();
+  const { id: workspace, profile, refresh, open } = useWorkspace();
   const { run, busy, problem } = useAction(refresh);
   const picture = useAction(refresh);
   const [done, setDone] = useState("");
@@ -100,17 +101,26 @@ function CardForm({ card }: { card: OwnCard }) {
     if (png) await changePhoto(png);
     else setUnreadable(true);
   }
+  const place = profile.workspaces.find(({ id }) => id === workspace)?.name;
   return (
-    <>
-      <section className="person-photo" aria-label="Foto">
-        <Face
-          person={{
-            id: profile.account_id,
-            name: profile.name,
-            photo: card.photo ?? undefined,
-          }}
-          workspace={workspace}
-        />
+    <div className="own-card">
+      <section className="badge night" aria-label="Foto">
+        {card.photo === null ? (
+          <AreaObject name="profile" />
+        ) : (
+          <Face
+            person={{
+              id: profile.account_id,
+              name: profile.name,
+              photo: card.photo,
+            }}
+            workspace={workspace}
+          />
+        )}
+        <strong>{profile.name}</strong>
+        <span className="quiet">
+          {[draft.title.trim(), place].filter(Boolean).join(", ")}
+        </span>
         <div>
           <div className="actions">
             <button
@@ -120,6 +130,14 @@ function CardForm({ card }: { card: OwnCard }) {
               onClick={() => file.current?.click()}
             >
               {card.photo === null ? "Aggiungi una foto" : "Cambia foto"}
+            </button>
+            <button
+              type="button"
+              className="button"
+              data-opens="figure:"
+              onClick={() => open("figure:")}
+            >
+              Scegli una figura
             </button>
             {card.photo !== null && (
               <button
@@ -156,7 +174,6 @@ function CardForm({ card }: { card: OwnCard }) {
         </div>
       </section>
       <form
-        className="zone-form"
         onSubmit={(event) => {
           event.preventDefault();
           void save();
@@ -202,6 +219,6 @@ function CardForm({ card }: { card: OwnCard }) {
           </button>
         </div>
       </form>
-    </>
+    </div>
   );
 }

@@ -26,11 +26,20 @@ interface Group<T> {
   total: number;
   items: T[];
 }
+/** A count that found differences. Only managers of the warehouse see it. */
+export interface CountReview {
+  id: string;
+  shelf: string;
+  rack: boolean;
+  author: string | null;
+  lines: number;
+}
 export interface Attention {
   total: number;
   invitations: Group<Invitation>;
   work_logs: Group<WorkLog>;
   claims: Group<Claim>;
+  counts: Group<CountReview>;
 }
 
 /** Everything that waits for the reader's own decision. */

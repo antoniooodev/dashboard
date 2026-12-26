@@ -49,6 +49,7 @@ export function CopySheet({
   return (
     <SubjectSheet
       title="Duplica la configurazione"
+      object="stack"
       workspace={workspace}
       resource={current}
     >
@@ -153,12 +154,13 @@ function CopyForm({
             </select>
           </label>
         )}
-        <fieldset disabled={Boolean(template)} className="copy-parts">
+        <fieldset disabled={Boolean(template)} className="switches">
           <legend>Che cosa copiare</legend>
           {allParts.map((part) => (
             <label key={part} className="check">
               <input
                 type="checkbox"
+                role="switch"
                 checked={sections.includes(part)}
                 onChange={({ target }) =>
                   setKept(

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { localEventDay, request } from "../../model";
 import { Confirm } from "../amministrazione/parts";
+import { FileMark } from "../form-parts";
 import { FreshSignIn, Problem } from "../sheet";
 import { fullDayLabel } from "../week";
 import { useAction, useResource, useWorkspace } from "../workspace";
@@ -54,67 +55,61 @@ export function Trash({ query }: { query: string }) {
         />
       )}
       {data.files.length ? (
-        <ul className="documents">
+        <ul className="settings-list">
           {data.files.map((file) => (
-            <li key={file.id} data-color="none">
-              <div className="document-row">
-                <span className="document-kind">
-                  {file.filename.split(".").at(-1)!.toUpperCase()}
+            <li key={file.id}>
+              <FileMark name={file.filename} />
+              <div>
+                <strong>{file.filename}</strong>
+                <span>
+                  {file.folder}, {sizeLabel(file.size_bytes)}.{" "}
+                  {file.version_number
+                    ? `Versione ${file.version_number}, sostituita`
+                    : "Nel cestino da"}{" "}
+                  {fullDayLabel(localEventDay(file.trashed_at, zone))}
                 </span>
-                <span className="document-text">
-                  <strong>{file.filename}</strong>
-                  <span className="quiet">
-                    {file.folder}, {sizeLabel(file.size_bytes)}.{" "}
-                    {file.version_number
-                      ? `Versione ${file.version_number}, sostituita`
-                      : "Nel cestino da"}{" "}
-                    {fullDayLabel(localEventDay(file.trashed_at, zone))}
-                  </span>
-                </span>
-                {purging !== file.id && (
-                  <div className="actions">
+              </div>
+              {purging !== file.id && (
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={busy}
+                    aria-label={
+                      file.version_number
+                        ? `Recupera come copia la versione ${file.version_number} di ${file.filename}`
+                        : "Ripristina " + file.filename
+                    }
+                    onClick={() =>
+                      void run(() =>
+                        request(
+                          `${base}/folders/${file.folder_id}/files/${file.id}/restore`,
+                          { method: "POST" },
+                        ),
+                      )
+                    }
+                  >
+                    {file.version_number ? "Recupera come copia" : "Ripristina"}
+                  </button>
+                  {file.can_purge && (
                     <button
                       type="button"
                       className="button"
                       disabled={busy}
-                      aria-label={
-                        file.version_number
-                          ? `Recupera come copia la versione ${file.version_number} di ${file.filename}`
-                          : "Ripristina " + file.filename
-                      }
-                      onClick={() =>
-                        void run(() =>
-                          request(
-                            `${base}/folders/${file.folder_id}/files/${file.id}/restore`,
-                            { method: "POST" },
-                          ),
-                        )
-                      }
+                      onClick={() => {
+                        clear();
+                        setPurging(file.id);
+                      }}
                     >
-                      {file.version_number
-                        ? "Recupera come copia"
-                        : "Ripristina"}
+                      Elimina
+                      <span className="visually-hidden">
+                        {" "}
+                        per sempre {trashedName(file)}
+                      </span>
                     </button>
-                    {file.can_purge && (
-                      <button
-                        type="button"
-                        className="button quiet-button"
-                        disabled={busy}
-                        onClick={() => {
-                          clear();
-                          setPurging(file.id);
-                        }}
-                      >
-                        Elimina
-                        <span className="visually-hidden">
-                          {" "}
-                          per sempre {trashedName(file)}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
               {purging === file.id && (
                 <Confirm
                   label={`Eliminare per sempre ${trashedName(file)}?`}

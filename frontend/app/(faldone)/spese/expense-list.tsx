@@ -1,4 +1,5 @@
 import type { Claim } from "../sheets/claim-sheet";
+import { AreaObject, ProjectSolid, type ProjectLook } from "../art";
 import { dayMonthLabel } from "../week";
 import { usePages } from "../pages";
 import { useWorkspace } from "../workspace";
@@ -44,7 +45,7 @@ function Row({
   title,
   detail,
   place,
-  color,
+  project,
   day,
   state,
   mine,
@@ -55,7 +56,7 @@ function Row({
   detail: string;
   /** Project for the reader's own expenses, person for the assigned ones. */
   place: string;
-  color: string;
+  project?: ProjectLook;
   day: string;
   state: ExpenseState;
   /** Waits for the reader's decision. */
@@ -64,7 +65,7 @@ function Row({
 }) {
   const { open } = useWorkspace();
   return (
-    <li data-color={color}>
+    <li>
       <button
         type="button"
         className="expense-row"
@@ -75,7 +76,10 @@ function Row({
           <strong>{title}</strong>
           <span className="quiet">{detail}</span>
         </span>
-        <span className="expense-place">{place}</span>
+        <span className="expense-place">
+          {project && <ProjectSolid project={project} />}
+          {place}
+        </span>
         <time dateTime={day}>{dayMonthLabel(day)}</time>
         <span>
           <span className="expense-state" data-state={mine ? "mine" : state}>
@@ -147,11 +151,14 @@ export function OwnExpenses({
       {!data ? (
         <ListStatus error={error} retry={retry} />
       ) : !items.length ? (
-        <p className="quiet">
-          {filtered || state
-            ? "Nessuna spesa con questi filtri."
-            : "Nessuna spesa in questo periodo."}
-        </p>
+        <div className="empty">
+          <AreaObject name="expenses" />
+          <p>
+            {filtered || state
+              ? "Nessuna spesa con questi filtri."
+              : "Nessuna spesa in questo periodo."}
+          </p>
+        </div>
       ) : (
         <div>
           <Heads place="Progetto" />
@@ -165,9 +172,7 @@ export function OwnExpenses({
                   title={expense.description}
                   detail={expense.category}
                   place={expense.project?.name ?? ""}
-                  color={
-                    projects.get(expense.project?.id ?? "")?.color ?? "none"
-                  }
+                  project={projects.get(expense.project?.id ?? "")}
                   day={expense.spent_on}
                   state={status}
                   mine={false}
@@ -191,7 +196,12 @@ export function AssignedClaims() {
   );
   if (!data) return <ListStatus error={error} retry={retry} />;
   if (!items.length)
-    return <p className="quiet">Nessuna richiesta è assegnata a te.</p>;
+    return (
+      <div className="empty">
+        <AreaObject name="expenses" />
+        <p>Nessuna richiesta è assegnata a te.</p>
+      </div>
+    );
   return (
     <>
       <div>
@@ -204,7 +214,6 @@ export function AssignedClaims() {
               title={claim.description}
               detail={claim.category}
               place={claim.owner_name ?? "Ex membro"}
-              color="none"
               day={claim.spent_on}
               state={claim.status}
               mine={claim.status === "submitted"}

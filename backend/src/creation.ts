@@ -27,7 +27,8 @@ export async function reserveCreation(
     | "task_comment"
     | "note_comment"
     | "expense"
-    | "meeting",
+    | "meeting"
+    | "warehouse",
   key: string | undefined,
   fields: string[],
 ) {
