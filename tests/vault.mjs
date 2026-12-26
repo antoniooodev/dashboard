@@ -287,7 +287,7 @@ async function checkRecoveryKey(page) {
 
 /** After locking, nothing readable may remain on the page or in storage. */
 async function checkLocked(page) {
-  await page.getByRole("heading", { name: "È chiusa" }).waitFor();
+  await page.getByRole("heading", { name: "Cassaforte chiusa" }).waitFor();
   const left = await page.evaluate(async () =>
     JSON.stringify([
       document.documentElement.outerHTML,
