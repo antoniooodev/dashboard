@@ -115,47 +115,50 @@ export function ClaimSheet({ id }: { id: string }) {
       ) : (
         <>
           <div>
-            <p className="amount">
-              {formatAmount(claim.amount, claim.currency)}
-            </p>
-            <dl className="facts">
-              {!own && claim.owner_name && (
-                <>
-                  <dt>Richiesta da</dt>
-                  <dd>{claim.owner_name}</dd>
-                </>
-              )}
-              {own && claim.approver_name && (
-                <>
-                  <dt>Decide</dt>
-                  <dd>{claim.approver_name}</dd>
-                </>
-              )}
-              {claim.approval_stage && (
-                <>
-                  <dt>Approvazione</dt>
-                  <dd>{claim.approval_stage} di 2</dd>
-                </>
-              )}
-              <dt>Data</dt>
-              <dd>{fullDayLabel(claim.spent_on)}</dd>
-              <dt>Categoria</dt>
-              <dd>{claim.category}</dd>
-              {claim.cost_center_code && (
-                <>
-                  <dt>Centro di costo</dt>
-                  <dd>{claim.cost_center_code}</dd>
-                </>
-              )}
-              {claim.reconciliation && (
-                <>
-                  <dt>Pagata</dt>
-                  <dd>{fullDayLabel(claim.reconciliation.paid_on)}</dd>
-                  <dt>Riferimento</dt>
-                  <dd>{claim.reconciliation.reference}</dd>
-                </>
-              )}
-            </dl>
+            <div className="receipt">
+              <dl className="facts">
+                {!own && claim.owner_name && (
+                  <>
+                    <dt>Richiesta da</dt>
+                    <dd>{claim.owner_name}</dd>
+                  </>
+                )}
+                {own && claim.approver_name && (
+                  <>
+                    <dt>Decide</dt>
+                    <dd>{claim.approver_name}</dd>
+                  </>
+                )}
+                {claim.approval_stage && (
+                  <>
+                    <dt>Approvazione</dt>
+                    <dd>{claim.approval_stage} di 2</dd>
+                  </>
+                )}
+                <dt>Data</dt>
+                <dd>{fullDayLabel(claim.spent_on)}</dd>
+                <dt>Categoria</dt>
+                <dd>{claim.category}</dd>
+                {claim.cost_center_code && (
+                  <>
+                    <dt>Centro di costo</dt>
+                    <dd>{claim.cost_center_code}</dd>
+                  </>
+                )}
+                {claim.reconciliation && (
+                  <>
+                    <dt>Pagata</dt>
+                    <dd>{fullDayLabel(claim.reconciliation.paid_on)}</dd>
+                    <dt>Riferimento</dt>
+                    <dd>{claim.reconciliation.reference}</dd>
+                  </>
+                )}
+              </dl>
+              <p>
+                Totale
+                <strong>{formatAmount(claim.amount, claim.currency)}</strong>
+              </p>
+            </div>
             <ol className="path" aria-label="Percorso">
               {[
                 "Inviata",
@@ -355,7 +358,7 @@ function Withdrawal({ busy, cancel }: { busy: boolean; cancel: () => void }) {
       </div>
     );
   return (
-    <div role="group" aria-label="Annullare la richiesta?">
+    <div className="confirm" role="group" aria-label="Annullare la richiesta?">
       <p>La annulli? Chi approva non la vedrà più tra quelle da decidere.</p>
       <div className="actions">
         <button
@@ -433,7 +436,7 @@ function History({ claim }: { claim: ClaimDetail }) {
   return (
     <section>
       <h3>Storico</h3>
-      <ol className="bookings claim-history">
+      <ol className="trail">
         {claim.history.map((entry) => {
           const actor =
             entry.actor_id === claim.owner_id
@@ -447,22 +450,20 @@ function History({ claim }: { claim: ClaimDetail }) {
           );
           return (
             <li key={entry.revision}>
+              <strong>
+                {entry.approval_advanced
+                  ? "Primo livello approvato"
+                  : historyLabels[entry.status]}
+              </strong>
               <span>
-                <strong>
-                  {entry.approval_advanced
-                    ? "Primo livello approvato"
-                    : historyLabels[entry.status]}
-                </strong>
-                <span className="quiet">
-                  {[
-                    named,
-                    `${named ? moment.toLowerCase() : moment}, ${timeLabel(entry.occurred_at, zone)}`,
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
-                </span>
-                {entry.reason && <span>{entry.reason}</span>}
+                {[
+                  named,
+                  `${named ? moment.toLowerCase() : moment}, ${timeLabel(entry.occurred_at, zone)}`,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
               </span>
+              {entry.reason && <p>{entry.reason}</p>}
             </li>
           );
         })}

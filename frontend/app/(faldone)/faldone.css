@@ -1170,22 +1170,19 @@ input[type="checkbox"][role="switch"]:checked::after {
 /* Stages of a request, from the first to the last. */
 .path {
   display: flex;
-  gap: 5px;
+  gap: 6px;
 }
 .path li {
   flex: 1;
-  padding-top: 9px;
-  border-top: 6px solid var(--sunk);
+  padding-top: 12px;
+  border-top: 6px solid var(--line);
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 560;
 }
 .path li[data-reached] {
-  border-color: var(--color, var(--ink));
+  border-color: var(--ink);
   color: var(--ink);
-  font-weight: 600;
-}
-.path li:first-child {
-  border-top-left-radius: 3px;
 }
 
 /* Decisions: yellow, with dark ink in both themes. */

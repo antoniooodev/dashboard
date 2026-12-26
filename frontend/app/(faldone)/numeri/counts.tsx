@@ -1,3 +1,4 @@
+import { AreaObject, type Area } from "../art";
 import { ScreenLink } from "../screen-link";
 import { countLabel, sizeLabel, useMoment } from "../piattaforma/parts";
 import { dayMonthLabel, isLate } from "../week";
@@ -10,13 +11,23 @@ interface Count {
   meaning: string;
   href: string;
   warning?: string;
+  /** The first count is larger, with the object of its area. */
+  object?: Area;
+  /** On ink, because it asks for attention. */
+  strong?: boolean;
+}
+
+/** When the numbers were read. */
+export function Updated() {
+  const { overview } = useWorkspace();
+  const moment = useMoment();
+  return <>Aggiornati il {moment(overview.metrics.snapshotAt)}</>;
 }
 
 /** The state of the workspace now. The server sends only what a role allows. */
 export function Counts() {
   const { id, overview, today } = useWorkspace();
-  const moment = useMoment();
-  const { projects, tasks, storage, members, pendingInvitations, snapshotAt } =
+  const { projects, tasks, storage, members, pendingInvitations } =
     overview.metrics;
   const link = (path: string, parameters: Record<string, string> = {}) =>
     `/${path}?${new URLSearchParams({ w: id, ...parameters })}`;
@@ -29,12 +40,14 @@ export function Counts() {
         name: "Aperte",
         value: countLabel(tasks.open),
         meaning: "Attività tue da finire",
+        object: "tasks",
         href: link("attivita"),
       },
       {
         name: "In ritardo",
         value: countLabel(late),
         meaning: "Aperte, con la scadenza passata",
+        strong: late > 0,
         href: link("attivita"),
       },
       {
@@ -104,7 +117,6 @@ export function Counts() {
   }
   return (
     <>
-      <p className="quiet">Aggiornati il {moment(snapshotAt)}.</p>
       <CountList name="Per te" counts={own} />
       <CountList name="Nel workspace" counts={shared} />
     </>
@@ -117,15 +129,22 @@ function CountList({ name, counts }: { name: string; counts: Count[] }) {
     <section aria-label={name}>
       <h2>{name}</h2>
       <ul className="counts">
-        {counts.map(({ name, value, meaning, href, warning }) => (
-          <li key={name}>
-            <ScreenLink href={href}>
-              <strong>{value}</strong>
-              <span>{name}</span>
-              <small>{warning ? `${meaning}. ${warning}.` : meaning}</small>
-            </ScreenLink>
-          </li>
-        ))}
+        {counts.map(
+          ({ name, value, meaning, href, warning, object, strong }) => (
+            <li
+              key={name}
+              data-large={object && ""}
+              data-strong={strong || warning ? "" : undefined}
+            >
+              <ScreenLink href={href}>
+                <strong>{value}</strong>
+                <span>{name}</span>
+                <small>{warning ? `${meaning}. ${warning}.` : meaning}</small>
+                {object && <AreaObject name={object} />}
+              </ScreenLink>
+            </li>
+          ),
+        )}
       </ul>
     </section>
   );

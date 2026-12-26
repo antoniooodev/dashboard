@@ -5,12 +5,13 @@ import { useCallback, useMemo, useState } from "react";
 import { localEventDay } from "../../model";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
+import { AreaPanel, ScreenHead } from "../screen-head";
 import { Stale } from "../progetti/stale";
 import { Areas, Rail } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
 import { isDay } from "../week";
 import { ScreenProvider, type WorkspaceContext } from "../workspace";
-import { Counts } from "./counts";
+import { Counts, Updated } from "./counts";
 import { validPeriod } from "./activity";
 import { ActivityReport, periods, type Scope } from "./report";
 
@@ -113,13 +114,26 @@ function Numbers({
         {areas ? (
           <Areas {...rail} />
         ) : (
-          <main className="numbers">
-            <h1>Numeri</h1>
-            {stale && <Stale retry={refresh} />}
-            <Counts />
-            {overview.modules.tasks && overview.modules.projects && (
-              <ActivityReport scope={scope} change={change} />
-            )}
+          <main className="shelf">
+            <AreaPanel
+              label="Numeri"
+              object="numbers"
+              spine={false}
+              reopen={() => undefined}
+            >
+              <ScreenHead
+                object="numbers"
+                title="Numeri"
+                summary={<Updated />}
+              />
+              <div className="screen-body numbers">
+                {stale && <Stale retry={refresh} />}
+                <Counts />
+                {overview.modules.tasks && overview.modules.projects && (
+                  <ActivityReport scope={scope} change={change} />
+                )}
+              </div>
+            </AreaPanel>
           </main>
         )}
         <PhoneNav

@@ -194,9 +194,9 @@
   color: var(--muted);
 }
 .figures dd {
-  font-size: 30px;
-  font-stretch: 112%;
-  font-weight: 700;
+  font-size: 32px;
+  font-weight: 540;
+  letter-spacing: -0.035em;
   line-height: 1.15;
 }
 .settings-list li > div > span[data-bad] {

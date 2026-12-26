@@ -26,8 +26,19 @@ export function BudgetPanel({ month, name }: { month: string; name: string }) {
   const capped = data?.items.filter(({ cap }) => cap !== null) ?? [];
   return (
     <aside className="budgets" aria-label="Budget per centro di costo">
-      <h2>Quanto resta</h2>
-      <p>{name}</p>
+      <header>
+        <h2>Quanto resta a {name}</h2>
+        {data?.can_manage && (
+          <button
+            type="button"
+            className="link"
+            data-opens="rules:budget"
+            onClick={() => open("rules:budget")}
+          >
+            Imposta i budget
+          </button>
+        )}
+      </header>
       {error === 428 ? (
         <FreshSignIn
           reason="Per vedere i budget serve un accesso recente con doppia verifica."
@@ -63,14 +74,18 @@ export function BudgetPanel({ month, name }: { month: string; name: string }) {
                       : formatAmount(item.remaining ?? "0", currency)}
                   </strong>
                 </p>
-                <span className="budget-bar" aria-hidden="true">
+                <span
+                  className="bar"
+                  data-over={over || undefined}
+                  aria-hidden="true"
+                >
                   <i
                     style={{
                       width: Math.min(100, Math.max(0, share * 100)) + "%",
                     }}
                   />
                 </span>
-                <p>
+                <p className="quiet">
                   {formatAmount(item.committed, currency)} impegnati su{" "}
                   {formatAmount(item.cap!, currency)}
                 </p>
@@ -79,19 +94,7 @@ export function BudgetPanel({ month, name }: { month: string; name: string }) {
           })}
         </ul>
       ) : (
-        <p>Nessun budget per questo mese.</p>
-      )}
-      {data?.can_manage && (
-        <p>
-          <button
-            type="button"
-            className="link"
-            data-opens="rules:budget"
-            onClick={() => open("rules:budget")}
-          >
-            Imposta i budget
-          </button>
-        </p>
+        <p className="quiet">Nessun budget per questo mese.</p>
       )}
     </aside>
   );

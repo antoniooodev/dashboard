@@ -283,6 +283,7 @@ function BudgetRules() {
         <label className="check">
           <input
             type="checkbox"
+            role="switch"
             checked={block.enabled}
             disabled={busy}
             onChange={({ target }) => {
@@ -338,17 +339,17 @@ function ApprovalRules() {
         <p>Prima serve almeno una valuta ammessa.</p>
       ) : (
         <>
-          <ul className="bookings">
+          <ul className="settings-list">
             {data.rules.map(({ currency: code, minimum }) => (
               <li key={code}>
-                <span>
+                <div>
                   <strong>{code}</strong>
-                  <span className="quiet">
+                  <span>
                     {minimum
                       ? "Due approvazioni da " + formatAmount(minimum, code)
                       : "Basta un’approvazione"}
                   </span>
-                </span>
+                </div>
               </li>
             ))}
           </ul>
