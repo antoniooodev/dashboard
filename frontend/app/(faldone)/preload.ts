@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { read } from "../answers";
 import { localEventDay, request, type Overview, type Profile } from "../model";
 import { period } from "./agenda/period";
+import { useVault } from "./cassaforte/frame";
 import { chatPrefix } from "./messaggi/chat";
 import type { ThreadPage } from "./messaggi/thread-list";
 import { monthDays } from "./spese/model";
@@ -113,6 +114,8 @@ export function usePreload(
   screens: string[],
 ) {
   const router = useRouter();
+  const { prepare } = useVault();
+  const vault = profile.personal_vault_preview_url;
   const addresses = screens.join("\n");
   useEffect(() => {
     if (prepared === workspace) return;
@@ -138,9 +141,19 @@ export function usePreload(
           for (let path; (path = waiting.shift());) await fetchAhead(path);
         }),
       );
+      // The vault is an application of its own, so it comes last.
+      if (vault) prepare(vault);
     }, 150);
     return () => clearTimeout(timer);
-  }, [workspace, addresses, overview, profile.timezone, router]);
+  }, [
+    workspace,
+    addresses,
+    overview,
+    profile.timezone,
+    router,
+    vault,
+    prepare,
+  ]);
   useEffect(() => {
     let last: Element | null = null;
     function aim({ target }: Event) {

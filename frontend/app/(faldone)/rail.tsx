@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { Overview, Profile } from "../model";
-import { language, msg, t } from "../text";
+import { msg, t } from "../text";
 import { AreaObject, type Area } from "./art";
 import { CreateButton, CreateMenu } from "./create-menu";
 import { Finder } from "./finder";
@@ -40,6 +40,7 @@ const screens = {
   meetings: "/riunioni",
   messages: "/messaggi",
   numbers: "/numeri",
+  vault: "/cassaforte",
   search: "/cerca",
   administration: "/amministrazione",
   profile: "/profilo",
@@ -56,11 +57,9 @@ const areaNames = {
   numbers: msg("Numbers"),
   messages: msg("Messages"),
   meetings: msg("Meetings"),
+  vault: msg("Vault"),
 };
-/** The vault runs on its own origin and only learns the language of the reader. */
-const vaultScreen = (origin: string) =>
-  `${origin}/en/dashboard/cassaforte?language=${language()}`;
-const vaultOff = msg(
+export const vaultOff = msg(
   "The password vault is off in this installation. If it should be there, tell the people who run Forma.",
 );
 
@@ -72,7 +71,7 @@ interface RailProps {
 }
 
 /** Areas follow the enabled modules. The groups are work, archive and people. */
-function areaLinks(workspace: string, { modules }: Overview) {
+function areaLinks(profile: Profile, workspace: string, { modules }: Overview) {
   const areas: [
     Screen & Area & keyof typeof areaNames,
     boolean | undefined,
@@ -88,6 +87,7 @@ function areaLinks(workspace: string, { modules }: Overview) {
     ["numbers", true],
     ["messages", modules.chat, true],
     ["meetings", modules.meetings],
+    ["vault", Boolean(profile.personal_vault_preview_url)],
   ];
   return areas
     .filter(([, available]) => available)
@@ -192,7 +192,7 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
     profile.workspaces.find(({ id }) => id === workspace)?.name ??
     t("Workspace");
   const vault = profile.personal_vault_preview_url;
-  const areas = areaLinks(workspace, overview);
+  const areas = areaLinks(profile, workspace, overview);
   usePreload(profile, workspace, overview, [
     ...areas.map(({ href }) => href),
     profileScreen(workspace),
@@ -235,12 +235,7 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
               {label}
             </ScreenLink>
           ))}
-          {vault ? (
-            <a className="rail-area" href={vaultScreen(vault)} rel="noreferrer">
-              <AreaObject name="vault" />
-              {t("Vault")}
-            </a>
-          ) : (
+          {!vault && (
             <button
               type="button"
               className="rail-area"
@@ -302,27 +297,22 @@ export function useAreas() {
 
 /** Phones show the areas on a screen of their own. The bar above keeps the rest. */
 export function Areas({ profile, workspace, overview, current }: RailProps) {
-  const vault = profile.personal_vault_preview_url;
   return (
     <main className="areas">
       <h1>{t("Areas")}</h1>
       <nav aria-label={t("Areas")}>
-        {areaLinks(workspace, overview).map(({ area, label, href }) => (
-          <ScreenLink
-            key={area}
-            className="tile-link"
-            href={href}
-            aria-current={area === current ? "page" : undefined}
-          >
-            <AreaObject name={area} />
-            {label}
-          </ScreenLink>
-        ))}
-        {vault && (
-          <a className="tile-link" href={vaultScreen(vault)} rel="noreferrer">
-            <AreaObject name="vault" />
-            {t("Vault")}
-          </a>
+        {areaLinks(profile, workspace, overview).map(
+          ({ area, label, href }) => (
+            <ScreenLink
+              key={area}
+              className="tile-link"
+              href={href}
+              aria-current={area === current ? "page" : undefined}
+            >
+              <AreaObject name={area} />
+              {label}
+            </ScreenLink>
+          ),
         )}
         {administers(overview) && (
           <ScreenLink
@@ -336,7 +326,9 @@ export function Areas({ profile, workspace, overview, current }: RailProps) {
           </ScreenLink>
         )}
       </nav>
-      {!vault && <p className="menu-note quiet">{t(vaultOff)}</p>}
+      {!profile.personal_vault_preview_url && (
+        <p className="menu-note quiet">{t(vaultOff)}</p>
+      )}
     </main>
   );
 }

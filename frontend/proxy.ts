@@ -89,7 +89,8 @@ export async function proxy(request: NextRequest) {
     `connect-src 'self' ${socket}`,
     "media-src 'self' blob:",
     "worker-src 'self' blob:",
-    "frame-src 'self'",
+    // The Vault stays on its own origin and shows inside this page.
+    `frame-src 'self' ${process.env.PERSONAL_VAULT_PREVIEW_ORIGIN ?? ""}`.trim(),
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",

@@ -1,7 +1,7 @@
 import EmbeddedPostgres from "embedded-postgres";
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { access, cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -20,8 +20,11 @@ const keycloak = resolve(
 const java = resolve(
   process.env.JAVA_HOME ?? ".local/oidc-tools/jdk/Contents/Home",
 );
-const issuer = "http://127.0.0.1:55335/realms/forma-vault-preview";
-const origin = "http://localhost:55336";
+// Four ports in a row: identity provider, Vault, database and Redis.
+const port = Number(process.env.VAULT_PREVIEW_PORT ?? 55336);
+const ports = { identity: port - 1, database: port + 1, redis: port + 2 };
+const issuer = `http://127.0.0.1:${ports.identity}/realms/forma-vault-preview`;
+const origin = `http://localhost:${port}`;
 const requireLogin = process.env.VAULT_PREVIEW_REQUIRE_LOGIN === "1";
 const coreAccessUrl = process.env.VAULT_CORE_ACCESS_URL;
 const coreBridgeToken = process.env.VAULT_CORE_BRIDGE_TOKEN;
@@ -196,6 +199,8 @@ async function prepareEngine() {
   const comparable = (value) => value.replace(/^ $/gm, "").trim();
   const current = comparable(await changes());
   if (current !== comparable(nextPatch)) {
+    // Pages compiled from the earlier files would reload without end.
+    await rm(join(checkout, ".next"), { recursive: true, force: true });
     if (current) {
       const installed = await readFile(installedPatch, "utf8").catch(
         (error) => {
@@ -248,7 +253,7 @@ async function startDatabase(config) {
   const data = join(directory, "postgres");
   cluster = new EmbeddedPostgres({
     databaseDir: data,
-    port: 55337,
+    port: ports.database,
     user: "vault_owner",
     password: config.postgres,
     authMethod: "scram-sha-256",
@@ -346,7 +351,7 @@ async function startIdentityProvider(config) {
   return launch(join(distribution, "bin/kc.sh"), [
     "start-dev",
     "--http-host=127.0.0.1",
-    "--http-port=55335",
+    `--http-port=${ports.identity}`,
     "--import-realm",
   ]);
 }
@@ -358,7 +363,7 @@ try {
   await startDatabase(config);
   const runtime = {
     ...env,
-    DATABASE_URL: `postgresql://passwd_app:${config.runtime}@127.0.0.1:55337/postgres`,
+    DATABASE_URL: `postgresql://passwd_app:${config.runtime}@127.0.0.1:${ports.database}/postgres`,
     AUTH_URL: origin,
     APP_URL: origin,
     AUTH_TRUST_HOST: "true",
@@ -367,22 +372,20 @@ try {
     VERIFIER_PEPPER_KEY: config.verifier,
     SHARE_MASTER_KEY: config.applicationKey,
     SESSION_TOKEN_HMAC_KEY: config.session,
-    REDIS_URL: "redis://127.0.0.1:55338",
+    REDIS_URL: `redis://127.0.0.1:${ports.redis}`,
     FORMA_VAULT_PREVIEW: "1",
-    // The way back to work from the Cassaforte screen.
-    FORMA_DASHBOARD_URL:
-      (process.env.PUBLIC_ORIGIN ?? "http://127.0.0.1:3100") + "/settimana",
+    // The only page that may show the Vault in a frame.
+    FORMA_DASHBOARD_ORIGIN:
+      process.env.PUBLIC_ORIGIN ?? "http://127.0.0.1:3100",
     FORMA_VAULT_OPEN_PREVIEW: requireLogin ? "0" : "1",
     ...(coreAccessUrl && {
       FORMA_VAULT_CORE_ACCESS_URL: coreAccessUrl,
       FORMA_VAULT_CORE_BRIDGE_TOKEN: coreBridgeToken,
     }),
-    ...(requireLogin && {
-      WEBAUTHN_RP_ID: "localhost",
-      WEBAUTHN_RP_NAME: "Forma Personal Vault Preview",
-      WEBAUTHN_RP_ORIGIN: origin,
-      WEBAUTHN_PRF_SECRET: config.webauthnPrf,
-    }),
+    WEBAUTHN_RP_ID: "localhost",
+    WEBAUTHN_RP_NAME: "Forma Personal Vault Preview",
+    WEBAUTHN_RP_ORIGIN: origin,
+    WEBAUTHN_PRF_SECRET: config.webauthnPrf,
     FORMA_VAULT_ISSUER: issuer,
     FORMA_VAULT_CLIENT_ID: "forma-vault-preview",
     FORMA_VAULT_CLIENT_SECRET: config.client,
@@ -395,7 +398,7 @@ try {
     cwd: checkout,
     environment: {
       ...runtime,
-      MIGRATION_DATABASE_URL: `postgresql://vault_owner:${config.postgres}@127.0.0.1:55337/postgres`,
+      MIGRATION_DATABASE_URL: `postgresql://vault_owner:${config.postgres}@127.0.0.1:${ports.database}/postgres`,
     },
   };
   const identity = await startIdentityProvider(config);
@@ -403,7 +406,7 @@ try {
     "--bind",
     "127.0.0.1",
     "--port",
-    "55338",
+    String(ports.redis),
     "--save",
     "",
     "--appendonly",
@@ -414,7 +417,7 @@ try {
   await ready(issuer + "/.well-known/openid-configuration", identity);
   const web = launch(
     "./node_modules/.bin/next",
-    ["dev", "--hostname", "127.0.0.1", "--port", "55336"],
+    ["dev", "--hostname", "127.0.0.1", "--port", String(port)],
     {
       cwd: checkout,
       environment: runtime,

@@ -594,11 +594,22 @@ input[type="checkbox"][role="switch"]:checked::after {
   display: flex;
 }
 .app-screen {
+  position: relative;
   flex: 1 1 0;
   overflow-y: auto;
   container: app / inline-size;
 }
 .app-screen[hidden] {
+  display: none;
+}
+/* The vault keeps its own page, laid over the place that its screen leaves. */
+.vault-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+}
+.vault-frame[hidden] {
   display: none;
 }
 .shell {
@@ -1177,6 +1188,19 @@ input[type="checkbox"][role="switch"]:checked::after {
 }
 .panel:not(.sheet, [data-spine]) {
   container: panel / inline-size;
+}
+/* The vault draws its own panels, and their shadows need the space around. */
+.vault-panel:not([data-spine]) {
+  background: none;
+  box-shadow: none;
+}
+.vault-slot {
+  flex: 1;
+  margin: 0 calc(var(--gap) * -1) calc(var(--gap) * -1) 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
 }
 .panel[data-spine] {
   flex: 0 0 60px;
@@ -1822,6 +1846,9 @@ input[type="checkbox"][role="switch"]:checked::after {
     flex: 1 0 auto;
     container-type: normal;
     transition: none;
+  }
+  .vault-slot {
+    margin: 0 -6px;
   }
   .panel[data-spine],
   .panel.sheet[data-spine] {
