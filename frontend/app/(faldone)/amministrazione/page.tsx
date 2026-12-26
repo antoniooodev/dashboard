@@ -196,7 +196,7 @@ function Administration({
     if (kind === "team") return <TeamSheet key={id} {...{ id, created }} />;
     if (kind === "department")
       return <DepartmentSheet key={id} {...{ id, created }} />;
-    return <ResourceSheet kind={kind} id={id} color="none" />;
+    return <ResourceSheet kind={kind} id={id} />;
   }
   const choose = (next: string) =>
     go({ section: next, ...noFilters, sheets: [] });

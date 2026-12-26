@@ -157,7 +157,7 @@ function Messages({
     open,
   };
   const current = list.data?.items.find(({ id }) => id === thread);
-  const color = projects.get(current?.project_id ?? "")?.color ?? "none";
+  const project = projects.get(current?.project_id ?? "");
 
   function content(sheet: string, index: number) {
     const [kind, id] = splitSheet(sheet);
@@ -191,7 +191,7 @@ function Messages({
       return (
         <FromMessageSheet thread={thread} seq={Number(id)} created={created} />
       );
-    return <ResourceSheet kind={kind} id={id} color={color} />;
+    return <ResourceSheet kind={kind} id={id} project={project} />;
   }
 
   return (

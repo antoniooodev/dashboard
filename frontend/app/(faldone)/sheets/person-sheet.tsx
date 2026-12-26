@@ -46,7 +46,7 @@ export function PersonSheet({ id }: { id: string }) {
       );
   }
   return (
-    <Sheet title={data?.name ?? "Persona"} kind="Profilo" color="none">
+    <Sheet title={data?.name ?? "Persona"} kind="Profilo" object="profile">
       {!data ? (
         <SheetStatus error={error} retry={retry} />
       ) : (

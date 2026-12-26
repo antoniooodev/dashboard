@@ -15,7 +15,7 @@ const names = { google: "Google Calendar", microsoft: "Outlook" };
 /** External calendars, calendar files and what others learn about free time. */
 export function CalendarsSheet({ sync }: { sync: string | null }) {
   return (
-    <Sheet title="Calendari collegati" kind="Agenda" color="none">
+    <Sheet title="Calendari collegati" kind="Agenda" object="calendar">
       <Sources sync={sync} />
       <Export />
       <Import />

@@ -282,7 +282,8 @@ export function NewTaskSheet({
     <Sheet
       title="Nuova attività"
       kind={project?.name ?? "Attività"}
-      color={project?.color ?? "none"}
+      project={project}
+      object="tasks"
     >
       {!choices.length ? (
         <p>
@@ -434,7 +435,7 @@ export function TaskEditSheet({ id }: { id: string }) {
   const task = edition ?? data;
   if (!task || !own)
     return (
-      <Sheet title="Modifica attività" kind="Attività" color="none">
+      <Sheet title="Modifica attività" kind="Attività" object="tasks">
         <SheetStatus error={error ?? (own ? undefined : 403)} retry={retry} />
       </Sheet>
     );
@@ -500,7 +501,8 @@ function TaskForm({
     <Sheet
       title={"Modifica " + task.title}
       kind={(project?.name ?? "Attività") + ", modifica"}
-      color={project?.color ?? "none"}
+      project={project}
+      object="tasks"
     >
       <form
         onSubmit={(event) => {

@@ -43,7 +43,11 @@ export function MemberSheet({ id }: { id: string }) {
     revision,
   ).data?.teams.filter(({ members }) => members.includes(id));
   return (
-    <Sheet title={member?.name ?? "Persona"} kind="Persona" color="none">
+    <Sheet
+      title={member?.name ?? "Persona"}
+      kind="Persona"
+      object="administration"
+    >
       {member ? (
         <Access member={member} teams={teams} />
       ) : (

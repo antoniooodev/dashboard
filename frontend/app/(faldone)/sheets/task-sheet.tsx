@@ -133,7 +133,8 @@ export function TaskSheet({
         (project ? project.name + ", attività" : "Attività") +
         (late && own ? ", in ritardo" : "")
       }
-      color={project?.color ?? "none"}
+      project={project}
+      object="tasks"
     >
       {!current ? (
         <SheetStatus error={error} retry={retry} />

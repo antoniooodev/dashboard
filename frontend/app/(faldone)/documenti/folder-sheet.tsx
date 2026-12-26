@@ -25,10 +25,10 @@ export function FolderSheet({
 }) {
   const { projects } = useWorkspace();
   const folder = directory?.folders.find((item) => item.id === id);
-  const color = projects.get(folder?.project_id ?? project)?.color ?? "none";
+  const place = projects.get(folder?.project_id ?? project);
   const title = id === "new" ? "Nuova cartella" : (folder?.name ?? "Cartella");
   return (
-    <Sheet title={title} kind="Cartella" color={color}>
+    <Sheet title={title} kind="Cartella" project={place} object="documents">
       {!directory ? (
         <SheetStatus error={undefined} retry={() => undefined} />
       ) : id !== "new" && !folder?.owned ? (

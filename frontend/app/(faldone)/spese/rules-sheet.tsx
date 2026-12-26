@@ -21,7 +21,7 @@ const freshReason =
 export function RulesSheet({ reads }: { reads: boolean }) {
   const categories = useCategories();
   return (
-    <Sheet title="Regole e budget" kind="Spese" color="none">
+    <Sheet title="Regole e budget" kind="Spese" object="expenses">
       {categories.data?.can_manage && (
         <CategoryRules policy={categories.data} />
       )}

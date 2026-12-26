@@ -189,7 +189,7 @@ function Expenses({
     if (kind === "recurring") return <RecurringSheet />;
     if (kind === "report") return <ReportSheet />;
     if (kind === "rules") return <RulesSheet reads={reads} />;
-    return <ResourceSheet kind={kind} id={id} color="none" />;
+    return <ResourceSheet kind={kind} id={id} />;
   }
   const spine = sheets.length > (wide ? 1 : 0);
   return (

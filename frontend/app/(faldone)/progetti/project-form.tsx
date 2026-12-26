@@ -119,7 +119,7 @@ export function NewProjectSheet({
     <Sheet
       title="Nuovo progetto"
       kind={profile.workspaces.find((entry) => entry.id === id)?.name ?? ""}
-      color={text.color}
+      project={text}
     >
       {overview.canCreateProject ? (
         <form
@@ -169,7 +169,8 @@ export function EditProjectSheet({ id }: { id: string }) {
     <Sheet
       title="Dettagli del progetto"
       kind={project?.name ?? "Progetto"}
-      color={project?.color ?? "none"}
+      project={project}
+      object="projects"
     >
       {data ? (
         <p>Solo chi è responsabile del progetto può modificarlo.</p>
@@ -229,7 +230,7 @@ function EditForm({ path, latest }: { path: string; latest: ProjectDetails }) {
     setDone(true);
   }
   return (
-    <Sheet title="Dettagli del progetto" kind={latest.name} color={text.color}>
+    <Sheet title="Dettagli del progetto" kind={latest.name} project={text}>
       <form
         onSubmit={(event) => {
           event.preventDefault();

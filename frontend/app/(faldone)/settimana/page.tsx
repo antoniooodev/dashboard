@@ -3,10 +3,12 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { isOpenTask, localEventDay, type CalendarEvent } from "../../model";
+import { AreaObject } from "../art";
 import { useAttention } from "../attention";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
 import { Areas, Rail } from "../rail";
+import { ScreenHead } from "../screen-head";
 import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
@@ -175,15 +177,25 @@ function Week({
     appointments === 1 ? "1 appuntamento" : appointments + " appuntamenti",
     ...(late ? [late + " in ritardo"] : []),
   ].join(", ");
-  const parentColor = (index: number) => {
+  const parentProject = (index: number) => {
     const [kind, id] = splitSheet(sheets[index - 1] ?? "");
     const project =
       kind === "task"
         ? overview.tasks.find((task) => task.id === id)?.project_id
         : events.find((event) => event.id === id)?.project_id;
-    return projects.get(project ?? "")?.color ?? "none";
+    return projects.get(project ?? "");
   };
 
+  const weekStep = (count: -7 | 7, className: string) => (
+    <button
+      type="button"
+      className={className}
+      aria-label={count < 0 ? "Settimana precedente" : "Settimana successiva"}
+      onClick={() => go({ day: addDays(selected, count) })}
+    >
+      <Icon name={count < 0 ? "back" : "forward"} />
+    </button>
+  );
   function content(sheet: string, index: number) {
     const [kind, id] = splitSheet(sheet);
     const [project, day] = id.split("/");
@@ -198,7 +210,7 @@ function Week({
           }
         />
       );
-    return <ResourceSheet kind={kind} id={id} color={parentColor(index)} />;
+    return <ResourceSheet kind={kind} id={id} project={parentProject(index)} />;
   }
 
   return (
@@ -216,45 +228,36 @@ function Week({
             >
               {panels.week ? (
                 <>
-                  <div className="week-head">
-                    <h1>
-                      <span className="desktop-only">{weekLabel(monday)}</span>
-                      <span className="phone-only">
-                        {sentence(
-                          fullDayLabel(selected).replace(/ \p{L}+$/u, ""),
-                        )}
-                      </span>
-                    </h1>
-                    <div className="actions">
+                  <ScreenHead
+                    object="week"
+                    title={
+                      <>
+                        <span className="desktop-only">
+                          {weekLabel(monday)}
+                        </span>
+                        <span className="phone-only">
+                          {sentence(
+                            fullDayLabel(selected).replace(/ \p{L}+$/u, ""),
+                          )}
+                        </span>
+                      </>
+                    }
+                    summary={summary}
+                  >
+                    {!days.includes(today) && (
                       <button
                         type="button"
-                        className="square"
-                        aria-label="Settimana precedente"
-                        onClick={() => go({ day: addDays(selected, -7) })}
+                        className="button"
+                        onClick={() => go({ day: today })}
                       >
-                        <Icon name="back" size={16} />
+                        Oggi
                       </button>
-                      <button
-                        type="button"
-                        className="square"
-                        aria-label="Settimana successiva"
-                        onClick={() => go({ day: addDays(selected, 7) })}
-                      >
-                        <Icon name="forward" size={16} />
-                      </button>
-                      {!days.includes(today) && (
-                        <button
-                          type="button"
-                          className="button"
-                          onClick={() => go({ day: today })}
-                        >
-                          Oggi
-                        </button>
-                      )}
-                    </div>
-                    <p className="quiet desktop-only">{summary}</p>
-                  </div>
+                    )}
+                    {weekStep(-7, "square desktop-only")}
+                    {weekStep(7, "square desktop-only")}
+                  </ScreenHead>
                   <div className="phone-day" role="group" aria-label="Giorno">
+                    {weekStep(-7, "")}
                     {days.map((day) => (
                       <button
                         key={day}
@@ -267,6 +270,7 @@ function Week({
                         {dayNumber(day)}
                       </button>
                     ))}
+                    {weekStep(7, "")}
                   </div>
                   {(stale || calendar.error !== undefined) && (
                     <p className="problem" role="alert">
@@ -278,7 +282,7 @@ function Week({
                       </button>
                     </p>
                   )}
-                  <div className="week-scroll">
+                  <div className="screen-body">
                     <WeekGrid
                       rows={rows}
                       days={days}
@@ -293,6 +297,7 @@ function Week({
                   className="spine"
                   onClick={() => go({ sheets: [], queue: false })}
                 >
+                  <AreaObject name="week" />
                   <span className="visually-hidden">Torna a </span>
                   <span className="spine-title">
                     <span className="desktop-only">

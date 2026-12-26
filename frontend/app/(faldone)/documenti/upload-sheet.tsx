@@ -89,7 +89,8 @@ export function UploadSheet({
     <Sheet
       title="Carica file"
       kind={folder?.name ?? "File"}
-      color={projects.get(folder?.project_id ?? "")?.color ?? "none"}
+      project={projects.get(folder?.project_id ?? "")}
+      object="documents"
     >
       {!directory ? (
         <SheetStatus error={undefined} retry={() => undefined} />

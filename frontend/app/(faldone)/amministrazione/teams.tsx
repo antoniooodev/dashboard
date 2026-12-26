@@ -165,7 +165,7 @@ export function TeamSheet({
   if (data && (team || !id))
     return <TeamForm directory={data} team={team} created={created} />;
   return (
-    <Sheet title="Team" kind="Team" color="none">
+    <Sheet title="Team" kind="Team" object="administration">
       <SheetStatus error={data ? 404 : error} retry={retry} />
     </Sheet>
   );
@@ -234,7 +234,11 @@ function TeamForm({
     setDone(true);
   }
   return (
-    <Sheet title={team?.name ?? "Nuovo team"} kind="Team" color="none">
+    <Sheet
+      title={team?.name ?? "Nuovo team"}
+      kind="Team"
+      object="administration"
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -368,7 +372,7 @@ export function DepartmentSheet({
       <DepartmentForm all={data} department={department} created={created} />
     );
   return (
-    <Sheet title="Reparto" kind="Reparto" color="none">
+    <Sheet title="Reparto" kind="Reparto" object="administration">
       <SheetStatus error={data ? 404 : error} retry={retry} />
     </Sheet>
   );
@@ -440,7 +444,7 @@ function DepartmentForm({
     <Sheet
       title={department?.name ?? "Nuovo reparto"}
       kind="Reparto"
-      color="none"
+      object="administration"
     >
       <form
         onSubmit={(event) => {

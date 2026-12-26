@@ -1,6 +1,8 @@
 "use client";
 
 import type { Overview, Profile } from "../model";
+import { AreaObject, type Area } from "./art";
+import { CreateButton, CreateMenu } from "./create-menu";
 import { Icon } from "./icons";
 import { Face } from "./person";
 import { Reminders } from "./reminders";
@@ -43,27 +45,32 @@ interface RailProps {
   current: keyof typeof screens;
 }
 
-/** Areas follow the enabled modules. */
+/** Areas follow the enabled modules. The groups are work, archive and people. */
 function areaLinks(workspace: string, { modules }: Overview) {
-  return [
-    ["Settimana", screens.Settimana + "?w=" + workspace, true],
-    ["Attività", screens.Attività + "?w=" + workspace, modules.tasks],
-    ["Progetti", screens.Progetti + "?w=" + workspace, modules.projects],
-    [
-      "Agenda",
-      screens.Agenda + "?w=" + workspace,
-      modules.calendar || modules.tasks,
-    ],
-    [
-      "Documenti",
-      screens.Documenti + "?w=" + workspace,
-      modules.notes || modules.storage,
-    ],
-    ["Spese", screens.Spese + "?w=" + workspace, modules.finance],
-    ["Riunioni", screens.Riunioni + "?w=" + workspace, modules.meetings],
-    ["Messaggi", screens.Messaggi + "?w=" + workspace, modules.chat],
-    ["Numeri", screens.Numeri + "?w=" + workspace, true],
-  ].filter(([, , available]) => available) as [string, string, true][];
+  const areas: [
+    keyof typeof screens,
+    Area,
+    boolean | undefined,
+    apart?: boolean,
+  ][] = [
+    ["Settimana", "week", true],
+    ["Attività", "tasks", modules.tasks],
+    ["Progetti", "projects", modules.projects],
+    ["Agenda", "calendar", modules.calendar || modules.tasks],
+    ["Documenti", "documents", modules.notes || modules.storage, true],
+    ["Spese", "expenses", modules.finance],
+    ["Numeri", "numbers", true],
+    ["Messaggi", "messages", modules.chat, true],
+    ["Riunioni", "meetings", modules.meetings],
+  ];
+  return areas
+    .filter(([, , available]) => available)
+    .map(([label, object, , apart]) => ({
+      label,
+      object,
+      apart: apart ?? false,
+      href: screens[label] + "?w=" + workspace,
+    }));
 }
 
 /** One delegation is enough. The screen shows only the matching sections. */
@@ -121,7 +128,6 @@ function WorkspaceItems({ profile, workspace, overview, current }: RailProps) {
 }
 
 function AccountItems({ workspace }: { workspace: string }) {
-  const dark = useDark();
   return (
     <>
       <ScreenLink className="menu-item" href={profileScreen(workspace)}>
@@ -133,21 +139,30 @@ function AccountItems({ workspace }: { workspace: string }) {
       >
         Avvisi ricevuti
       </ScreenLink>
-      <button
-        type="button"
-        className="menu-item divided"
-        onClick={() => chooseTheme(dark ? "light" : "dark")}
-      >
-        {dark ? "Passa al tema chiaro" : "Passa al tema scuro"}
-      </button>
       <SignOut className="menu-item divided" />
     </>
   );
 }
 
+export function ThemeButton() {
+  const dark = useDark();
+  return (
+    <button
+      type="button"
+      className="square bare"
+      aria-label={dark ? "Passa al tema chiaro" : "Passa al tema scuro"}
+      onClick={() => chooseTheme(dark ? "light" : "dark")}
+    >
+      <Icon name={dark ? "sun" : "moon"} />
+    </button>
+  );
+}
+
+/** The menu of every screen: areas on the side, tools above. */
 export function Rail({ profile, workspace, overview, current }: RailProps) {
   const name =
     profile.workspaces.find(({ id }) => id === workspace)?.name ?? "Workspace";
+  const vault = profile.personal_vault_preview_url;
   return (
     <>
       <header className="rail">
@@ -160,7 +175,7 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
             {overview.branding?.monogram ?? initials(name)}
           </span>
           <span>{name}</span>
-          <Icon name="chevronDown" size={12} />
+          <Icon name="chevronDown" size={16} />
         </button>
         <div id="workspace-menu" popover="auto" className="drawer">
           <WorkspaceItems
@@ -171,48 +186,49 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
           />
         </div>
         <nav aria-label="Aree">
-          {areaLinks(workspace, overview).map(([label, href]) => (
-            <ScreenLink
-              key={label}
-              href={href}
-              aria-current={label === current ? "page" : undefined}
+          {areaLinks(workspace, overview).map(
+            ({ label, object, href, apart }) => (
+              <ScreenLink
+                key={label}
+                className={"rail-area" + (apart ? " apart" : "")}
+                href={href}
+                aria-current={label === current ? "page" : undefined}
+              >
+                <AreaObject name={object} />
+                {label}
+              </ScreenLink>
+            ),
+          )}
+          {vault ? (
+            <a className="rail-area" href={vaultScreen(vault)} rel="noreferrer">
+              <AreaObject name="vault" />
+              Cassaforte
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="rail-area"
+              popoverTarget="vault-off"
             >
-              {label}
-            </ScreenLink>
-          ))}
+              <AreaObject name="vault" />
+              Cassaforte
+            </button>
+          )}
         </nav>
+        {!vault && (
+          <div id="vault-off" popover="auto" className="drawer">
+            <p className="menu-note">{vaultOff}</p>
+          </div>
+        )}
         <div className="rail-tools">
           <SearchLink className="rail-search" workspace={workspace}>
             <Icon name="search" />
             <span>Cerca</span>
             <kbd aria-hidden="true">⌘K</kbd>
           </SearchLink>
-          {profile.personal_vault_preview_url ? (
-            <a
-              className="rail-vault"
-              href={vaultScreen(profile.personal_vault_preview_url)}
-              rel="noreferrer"
-              title="Cassaforte"
-            >
-              <Icon name="vault" size={22} />
-              <span>Cassaforte</span>
-            </a>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="rail-vault"
-                popoverTarget="vault-off"
-                title="Cassaforte"
-              >
-                <Icon name="vault" size={22} />
-                <span>Cassaforte</span>
-              </button>
-              <div id="vault-off" popover="auto" className="drawer right">
-                <p className="menu-note">{vaultOff}</p>
-              </div>
-            </>
-          )}
+          <CreateButton />
+          <CreateMenu {...{ profile, workspace, overview }} />
+          <ThemeButton />
           <button type="button" className="avatar" popoverTarget="account-menu">
             <Face
               person={{
@@ -234,44 +250,43 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
   );
 }
 
-/** Phone replacement for the rail: areas, workspaces and account. */
+/** Phones show the areas on a screen of their own. The bar above keeps the rest. */
 export function Areas({ profile, workspace, overview, current }: RailProps) {
+  const vault = profile.personal_vault_preview_url;
   return (
     <main className="areas">
       <h1>Aree</h1>
       <nav aria-label="Aree">
-        {areaLinks(workspace, overview).map(([label, href]) => (
+        {areaLinks(workspace, overview).map(({ label, object, href }) => (
           <ScreenLink
             key={label}
-            className="menu-item"
+            className="tile-link"
             href={href}
             aria-current={label === current ? "page" : undefined}
           >
+            <AreaObject name={object} />
             {label}
           </ScreenLink>
         ))}
-        {profile.personal_vault_preview_url && (
-          <a
-            className="menu-item"
-            href={vaultScreen(profile.personal_vault_preview_url)}
-            rel="noreferrer"
-          >
+        {vault && (
+          <a className="tile-link" href={vaultScreen(vault)} rel="noreferrer">
+            <AreaObject name="vault" />
             Cassaforte
           </a>
         )}
+        {administers(overview) && (
+          <ScreenLink
+            className="tile-link row"
+            href={screens.Amministrazione + "?w=" + workspace}
+            aria-current={current === "Amministrazione" ? "page" : undefined}
+          >
+            <AreaObject name="administration" />
+            Amministrazione
+            <Icon name="forward" />
+          </ScreenLink>
+        )}
       </nav>
-      {!profile.personal_vault_preview_url && (
-        <p className="menu-note">{vaultOff}</p>
-      )}
-      <h2>Workspace</h2>
-      <WorkspaceItems
-        profile={profile}
-        workspace={workspace}
-        overview={overview}
-        current={current}
-      />
-      <h2>{profile.name}</h2>
-      <AccountItems workspace={workspace} />
+      {!vault && <p className="menu-note quiet">{vaultOff}</p>}
     </main>
   );
 }

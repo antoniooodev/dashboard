@@ -1,8 +1,10 @@
 "use client";
 
+import { AreaObject } from "./art";
+import { CreateButton } from "./create-menu";
 import { ScreenLink, SearchLink } from "./screen-link";
 
-/** Main destinations on phones, where the rail has no room. */
+/** Main destinations on phones, where the side menu has no room. */
 export function PhoneNav({
   workspace,
   count,
@@ -25,8 +27,20 @@ export function PhoneNav({
   const week = "/settimana?w=" + workspace;
   const waiting = (
     <>
-      <span className="queue-count">{count}</span>
+      <span className="queue-count">{count} </span>
       Tocca a te
+    </>
+  );
+  const day = (
+    <>
+      <AreaObject name="week" />
+      Oggi
+    </>
+  );
+  const find = (
+    <>
+      <AreaObject name="search" />
+      Cerca
     </>
   );
   return (
@@ -37,40 +51,47 @@ export function PhoneNav({
           aria-current={current === "today" ? "page" : undefined}
           onClick={today}
         >
-          Oggi
+          {day}
         </button>
       ) : (
-        <ScreenLink href={week}>Oggi</ScreenLink>
+        <ScreenLink href={week}>{day}</ScreenLink>
       )}
       <button
         type="button"
         aria-current={current === "areas" ? "page" : undefined}
         onClick={areas}
       >
+        <AreaObject name="projects" />
         Aree
       </button>
+      <CreateButton phone />
       {search ? (
         <button
           type="button"
           aria-current={current === "search" ? "page" : undefined}
           onClick={search}
         >
-          Cerca
+          {find}
         </button>
       ) : (
-        <SearchLink workspace={workspace}>Cerca</SearchLink>
+        <SearchLink workspace={workspace}>{find}</SearchLink>
       )}
       {queue ? (
         <button
           type="button"
           className="phone-queue"
+          data-calm={!count || undefined}
           aria-pressed={current === "queue"}
           onClick={queue}
         >
           {waiting}
         </button>
       ) : (
-        <ScreenLink className="phone-queue" href={week + "&queue=1"}>
+        <ScreenLink
+          className="phone-queue"
+          data-calm={!count || undefined}
+          href={week + "&queue=1"}
+        >
           {waiting}
         </ScreenLink>
       )}

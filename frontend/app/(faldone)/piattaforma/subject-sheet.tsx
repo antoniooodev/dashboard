@@ -22,7 +22,7 @@ export function SubjectSheet<T>({
 }) {
   const listed = usePlaceName(workspace, kind);
   return (
-    <Sheet title={title} kind={name ?? listed} color="none">
+    <Sheet title={title} kind={name ?? listed} object="platform">
       {error === 428 ? (
         <SectionStatus error={error} retry={retry} />
       ) : data === undefined ? (

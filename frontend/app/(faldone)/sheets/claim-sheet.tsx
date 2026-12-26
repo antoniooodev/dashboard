@@ -104,7 +104,7 @@ export function ClaimSheet({ id }: { id: string }) {
     <Sheet
       title={advanced ?? claim?.description ?? "Spesa"}
       kind={own ? "Richiesta di rimborso" : "Spesa da rimborsare"}
-      color="none"
+      object="expenses"
     >
       {advanced !== null ? (
         <p className="when" role="status">

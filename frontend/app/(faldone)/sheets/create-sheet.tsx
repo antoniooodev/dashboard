@@ -87,7 +87,7 @@ export function CreateSheet({
     );
   const place = project?.name ?? "Senza progetto";
   return (
-    <Sheet title="Nuova voce" kind={place} color={project?.color ?? "none"}>
+    <Sheet title="Nuova voce" kind={place} project={project} object="week">
       {!kind ? (
         <p>Qui non puoi aggiungere voci con i tuoi permessi.</p>
       ) : (

@@ -45,7 +45,8 @@ export function AboutSheet({
     <Sheet
       title={thread?.title ?? "Conversazione"}
       kind="Dettagli della conversazione"
-      color={project?.color ?? "none"}
+      project={project}
+      object="messages"
     >
       {!thread ? (
         <SheetStatus error={error} retry={retry} />

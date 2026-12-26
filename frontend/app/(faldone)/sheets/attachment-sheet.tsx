@@ -1,3 +1,4 @@
+import type { ProjectLook } from "../art";
 import type { Attachments } from "../attachments";
 import { sizeLabel } from "../documenti/files";
 import { Sheet, SheetStatus } from "../sheet";
@@ -7,10 +8,10 @@ import { FilePreview } from "./file-preview";
 /** A file of a note or a task. The key holds the kind, the item and the file. */
 export function AttachmentSheet({
   id: key,
-  color,
+  project,
 }: {
   id: string;
-  color: string;
+  project?: ProjectLook;
 }) {
   const { id: workspace, revision, open } = useWorkspace();
   const [kind, parent, id] = key.split("/");
@@ -25,7 +26,7 @@ export function AttachmentSheet({
   );
   if (!file)
     return (
-      <Sheet title="File" kind="Allegato" color={color}>
+      <Sheet title="File" kind="Allegato" project={project} object="documents">
         <SheetStatus
           error={error ?? (!known || data ? 404 : undefined)}
           retry={retry}
@@ -35,7 +36,12 @@ export function AttachmentSheet({
   const href = `/api/v1/${path}/${id}`;
   const place = kind + ":" + parent;
   return (
-    <Sheet title={file.filename} kind="Allegato" color={color}>
+    <Sheet
+      title={file.filename}
+      kind="Allegato"
+      project={project}
+      object="documents"
+    >
       <FilePreview href={href} filename={file.filename} />
       <div>
         <dl className="facts">

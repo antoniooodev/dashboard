@@ -173,7 +173,7 @@ function Tasks({
       <ResourceSheet
         kind={kind}
         id={id}
-        color={projects.get(task?.project_id ?? "")?.color ?? "none"}
+        project={projects.get(task?.project_id ?? "")}
       />
     );
   }

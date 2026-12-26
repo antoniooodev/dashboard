@@ -153,9 +153,7 @@ function Projects({
       if (kind === "project-people") return <PeopleSheet id={project.id} />;
       if (kind === "project-plan") return <PlanSheet project={project} />;
     }
-    return (
-      <ResourceSheet kind={kind} id={id} color={project?.color ?? "none"} />
-    );
+    return <ResourceSheet kind={kind} id={id} project={project} />;
   }
   // One sheet fits beside the project on wide screens.
   const spine = sheets.length > (wide ? 1 : 0);

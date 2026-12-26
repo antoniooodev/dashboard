@@ -117,7 +117,7 @@ export function FileSheet({
   const file = listing.data?.files.find((item) => item.id === id);
   const path = `${base}/${folderId}/files/${id}`;
   const href = "/api/v1/" + path;
-  const color = projects.get(folder?.project_id ?? "")?.color ?? "none";
+  const project = projects.get(folder?.project_id ?? "");
   const missing = listing.data && !file ? 404 : undefined;
 
   async function replace(next: File) {
@@ -157,7 +157,7 @@ export function FileSheet({
   }
   if (!file || !folder)
     return (
-      <Sheet title="File" kind="File" color={color}>
+      <Sheet title="File" kind="File" project={project} object="documents">
         <SheetStatus
           error={listing.error ?? directory.error ?? missing}
           retry={() => {
@@ -168,7 +168,12 @@ export function FileSheet({
       </Sheet>
     );
   return (
-    <Sheet title={file.filename} kind={folder.name + ", file"} color={color}>
+    <Sheet
+      title={file.filename}
+      kind={folder.name + ", file"}
+      project={project}
+      object="documents"
+    >
       {file.trashed_at ? (
         <div>
           <p>Questo file è nel cestino.</p>

@@ -36,7 +36,7 @@ export function FromMessageSheet({
   const message = data?.messages.find((item) => item.seq === seq);
   if (!data || !message || message.removed)
     return (
-      <Sheet title="Nuova attività" kind="Da un messaggio" color="none">
+      <Sheet title="Nuova attività" kind="Da un messaggio" object="messages">
         <SheetStatus error={data ? 404 : error} retry={retry} />
       </Sheet>
     );
@@ -121,7 +121,8 @@ function TaskForm({
     <Sheet
       title={title.trim() || "Senza titolo"}
       kind={"Nuova attività" + (project ? ", " + project.name : "")}
-      color={project?.color ?? "none"}
+      project={project}
+      object="messages"
     >
       <form
         onSubmit={(event) => {

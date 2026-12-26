@@ -2,7 +2,23 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import "@fontsource-variable/archivo/standard.css";
 import "./faldone.css";
+import "./styles/week.css";
+import "./styles/tasks.css";
+import "./styles/projects.css";
+import "./styles/agenda.css";
+import "./styles/documents.css";
+import "./styles/notes.css";
+import "./styles/expenses.css";
+import "./styles/numbers.css";
+import "./styles/messages.css";
+import "./styles/meetings.css";
+import "./styles/search.css";
+import "./styles/administration.css";
+import "./styles/profile.css";
+import "./styles/platform.css";
+import "./styles/entry.css";
 import { themeScript } from "../theme";
+import { Tints } from "./art";
 import { CallProvider } from "./room/call";
 
 export const metadata: Metadata = {
@@ -11,8 +27,8 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#1a1a1a" },
+    { media: "(prefers-color-scheme: light)", color: "#ebecea" },
+    { media: "(prefers-color-scheme: dark)", color: "#111214" },
   ],
 };
 
@@ -31,6 +47,7 @@ export default async function FaldoneLayout({
         />
       </head>
       <body>
+        <Tints />
         <CallProvider>{children}</CallProvider>
       </body>
     </html>

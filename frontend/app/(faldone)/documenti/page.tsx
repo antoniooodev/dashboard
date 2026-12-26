@@ -189,7 +189,7 @@ function Documents({
           }}
         />
       );
-    return <ResourceSheet kind={type} id={id} color={color} />;
+    return <ResourceSheet kind={type} id={id} project={project} />;
   }
   const spine = sheets.length > (wide ? 1 : 0);
   return (

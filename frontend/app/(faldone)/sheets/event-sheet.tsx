@@ -144,7 +144,8 @@ export function EventSheet({ id }: { id: string }) {
         (project ? project.name + ", " : "") +
           (event?.meeting_id ? "riunione" : "evento"),
       )}
-      color={project?.color ?? "none"}
+      project={project}
+      object="calendar"
     >
       {!event ? (
         <SheetStatus error={error} retry={retry} />

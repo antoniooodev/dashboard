@@ -1,5 +1,6 @@
 "use client";
 
+import type { ProjectLook } from "../art";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { localEventDay, request } from "../../model";
@@ -330,11 +331,11 @@ const draftLabels: Record<DraftState, string> = {
 function OwnNote({
   note,
   path,
-  color,
+  project,
 }: {
   note: Note;
   path: string;
-  color: string;
+  project?: ProjectLook;
 }) {
   const { refresh } = useWorkspace();
   const work = useNoteDraft(path, note, refresh);
@@ -345,7 +346,8 @@ function OwnNote({
     <Sheet
       title={title}
       kind="Nota"
-      color={color}
+      project={project}
+      object="documents"
       field={
         <TitleField
           value={draft.title}
@@ -426,11 +428,11 @@ function OwnNote({
 function SharedNote({
   note,
   path,
-  color,
+  project,
 }: {
   note: Note;
   path: string;
-  color: string;
+  project?: ProjectLook;
 }) {
   const { refresh } = useWorkspace();
   const shared = useNoteCollaboration(path + "/collaboration", signIn);
@@ -452,7 +454,8 @@ function SharedNote({
     <Sheet
       title={note.title}
       kind="Nota scritta insieme"
-      color={color}
+      project={project}
+      object="documents"
       field={
         note.owned ? (
           <TitleField
@@ -537,11 +540,11 @@ function SharedNote({
 function ReadNote({
   note,
   path,
-  color,
+  project,
 }: {
   note: Note;
   path: string;
-  color: string;
+  project?: ProjectLook;
 }) {
   const { zone, refresh } = useWorkspace();
   const { run, busy, problem } = useAction(refresh);
@@ -549,7 +552,8 @@ function ReadNote({
     <Sheet
       title={note.title}
       kind={note.archived ? "Nota archiviata" : "Nota di un’altra persona"}
-      color={color}
+      project={project}
+      object="documents"
     >
       <div>
         <p className="quiet">
@@ -588,13 +592,19 @@ function ReadNote({
 }
 
 /** Owners write here, invited people write together, and others read. */
-export function NoteSheet({ id, color }: { id: string; color: string }) {
+export function NoteSheet({
+  id,
+  project,
+}: {
+  id: string;
+  project?: ProjectLook;
+}) {
   const { id: workspace, revision } = useWorkspace();
   const path = `workspaces/${workspace}/notes/${id}`;
   const { data: note, error, retry } = useResource<Note>(path, revision);
   if (!note)
     return (
-      <Sheet title="Nota" kind="Nota" color={color}>
+      <Sheet title="Nota" kind="Nota" project={project} object="documents">
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
@@ -605,5 +615,5 @@ export function NoteSheet({ id, color }: { id: string; color: string }) {
       : note.owned
         ? OwnNote
         : ReadNote;
-  return <View note={note} path={path} color={color} />;
+  return <View note={note} path={path} project={project} />;
 }

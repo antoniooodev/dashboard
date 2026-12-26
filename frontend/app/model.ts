@@ -6,6 +6,8 @@ export interface Project {
   name: string;
   category: string;
   color: string;
+  /** Solid chosen for the project. Without one, the color decides. */
+  shape?: string | null;
   total: number;
   completed: number;
   code: string;
@@ -25,7 +27,7 @@ export const projectStatusLabels = {
 } as const;
 export interface ProjectDetails extends Pick<
   Project,
-  "id" | "name" | "category" | "color"
+  "id" | "name" | "category" | "color" | "shape"
 > {
   code: string;
   description: string;

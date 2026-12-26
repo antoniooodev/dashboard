@@ -1,51 +1,56 @@
 const shapes = {
-  chevronDown: ["0 0 12 8", "M1 1l5 5 5-5"],
-  back: ["0 0 10 16", "M8 1L2 8l6 7"],
-  forward: ["0 0 10 16", "M2 1l6 7-6 7"],
-  close: ["0 0 18 18", "M2 2l14 14M16 2L2 16"],
-  search: [
-    "0 0 18 18",
-    "M12 12l5 5M7.5 2a5.5 5.5 0 1 0 0 11 5.500 5.500 0 0 0 0-11z",
-  ],
-  vault: ["0 0 20 22", "M2 9h16v11H2zM5.500 9V6a4.500 4.500 0 0 1 9 0v3"],
-  microphone: [
-    "0 0 18 24",
-    "M9 1.500a3.500 3.500 0 0 0-3.500 3.500v5a3.500 3.500 0 0 0 7 0V5A3.500 3.500 0 0 0 9 1.500zM1.500 11a7.500 7.500 0 0 0 15 0M9 18.500V23",
-  ],
-  microphoneOff: [
-    "0 0 18 24",
-    "M9 1.500a3.500 3.500 0 0 0-3.500 3.500v5a3.500 3.500 0 0 0 7 0V5A3.500 3.500 0 0 0 9 1.500zM1.500 11a7.500 7.500 0 0 0 15 0M9 18.500V23M1 2l16 20",
-  ],
-  camera: ["0 0 21 16", "M1.500 1.500h12v13h-12zM13.500 6l6-3.500v11l-6-3.500"],
-  cameraOff: [
-    "0 0 21 16",
-    "M1.500 1.500h12v13h-12zM13.500 6l6-3.500v11l-6-3.500M1 15L18 1",
-  ],
-  screen: ["0 0 24 20", "M1.500 1.500h21v13h-21zM7 18.500h10"],
-  options: ["0 0 20 16", "M0 4h11M17 4h3M0 12h3M9 12h11M14 1v6M6 9v6"],
-  task: ["0 0 18 18", "M1.500 1.500h15v15h-15zM5 9l3 3 5-6"],
-  remove: ["0 0 18 20", "M1 4.500h16M6 4V1.500h6V4M3 4.500l1 14h10l1-14"],
+  chevronDown: "M5 8l5 5 5-5",
+  back: "M12 5l-5 5 5 5",
+  forward: "M8 5l5 5-5 5",
+  plus: "M10 4v12M4 10h12",
+  minus: "M4 10h12",
+  close: "M5 5l10 10M15 5L5 15",
+  check: "M4.5 10.5l3.5 3.5 7.5-8",
+  search: "M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM13 13l4 4",
+  more: "M4.5 10h.01M10 10h.01M15.5 10h.01",
+  vault: "M5 9.5h10v7H5zM7 9.5V6.5a3 3 0 0 1 6 0v3",
+  sun: "M10 6.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM10 2v1.5M10 16.5V18M2 10h1.5M16.5 10H18M4.3 4.3l1 1M14.7 14.7l1 1M4.3 15.7l1-1M14.7 5.3l1-1",
+  moon: "M16 12.2A6.7 6.7 0 0 1 7.8 4a6.7 6.7 0 1 0 8.2 8.2z",
+  microphone:
+    "M10 2.5a2.5 2.5 0 0 0-2.5 2.5v4.5a2.5 2.5 0 0 0 5 0V5A2.5 2.5 0 0 0 10 2.5zM4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3",
+  microphoneOff:
+    "M7.5 7v2.5a2.5 2.5 0 0 0 4 2M12.5 8V5a2.5 2.5 0 0 0-4.6-1.3M4.5 9.5a5.5 5.5 0 0 0 8.5 4.6M10 15v3M3 3l14 14",
+  camera: "M2.5 5.5h9.5v9H2.5zM12 9l5.5-3v8L12 11",
+  cameraOff: "M7 5.5h5V9l5.5-3v8M10.5 14.5h-8v-9M3 3l14 14",
+  screen: "M2.5 4h15v10h-15zM7 17h6",
+  options: "M3 6h8M15 6h2M3 14h2M9 14h8M13 4v4M7 12v4",
+  task: "M4 4h12v12H4zM7 10l2.2 2.2L13 8",
+  remove: "M4 6h12M8 6V4h4v2M6 6l.8 10.5h6.4L14 6",
+  upload: "M10 14V4M5 9l5-5 5 5M4 17h12",
+  download: "M10 4v10M5 9.5l5 5 5-5M4 17h12",
+  send: "M10 16V4M5 9l5-5 5 5",
+  clip: "M15 9l-5.5 5.5a3 3 0 0 1-4.3-4.3L11 4.5a2 2 0 0 1 2.9 2.9L8.3 13",
+  link: "M8 12l4-4M8.5 7.5L10 6a3 3 0 0 1 4.2 4.2l-1.5 1.5M11.5 12.5L10 14a3 3 0 0 1-4.2-4.2l1.5-1.5",
+  copy: "M7.5 7.5H16V16H7.5zM4 12.5V4h8.5",
+  clock: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM10 6v4l3 2",
+  edit: "M4 16l1-4 8.5-8.5 3 3L8 15z",
+  swap: "M4 7h11M12 4l3 3-3 3M16 13H5M8 10l-3 3 3 3",
+  scan: "M3 7V4h3M14 4h3v3M17 13v3h-3M6 16H3v-3M6 7.5v5M9 7.5v5M11 7.5v5M14 7.5v5",
+  box: "M3.5 6.5L10 3l6.5 3.5v7L10 17l-6.5-3.5zM3.5 6.5L10 10l6.5-3.5M10 10v7",
+  print: "M6 8V3.5h8V8M6 14H3.5V8h13v6H14M6 12h8v4.5H6z",
+  hand: "M4 12h4l3 2h5M4 16h9l4-3M7 9V4h6v5z",
 } as const;
+export type IconName = keyof typeof shapes;
 
-export function Icon({
-  name,
-  size = 18,
-}: {
-  name: keyof typeof shapes;
-  size?: number;
-}) {
-  const [viewBox, path] = shapes[name];
+export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return (
     <svg
       aria-hidden="true"
       width={size}
       height={size}
-      viewBox={viewBox}
+      viewBox="0 0 20 20"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.4"
+      strokeWidth={name === "more" ? 3 : 1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
     >
-      <path d={path} />
+      <path d={shapes[name]} />
     </svg>
   );
 }

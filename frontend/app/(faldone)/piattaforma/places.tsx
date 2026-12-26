@@ -186,7 +186,7 @@ export function CreatePlace({
     if (saved) created(`${kind}:${saved.value.id}`);
   }
   return (
-    <Sheet title={texts[kind].create} kind={kindLabels[kind]} color="none">
+    <Sheet title={texts[kind].create} kind={kindLabels[kind]} object="platform">
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -277,7 +277,7 @@ export function PlaceSheet({ kind, id }: { kind: Kind; id: string }) {
     <Sheet
       title={place?.name ?? kindLabels[kind]}
       kind={kindLabels[kind]}
-      color="none"
+      object="platform"
     >
       {!place || !rights ? (
         error === 428 ? (

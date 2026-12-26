@@ -48,7 +48,7 @@ export function StartSheet({ started }: { started: (thread: string) => void }) {
     if (saved) started(saved.value.id);
   }
   return (
-    <Sheet title="Nuova conversazione" kind="Messaggi" color="none">
+    <Sheet title="Nuova conversazione" kind="Messaggi" object="messages">
       <form
         onSubmit={(event) => {
           event.preventDefault();

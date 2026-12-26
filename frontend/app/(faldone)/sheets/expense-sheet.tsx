@@ -68,7 +68,8 @@ export function NewExpenseSheet({
     <Sheet
       title="Nuova spesa"
       kind={chosen?.name ?? "Spesa"}
-      color={chosen?.color ?? "none"}
+      project={chosen}
+      object="expenses"
     >
       <form
         onSubmit={(event) => {
@@ -107,7 +108,8 @@ export function ExpenseSheet({ id }: { id: string }) {
           ? data.project.name + ", bozza di spesa"
           : "Bozza di spesa"
       }
-      color={project?.color ?? "none"}
+      project={project}
+      object="expenses"
     >
       {data ? (
         <Draft path={path} latest={data} />

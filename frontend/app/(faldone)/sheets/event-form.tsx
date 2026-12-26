@@ -82,7 +82,7 @@ export function EventEditSheet({ id }: { id: string }) {
   const locked = data && (!data.can_edit || data.cancelled) ? 403 : undefined;
   if (!data || locked || (manages && !roster.data))
     return (
-      <Sheet title="Modifica appuntamento" kind="Agenda" color="none">
+      <Sheet title="Modifica appuntamento" kind="Agenda" object="calendar">
         <SheetStatus
           error={event.error ?? locked ?? roster.error}
           retry={() => {
@@ -298,7 +298,8 @@ function EventForm({
     <Sheet
       title={event ? "Modifica appuntamento" : "Nuovo appuntamento"}
       kind={place}
-      color={project?.color ?? "none"}
+      project={project}
+      object="calendar"
     >
       <form
         onSubmit={(submitted) => {

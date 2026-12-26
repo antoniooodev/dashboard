@@ -90,7 +90,8 @@ export function PeopleSheet({ id }: { id: string }) {
     <Sheet
       title="Persone del progetto"
       kind={project?.name ?? "Progetto"}
-      color={project?.color ?? "none"}
+      project={project}
+      object="projects"
     >
       {!data ? (
         <SheetStatus error={error} retry={retry} />

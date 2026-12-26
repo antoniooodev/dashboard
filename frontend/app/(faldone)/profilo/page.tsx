@@ -238,7 +238,7 @@ function ProfileScreen({
   function content(sheet: string) {
     const [kind, id] = splitSheet(sheet);
     // Sheets show resources of the workspace.
-    return place && <ResourceSheet kind={kind} id={id} color="none" />;
+    return place && <ResourceSheet kind={kind} id={id} />;
   }
   const choose = (next: string) =>
     go({ section: next, source: "", unread: false, sheets: [] });

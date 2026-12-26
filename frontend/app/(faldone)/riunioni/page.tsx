@@ -145,7 +145,7 @@ function Meetings({
     open,
   };
   const selected = list.data?.items.find(({ id }) => id === meeting);
-  const color = projects.get(selected?.project_id ?? "")?.color ?? "none";
+  const project = projects.get(selected?.project_id ?? "");
 
   function content(sheet: string) {
     const [kind, id] = splitSheet(sheet);
@@ -165,7 +165,7 @@ function Meetings({
       );
     }
     if (kind === "edit") return <ScheduleSheet edit={id} saved={saved} />;
-    return <ResourceSheet kind={kind} id={id} color={color} />;
+    return <ResourceSheet kind={kind} id={id} project={project} />;
   }
   const back = () => go({ meeting: null, sheets: [] });
 

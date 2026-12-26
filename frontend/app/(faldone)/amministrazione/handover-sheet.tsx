@@ -86,7 +86,7 @@ export function HandoverSheet({ id }: { id: string }) {
     <Sheet
       title="Passaggio di consegne"
       kind={member?.name ?? "Persona"}
-      color="none"
+      object="administration"
     >
       {result ? (
         <div role="status">

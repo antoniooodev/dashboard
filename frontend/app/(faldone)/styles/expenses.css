@@ -1,0 +1,276 @@
+/* Spese: totals, one list, and budgets beside it when there is room. */
+.panel.ledger:not([data-spine]) {
+  flex-grow: 1.7;
+  container-type: inline-size;
+}
+.ledger-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.ledger-main {
+  min-width: 0;
+  padding: 22px 32px 40px;
+  display: grid;
+  align-content: start;
+  gap: 22px;
+}
+.ledger-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.ledger-create {
+  margin-left: auto;
+}
+.ledger-main .library-filters .input {
+  width: auto;
+  max-width: 100%;
+}
+.ledger-count {
+  min-width: 26px;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: var(--yellow);
+  color: #151515;
+  font-weight: 750;
+}
+.expense-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 40px;
+}
+.expense-totals div:first-child dd {
+  font-size: clamp(40px, 8cqi, 72px);
+  font-weight: 800;
+  font-stretch: 112%;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+.expense-totals div:not(:first-child, :last-child) dd {
+  font-size: clamp(24px, 4cqi, 40px);
+  font-weight: 750;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+}
+.expense-heads,
+.expense-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 72px 124px minmax(
+      104px,
+      auto
+    );
+  align-items: center;
+  gap: 4px 16px;
+}
+.expense-heads {
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--ink);
+  font-weight: 700;
+}
+.expense-heads span:last-child,
+.expense-amount {
+  text-align: right;
+}
+.expenses li {
+  border-bottom: 1px solid var(--line);
+}
+.expense-row {
+  width: 100%;
+  min-height: 62px;
+  padding: 8px 0;
+  text-align: left;
+}
+.expense-text {
+  min-width: 0;
+}
+.expense-text > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.expense-text strong {
+  font-size: 17px;
+}
+.expense-row:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.expense-place {
+  overflow-wrap: anywhere;
+}
+li:not([data-color="none"]) .expense-place {
+  padding: 4px 0 4px 10px;
+  border-left: 12px solid var(--color);
+}
+.expense-state {
+  display: inline-block;
+  font-weight: 650;
+}
+.expense-state[data-state="draft"] {
+  color: var(--muted);
+}
+.expense-state:is(
+  [data-state="submitted"],
+  [data-state="approved"],
+  [data-state="mine"]
+) {
+  padding: 4px 9px;
+  border-radius: 3px;
+  background: var(--ground);
+}
+.expense-state[data-state="approved"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.expense-state[data-state="mine"] {
+  background: var(--yellow);
+  color: #151515;
+}
+.expense-amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.budgets {
+  width: 340px;
+  padding: 26px 28px 40px;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  background: var(--ground);
+}
+.budgets h2 {
+  font-size: 26px;
+}
+.budgets h2 + p {
+  margin-top: -14px;
+}
+.budgets ul {
+  display: grid;
+  gap: 26px;
+}
+.budgets li {
+  display: grid;
+  gap: 8px;
+}
+.budgets li p:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 17px;
+}
+.budget-bar {
+  height: 44px;
+  background: var(--paper);
+}
+.budget-bar i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+.receipts,
+.submission {
+  padding-top: 18px;
+  border-top: 2px solid var(--ink);
+}
+.claim-history li > span {
+  gap: 2px;
+}
+.sheet-body > .report {
+  display: table;
+  flex-basis: 100%;
+  border-collapse: collapse;
+}
+.report caption {
+  padding-bottom: 6px;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: left;
+}
+.report :is(th, td) {
+  height: 44px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 500;
+  text-align: left;
+}
+.report thead th {
+  height: 34px;
+  border-bottom: 2px solid var(--ink);
+  font-weight: 700;
+}
+.report :is(th, td):not(:first-child) {
+  text-align: right;
+}
+.plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.plain legend {
+  padding: 0 0 4px;
+  font-weight: 650;
+}
+@container (max-width: 1060px) {
+  .ledger-scroll {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .budgets {
+    width: auto;
+  }
+}
+@container (max-width: 700px) {
+  .expense-heads {
+    display: none;
+  }
+  .expenses {
+    border-top: 2px solid var(--ink);
+  }
+  .expense-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .expense-amount {
+    grid-area: 1 / 2;
+  }
+  .expense-row :is(.expense-place, time) {
+    grid-column: 1;
+  }
+  .expense-place:empty {
+    display: none;
+  }
+  .expense-row > :nth-child(4) {
+    grid-area: 2 / 2;
+    justify-self: end;
+  }
+}
+
+@media (max-width: 820px) {
+  .panel.ledger:not([data-spine]) {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .ledger-main {
+    padding: 16px 20px 28px;
+  }
+  .ledger-head h1 {
+    flex-basis: 100%;
+  }
+  .ledger-create {
+    margin-left: 0;
+  }
+  .ledger-main .library-filters > :not(.library-search) {
+    flex: 1 1 130px;
+    min-width: 0;
+  }
+  .ledger-main .library-filters .input {
+    width: 100%;
+  }
+  .budgets {
+    padding: 22px 20px 32px;
+  }
+}

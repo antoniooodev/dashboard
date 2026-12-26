@@ -186,7 +186,7 @@ function Agenda({
       <ResourceSheet
         kind={kind}
         id={id}
-        color={projects.get(project ?? "")?.color ?? "none"}
+        project={projects.get(project ?? "")}
       />
     );
   }

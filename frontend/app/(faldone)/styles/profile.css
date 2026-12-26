@@ -1,0 +1,60 @@
+/* Profile: it also opens for people without a workspace. */
+.plain-rail {
+  padding: 0 24px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 20px;
+  font-stretch: 112%;
+  font-weight: 750;
+}
+.plain-rail .link {
+  font-size: 17px;
+  font-stretch: normal;
+}
+.plain-links {
+  justify-content: flex-end;
+  gap: 20px;
+}
+.rail .plain-links :is(a, button) {
+  font-size: 16px;
+  font-weight: 500;
+}
+.rail .plain-links a {
+  padding: 0;
+  border: 0;
+}
+.shared-note {
+  border-bottom: 1px solid var(--line);
+}
+.shared-note summary {
+  min-height: 48px;
+  padding: 12px 0;
+  font-size: 17px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.shared-note p {
+  padding-bottom: 18px;
+  max-width: 70ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.time-pair {
+  padding-left: 32px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+.time-pair > p {
+  grid-column: 1 / -1;
+}
+.zone-form fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.zone-form fieldset > legend {
+  font-size: 20px;
+  font-weight: 700;
+}

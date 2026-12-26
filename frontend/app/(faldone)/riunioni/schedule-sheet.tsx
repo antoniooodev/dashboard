@@ -30,7 +30,7 @@ export function ScheduleSheet({
   );
   if (edit && !data)
     return (
-      <Sheet title="Modifica riunione" kind="Riunioni" color="none">
+      <Sheet title="Modifica riunione" kind="Riunioni" object="meetings">
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
@@ -140,7 +140,8 @@ function ScheduleForm({
     <Sheet
       title={meeting ? "Modifica riunione" : "Nuova riunione"}
       kind={project?.name ?? "Tutto il workspace"}
-      color={project?.color ?? "none"}
+      project={project}
+      object="meetings"
     >
       <form
         onSubmit={(event) => {

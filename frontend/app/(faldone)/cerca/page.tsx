@@ -225,7 +225,7 @@ function Search({
       <ResourceSheet
         kind={type}
         id={id}
-        color={projects.get(match?.project_id ?? "")?.color ?? "none"}
+        project={projects.get(match?.project_id ?? "")}
       />
     );
   }

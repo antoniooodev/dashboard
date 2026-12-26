@@ -1,5 +1,6 @@
 "use client";
 
+import type { ProjectLook } from "../art";
 import { AttachmentSheet } from "./attachment-sheet";
 import { ClaimSheet } from "./claim-sheet";
 import { EventEditSheet } from "./event-form";
@@ -11,25 +12,26 @@ import { PersonSheet } from "./person-sheet";
 import { TaskEditSheet } from "./task-form";
 import { TaskSheet } from "./task-sheet";
 
-/** Sheets that every Faldone screen can open. Notes take their parent's color. */
+/** Sheets that every Faldone screen can open. Notes take the look of their parent's project. */
 export function ResourceSheet({
   kind,
   id,
-  color,
+  project,
 }: {
   kind: string;
   id: string;
-  color: string;
+  project?: ProjectLook;
 }) {
   if (kind === "task") {
     const [task, panel] = id.split("/");
     return <TaskSheet id={task} panel={panel} />;
   }
   if (kind === "task-edit") return <TaskEditSheet id={id} />;
-  if (kind === "attachment") return <AttachmentSheet id={id} color={color} />;
+  if (kind === "attachment")
+    return <AttachmentSheet id={id} project={project} />;
   if (kind === "event") return <EventSheet id={id} />;
   if (kind === "event-edit") return <EventEditSheet id={id} />;
-  if (kind === "note") return <NoteSheet id={id} color={color} />;
+  if (kind === "note") return <NoteSheet id={id} project={project} />;
   if (kind === "claim") return <ClaimSheet id={id} />;
   if (kind === "expense") return <ExpenseSheet id={id} />;
   if (kind === "person") return <PersonSheet id={id} />;

@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { request } from "../model";
+import { AreaObject, ProjectSolid, type Area, type ProjectLook } from "./art";
 import { Icon } from "./icons";
 
 export interface SheetFrame {
@@ -27,13 +28,20 @@ export function useSheetFrame() {
 export function Sheet({
   title,
   kind,
-  color,
+  project,
+  object,
+  wide = false,
   field,
   children,
 }: {
   title: string;
   kind: string;
-  color: string;
+  /** The project gives the sheet its color and its solid. */
+  project?: ProjectLook | null;
+  /** Without a project, the sheet shows the object of its area. */
+  object?: Area;
+  /** Text and files take more room than facts. */
+  wide?: boolean;
   /** Edits the title in place. The heading stays for assistive technology. */
   field?: React.ReactNode;
   children: React.ReactNode;
@@ -43,11 +51,16 @@ export function Sheet({
   useEffect(() => {
     if (!spine) heading.current?.focus({ preventScroll: true });
   }, [spine]);
+  const picture = project ? (
+    <ProjectSolid project={project} large={!spine} />
+  ) : (
+    object && <AreaObject name={object} />
+  );
   return (
     <section
-      className="panel sheet"
+      className={"panel sheet" + (wide ? " wide" : "")}
       aria-label={title}
-      data-color={color}
+      data-color={project?.color ?? "none"}
       data-spine={spine || undefined}
       data-leaving={leaving || undefined}
       inert={leaving}
@@ -59,22 +72,21 @@ export function Sheet({
           onClick={reopen}
           aria-label={"Torna a " + title}
         >
+          {picture}
           <span className="spine-title">{title}</span>
         </button>
       ) : (
         <div className="sheet-scroll">
           <header className="sheet-head">
-            <div>
-              <span>{kind}</span>
-              <button
-                type="button"
-                className="sheet-close"
-                onClick={close}
-                aria-label={"Chiudi " + title}
-              >
-                <Icon name="close" />
-              </button>
-            </div>
+            <div>{kind}</div>
+            <button
+              type="button"
+              className="sheet-close"
+              onClick={close}
+              aria-label={"Chiudi " + title}
+            >
+              <Icon name="close" />
+            </button>
             <h2
               ref={heading}
               tabIndex={-1}
@@ -83,6 +95,7 @@ export function Sheet({
               {title}
             </h2>
             {field}
+            {picture}
           </header>
           <div className="sheet-body">{children}</div>
         </div>

@@ -50,7 +50,7 @@ export function RecurringSheet() {
     setDone(`${schedule.description} non si ripete più.`);
   }
   return (
-    <Sheet title="Spese che si ripetono" kind="Spese" color="none">
+    <Sheet title="Spese che si ripetono" kind="Spese" object="expenses">
       <p className="quiet">
         A ogni scadenza trovi una bozza pronta tra le tue spese. Controllala,
         poi chiedi il rimborso.

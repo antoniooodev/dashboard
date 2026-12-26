@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { CalendarEvent, Overview, Profile } from "../model";
+import { AreaObject } from "./art";
 import { durationLabel } from "./attention";
 import { ScreenLink } from "./screen-link";
 import { timeLabel } from "./week";
@@ -53,7 +54,8 @@ export function Reminders({
   const address = (path: string, parameters: Record<string, string> = {}) =>
     `${path}?${new URLSearchParams({ w: workspace, ...parameters })}`;
   return (
-    <section className="reminder" aria-label="Promemoria">
+    <section className="reminder night" aria-label="Promemoria">
+      <AreaObject name="calendar" />
       {/* The countdown stays outside, so that only a new event is announced. */}
       <p role="status">
         <strong>{next.title}</strong> alle{" "}

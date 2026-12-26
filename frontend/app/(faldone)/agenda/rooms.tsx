@@ -135,7 +135,7 @@ export function RoomsSheet() {
   const { today, open } = useWorkspace();
   const { data, error, retry } = useCatalog();
   return (
-    <Sheet title="Sale e risorse" kind="Agenda" color="none">
+    <Sheet title="Sale e risorse" kind="Agenda" object="calendar">
       {!data ? (
         <SheetStatus error={error} retry={retry} />
       ) : (
@@ -211,7 +211,7 @@ export function RoomSheet({ id, day: opened }: { id: string; day: string }) {
   const receipt = useReceipt();
   if (!room)
     return (
-      <Sheet title="Sala" kind="Agenda" color="none">
+      <Sheet title="Sala" kind="Agenda" object="calendar">
         <SheetStatus
           error={catalog.error ?? (catalog.data ? 404 : undefined)}
           retry={catalog.retry}
@@ -253,7 +253,7 @@ export function RoomSheet({ id, day: opened }: { id: string; day: string }) {
     <Sheet
       title={room.name}
       kind={[kindLabel(room), room.location].filter(Boolean).join(", ")}
-      color="none"
+      object="calendar"
     >
       <div>
         <label className="field">
@@ -383,7 +383,7 @@ export function RoomEditSheet({
         id === "new" ? "Nuova sala o attrezzatura" : (room?.name ?? "Sala")
       }
       kind="Sale e risorse"
-      color="none"
+      object="calendar"
     >
       {!data || missing ? (
         <SheetStatus error={error ?? missing} retry={retry} />
