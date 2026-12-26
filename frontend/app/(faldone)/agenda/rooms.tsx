@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { Solid } from "../art";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import {
   addDays,
@@ -118,7 +119,7 @@ export function RoomRows({
       <p>
         <button
           type="button"
-          className="link"
+          className="button"
           data-opens="rooms:"
           onClick={() => open("rooms:")}
         >
@@ -149,6 +150,9 @@ export function RoomsSheet() {
                     data-opens={`room:${room.id}/${today}`}
                     onClick={() => open(`room:${room.id}/${today}`)}
                   >
+                    <Solid
+                      shape={room.kind === "room" ? "building" : "laptop"}
+                    />
                     <strong>{room.name}</strong>
                     <span className="quiet">
                       {[
@@ -314,7 +318,7 @@ export function RoomSheet({ id, day: opened }: { id: string; day: string }) {
             void book();
           }}
         >
-          <div className="actions">
+          <div className="when-fields">
             <label className="field">
               Dalle
               <input
@@ -471,6 +475,7 @@ function RoomForm({ room, saved }: { room?: Room; saved: () => void }) {
         <label className="check">
           <input
             type="checkbox"
+            role="switch"
             checked={active}
             onChange={(event) =>
               setDraft({ ...draft, active: event.target.checked })

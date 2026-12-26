@@ -126,6 +126,10 @@ try {
   await form.getByRole("button", { name: "Aggiungi all’agenda" }).click();
   await form.getByText("La fine deve seguire l’inizio.").waitFor();
   await form.getByLabel("Alle", { exact: true }).fill("15:30");
+  await form
+    .getByRole("group", { name: "Aggiungi", exact: true })
+    .getByRole("button", { name: "Ripetizione" })
+    .click();
   await form.getByLabel("Si ripete").selectOption("weekly");
   await form.getByLabel("Quante volte in tutto").fill("3");
   await form.getByRole("button", { name: "Aggiungi all’agenda" }).click();
@@ -280,7 +284,7 @@ try {
   await entry(/^Evento importato 08:00/).waitFor();
   await load();
   await calendars.getByText("0 eventi aggiunti, 1 già presenti.").waitFor();
-  const sharing = calendars.getByRole("checkbox", { name: "Portale clienti" });
+  const sharing = calendars.getByRole("switch", { name: "Portale clienti" });
   await owner.query(
     "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE user_id=$1",
     [reader.id],
@@ -299,7 +303,7 @@ try {
 
   // An event for everyone shows who is busy among the people who share it.
   const company = "Eventi di tutto il workspace";
-  await calendars.getByRole("checkbox", { name: company }).waitFor();
+  await calendars.getByRole("switch", { name: company }).waitFor();
   await peer.call("PUT", `${base}/calendar/workspace/availability-sharing`, {
     enabled: true,
   });
@@ -386,12 +390,30 @@ try {
   await view("Elenco").click();
   await entry(/Visita medica/).waitFor();
   await check(page, "agenda-list");
-  await agenda.getByLabel("Mostra").selectOption(portal);
+  const shown = page
+    .getByRole("complementary", { name: "Mese e calendari" })
+    .getByRole("switch");
+  const calendarOf = (name) => shown.and(page.getByLabel(name));
+  // The address keeps the choice, so a switch moves a moment after the click.
+  await calendarOf("Solo tuoi").click();
+  await entry(/Visita medica/).waitFor({ state: "detached" });
   await entry(/Invito di Ada/).waitFor();
-  assert.equal(await entry(/Visita medica/).count(), 0);
-  await agenda.getByLabel("Mostra").selectOption("personal");
+  await calendarOf("Solo tuoi").click();
+  await calendarOf("Portale clienti").click();
   await entry(/Visita medica/).waitFor();
-  assert.equal(await entry(/Invito di Ada/).count(), 0);
+  await entry(/Invito di Ada/).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Mostra tutti" }).click();
+  await entry(/Invito di Ada/).waitFor();
+  // The small month leads to any day, and stays at hand on narrow screens.
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await agenda.getByRole("button", { name: "Mostra", exact: true }).click();
+  await agenda.getByRole("switch", { name: "Portale clienti" }).waitFor();
+  await check(page, "agenda-calendars");
+  await agenda.getByRole("button", { name: "Mese dopo" }).click();
+  await agenda.locator(".mini-days button").nth(10).click();
+  await page.waitForURL(/day=/);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   // The short form in the week leads to the full one.
   await page.goto(
@@ -410,9 +432,7 @@ try {
   await form.waitFor({ state: "detached" });
 
   // Dark theme.
-  await page.getByRole("button", { name: "Profilo di" }).click();
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
-  await page.keyboard.press("Escape");
   await page.goto(`${origin}/agenda?w=${workspace}&day=${day(0)}`);
   await entry(/Visita medica/).waitFor();
   await check(page, "agenda-dark");

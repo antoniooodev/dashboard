@@ -9,6 +9,7 @@ import { PhoneNav } from "../phone-nav";
 import { Stale } from "../progetti/stale";
 import { Areas, Rail } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
+import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { AppointmentSheet } from "../sheets/event-form";
@@ -26,6 +27,7 @@ import {
   type WorkspaceContext,
 } from "../workspace";
 import { CalendarsSheet } from "./calendars-sheet";
+import { AgendaSide } from "./side";
 import { DayList } from "./day-list";
 import { HourGrid } from "./hour-grid";
 import { MonthGrid } from "./month-grid";
@@ -41,7 +43,7 @@ function useAgendaAddress() {
         workspace?: string;
         view?: View;
         day?: string;
-        show?: string;
+        hidden?: string[];
         sheets?: string[];
       },
       replace = false,
@@ -51,8 +53,8 @@ function useAgendaAddress() {
       if (change.workspace) next.set("w", change.workspace);
       if (change.view) next.set("view", change.view);
       if (change.day) next.set("day", change.day);
-      if (change.show === "all") next.delete("show");
-      else if (change.show) next.set("show", change.show);
+      if (change.hidden?.length) next.set("hide", change.hidden.join(","));
+      else if (change.hidden) next.delete("hide");
       if (change.sheets) {
         next.delete("sheet");
         for (const sheet of change.sheets) next.append("sheet", sheet);
@@ -68,7 +70,7 @@ function useAgendaAddress() {
     workspace: parameters.get("w"),
     view: views.find(([name]) => name === view)?.[0] ?? "week",
     day: parameters.get("day"),
-    show: parameters.get("show") ?? "all",
+    hide: parameters.get("hide") ?? "",
     sync: parameters.get("calendar_sync"),
     sheets: parameters.getAll("sheet").slice(0, maximumSheets),
     go,
@@ -79,7 +81,7 @@ export default function AgendaPage() {
   const { workspace: wanted, ...address } = useAgendaAddress();
   const { go } = address;
   const choose = useCallback(
-    (workspace: string) => go({ workspace, show: "all", sheets: [] }, true),
+    (workspace: string) => go({ workspace, hidden: [], sheets: [] }, true),
     [go],
   );
   return (
@@ -102,7 +104,7 @@ function Agenda({
 }: Session & {
   address: Omit<ReturnType<typeof useAgendaAddress>, "workspace">;
 }) {
-  const { view, show, sheets, sync, go } = address;
+  const { view, hide, sheets, sync, go } = address;
   const wide = useWide();
   const [areas, setAreas] = useState(false);
   const attention = useAttention(workspace, revision);
@@ -124,9 +126,13 @@ function Agenda({
     () => new Map(overview.projects.map((project) => [project.id, project])),
     [overview.projects],
   );
+  const hidden = useMemo(
+    () => new Set(hide.split(",").filter(Boolean)),
+    [hide],
+  );
   const items = useMemo(
-    () => agendaItems(overview, events, projects, show, today, zone),
-    [overview, events, projects, show, today, zone],
+    () => agendaItems(overview, events, projects, hidden, today, zone),
+    [overview, events, projects, hidden, today, zone],
   );
   const ready =
     !overview.modules.calendar ||
@@ -191,8 +197,21 @@ function Agenda({
     );
   }
   const spine = sheets.length > (wide ? 1 : 0);
-  const filter = projects.get(show);
-  const create = `appointment:${days.includes(today) && view !== "day" ? today : day}//${filter?.can_manage ? show : ""}`;
+  const create = `appointment:${days.includes(today) && view !== "day" ? today : day}`;
+  const appointments = items.filter(
+    (item) =>
+      item.kind !== "task" &&
+      item.through >= days[0] &&
+      item.from <= days.at(-1)!,
+  );
+  const waiting = appointments.filter(({ kind }) => kind === "waiting").length;
+  const side = (
+    <AgendaSide
+      {...{ day, days, hidden }}
+      go={(next) => go({ day: next })}
+      change={(next) => go({ hidden: next }, true)}
+    />
+  );
   return (
     <ScreenProvider value={context}>
       <div className="shell">
@@ -201,77 +220,68 @@ function Agenda({
           <Areas {...{ profile, workspace, overview }} current="Agenda" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-            <section
-              className="panel agenda"
-              aria-label="Agenda"
+            <AreaPanel
+              label="Agenda"
+              title={<>Agenda, {title}</>}
+              object="calendar"
+              className="agenda"
               data-view={view}
-              data-spine={spine || undefined}
+              spine={spine}
+              reopen={() => keep(0)}
             >
-              {spine ? (
-                <button type="button" className="spine" onClick={() => keep(0)}>
-                  <span className="visually-hidden">Torna a </span>
-                  <span className="spine-title">Agenda, {title}</span>
-                </button>
-              ) : !overview.modules.calendar && !overview.modules.tasks ? (
-                <p className="project-wait">
-                  L’agenda non è attiva in questo workspace.
-                </p>
+              {!overview.modules.calendar && !overview.modules.tasks ? (
+                <ScreenHead
+                  object="calendar"
+                  title="Agenda"
+                  summary="L’agenda non è attiva in questo workspace."
+                />
               ) : (
                 <>
-                  <header className="agenda-head">
-                    <h1 aria-live="polite">{title}</h1>
-                    <div className="actions">
-                      <button
-                        type="button"
-                        className="square"
-                        aria-label={unit + " precedente"}
-                        onClick={() => go({ day: previous })}
-                      >
-                        <Icon name="back" size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="button"
-                        disabled={day === today}
-                        onClick={() => go({ day: today })}
-                      >
-                        Oggi
-                      </button>
-                      <button
-                        type="button"
-                        className="square"
-                        aria-label={
-                          unit +
-                          (unit === "Settimana" ? " successiva" : " successivo")
-                        }
-                        onClick={() => go({ day: next })}
-                      >
-                        <Icon name="forward" size={16} />
-                      </button>
-                    </div>
-                    {overview.modules.calendar && (
-                      <div className="actions agenda-create">
-                        <button
-                          type="button"
-                          className="button primary"
-                          data-opens={create}
-                          onClick={() => open(create)}
-                        >
-                          Nuovo appuntamento
-                        </button>
-                        <button
-                          type="button"
-                          className="button"
-                          data-opens="calendars:"
-                          onClick={() => open("calendars:")}
-                        >
-                          Calendari
-                        </button>
-                      </div>
-                    )}
-                  </header>
-                  <div className="agenda-filters">
-                    <div className="choices" role="group" aria-label="Vista">
+                  <ScreenHead
+                    object="calendar"
+                    title={<span aria-live="polite">{title}</span>}
+                    summary={
+                      ready &&
+                      (appointments.length === 1
+                        ? "Un appuntamento"
+                        : `${appointments.length || "Nessun"} ${appointments.length ? "appuntamenti" : "appuntamento"}`) +
+                        (waiting ? `, ${waiting} da confermare` : "")
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="square"
+                      aria-label={unit + " precedente"}
+                      onClick={() => go({ day: previous })}
+                    >
+                      <Icon name="back" />
+                    </button>
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={day === today}
+                      onClick={() => go({ day: today })}
+                    >
+                      Oggi
+                    </button>
+                    <button
+                      type="button"
+                      className="square"
+                      aria-label={
+                        unit +
+                        (unit === "Settimana" ? " successiva" : " successivo")
+                      }
+                      onClick={() => go({ day: next })}
+                    >
+                      <Icon name="forward" />
+                    </button>
+                  </ScreenHead>
+                  <div className="agenda-tools">
+                    <div
+                      className="choices track"
+                      role="group"
+                      aria-label="Vista"
+                    >
                       {views.map(([name, label]) => (
                         <button
                           key={name}
@@ -284,31 +294,40 @@ function Agenda({
                         </button>
                       ))}
                     </div>
-                    <label>
-                      <span className="visually-hidden">Mostra</span>
-                      <select
-                        className="input"
-                        value={
-                          filter || show === "personal" || show === "workspace"
-                            ? show
-                            : "all"
-                        }
-                        onChange={({ target }) => go({ show: target.value })}
-                      >
-                        <option value="all">Tutti gli impegni</option>
-                        <option value="personal">Solo i miei personali</option>
-                        <option value="workspace">
-                          Solo quelli di tutto il workspace
-                        </option>
-                        <optgroup label="Un progetto">
-                          {overview.projects.map(({ id, name }) => (
-                            <option key={id} value={id}>
-                              {name}
-                            </option>
-                          ))}
-                        </optgroup>
-                      </select>
-                    </label>
+                    <button
+                      type="button"
+                      className="button agenda-more"
+                      popoverTarget="agenda-side"
+                    >
+                      <Icon name="filter" size={18} />
+                      Mostra
+                    </button>
+                    <div id="agenda-side" popover="auto" className="agenda-pop">
+                      {side}
+                    </div>
+                    {overview.modules.calendar && (
+                      <>
+                        <button
+                          type="button"
+                          className="button push"
+                          data-opens="calendars:"
+                          onClick={() => open("calendars:")}
+                        >
+                          Calendari
+                        </button>
+                        <button
+                          type="button"
+                          className="button primary"
+                          data-opens={create}
+                          onClick={() => open(create)}
+                        >
+                          <Icon name="plus" size={18} />
+                          <span className="phone-hidden">
+                            Nuovo appuntamento
+                          </span>
+                        </button>
+                      </>
+                    )}
                   </div>
                   {view === "week" && (
                     <div className="phone-day" role="group" aria-label="Giorno">
@@ -360,7 +379,12 @@ function Agenda({
                   )}
                 </>
               )}
-            </section>
+            </AreaPanel>
+            {!sheets.length && (
+              <aside className="agenda-side" aria-label="Mese e calendari">
+                {side}
+              </aside>
+            )}
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}

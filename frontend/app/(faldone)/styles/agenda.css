@@ -1,74 +1,176 @@
-/* Agenda: hours, month or list. Filled entries take time, outlined ones are due. */
-.panel.agenda:not([data-spine]) {
-  flex-grow: 1.9;
-  container-type: inline-size;
-}
-.agenda-head,
-.agenda-filters {
-  padding: 22px 24px 14px;
+/* Agenda: hours, month or list. Filled entries take time, pale ones are due. */
+.agenda-tools {
+  padding: 0 30px 16px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
+  gap: 8px;
 }
-.agenda-create {
-  margin-left: auto;
+.agenda-more {
+  display: none;
 }
-.agenda-filters {
-  justify-content: space-between;
-  padding-top: 0;
+.agenda-pop {
+  position: fixed;
+  inset: 150px auto auto 50%;
+  width: min(340px, calc(100vw - 24px));
+  max-height: calc(100dvh - 170px);
+  margin: 0;
+  padding: 22px;
+  overflow-y: auto;
+  translate: -50% 0;
+  border: 0;
+  border-radius: 26px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--float);
 }
-.agenda-filters .input {
-  width: auto;
-  max-width: 100%;
+.agenda-pop:popover-open {
+  display: grid;
+  gap: 28px;
+}
+.agenda-side {
+  flex: 0 0 264px;
+  min-height: 0;
+  padding: 26px 0 0 4px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: grid;
+  align-content: start;
+  gap: 30px;
+}
+.mini-month header,
+.calendars header {
+  display: flex;
+  align-items: center;
+}
+.mini-month h2,
+.calendars h2 {
+  flex: 1;
+  font-size: 17px;
+}
+.mini-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 2px;
+  text-align: center;
+}
+.mini-days > span {
+  padding: 6px 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 580;
+}
+.mini-days button {
+  height: 34px;
+  padding: 0;
+  border-radius: 17px;
+  font-size: 14px;
+}
+.mini-days button:hover {
+  box-shadow: inset 0 0 0 1.5px var(--edge-line);
+}
+.mini-days [data-outside] {
+  color: var(--muted);
+}
+/* The days on screen make one band. */
+.mini-days [data-shown] {
+  border-radius: 0;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.mini-days [data-first] {
+  border-radius: 17px 0 0 17px;
+}
+.mini-days [data-last] {
+  border-radius: 0 17px 17px 0;
+}
+.mini-days [data-first][data-last] {
+  border-radius: 17px;
+}
+.mini-days [aria-current] {
+  background: var(--ink) !important;
+  color: var(--paper);
+  border-radius: 17px;
+  font-weight: 640;
+}
+.calendars ul {
+  margin-top: 6px;
+}
+.calendars label {
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-weight: 560;
+  cursor: pointer;
+}
+.calendars :is(.solid, .face) {
+  justify-self: center;
+}
+.calendars .solid {
+  width: 46px;
+}
+.calendars .face {
+  width: 32px;
+  height: 32px;
+  font-size: 11px;
+}
+.calendars label > span:not(.face) {
+  overflow-wrap: anywhere;
 }
 .agenda-empty {
-  padding: 8px 24px;
+  padding: 8px 30px;
 }
 .agenda > .problem {
-  margin: 0 24px 14px;
+  margin: 0 30px 14px;
 }
 .appointment {
   /* Keeps hidden words inside, or they widen the page. */
   position: relative;
   width: 100%;
-  padding: 4px 8px 5px;
+  padding: 6px 10px 7px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 11px;
   background: var(--color);
-  box-shadow: inset 0 0 0 2px transparent;
   color: var(--on);
-  font-size: 14px;
-  line-height: 1.22;
+  font-size: 13.5px;
+  line-height: 1.24;
   text-align: left;
   overflow-wrap: anywhere;
+  transition: scale 0.15s;
 }
 .appointment > * {
   display: block;
 }
 .appointment > span {
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .appointment strong {
-  font-weight: 700;
+  font-weight: 600;
 }
 .appointment:hover strong {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.appointment[data-kind="task"],
+.appointment[data-kind="task"] {
+  background: var(--tint);
+  color: var(--deep);
+}
+.appointment[data-color="none"][data-kind="event"] {
+  background: color-mix(in srgb, var(--ink) 12%, var(--paper));
+  color: var(--ink);
+}
 .appointment[data-kind="declined"] {
   background: var(--paper);
-  box-shadow: inset 0 0 0 2px var(--edge);
+  box-shadow: inset 0 0 0 1.5px var(--edge);
   color: var(--ink);
 }
 .appointment[data-kind="task"][data-done] {
-  background: var(--tint);
-  box-shadow: none;
+  background: var(--sunk);
+  color: var(--muted);
 }
 .appointment[data-late] {
   background: var(--ink);
-  box-shadow: none;
   color: var(--paper);
 }
 .appointment[data-kind="declined"] strong,
@@ -77,7 +179,7 @@
 }
 .appointment[data-kind="waiting"] {
   background: var(--yellow);
-  color: #151515;
+  color: #17181b;
 }
 .appointment[aria-expanded="true"] {
   outline: 3px solid var(--ink);
@@ -87,11 +189,14 @@
 .hour-scroll {
   flex: 1;
   min-height: 0;
+  margin: 0 0 10px;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 24%, transparent) transparent;
 }
 .hour-grid {
-  --names: 76px;
-  --row: var(--names) repeat(var(--days), minmax(0, 1fr));
+  --names: 78px;
+  --row: var(--names) repeat(var(--days), minmax(0, 1fr)) 20px;
   min-width: calc(var(--names) + var(--days) * 92px);
 }
 .hour-head {
@@ -100,49 +205,69 @@
   z-index: 5;
   display: grid;
   grid-template-columns: var(--row);
-  border-block: 2px solid var(--ink);
+  border-bottom: 1px solid var(--line);
   background: var(--paper);
 }
 .hour-zone {
-  padding: 10px 8px 6px 24px;
+  padding: 8px 8px 10px 30px;
   align-self: end;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.15;
 }
 .hour-head section {
-  padding: 0 4px 6px;
+  padding: 0 3px 8px;
   display: grid;
   align-content: start;
-  gap: 4px;
-  border-left: 1px solid var(--line);
+  gap: 3px;
 }
 .hour-head header {
-  min-height: 40px;
-  margin: 0 -4px;
-  padding: 0 4px 0 10px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  position: relative;
+  min-height: 58px;
+  padding: 8px 4px 6px;
+  text-align: center;
 }
 .hour-head h2 {
-  font-size: 15px;
-  font-stretch: 100%;
+  font-size: 21px;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.hour-head h2 > span:first-child {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 540;
   letter-spacing: 0;
 }
-.hour-head [data-today] header {
+/* Today is one tinted column from the head to the last hour. */
+.hour-head [data-today] {
+  border-radius: 16px 16px 0 0;
+  background: var(--sunk);
+}
+.hour-head .add {
+  position: absolute;
+  top: 6px;
+  right: 2px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  opacity: 0;
+}
+.hour-head section:hover .add,
+.hour-head .add:focus-visible {
+  opacity: 1;
+}
+.hour-head .add:hover {
   background: var(--ink);
   color: var(--paper);
 }
-.hour-head .add {
-  flex: 0 0 32px;
-  min-height: 32px;
-  color: inherit;
-}
-.hour-head .add:hover,
-.hour-head .add:focus-visible {
-  background: var(--ground);
-  color: var(--ink);
+@media (hover: none) {
+  .hour-head .add {
+    opacity: 1;
+  }
 }
 .hour-body {
   height: 1440px;
@@ -154,8 +279,8 @@
 }
 .hour-names span {
   position: absolute;
-  right: 12px;
-  padding-top: 3px;
+  right: 14px;
+  translate: 0 -50%;
   color: var(--muted);
   font-size: 13px;
 }
@@ -169,11 +294,15 @@
   );
   cursor: cell;
 }
+.hour-grid:has(.hour-head [data-today]) .hour-day:has(.hour-now) {
+  background-color: var(--sunk);
+}
 .hour-day .appointment {
   position: absolute;
   min-height: 24px;
-  border: 1px solid var(--paper);
-  border-radius: 5px;
+  border: solid transparent;
+  border-width: 1px 3px;
+  border-radius: 14px;
   background-clip: padding-box;
 }
 .hour-day .appointment:hover,
@@ -192,24 +321,35 @@
   position: absolute;
   inset-inline: 0;
   z-index: 2;
-  height: 3px;
+  height: 2px;
   background: var(--ink);
   pointer-events: none;
 }
+.hour-now::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink);
+}
 .hour-now > span {
   position: absolute;
-  top: 3px;
-  right: 0;
-  padding: 1px 6px;
+  top: 5px;
+  right: 3px;
+  padding: 1px 8px;
+  border-radius: 10px;
   background: var(--ink);
   color: var(--paper);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 620;
 }
 .rooms {
   position: relative;
   z-index: 4;
-  border-top: 2px solid var(--ink);
+  border-top: 1px solid var(--line);
   background: var(--paper);
 }
 .room-row {
@@ -218,39 +358,40 @@
   border-bottom: 1px solid var(--line);
 }
 .room-row h3 {
-  padding: 10px 6px 10px 24px;
-  font-size: 14px;
-  line-height: 1.15;
+  padding: 12px 6px 12px 30px;
+  font-size: 13px;
+  line-height: 1.2;
   overflow-wrap: anywhere;
 }
 .room-row button {
   min-height: 48px;
+  margin: 3px;
   padding: 6px 10px;
-  border-left: 1px solid var(--line);
+  border-radius: var(--chip);
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
   text-align: left;
 }
 .room-row button[data-taken] {
+  background: var(--sunk);
   color: var(--ink);
-  font-weight: 650;
+  font-weight: 580;
 }
 .room-row button:hover {
-  background: var(--ground);
+  background: var(--wash);
 }
 .room-row button:focus-visible {
   outline-offset: -3px;
 }
 .rooms > p {
-  padding: 4px 24px 20px;
-}
-.rooms .link {
-  min-height: 44px;
+  padding: 14px 30px 18px;
 }
 .month {
   flex: 1;
   min-height: 0;
+  margin: 0 22px 18px;
   overflow-y: auto;
+  scrollbar-width: thin;
   display: flex;
   flex-direction: column;
 }
@@ -263,44 +404,52 @@
   position: sticky;
   top: 0;
   z-index: 4;
-  border-bottom: 2px solid var(--ink);
   background: var(--paper);
-  font-weight: 650;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 560;
 }
 .month-names span {
-  padding: 4px 10px 6px;
+  padding: 2px 12px 8px;
 }
 .month-grid {
   flex: 1;
-  grid-auto-rows: minmax(132px, 1fr);
+  grid-auto-rows: minmax(126px, 1fr);
+  gap: 5px;
 }
 .month-grid li {
-  padding: 4px;
+  padding: 5px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  border: solid var(--line);
-  border-width: 0 1px 1px 0;
+  gap: 3px;
+  border-radius: var(--box);
+  background: var(--sunk);
 }
 .month-grid li[data-outside] {
-  background: var(--ground);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .month-day {
-  min-height: 32px;
+  min-height: 34px;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 16px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 580;
 }
 .month-day > span:first-child {
   min-width: 32px;
-  padding: 4px 6px;
-  border-radius: 3px;
-  text-align: center;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
 }
 .month-day:hover > span:first-child {
-  text-decoration: underline;
+  background: var(--wash);
+}
+[data-outside] > .month-day {
+  color: var(--muted);
 }
 [data-today] > .month-day > span:first-child {
   background: var(--ink);
@@ -315,6 +464,8 @@
 }
 .month-entries .appointment {
   min-height: 26px;
+  padding: 4px 9px;
+  border-radius: 13px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -323,89 +474,127 @@
 }
 .month-entries .link {
   min-height: 26px;
-  padding: 0 6px;
+  padding: 0 9px;
+  font-size: 13px;
 }
 .day-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 24px 40px;
+  scrollbar-width: thin;
+  padding: 0 30px 30px;
 }
 .day-list section {
+  padding: 10px 0;
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-columns: 180px minmax(0, 1fr);
   gap: 0 20px;
-  border-top: 2px solid var(--ink);
+}
+.day-list section + section {
+  border-top: 1px solid var(--line);
 }
 .day-list h2 {
   padding: 16px 0;
-  font-size: 17px;
-  font-stretch: 100%;
-  letter-spacing: 0;
+  font-size: 16px;
+  font-weight: 600;
 }
-.day-list li + li {
-  border-top: 1px solid var(--line);
+.day-list [data-today] h2::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--ink);
 }
 .day-item {
   position: relative;
   width: 100%;
-  min-height: 60px;
-  padding: 9px 0;
+  min-height: 56px;
+  padding: 8px 0;
   display: grid;
   grid-template-columns: 116px minmax(0, 1fr);
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   text-align: left;
 }
 .day-hours {
-  align-self: stretch;
-  padding: 0 0 0 12px;
+  min-height: 32px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
-  border-left: 8px solid var(--edge);
+  justify-content: center;
+  border-radius: 16px;
+  background: var(--tint);
+  color: var(--deep);
+  font-size: 13.5px;
+  font-weight: 580;
+}
+[data-kind="event"] .day-hours {
+  background: var(--color);
+  color: var(--on);
+}
+[data-color="none"] [data-kind="event"] .day-hours {
+  background: color-mix(in srgb, var(--ink) 12%, var(--paper));
+  color: var(--ink);
 }
 [data-kind="waiting"] .day-hours {
-  border: 0;
   background: var(--yellow);
-  color: #151515;
+  color: #17181b;
 }
 .day-text > * {
   display: block;
 }
 .day-text strong {
-  font-size: 17px;
+  font-size: 16px;
+  font-weight: 580;
 }
 .day-item:hover strong {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.when-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 12px 8px;
-}
-.when-fields[data-whole] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+/* Appointments: people, free time, rooms and connected calendars. */
+.people .face,
+.availability-list .face {
+  width: 36px;
+  height: 36px;
+  font-size: 12px;
 }
 .availability {
   margin-left: auto;
   color: var(--muted);
-  font-weight: 500;
 }
 .availability[data-state="busy"] {
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 620;
 }
 .availability-list li {
-  min-height: 40px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.availability-list li + li {
   border-top: 1px solid var(--line);
 }
 .overlaps {
-  padding: 10px 14px;
-  border-left: 6px solid var(--ink);
+  padding: 14px 18px;
+  display: grid;
+  gap: 6px;
+  border-radius: var(--box);
+  background: var(--sunk);
+}
+/* An invitation is a decision, until the reader answers it. */
+.choices.track.asked {
+  background: var(--yellow);
+}
+.choices.track.asked button {
+  color: #17181b;
+}
+.choices.track.asked button:hover {
+  background: rgb(23 24 27 / 9%);
+  color: #17181b;
 }
 .bookings li {
   min-height: 60px;
@@ -414,98 +603,156 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+.bookings li + li,
+.room-list li + li {
   border-top: 1px solid var(--line);
 }
-.bookings li > span {
+.bookings li > span:not(.object) {
   flex: 1 1 140px;
   display: grid;
 }
-.room-list li {
-  border-top: 1px solid var(--line);
-}
 .room-list li button {
   width: 100%;
-  min-height: 60px;
-  padding: 8px 0;
+  min-height: 68px;
+  padding: 6px 0;
   display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-content: center;
+  column-gap: 12px;
   text-align: left;
 }
-.sheet-body > section {
-  display: grid;
-  align-content: start;
-  gap: 12px;
+.room-list .solid {
+  grid-row: span 2;
+  width: 58px;
 }
-@container (max-width: 620px) {
+.room-list strong {
+  align-self: end;
+}
+.room-list button:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The place needs a third line, which a short entry does not have. */
+.hour-day .appointment[data-brief] > span:nth-of-type(2) {
+  position: absolute;
+  clip-path: inset(50%);
+}
+@container panel (max-width: 760px) {
+  .agenda-tools > .primary {
+    width: 40px;
+    padding: 0;
+  }
+  .agenda-tools > .primary span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@container panel (max-width: 640px) {
+  .screen-head + .agenda-tools {
+    padding-inline: 24px;
+  }
   .day-list section {
     grid-template-columns: minmax(0, 1fr);
   }
   .day-list h2 {
-    padding-bottom: 4px;
+    padding: 8px 0 2px;
   }
 }
-@container (max-width: 980px) {
-  [data-view="week"] .hour-head h2 span {
+/* Without room beside the hours, the small month opens from a button. */
+@container app (max-width: 1260px) {
+  .agenda-side {
     display: none;
   }
+  .agenda-more {
+    display: inline-flex;
+  }
 }
-
+.with-sheet .agenda-more {
+  display: inline-flex;
+}
 @media (max-width: 820px) {
-  .panel.agenda:not([data-spine]) {
-    flex: 1 1 0;
-    min-height: 0;
+  .agenda-tools {
+    padding: 0 18px 12px;
   }
-  .agenda-head,
-  .agenda-filters {
-    padding: 16px 20px 12px;
-    gap: 10px;
-  }
-  .agenda-filters {
-    padding-top: 0;
-    flex-wrap: nowrap;
-  }
-  .agenda-head h1 {
-    flex: 1 1 0;
-    min-width: 0;
-    font-size: 22px;
-  }
-  .agenda-create {
-    flex-basis: 100%;
+  .agenda-tools .push {
     margin-left: 0;
   }
-  .agenda-filters label {
-    flex: 1 1 0;
-    min-width: 0;
+  .agenda-tools > .primary {
+    width: 44px;
+    margin-left: auto;
+    padding: 0;
   }
-  .agenda-filters .input {
+  .agenda-tools > .track {
     width: 100%;
-    padding-inline: 10px;
   }
-  /* The week already lists one day at a time. */
-  .agenda:not([data-view="day"]) .choices [data-choice="day"] {
-    display: none;
-  }
-  .agenda-filters .choices button {
+  .agenda-tools > .track button {
+    flex: 1 0 auto;
     padding: 0 10px;
+    justify-content: center;
+  }
+  .agenda-more {
+    display: inline-flex;
+  }
+  .hour-scroll,
+  .month,
+  .day-list {
+    flex: none;
+    overflow: visible;
   }
   .hour-grid {
-    --names: 60px;
+    --names: 58px;
     min-width: 0;
   }
-  [data-view="week"] :is(.hour-head, .hour-body, .room-row) {
-    grid-template-columns: var(--names) minmax(0, 1fr);
+  [data-view="week"] :is(.hour-head, .hour-body, .room-row),
+  [data-view="day"] :is(.hour-head, .hour-body, .room-row) {
+    grid-template-columns: var(--names) minmax(0, 1fr) 14px;
   }
   [data-view="week"] .hour-head section:not([data-selected]),
   [data-view="week"] .hour-day:not([data-selected]),
   [data-view="week"] .room-row button:not([data-selected]) {
     display: none;
   }
+  .agenda .phone-day {
+    padding: 0 12px 10px;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .hour-head {
+    position: relative;
+  }
+  .hour-body {
+    margin-top: calc(var(--early) * -1px);
+    clip-path: inset(calc(var(--early) * 1px - 8px) 0 0 0);
+  }
+  .hour-head h2 {
+    visibility: hidden;
+    height: 0;
+  }
+  .hour-head header {
+    min-height: 32px;
+  }
   .hour-zone,
   .room-row h3 {
-    padding-left: 12px;
-    font-size: 13px;
+    padding-left: 18px;
+    font-size: 12px;
+  }
+  .rooms > p {
+    padding-inline: 18px;
+  }
+  .month {
+    margin: 0 10px 16px;
+  }
+  .month-names span {
+    padding: 2px 0 6px;
+    text-align: center;
   }
   .month-grid {
-    grid-auto-rows: minmax(64px, 1fr);
+    grid-auto-rows: minmax(62px, 1fr);
+    gap: 3px;
   }
   .month-grid li {
     padding: 0;
@@ -515,7 +762,7 @@
     padding: 4px 0;
     flex-direction: column;
     justify-content: flex-start;
-    gap: 4px;
+    gap: 3px;
   }
   .month-marks {
     min-height: 8px;
@@ -523,22 +770,44 @@
     gap: 3px;
   }
   .month-marks i {
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
     background: var(--edge);
   }
   .month-marks i[data-kind="waiting"] {
-    background: var(--yellow);
+    background: var(--yellow-3);
   }
   .month-entries {
     display: none;
   }
   .day-list {
-    padding: 0 20px 28px;
+    padding: 0 18px 22px;
+  }
+  .day-list section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .day-list h2 {
+    padding: 8px 0 2px;
   }
   .day-item {
-    grid-template-columns: 104px minmax(0, 1fr);
+    grid-template-columns: 108px minmax(0, 1fr);
     gap: 12px;
   }
+}
+
+.attendees {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.attendees li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.attendees .face {
+  width: 32px;
+  height: 32px;
+  font-size: 11px;
 }
