@@ -313,7 +313,7 @@ ${workspaces
 INSERT INTO memberships(workspace_id,user_id) SELECT '${workspace.id}',id FROM identities WHERE issuer=${sql(issuer)} AND subject=${sql(owner.id)} ON CONFLICT DO NOTHING;
 INSERT INTO workspace_invitation_managers(workspace_id,user_id) SELECT '${workspace.id}',id FROM identities WHERE issuer=${sql(issuer)} AND subject=${sql(owner.id)} ON CONFLICT DO NOTHING;
 INSERT INTO workspace_storage_policies(workspace_id,quota_bytes,retention_days) VALUES('${workspace.id}',104857600,30) ON CONFLICT DO NOTHING;
-INSERT INTO workspace_modules(workspace_id,module) SELECT '${workspace.id}',module FROM unnest(ARRAY['projects','tasks','calendar','notes','chat','storage','finance']) AS module ON CONFLICT DO NOTHING;`,
+INSERT INTO workspace_modules(workspace_id,module) SELECT '${workspace.id}',module FROM unnest(ARRAY['projects','tasks','calendar','notes','chat','storage','finance','warehouse']) AS module ON CONFLICT DO NOTHING;`,
   )
   .join("\n")}
 COMMIT;

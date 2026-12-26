@@ -68,11 +68,26 @@ export class AttentionController {
               )
             ).rows[0]!.value
           : none;
+        // Only managers of the warehouse decide what a count changes.
+        const counts = modules.warehouse
+          ? await page(
+              `SELECT count(*) OVER()::int AS total,jsonb_build_object(
+                 'id',c.id,'shelf',c.shelf,'author',stock_person($1,c.created_by)->>'name','lines',
+                 (SELECT count(*) FROM stock_count_lines l
+                   WHERE (l.workspace_id,l.count_id)=(c.workspace_id,c.id) AND l.counted<>l.expected)) AS item
+               FROM stock_counts c
+               WHERE c.workspace_id=$1 AND c.status='review' AND stock_level($1)='manage'
+               ORDER BY c.created_at,c.id LIMIT $2`,
+              [workspace, pageSize],
+            )
+          : none;
         return {
-          total: invitations.total + workLogs.total + claims.total,
+          total:
+            invitations.total + workLogs.total + claims.total + counts.total,
           invitations,
           work_logs: workLogs,
           claims,
+          counts,
         };
       },
     );

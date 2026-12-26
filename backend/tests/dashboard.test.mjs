@@ -6628,6 +6628,7 @@ test("WS-05 and ADM-06 · delegated module changes revoke access and restore exi
       "projects",
       "storage",
       "tasks",
+      "warehouse",
     ];
     assert.deepEqual(
       (await (await list()).json()).modules,
@@ -6713,6 +6714,12 @@ test("WS-05 and ADM-06 · delegated module changes revoke access and restore exi
     assert.equal((await api(financePath, operator)).status, 403);
     assert.equal((await toggle("finance", true, 1)).status, 200);
     assert.equal((await api(draftPath, operator)).status, 200);
+
+    assert.equal((await api(base + "/warehouse", peer)).status, 200);
+    assert.equal((await toggle("warehouse", false, 0)).status, 200);
+    assert.equal((await api(base + "/warehouse", peer)).status, 403);
+    assert.equal((await toggle("warehouse", true, 1)).status, 200);
+    assert.equal((await api(base + "/warehouse", peer)).status, 200);
 
     const storagePath = base + "/storage/folders";
     const storageBefore = await api(storagePath, operator);

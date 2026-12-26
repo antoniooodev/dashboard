@@ -8,10 +8,13 @@ import {
   Req,
 } from "@nestjs/common";
 import type { Request } from "express";
+import type { PoolClient } from "pg";
 import { uuid } from "./creation.js";
 import { inWorkspace } from "./database.js";
 import { session } from "./identity.js";
 import { meetingsConfigured } from "./meeting-media.js";
+import { readSnapshot, summary } from "./warehouse.js";
+import { searchArticles } from "./warehouse-search.js";
 
 const pageSize = 30;
 // The position of a type is its rank in cursors, so new types go last.
@@ -24,8 +27,10 @@ const types = [
   "meetings",
   "messages",
   "events",
+  "articles",
 ];
 const events = types.indexOf("events");
+const articles = types.indexOf("articles");
 
 function readQuery(input: unknown) {
   if (
@@ -134,8 +139,32 @@ function enabledTypes(modules: Record<string, boolean>) {
     meetingsConfigured && modules.meetings,
     modules.chat,
     modules.calendar,
+    modules.warehouse,
   ];
   return enabled.flatMap((on, index) => (on ? [index + 1] : []));
+}
+
+/** Articles come in the order of the warehouse, which forgives mistakes. */
+async function findArticles(
+  db: PoolClient,
+  workspace: string,
+  query: string,
+  previous: string | null,
+) {
+  const snapshot = await readSnapshot({ db, workspace });
+  const { hits } = searchArticles(snapshot.index, snapshot.numbers, query);
+  const start = previous ? hits.findIndex(({ id }) => id === previous) + 1 : 0;
+  const position = new Map(snapshot.articles.map(({ id }, at) => [id, at]));
+  return toPage(
+    hits.slice(start, start + pageSize + 1).map(({ id }) => {
+      const { name, ...article } = summary(snapshot, position.get(id)!);
+      return {
+        rank: articles,
+        id,
+        item: { kind: "article", title: name, ...article },
+      };
+    }),
+  );
 }
 
 @Controller("workspaces/:workspace/search")
@@ -159,6 +188,10 @@ export class SearchController {
       "overview",
       async (db, user, modules) => {
         const enabled = enabledTypes(modules);
+        if (type === articles)
+          return enabled.includes(articles)
+            ? findArticles(db, workspace, query, previousId)
+            : { items: [], next: null };
         const { rows } = await db.query<Match>(
           `${matches}
            SELECT rank,id,item FROM matches
@@ -168,8 +201,8 @@ export class SearchController {
             workspace,
             query,
             user,
-            // Clients of "all" predate events, which must be asked for.
-            enabled.filter((rank) => (type ? rank === type : rank !== events)),
+            // Clients of "all" predate events and articles, which must be asked for.
+            enabled.filter((rank) => (type ? rank === type : rank < events)),
             previousType,
             previousId,
             enabled.includes(types.indexOf("meetings")),
@@ -212,10 +245,14 @@ export class SearchController {
           ],
         );
         return {
-          groups: enabled.map((rank) => ({
-            type: types[rank],
-            ...toPage(rows.filter((row) => row.rank === rank)),
-          })),
+          groups: await Promise.all(
+            enabled.map(async (rank) => ({
+              type: types[rank],
+              ...(rank === articles
+                ? await findArticles(db, workspace, query, null)
+                : toPage(rows.filter((row) => row.rank === rank))),
+            })),
+          ),
         };
       },
     );
