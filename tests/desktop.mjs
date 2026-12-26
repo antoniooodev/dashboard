@@ -59,7 +59,7 @@ async function dashboard() {
       .find((candidate) => candidate.url().startsWith("http://127.0.0.1:"));
     if (page) {
       await page
-        .getByRole("link", { name: "Progetti", exact: true })
+        .getByRole("link", { name: "Projects", exact: true })
         .waitFor({ timeout: 60_000 });
       return page;
     }
@@ -87,7 +87,7 @@ async function readProfile(page) {
 try {
   await launch();
   const setup = await application.firstWindow();
-  await setup.getByRole("button", { name: "Continua" }).click();
+  await setup.getByRole("button", { name: "Continue" }).click();
   let page = await dashboard();
   assert.equal(
     await application.evaluate(
@@ -153,7 +153,7 @@ try {
     (project) => project.name === "Progetto di collaudo Forma",
   );
   assert.ok(initial, "The starter project must be available");
-  await page.getByRole("link", { name: "Progetti", exact: true }).click();
+  await page.getByRole("link", { name: "Projects", exact: true }).click();
   await page.getByRole("link", { name: initial.name }).waitFor();
   const renamed = "Progetto locale modificato";
   const updated = await page.evaluate(

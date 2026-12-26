@@ -361,10 +361,9 @@ for (const [platform, arch] of targets) {
       category: "public.app-category.business",
       ...(macSigned ? {} : { identity: "-", notarize: false }),
       extendInfo: {
-        NSCameraUsageDescription:
-          "Forma utilizza la fotocamera durante le riunioni.",
+        NSCameraUsageDescription: "Forma uses the camera during meetings.",
         NSMicrophoneUsageDescription:
-          "Forma utilizza il microfono durante le riunioni.",
+          "Forma uses the microphone during meetings.",
       },
     },
     win: {
