@@ -1657,15 +1657,35 @@ index 9e406ca..bb4487e 100644
            className="w-full sm:w-auto"
            onClick={() => onExport("json")}
 diff --git a/src/components/passwords/export/password-export.tsx b/src/components/passwords/export/password-export.tsx
-index 0d4c5ba..c24e3de 100644
+index 0d4c5ba..384c60d 100644
 --- a/src/components/passwords/export/password-export.tsx
 +++ b/src/components/passwords/export/password-export.tsx
-@@ -23,12 +23,16 @@ import {
-   formatExportDate,
+@@ -3,32 +3,25 @@
+ import { useState } from "react";
+ import { useTranslations } from "next-intl";
+ import { useVault } from "@/lib/vault/vault-context";
+-import { decryptData, type EncryptedData } from "@/lib/crypto/crypto-client";
+-import { buildPersonalEntryAAD, VAULT_TYPE } from "@/lib/crypto/crypto-aad";
+ import { toast } from "sonner";
+-import { encryptExport } from "@/lib/crypto/export-crypto";
+ import { PagePane } from "@/components/layout/page-pane";
+ import { PageTitleCard } from "@/components/layout/page-title-card";
++import { downloadPersonalExport } from "@/components/passwords/export/personal-export";
+ import { ExportOptionsPanel } from "@/components/passwords/export/export-options-panel";
+ import { Download, AlertTriangle } from "lucide-react";
+-import { API_PATH, ENTRY_TYPE } from "@/lib/constants";
+-import { buildFolderPath } from "@/lib/folder/folder-path";
+-import type { FolderItem } from "@/components/folders/folder-tree";
+ import {
+   type ExportFormat,
+-  type ExportEntry,
+-  PERSONAL_EXPORT_OPTIONS,
+   type ExportProfile,
+-  formatExportContent as formatExportContentShared,
+-  formatExportDate,
  } from "@/lib/format/export-format-common";
- import { fetchApi } from "@/lib/url-helpers";
+-import { fetchApi } from "@/lib/url-helpers";
 +import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
-+import type { BackupCategory, CategoryBackup } from "@/lib/vault/personal-category-backup";
  
 -function ExportPanelContent() {
 +function ExportPanelContent({ encryptedOnly }: { encryptedOnly: boolean }) {
@@ -1679,78 +1699,172 @@ index 0d4c5ba..c24e3de 100644
    const [exportPassword, setExportPassword] = useState("");
    const [confirmPassword, setConfirmPassword] = useState("");
    const [passwordError, setPasswordError] = useState("");
-@@ -63,15 +67,19 @@ function ExportPanelContent() {
+@@ -62,154 +55,18 @@ function ExportPanelContent() {
+     setExporting(true);
  
      try {
-       // 1. Fetch personal entries and folders in parallel
+-      // 1. Fetch personal entries and folders in parallel
 -      const [res, foldersRes] = await Promise.all([
-+      const [res, foldersRes, tagsRes] = await Promise.all([
-         fetchApi(`${API_PATH.PASSWORDS}?include=blob`),
+-        fetchApi(`${API_PATH.PASSWORDS}?include=blob`),
 -        fetchApi(API_PATH.FOLDERS),
-+        categories.fetch(API_PATH.FOLDERS),
-+        categories.enabled ? categories.fetch(API_PATH.TAGS) : null,
-       ]);
+-      ]);
 -      if (!res.ok) {
-+      if (!res.ok || (categories.enabled && (!foldersRes.ok || !tagsRes?.ok))) {
-         throw new Error("Failed to fetch");
-       }
-       const rawEntries = await res.json();
-       const folders: FolderItem[] = foldersRes.ok ? await foldersRes.json() : [];
-+      const tags: BackupCategory[] = tagsRes?.ok ? await tagsRes.json() : [];
-+      const tagById = new Map(tags.map(({ id, name, color }) => [id, { name, color }]));
-+      const links: CategoryBackup["links"] = [];
- 
-       const entries: ExportEntry[] = [];
-       let skippedCount = 0;
-@@ -148,7 +156,12 @@ function ExportPanelContent() {
-             fingerprint: parsed.fingerprint ?? null,
-             sshPassphrase: parsed.passphrase ?? null,
-             sshComment: parsed.comment ?? null,
+-        throw new Error("Failed to fetch");
+-      }
+-      const rawEntries = await res.json();
+-      const folders: FolderItem[] = foldersRes.ok ? await foldersRes.json() : [];
+-
+-      const entries: ExportEntry[] = [];
+-      let skippedCount = 0;
+-      for (const raw of rawEntries) {
+-        if (!raw.encryptedBlob) continue;
+-        try {
+-          const aad = raw.aadVersion >= 1 && userId
+-            ? buildPersonalEntryAAD(userId, raw.id, VAULT_TYPE.BLOB)
+-            : undefined;
+-          const plaintext = await decryptData(
+-            raw.encryptedBlob as EncryptedData,
+-            encryptionKey,
+-            aad
+-          );
+-          const parsed = JSON.parse(plaintext);
+-          entries.push({
+-            entryType: raw.entryType ?? ENTRY_TYPE.LOGIN,
+-            title: parsed.title ?? "",
+-            username: parsed.username ?? null,
+-            password: parsed.password ?? "",
+-            content: parsed.content ?? null,
+-            url: parsed.url ?? null,
+-            notes: parsed.notes ?? null,
+-            totp: parsed.totp?.secret ?? null,
+-            cardholderName: parsed.cardholderName ?? null,
+-            cardNumber: parsed.cardNumber ?? null,
+-            brand: parsed.brand ?? null,
+-            expiryMonth: parsed.expiryMonth ?? null,
+-            expiryYear: parsed.expiryYear ?? null,
+-            cvv: parsed.cvv ?? null,
+-            fullName: parsed.fullName ?? null,
+-            address: parsed.address ?? null,
+-            givenName: parsed.givenName ?? null,
+-            familyName: parsed.familyName ?? null,
+-            middleName: parsed.middleName ?? null,
+-            familyNameKana: parsed.familyNameKana ?? null,
+-            givenNameKana: parsed.givenNameKana ?? null,
+-            addressLine1: parsed.addressLine1 ?? null,
+-            addressLine2: parsed.addressLine2 ?? null,
+-            city: parsed.city ?? null,
+-            state: parsed.state ?? null,
+-            postalCode: parsed.postalCode ?? null,
+-            country: parsed.country ?? null,
+-            phone: parsed.phone ?? null,
+-            email: parsed.email ?? null,
+-            dateOfBirth: parsed.dateOfBirth ?? null,
+-            nationality: parsed.nationality ?? null,
+-            idNumber: parsed.idNumber ?? null,
+-            issueDate: parsed.issueDate ?? null,
+-            expiryDate: parsed.expiryDate ?? null,
+-            relyingPartyId: parsed.relyingPartyId ?? null,
+-            relyingPartyName: parsed.relyingPartyName ?? null,
+-            credentialId: parsed.credentialId ?? null,
+-            creationDate: parsed.creationDate ?? null,
+-            deviceInfo: parsed.deviceInfo ?? null,
+-            bankName: parsed.bankName ?? null,
+-            accountType: parsed.accountType ?? null,
+-            accountHolderName: parsed.accountHolderName ?? null,
+-            accountNumber: parsed.accountNumber ?? null,
+-            routingNumber: parsed.routingNumber ?? null,
+-            swiftBic: parsed.swiftBic ?? null,
+-            iban: parsed.iban ?? null,
+-            branchName: parsed.branchName ?? null,
+-            softwareName: parsed.softwareName ?? null,
+-            licenseKey: parsed.licenseKey ?? null,
+-            version: parsed.version ?? null,
+-            licensee: parsed.licensee ?? null,
+-            purchaseDate: parsed.purchaseDate ?? null,
+-            expirationDate: parsed.expirationDate ?? null,
+-            privateKey: parsed.privateKey ?? null,
+-            publicKey: parsed.publicKey ?? null,
+-            keyType: parsed.keyType ?? null,
+-            keySize: parsed.keySize ?? null,
+-            fingerprint: parsed.fingerprint ?? null,
+-            sshPassphrase: parsed.passphrase ?? null,
+-            sshComment: parsed.comment ?? null,
 -            tags: Array.isArray(parsed.tags) ? parsed.tags : [],
-+            tags: categories.enabled
-+              ? (raw.tagIds as string[]).flatMap((id) => {
-+                  const tag = tagById.get(id);
-+                  return tag ? [tag] : [];
-+                })
-+              : Array.isArray(parsed.tags) ? parsed.tags : [],
-             customFields: Array.isArray(parsed.customFields) ? parsed.customFields : [],
-             totpConfig: parsed.totp ?? null,
-             generatorSettings: parsed.generatorSettings ?? null,
-@@ -159,17 +172,31 @@ function ExportPanelContent() {
-             isFavorite: raw.isFavorite ?? false,
-             expiresAt: raw.expiresAt ? String(raw.expiresAt) : null,
-           });
-+          if (categories.enabled) links.push({ folderId: raw.folderId ?? null, tagIds: raw.tagIds });
-         } catch {
-           skippedCount++;
-         }
-       }
- 
+-            customFields: Array.isArray(parsed.customFields) ? parsed.customFields : [],
+-            totpConfig: parsed.totp ?? null,
+-            generatorSettings: parsed.generatorSettings ?? null,
+-            passwordHistory: Array.isArray(parsed.passwordHistory) ? parsed.passwordHistory : [],
+-            requireReprompt: raw.requireReprompt ?? false,
+-            travelSafe: parsed.travelSafe,
+-            folderPath: raw.folderId ? (buildFolderPath(raw.folderId, folders) ?? "") : "",
+-            isFavorite: raw.isFavorite ?? false,
+-            expiresAt: raw.expiresAt ? String(raw.expiresAt) : null,
+-          });
+-        } catch {
+-          skippedCount++;
+-        }
+-      }
+-
 -      const content = formatExportContentShared(
-+      let content = formatExportContentShared(
-         entries,
+-        entries,
++      const { skipped } = await downloadPersonalExport({
++        encryptionKey,
++        userId,
++        categories,
          format,
 -        exportProfile,
-+        categories.enabled ? "passwd-sso" : exportProfile,
-         PERSONAL_EXPORT_OPTIONS
-       );
-+      if (categories.enabled && format === "json") {
-+        const catalog: CategoryBackup = {
-+          version: 1,
-+          categories: [
-+            ...folders.map(({ id, name, parentId, sortOrder }) => ({
-+              kind: "folder" as const, id, name, parentId, sortOrder, color: null,
-+            })),
-+            ...tags.map(({ id, name, parentId, color }) => ({ kind: "tag" as const, id, name, parentId, color })),
-+          ],
-+          links,
-+        };
-+        content = JSON.stringify({ ...JSON.parse(content), formaCategories: catalog });
-+      }
+-        PERSONAL_EXPORT_OPTIONS
+-      );
+-
+-      let blob: Blob;
+-      let filename: string;
+-
+-      if (passwordProtect) {
+-        const encrypted = await encryptExport(content, exportPassword, format);
+-        const encryptedJson = JSON.stringify(encrypted, null, 2);
+-        blob = new Blob([encryptedJson], { type: "application/json" });
+-        filename = `passwd-sso-export-${formatExportDate()}.encrypted.json`;
+-      } else {
+-        const mimeType = format === "csv" ? "text/csv;charset=utf-8" : "application/json";
+-        blob = new Blob([content], { type: mimeType });
+-        filename = `passwd-sso-export-${formatExportDate()}.${format}`;
+-      }
+-
+-      // Trigger download
+-      const url = URL.createObjectURL(blob);
+-      const a = document.createElement("a");
+-      a.href = url;
+-      a.download = filename;
+-      document.body.appendChild(a);
+-      a.click();
+-      document.body.removeChild(a);
+-      URL.revokeObjectURL(url);
+-
+-      // Async nonblocking audit log
+-      fetchApi(API_PATH.AUDIT_LOGS_EXPORT, {
+-        method: "POST",
+-        headers: { "Content-Type": "application/json" },
+-        body: JSON.stringify({
+-          entryCount: entries.length,
+-          format,
+-          filename,
+-          encrypted: passwordProtect,
+-          includeTeams: false,
+-        }),
+-      }).catch(() => {});
++        profile: exportProfile,
++        password: passwordProtect ? exportPassword : null,
++        name: "passwd-sso-export",
++      });
  
-       let blob: Blob;
-       let filename: string;
-@@ -234,6 +261,7 @@ function ExportPanelContent() {
+-      if (skippedCount > 0) {
+-        toast.warning(t("exportSkipped", { count: String(skippedCount) }));
++      if (skipped > 0) {
++        toast.warning(t("exportSkipped", { count: String(skipped) }));
+       }
+ 
+       resetState();
+@@ -234,6 +91,7 @@ function ExportPanelContent() {
          exportProfile={exportProfile}
          onExportProfileChange={setExportProfile}
          passwordProtect={passwordProtect}
@@ -1758,7 +1872,7 @@ index 0d4c5ba..c24e3de 100644
          onPasswordProtectChange={(checked) => {
            setPasswordProtect(checked);
            setPasswordError("");
-@@ -262,7 +290,7 @@ function ExportPanelContent() {
+@@ -262,7 +120,7 @@ function ExportPanelContent() {
    return content;
  }
  
@@ -1767,7 +1881,7 @@ index 0d4c5ba..c24e3de 100644
    const t = useTranslations("Export");
    return (
      <PagePane
-@@ -274,7 +302,7 @@ export function ExportPagePanel() {
+@@ -274,7 +132,7 @@ export function ExportPagePanel() {
          />
        }
      >
@@ -1776,6 +1890,217 @@ index 0d4c5ba..c24e3de 100644
      </PagePane>
    );
  }
+diff --git a/src/components/passwords/export/personal-export.ts b/src/components/passwords/export/personal-export.ts
+new file mode 100644
+index 0000000..6fc0a18
+--- /dev/null
++++ b/src/components/passwords/export/personal-export.ts
+@@ -0,0 +1,205 @@
++import { API_PATH, ENTRY_TYPE } from "@/lib/constants";
++import type { FolderItem } from "@/components/folders/folder-tree";
++import { buildPersonalEntryAAD, VAULT_TYPE } from "@/lib/crypto/crypto-aad";
++import { decryptData, type EncryptedData } from "@/lib/crypto/crypto-client";
++import { encryptExport } from "@/lib/crypto/export-crypto";
++import { buildFolderPath } from "@/lib/folder/folder-path";
++import {
++  type ExportEntry,
++  type ExportFormat,
++  type ExportProfile,
++  formatExportContent as formatExportContentShared,
++  formatExportDate,
++  PERSONAL_EXPORT_OPTIONS,
++} from "@/lib/format/export-format-common";
++import { fetchApi } from "@/lib/url-helpers";
++import type { BackupCategory, CategoryBackup } from "@/lib/vault/personal-category-backup";
++import type { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
++
++/**
++ * Decrypts the personal entries on this device and downloads them as one file.
++ * A null password leaves the file readable. Returns how many entries it holds
++ * and how many could not be decrypted.
++ */
++export async function downloadPersonalExport({ encryptionKey, userId, categories, format, profile, password, name }: {
++  encryptionKey: CryptoKey;
++  userId: string | null | undefined;
++  categories: ReturnType<typeof usePersonalCategoryClient>;
++  format: ExportFormat;
++  profile: ExportProfile;
++  password: string | null;
++  /** The start of the file name. */
++  name: string;
++}) {
++  // 1. Fetch personal entries and folders in parallel
++  const [res, foldersRes, tagsRes] = await Promise.all([
++    fetchApi(`${API_PATH.PASSWORDS}?include=blob`),
++    categories.fetch(API_PATH.FOLDERS),
++    categories.enabled ? categories.fetch(API_PATH.TAGS) : null,
++  ]);
++  if (!res.ok || (categories.enabled && (!foldersRes.ok || !tagsRes?.ok))) {
++    throw new Error("Failed to fetch");
++  }
++  const rawEntries = await res.json();
++  const folders: FolderItem[] = foldersRes.ok ? await foldersRes.json() : [];
++  const tags: BackupCategory[] = tagsRes?.ok ? await tagsRes.json() : [];
++  const tagById = new Map(tags.map(({ id, name, color }) => [id, { name, color }]));
++  const links: CategoryBackup["links"] = [];
++
++  const entries: ExportEntry[] = [];
++  let skippedCount = 0;
++  for (const raw of rawEntries) {
++    if (!raw.encryptedBlob) continue;
++    try {
++      const aad = raw.aadVersion >= 1 && userId
++        ? buildPersonalEntryAAD(userId, raw.id, VAULT_TYPE.BLOB)
++        : undefined;
++      const plaintext = await decryptData(
++        raw.encryptedBlob as EncryptedData,
++        encryptionKey,
++        aad
++      );
++      const parsed = JSON.parse(plaintext);
++      entries.push({
++        entryType: raw.entryType ?? ENTRY_TYPE.LOGIN,
++        title: parsed.title ?? "",
++        username: parsed.username ?? null,
++        password: parsed.password ?? "",
++        content: parsed.content ?? null,
++        url: parsed.url ?? null,
++        notes: parsed.notes ?? null,
++        totp: parsed.totp?.secret ?? null,
++        cardholderName: parsed.cardholderName ?? null,
++        cardNumber: parsed.cardNumber ?? null,
++        brand: parsed.brand ?? null,
++        expiryMonth: parsed.expiryMonth ?? null,
++        expiryYear: parsed.expiryYear ?? null,
++        cvv: parsed.cvv ?? null,
++        fullName: parsed.fullName ?? null,
++        address: parsed.address ?? null,
++        givenName: parsed.givenName ?? null,
++        familyName: parsed.familyName ?? null,
++        middleName: parsed.middleName ?? null,
++        familyNameKana: parsed.familyNameKana ?? null,
++        givenNameKana: parsed.givenNameKana ?? null,
++        addressLine1: parsed.addressLine1 ?? null,
++        addressLine2: parsed.addressLine2 ?? null,
++        city: parsed.city ?? null,
++        state: parsed.state ?? null,
++        postalCode: parsed.postalCode ?? null,
++        country: parsed.country ?? null,
++        phone: parsed.phone ?? null,
++        email: parsed.email ?? null,
++        dateOfBirth: parsed.dateOfBirth ?? null,
++        nationality: parsed.nationality ?? null,
++        idNumber: parsed.idNumber ?? null,
++        issueDate: parsed.issueDate ?? null,
++        expiryDate: parsed.expiryDate ?? null,
++        relyingPartyId: parsed.relyingPartyId ?? null,
++        relyingPartyName: parsed.relyingPartyName ?? null,
++        credentialId: parsed.credentialId ?? null,
++        creationDate: parsed.creationDate ?? null,
++        deviceInfo: parsed.deviceInfo ?? null,
++        bankName: parsed.bankName ?? null,
++        accountType: parsed.accountType ?? null,
++        accountHolderName: parsed.accountHolderName ?? null,
++        accountNumber: parsed.accountNumber ?? null,
++        routingNumber: parsed.routingNumber ?? null,
++        swiftBic: parsed.swiftBic ?? null,
++        iban: parsed.iban ?? null,
++        branchName: parsed.branchName ?? null,
++        softwareName: parsed.softwareName ?? null,
++        licenseKey: parsed.licenseKey ?? null,
++        version: parsed.version ?? null,
++        licensee: parsed.licensee ?? null,
++        purchaseDate: parsed.purchaseDate ?? null,
++        expirationDate: parsed.expirationDate ?? null,
++        privateKey: parsed.privateKey ?? null,
++        publicKey: parsed.publicKey ?? null,
++        keyType: parsed.keyType ?? null,
++        keySize: parsed.keySize ?? null,
++        fingerprint: parsed.fingerprint ?? null,
++        sshPassphrase: parsed.passphrase ?? null,
++        sshComment: parsed.comment ?? null,
++        tags: categories.enabled
++          ? (raw.tagIds as string[]).flatMap((id) => {
++              const tag = tagById.get(id);
++              return tag ? [tag] : [];
++            })
++          : Array.isArray(parsed.tags) ? parsed.tags : [],
++        customFields: Array.isArray(parsed.customFields) ? parsed.customFields : [],
++        totpConfig: parsed.totp ?? null,
++        generatorSettings: parsed.generatorSettings ?? null,
++        passwordHistory: Array.isArray(parsed.passwordHistory) ? parsed.passwordHistory : [],
++        requireReprompt: raw.requireReprompt ?? false,
++        travelSafe: parsed.travelSafe,
++        folderPath: raw.folderId ? (buildFolderPath(raw.folderId, folders) ?? "") : "",
++        isFavorite: raw.isFavorite ?? false,
++        expiresAt: raw.expiresAt ? String(raw.expiresAt) : null,
++      });
++      if (categories.enabled) links.push({ folderId: raw.folderId ?? null, tagIds: raw.tagIds });
++    } catch {
++      skippedCount++;
++    }
++  }
++
++  let content = formatExportContentShared(
++    entries,
++    format,
++    categories.enabled ? "passwd-sso" : profile,
++    PERSONAL_EXPORT_OPTIONS
++  );
++  if (categories.enabled && format === "json") {
++    const catalog: CategoryBackup = {
++      version: 1,
++      categories: [
++        ...folders.map(({ id, name, parentId, sortOrder }) => ({
++          kind: "folder" as const, id, name, parentId, sortOrder, color: null,
++        })),
++        ...tags.map(({ id, name, parentId, color }) => ({ kind: "tag" as const, id, name, parentId, color })),
++      ],
++      links,
++    };
++    content = JSON.stringify({ ...JSON.parse(content), formaCategories: catalog });
++  }
++
++  let blob: Blob;
++  let filename: string;
++
++  if (password !== null) {
++    const encrypted = await encryptExport(content, password, format);
++    const encryptedJson = JSON.stringify(encrypted, null, 2);
++    blob = new Blob([encryptedJson], { type: "application/json" });
++    filename = `${name}-${formatExportDate()}.encrypted.json`;
++  } else {
++    const mimeType = format === "csv" ? "text/csv;charset=utf-8" : "application/json";
++    blob = new Blob([content], { type: mimeType });
++    filename = `${name}-${formatExportDate()}.${format}`;
++  }
++
++  // Trigger download
++  const url = URL.createObjectURL(blob);
++  const a = document.createElement("a");
++  a.href = url;
++  a.download = filename;
++  document.body.appendChild(a);
++  a.click();
++  document.body.removeChild(a);
++  // Safari reads the file after the click, later still from a frame.
++  setTimeout(() => URL.revokeObjectURL(url), 60_000);
++
++  // Async nonblocking audit log
++  fetchApi(API_PATH.AUDIT_LOGS_EXPORT, {
++    method: "POST",
++    headers: { "Content-Type": "application/json" },
++    body: JSON.stringify({
++      entryCount: entries.length,
++      format,
++      filename,
++      encrypted: password !== null,
++      includeTeams: false,
++    }),
++  }).catch(() => {});
++
++  return { exported: entries.length, skipped: skippedCount };
++}
 diff --git a/src/components/passwords/import/password-import-importer.ts b/src/components/passwords/import/password-import-importer.ts
 index a583951..1684654 100644
 --- a/src/components/passwords/import/password-import-importer.ts
@@ -2098,10 +2423,10 @@ index f642ff5..db3d97b 100644
    teamId?: string;
    onComplete: () => void;
 diff --git a/src/components/passwords/import/use-import-execution.ts b/src/components/passwords/import/use-import-execution.ts
-index 6b1b5da..1c4757e 100644
+index 6b1b5da..e809323 100644
 --- a/src/components/passwords/import/use-import-execution.ts
 +++ b/src/components/passwords/import/use-import-execution.ts
-@@ -6,6 +6,8 @@ import type { ParsedEntry } from "@/components/passwords/import/password-import-
+@@ -6,15 +6,19 @@ import type { ParsedEntry } from "@/components/passwords/import/password-import-
  import type { ImportTranslator } from "@/components/passwords/import/password-import-types";
  import { runImportEntries } from "@/components/passwords/import/password-import-importer";
  import { fireImportAudit } from "@/components/passwords/import/password-import-steps";
@@ -2109,8 +2434,12 @@ index 6b1b5da..1c4757e 100644
 +import type { CategoryBackup } from "@/lib/vault/personal-category-backup";
  
  interface UseImportExecutionParams {
-   t: ImportTranslator;
-@@ -15,6 +17,7 @@ interface UseImportExecutionParams {
+-  t: ImportTranslator;
++  /** Without it the caller shows the outcome itself. */
++  t?: ImportTranslator;
+   onComplete: () => void;
+   isTeamImport: boolean;
+   tagsPath: string;
    foldersPath: string;
    sourceFilename: string;
    encryptedInput: boolean;
@@ -2118,7 +2447,16 @@ index 6b1b5da..1c4757e 100644
    userId?: string;
    encryptionKey?: CryptoKey;
    keyVersion?: number;
-@@ -45,6 +48,7 @@ export function useImportExecution({
+@@ -32,6 +36,8 @@ interface UseImportExecutionResult {
+   importing: boolean;
+   progress: { current: number; total: number };
+   done: boolean;
++  /** The import stopped halfway, so some entries may already be there. */
++  failed: boolean;
+   result: ImportResult;
+   resetExecution: () => void;
+   runImport: (entries: ParsedEntry[]) => Promise<void>;
+@@ -45,6 +51,7 @@ export function useImportExecution({
    foldersPath,
    sourceFilename,
    encryptedInput,
@@ -2126,7 +2464,7 @@ index 6b1b5da..1c4757e 100644
    userId,
    encryptionKey,
    keyVersion,
-@@ -52,6 +56,7 @@ export function useImportExecution({
+@@ -52,24 +59,28 @@ export function useImportExecution({
    teamKeyVersion,
    teamId,
  }: UseImportExecutionParams): UseImportExecutionResult {
@@ -2134,7 +2472,15 @@ index 6b1b5da..1c4757e 100644
    const [importing, setImporting] = useState(false);
    const [progress, setProgress] = useState({ current: 0, total: 0 });
    const [done, setDone] = useState(false);
-@@ -65,7 +70,7 @@ export function useImportExecution({
++  const [failed, setFailed] = useState(false);
+   const [result, setResult] = useState<ImportResult>({ success: 0, failed: 0 });
+ 
+   const resetExecution = () => {
+     setImporting(false);
+     setProgress({ current: 0, total: 0 });
+     setDone(false);
++    setFailed(false);
+     setResult({ success: 0, failed: 0 });
    };
  
    const runImport = async (entries: ParsedEntry[]) => {
@@ -2143,7 +2489,12 @@ index 6b1b5da..1c4757e 100644
      if (!isTeamImport && !encryptionKey) return;
      if (isTeamImport && !teamEncryptionKey) return;
  
-@@ -78,6 +83,10 @@ export function useImportExecution({
+     setImporting(true);
++    setFailed(false);
+     setProgress({ current: 0, total: entries.length });
+     try {
+       const { successCount, failedCount } = await runImportEntries({
+@@ -78,6 +89,10 @@ export function useImportExecution({
          tagsPath,
          foldersPath,
          sourceFilename,
@@ -2154,23 +2505,33 @@ index 6b1b5da..1c4757e 100644
          userId,
          encryptionKey: encryptionKey ?? undefined,
          keyVersion,
-@@ -92,10 +101,13 @@ export function useImportExecution({
+@@ -92,10 +107,14 @@ export function useImportExecution({
  
        fireImportAudit(entries.length, successCount, failedCount, sourceFilename, encryptedInput, teamId);
  
 -      if (successCount > 0) {
+-        toast.success(t("importedCount", { count: successCount }));
 +      if (successCount > 0 || categoryBackup?.categories.length) {
-         toast.success(t("importedCount", { count: successCount }));
++        if (t) toast.success(t("importedCount", { count: successCount }));
          onComplete();
        }
 +    } catch (error) {
 +      if (!categories.enabled) throw error;
-+      toast.error(t("restoreFailed"));
++      setFailed(true);
++      if (t) toast.error(t("restoreFailed"));
      } finally {
        setImporting(false);
      }
+@@ -105,6 +124,7 @@ export function useImportExecution({
+     importing,
+     progress,
+     done,
++    failed,
+     result,
+     resetExecution,
+     runImport,
 diff --git a/src/components/passwords/import/use-import-file-flow.ts b/src/components/passwords/import/use-import-file-flow.ts
-index a1eb2f8..663130f 100644
+index a1eb2f8..45229fa 100644
 --- a/src/components/passwords/import/use-import-file-flow.ts
 +++ b/src/components/passwords/import/use-import-file-flow.ts
 @@ -1,6 +1,6 @@
@@ -2201,7 +2562,7 @@ index a1eb2f8..663130f 100644
    sourceFilename: string;
    encryptedInput: boolean;
    setDragOver: (value: boolean) => void;
-@@ -33,26 +36,34 @@ interface UseImportFileFlowResult {
+@@ -33,53 +36,67 @@ interface UseImportFileFlowResult {
    reset: () => void;
  }
  
@@ -2237,13 +2598,14 @@ index a1eb2f8..663130f 100644
      setSourceFilename("");
      setEncryptedInput(false);
      if (fileRef.current) fileRef.current.value = "";
-@@ -60,26 +71,32 @@ export function useImportFileFlow(): UseImportFileFlowResult {
+   };
  
-   const parseContent = (text: string, fileType: "json" | "xml" | "csv") => {
+-  const parseContent = (text: string, fileType: "json" | "xml" | "csv") => {
++  const parseContent = (text: string, fileType: "json" | "xml" | "csv", encrypted = false) => {
      if (fileType === "json") {
 -      const result = parseJson(text);
 +      const { entries, format } = parseJson(text);
-+      if (encryptedOnly) setCategoryBackup(readCategoryBackup(text, entries.length));
++      if (encryptedOnly || (privateImport && encrypted)) setCategoryBackup(readCategoryBackup(text, entries.length));
 +      setEntries(entries);
 +      setFormat(format);
 +    } else {
@@ -2301,7 +2663,7 @@ index a1eb2f8..663130f 100644
 +      if (encryptedOnly && originalFormat !== "json") {
 +        setFileError("encryptedFileRequired");
 +      } else {
-+        parseContent(plaintext, originalFormat === "json" ? "json" : "csv");
++        parseContent(plaintext, originalFormat === "json" ? "json" : "csv", true);
 +      }
        setEncryptedFile(null);
        setDecryptPassword("");
@@ -10065,10 +10427,10 @@ HcmV?d00001
 
 diff --git a/src/components/personal-vault/cassaforte.tsx b/src/components/personal-vault/cassaforte.tsx
 new file mode 100644
-index 0000000..da000cf
+index 0000000..899625d
 --- /dev/null
 +++ b/src/components/personal-vault/cassaforte.tsx
-@@ -0,0 +1,319 @@
+@@ -0,0 +1,321 @@
 +"use client";
 +
 +import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10144,6 +10506,7 @@ index 0000000..da000cf
 +  const [query, setQuery] = useState("");
 +  const [status, setStatus] = useState("");
 +  const [blocked, setBlocked] = useState<(() => void) | null>(null);
++  const [renewed, setRenewed] = useState(false);
 +  const dirty = useRef(false);
 +  const scope: Scope = group === "archive" || group === "trash" ? group : "active";
 +  const { contents, fixes, problem, reload } = useVaultContents(scope);
@@ -10320,7 +10683,8 @@ index 0000000..da000cf
 +
 +        <section className="detail panel" aria-label={t("Detail")}>
 +          <button type="button" className="button back" onClick={() => open({ name: "none" })}><Icon name="back" />{t("Back to the list")}</button>
-+          {problem === "session" && <SessionEnded />}
++          {/* The sheet of the renewal already asks to come in again. */}
++          {problem === "session" && !(renewed && pane.name === "settings") && <SessionEnded />}
 +          {pane.name === "none" && !problem && (
 +            <div className="rest">
 +              <Solid name="safe-large" />
@@ -10351,7 +10715,7 @@ index 0000000..da000cf
 +              setPane({ name: "none" });
 +            } : undefined} />
 +          )}
-+          {pane.name === "settings" && <Settings />}
++          {pane.name === "settings" && <Settings changed={reload} onDirty={setDirty} onRenewed={() => setRenewed(true)} />}
 +          {pane.name === "new" && (
 +            <EntryForm key={pane.kind} kind={pane.kind} entry={null} password={pane.password} folders={contents?.folders ?? []}
 +              onDirty={setDirty} onSaved={saved} onCancel={() => open({ name: "none" })} />
@@ -10390,10 +10754,10 @@ index 0000000..da000cf
 +}
 diff --git a/src/components/personal-vault/entry-form.tsx b/src/components/personal-vault/entry-form.tsx
 new file mode 100644
-index 0000000..a0f055a
+index 0000000..b910bcb
 --- /dev/null
 +++ b/src/components/personal-vault/entry-form.tsx
-@@ -0,0 +1,273 @@
+@@ -0,0 +1,281 @@
 +"use client";
 +
 +import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -10408,8 +10772,9 @@ index 0000000..a0f055a
 +import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
 +import { useVault } from "@/lib/vault/vault-context";
 +import { API_PATH } from "@/lib/constants";
-+import { Generator } from "./generator";
-+import { Head, Icon, SOLIDS } from "./parts";
++import { Generator, TypedStrength } from "./generator";
++import { Head, Icon, Solid, SOLIDS } from "./parts";
++import { IconButton } from "./secret";
 +import { t } from "./text";
 +import type { Category, EntryKind, OpenedEntry } from "./vault-data";
 +
@@ -10519,6 +10884,8 @@ index 0000000..a0f055a
 +  const [initial] = useState(() => draftOf(entry, ""));
 +  const [draft, setDraft] = useState(() => draftOf(entry, password));
 +  const [generating, setGenerating] = useState(generate);
++  // What the generator replaces, so that the reader can have it back.
++  const [before, setBefore] = useState(generate ? initial.password : "");
 +  const [visible, setVisible] = useState(false);
 +  const [newFolder, setNewFolder] = useState<string | null>(null);
 +  const [busy, setBusy] = useState(false);
@@ -10603,24 +10970,29 @@ index 0000000..a0f055a
 +        <>
 +          <label className="field">{t("User or email")}<input className="input" autoComplete="off" {...bind("username")} /></label>
 +          <div className="field">
-+            <label htmlFor="entry-password">{t("Password")}</label>
-+            <input id="entry-password" className="input mono" type={visible ? "text" : "password"} autoComplete="new-password"
-+              required {...bind("password")} />
-+            <span className="actions">
-+              <button type="button" className="button" onClick={() => setVisible(!visible)}>
-+                <Icon name={visible ? "hide" : "show"} />{visible ? t("Hide") : t("Show")}
-+              </button>
-+              <button type="button" className="button" aria-expanded={generating} onClick={() => setGenerating(!generating)}>
-+                <Icon name="again" />{t("Generate")}
-+              </button>
-+            </span>
++            {generating ? <span>{t("Password")}</span> : <label htmlFor="entry-password">{t("Password")}</label>}
++            {generating ? (
++              <Generator useLabel={t("Use this one")}
++                onDraw={(value) => setDraft((current) => ({ ...current, password: value }))}
++                onUse={() => setGenerating(false)}
++                back={before ? () => {
++                  setDraft((current) => ({ ...current, password: before }));
++                  setGenerating(false);
++                } : undefined} />
++            ) : (
++              <>
++                <span className="password-box">
++                  <input id="entry-password" className="mono" type={visible ? "text" : "password"} autoComplete="new-password"
++                    required {...bind("password")} />
++                  <IconButton icon={visible ? "hide" : "show"} label={visible ? t("Hide") : t("Show")} onClick={() => setVisible(!visible)} />
++                  <button type="button" className="button primary" onClick={() => { setBefore(draft.password); setGenerating(true); }}>
++                    <Solid name="die" />{t("Generate")}
++                  </button>
++                </span>
++                <TypedStrength password={draft.password} />
++              </>
++            )}
 +          </div>
-+          {generating && (
-+            <Generator useLabel={t("Use this one")} onUse={(value) => {
-+              setDraft((current) => ({ ...current, password: value }));
-+              setGenerating(false);
-+            }} />
-+          )}
 +          <label className="field">{t("Site")}<input className="input" inputMode="url" placeholder={t("example.com")} {...bind("url")} /></label>
 +        </>
 +      )}
@@ -11214,88 +11586,230 @@ index 0000000..9d3d6d7
 +}
 diff --git a/src/components/personal-vault/generator.tsx b/src/components/personal-vault/generator.tsx
 new file mode 100644
-index 0000000..d319ebf
+index 0000000..f6a9e7e
 --- /dev/null
 +++ b/src/components/personal-vault/generator.tsx
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,223 @@
 +"use client";
 +
-+import { useState } from "react";
++import { useEffect, useRef, useState } from "react";
 +import { WORDLIST } from "@/lib/format/wordlist";
++import { AMBIGUOUS_CHARS, CHARSETS } from "@/lib/generator/generator-prefs";
 +import { generatePassphrase, generatePassword } from "@/lib/generator/password-generator";
-+import { CHARSETS } from "@/lib/generator/generator-prefs";
-+import { Icon } from "./parts";
-+import { Characters, copyValue } from "./secret";
++import { analyzeStrength } from "@/lib/security/password-analyzer";
++import { Icon, Solid } from "./parts";
++import { Characters, copyValue, IconButton } from "./secret";
 +import { t } from "./text";
++import type { Phrase } from "./texts";
 +
 +const SYMBOLS = "!#%+-=?@_";
++const KINDS = { characters: "Characters", words: "English words", pin: "PIN" } as const satisfies Record<string, Phrase>;
++type Kind = keyof typeof KINDS;
++const SETS = {
++  uppercase: ["A–Z", "Capital letters"],
++  lowercase: ["a–z", "Small letters"],
++  numbers: ["0–9", "Digits"],
++  symbols: ["!#%", "Symbols"],
++} as const satisfies Record<string, readonly [string, Phrase]>;
++type CharacterSet = keyof typeof SETS;
++const SEPARATORS = ["-", ".", "_", " "] as const;
 +
-+interface Settings {
-+  words: boolean;
-+  length: number;
-+  count: number;
-+  symbols: boolean;
++interface Settings extends Record<CharacterSet, boolean> {
++  kind: Kind;
++  characters: number;
++  words: number;
++  pin: number;
++  /** Leaves out the characters that look like others, such as l and 1. */
++  clear: boolean;
++  separator: string;
++  capitals: boolean;
++  number: boolean;
++}
++const LIMITS: Record<Kind, [number, number]> = { characters: [8, 64], words: [4, 12], pin: [4, 12] };
++const FIRST: Settings = {
++  kind: "characters", characters: 20, words: 7, pin: 6,
++  uppercase: true, lowercase: true, numbers: true, symbols: true, clear: false,
++  separator: "-", capitals: false, number: false,
++};
++
++/** This browser remembers how the reader likes passwords, never a password. */
++const kept = "forma-vault-generator";
++function readSettings(): Settings {
++  try {
++    const stored = JSON.parse(localStorage.getItem(kept) ?? "{}") as Record<string, unknown>;
++    const next: Record<string, unknown> = { ...FIRST };
++    for (const [name, value] of Object.entries(FIRST)) if (typeof stored[name] === typeof value) next[name] = stored[name];
++    const settings = next as unknown as Settings;
++    if (!(settings.kind in KINDS) || !Object.keys(SETS).some((set) => settings[set as CharacterSet])) return FIRST;
++    if (!SEPARATORS.some((separator) => separator === settings.separator)) return FIRST;
++    const inside = Object.entries(LIMITS).every(([kind, [least, most]]) => {
++      const amount = settings[kind as Kind];
++      return Number.isInteger(amount) && amount >= least && amount <= most;
++    });
++    return inside ? settings : FIRST;
++  } catch {
++    return FIRST;
++  }
 +}
 +
-+function generate({ words, length, count, symbols }: Settings) {
-+  return words
-+    ? generatePassphrase({ wordCount: count, separator: "-", capitalize: false, includeNumber: false })
-+    : generatePassword({
-+        length, uppercase: true, lowercase: true, numbers: true, symbols: symbols ? SYMBOLS : "",
-+        excludeAmbiguous: false,
-+      });
++function generate(settings: Settings) {
++  const { kind, uppercase, lowercase, numbers, symbols, clear } = settings;
++  if (kind === "words") {
++    return generatePassphrase({
++      wordCount: settings.words, separator: settings.separator, capitalize: settings.capitals, includeNumber: settings.number,
++    });
++  }
++  const pin = kind === "pin";
++  return generatePassword({
++    length: settings[kind], uppercase: !pin && uppercase, lowercase: !pin && lowercase, numbers: pin || numbers,
++    symbols: !pin && symbols ? SYMBOLS : "", excludeAmbiguous: !pin && clear,
++  });
 +}
 +
 +/** Theoretical entropy of a uniform draw. It says nothing about chosen passwords. */
-+function bits({ words, length, count, symbols }: Settings) {
-+  const characters = CHARSETS.uppercase + CHARSETS.lowercase + CHARSETS.numbers + (symbols ? SYMBOLS : "");
-+  return Math.floor(words ? count * Math.log2(WORDLIST.length) : length * Math.log2(characters.length));
++function bitsOf(settings: Settings) {
++  const { kind } = settings;
++  if (kind === "words") return Math.floor(settings.words * Math.log2(WORDLIST.length));
++  const sets = { ...CHARSETS, symbols: SYMBOLS };
++  const characters = kind === "pin" ? CHARSETS.numbers
++    : (Object.keys(SETS) as CharacterSet[]).filter((set) => settings[set]).map((set) => sets[set]).join("");
++  const usable = settings.clear && kind !== "pin" ? [...characters].filter((one) => !AMBIGUOUS_CHARS.includes(one)) : [...characters];
++  return Math.floor(settings[kind] * Math.log2(usable.length));
 +}
 +
-+export function Generator({ useLabel, onUse }: { useLabel: string; onUse: (password: string) => void }) {
-+  const [settings, setSettings] = useState<Settings>({ words: false, length: 24, count: 6, symbols: true });
-+  const [value, setValue] = useState(() => generate(settings));
++const LEVELS = ["Weak", "Fair", "Good", "Strong"] as const;
++const levelOf = (value: number, steps: readonly number[]) => steps.filter((step) => value >= step).length;
++
++function Meter({ level, detail }: { level: number; detail?: string }) {
++  return (
++    <p className="meter" data-level={level}>
++      <span className="meter-bars" aria-hidden="true">{LEVELS.map((name, index) => <span key={name} data-on={index <= level || undefined} />)}</span>
++      <strong>{t(LEVELS[level])}</strong>
++      {detail && <span>{detail}</span>}
++    </p>
++  );
++}
++
++/** How hard a password that somebody wrote is to guess. Nothing leaves the device. */
++export const TypedStrength = ({ password }: { password: string }) =>
++  password ? <Meter level={levelOf(analyzeStrength(password).score, [40, 65, 85])} /> : null;
++
++/**
++ * Draws passwords and shows each one at once. In a form every draw is already
++ * the value of the field, so saving needs no further step.
++ */
++export function Generator({ useLabel, onUse, onDraw, back }: {
++  useLabel: string;
++  onUse: (password: string) => void;
++  onDraw?: (password: string) => void;
++  /** Returns to the password that was there before. */
++  back?: () => void;
++}) {
++  const [settings, setSettings] = useState(readSettings);
++  const [drawn, setDrawn] = useState(() => [generate(settings)]);
 +  const [status, setStatus] = useState("");
-+  function change(next: Partial<Settings>) {
-+    const updated = { ...settings, ...next };
-+    setSettings(updated);
-+    setValue(generate(updated));
++  const value = drawn[drawn.length - 1];
++  const { kind } = settings;
++  const amount = settings[kind];
++  const [least, most] = LIMITS[kind];
++  const bits = bitsOf(settings);
++  const report = useRef(onDraw);
++  useEffect(() => { report.current = onDraw; }, [onDraw]);
++  useEffect(() => report.current?.(value), [value]);
++
++  function draw(next = settings) {
++    // The last ones stay within reach, for whoever goes too fast.
++    setDrawn((before) => [...before.slice(-9), generate(next)]);
 +    setStatus("");
 +  }
++  function change(part: Partial<Settings>) {
++    const next = { ...settings, ...part };
++    setSettings(next);
++    localStorage.setItem(kept, JSON.stringify(next));
++    draw(next);
++  }
++  const resize = (length: number) => {
++    const next = Math.min(most, Math.max(least, length));
++    if (next !== amount) change({ [kind]: next });
++  };
++  const chosen = (Object.keys(SETS) as CharacterSet[]).filter((set) => settings[set]);
++  const count = { count: amount, bits };
++
 +  return (
 +    <div className="generator">
-+      {settings.words
-+        ? <p className="phrase">{value}</p>
-+        : <p className="phrase"><Characters value={value} large /></p>}
-+      <div className="choices" role="group" aria-label={t("Type")}>
-+        <button type="button" aria-pressed={!settings.words} onClick={() => change({ words: false })}>{t("Characters")}</button>
-+        <button type="button" aria-pressed={settings.words} onClick={() => change({ words: true })}>{t("English words")}</button>
++      <div className="drawn">
++        <button type="button" className="die" aria-label={t("Another")} title={t("Another")} onClick={() => draw()}>
++          <span key={value}><Solid name="die" /></span>
++        </button>
++        <div className="drawn-value" key={value} data-long={value.length > 28 || undefined}>
++          {kind === "words" ? <p className="phrase">{value}</p> : <Characters value={value} large />}
++        </div>
++        <Meter level={levelOf(bits, [50, 70, 90])}
++          detail={kind === "words" ? t("{count} words, about {bits} theoretical bits", count) : t("{count} characters, about {bits} theoretical bits", count)} />
++        <span className="actions">
++          {drawn.length > 1 && (
++            <IconButton icon="undo" label={t("The one before")} onClick={() => { setDrawn(drawn.slice(0, -1)); setStatus(""); }} />
++          )}
++          <IconButton icon="copy" label={t("Copy")} onClick={() => void copyValue(t("Password"), value).then(setStatus)} />
++        </span>
 +      </div>
-+      {settings.words ? (
-+        <label className="field">
-+          {t("{count} words, about {bits} theoretical bits", { count: settings.count, bits: bits(settings) })}
-+          <input type="range" min={5} max={12} value={settings.count}
-+            onChange={(event) => change({ count: Number(event.target.value) })} />
-+        </label>
-+      ) : (
++      {status && <p role="status" className="hint">{status}</p>}
++      <div className="choices" role="group" aria-label={t("Type")}>
++        {(Object.keys(KINDS) as Kind[]).map((name) => (
++          <button key={name} type="button" aria-pressed={kind === name} onClick={() => change({ kind: name })}>{t(KINDS[name])}</button>
++        ))}
++      </div>
++      <div className="length">
++        <span id="generator-length">{kind === "words" ? t("Words") : t("Length")}</span>
++        <button type="button" className="square" aria-label={t("Shorter")} disabled={amount <= least} onClick={() => resize(amount - 1)}><Icon name="minus" /></button>
++        <input type="range" aria-labelledby="generator-length" min={least} max={most} value={amount}
++          style={{ "--fill": `${((amount - least) / (most - least)) * 100}%` } as React.CSSProperties}
++          onChange={(event) => resize(Number(event.target.value))} />
++        <button type="button" className="square" aria-label={t("Longer")} disabled={amount >= most} onClick={() => resize(amount + 1)}><Icon name="plus" /></button>
++        <output>{amount}</output>
++      </div>
++      {kind === "characters" && (
 +        <>
-+          <label className="field">
-+            {t("{count} characters, about {bits} theoretical bits", { count: settings.length, bits: bits(settings) })}
-+            <input type="range" min={12} max={64} value={settings.length}
-+              onChange={(event) => change({ length: Number(event.target.value) })} />
-+          </label>
++          <div className="sets" role="group" aria-label={t("What it contains")}>
++            {(Object.keys(SETS) as CharacterSet[]).map((set) => (
++              <button key={set} type="button" aria-pressed={settings[set]} title={t(SETS[set][1])}
++                disabled={settings[set] && chosen.length === 1} onClick={() => change({ [set]: !settings[set] })}>
++                {SETS[set][0]}<span className="visually-hidden"> {t(SETS[set][1])}</span>
++              </button>
++            ))}
++          </div>
 +          <label className="check">
-+            <input type="checkbox" checked={settings.symbols} onChange={(event) => change({ symbols: event.target.checked })} />
-+            {t("Use symbols too")}
++            <input type="checkbox" checked={settings.clear} onChange={(event) => change({ clear: event.target.checked })} />
++            {t("Leave out look-alikes, such as l, 1, O and 0")}
 +          </label>
 +        </>
 +      )}
++      {kind === "words" && (
++        <>
++          <div className="sets" role="group" aria-label={t("Between the words")}>
++            {SEPARATORS.map((separator) => (
++              <button key={separator} type="button" aria-pressed={settings.separator === separator}
++                onClick={() => change({ separator })}>
++                {separator === " " ? <>␣<span className="visually-hidden"> {t("Space")}</span></> : separator}
++              </button>
++            ))}
++          </div>
++          <label className="check">
++            <input type="checkbox" checked={settings.capitals} onChange={(event) => change({ capitals: event.target.checked })} />
++            {t("Start each word with a capital")}
++          </label>
++          <label className="check">
++            <input type="checkbox" checked={settings.number} onChange={(event) => change({ number: event.target.checked })} />
++            {t("Add a number")}
++          </label>
++        </>
++      )}
++      {kind === "pin" && <p className="hint">{t("Only for what locks itself after a few wrong attempts, such as a card or a phone.")}</p>}
 +      <div className="actions">
-+        <button type="button" className="button primary" onClick={() => onUse(value)}>{useLabel}</button>
-+        <button type="button" className="button" onClick={() => change({})}><Icon name="again" />{t("Another")}</button>
-+        <button type="button" className="button" onClick={() => void copyValue(t("Password"), value).then(setStatus)}><Icon name="copy" />{t("Copy")}</button>
++        <button type="button" className="button primary" onClick={() => onUse(value)}><Icon name="check" />{useLabel}</button>
++        <button type="button" className="button" onClick={() => draw()}>{t("Another")}</button>
++        {back && <button type="button" className="button" onClick={back}>{t("Keep the previous one")}</button>}
 +      </div>
-+      <p role="status" className="hint">{status}</p>
 +    </div>
 +  );
 +}
@@ -11319,16 +11833,21 @@ index 0000000..c9f7b0e
 +export const themeCookie = "forma-theme";
 diff --git a/src/components/personal-vault/parts.tsx b/src/components/personal-vault/parts.tsx
 new file mode 100644
-index 0000000..6a56a24
+index 0000000..536954f
 --- /dev/null
 +++ b/src/components/personal-vault/parts.tsx
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,54 @@
 +import type { ReactNode, Ref } from "react";
 +import type { EntryKind } from "./vault-data";
 +
 +const ICONS = {
 +  back: "M12 5l-5 5 5 5",
 +  plus: "M10 4v12M4 10h12",
++  minus: "M4 10h12",
++  check: "M4.5 10.5l3.5 3.5 7.5-8",
++  undo: "M8 6L4 10l4 4M4.5 10H12a4 4 0 0 1 4 4v1.5",
++  upload: "M10 14V4M5 9l5-5 5 5M4 17h12",
++  download: "M10 4v10M5 9.5l5 5 5-5M4 17h12",
 +  lock: "M5 9h10v7.5H5zM7 9V6.5a3 3 0 0 1 6 0V9",
 +  search: "M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM13 13l4 4",
 +  copy: "M7.5 7.5H16V16H7.5zM4 12.5V4h8.5",
@@ -11374,10 +11893,10 @@ index 0000000..6a56a24
 +}
 diff --git a/src/components/personal-vault/personal-vault.css b/src/components/personal-vault/personal-vault.css
 new file mode 100644
-index 0000000..6408f2f
+index 0000000..d223a0f
 --- /dev/null
 +++ b/src/components/personal-vault/personal-vault.css
-@@ -0,0 +1,342 @@
+@@ -0,0 +1,443 @@
 +/*
 + * Cassaforte: the type, controls and solids of the workspace, in its theme.
 + * Yellow always means that the reader has a decision to take.
@@ -11526,7 +12045,6 @@ index 0000000..6408f2f
 +.personal-vault .check input::before { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 24px; border-radius: 50%; background: var(--paper); transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 +.personal-vault .check input:checked { background: var(--ink); }
 +.personal-vault .check input:checked::before { transform: translateX(20px); }
-+.personal-vault input[type="range"] { width: 100%; height: 44px; accent-color: var(--ink); }
 +.personal-vault .choices { width: fit-content; max-width: 100%; padding: 4px; display: flex; border-radius: 26px; background: var(--sunk); }
 +.personal-vault .choices button { min-height: 44px; padding: 0 18px; border-radius: 22px; color: var(--muted); font-weight: 580; }
 +.personal-vault .choices button[aria-pressed="true"] { background: var(--lifted); color: var(--ink); box-shadow: var(--lift); }
@@ -11613,8 +12131,93 @@ index 0000000..6408f2f
 +.personal-vault .title-input { width: 100%; padding: 4px 0; border-bottom: 2px solid var(--muted); background: none; font: 560 30px/1.1 "Archivo Vault", "Helvetica Neue", Arial, sans-serif; letter-spacing: -0.026em; }
 +.personal-vault .title-input:focus { border-color: var(--ink); outline: 0; }
 +.personal-vault .sheet-foot { position: sticky; bottom: 0; z-index: 1; margin-top: auto; padding: 14px 28px 18px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; border-radius: 0 0 28px 28px; background: linear-gradient(transparent, var(--paper) 14px); }
-+.personal-vault .generator { display: flex; flex-direction: column; gap: 20px; }
-+.personal-vault form .generator { padding: 20px; border-radius: 20px; background: var(--wash); }
++/* The password field, with what shows it and what writes it for the reader. */
++.personal-vault .password-box { padding: 5px 5px 5px 0; display: flex; align-items: center; gap: 2px; border-radius: 27px; background: var(--sunk); }
++.personal-vault .password-box:focus-within { outline: 2px solid var(--ink); }
++.personal-vault .password-box input { flex: 1; height: 46px; padding: 0 6px 0 18px; border: 0; background: none; font-size: 16px; font-weight: 500; outline: 0; text-overflow: ellipsis; }
++.personal-vault .password-box .button { flex: none; padding: 0 18px 0 8px; gap: 4px; }
++.personal-vault .password-box .button .solid { width: 40px; margin: -4px 0; }
++.personal-vault .meter { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 14px; font-weight: 500; }
++.personal-vault .meter strong { font-weight: 640; }
++.personal-vault .meter > span:last-child:not(.meter-bars) { color: var(--muted); }
++.personal-vault .meter-bars { width: 92px; display: flex; gap: 4px; }
++.personal-vault .meter-bars > span { flex: 1; height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 20%, transparent); transition: background 0.2s; }
++.personal-vault .meter-bars > [data-on] { background: currentColor; }
++
++/* A draw lies on a dark table in both themes, beside the die that makes it. */
++.personal-vault .generator { display: flex; flex-direction: column; gap: 18px; font-size: 15px; font-weight: 500; }
++.personal-vault .drawn {
++  --ink: #f2f2ef;
++  --paper: #1b1c1f;
++  --muted: #a5a8af;
++  --part: #3a3d43;
++  --symbol: #ffffff40;
++  --lifted: #3a3d43;
++  position: relative;
++  min-height: 196px;
++  padding: 22px 22px 14px;
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) 104px;
++  grid-template-rows: 1fr auto;
++  align-items: center;
++  gap: 12px 14px;
++  border-radius: 24px;
++  background: #1b1c1f;
++  color: var(--ink);
++}
++.personal-vault[data-theme="dark"] .drawn { background: #0c0d0e; }
++.personal-vault .drawn :focus-visible { outline-color: var(--ink); }
++.personal-vault .drawn-value { grid-area: 1 / 1; }
++.personal-vault .drawn .phrase { padding: 0; border-radius: 0; background: none; font-size: 24px; line-height: 1.35; }
++.personal-vault .drawn-value[data-long] .characters.large { font-size: 16px; gap: 3px; }
++.personal-vault .drawn-value[data-long] .characters.large > [data-kind] { min-width: 25px; height: 33px; border-radius: 7px; }
++.personal-vault .drawn .characters > [data-kind="symbol"] { color: var(--ink); }
++.personal-vault .die { grid-area: 1 / 2; width: 104px; height: 104px; border-radius: 50%; }
++.personal-vault .die > span { display: block; }
++.personal-vault .die .solid { width: 118px; margin: -7px; background-image: url("./art/die.webp"); }
++.personal-vault .drawn > .meter { grid-area: 2 / 1; }
++.personal-vault .drawn > .actions { grid-area: 2 / 2; flex-wrap: nowrap; justify-content: flex-end; gap: 0; }
++.personal-vault .length { display: grid; grid-template-columns: auto 44px minmax(80px, 1fr) 44px 46px; align-items: center; gap: 8px; font-weight: 600; }
++.personal-vault .length > span { margin-right: 8px; }
++.personal-vault .length .square { background: var(--sunk); }
++.personal-vault .length .square:disabled { opacity: 0.4; cursor: not-allowed; }
++.personal-vault .length output { font-size: 28px; font-weight: 560; letter-spacing: -0.03em; text-align: right; font-variant-numeric: tabular-nums; }
++.personal-vault input[type="range"] { --fill: 50%; width: 100%; height: 44px; margin: 0; appearance: none; background: none; cursor: pointer; }
++.personal-vault input[type="range"]::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--ink) var(--fill), var(--part) var(--fill)); }
++.personal-vault input[type="range"]::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--ink) var(--fill), var(--part) var(--fill)); }
++.personal-vault input[type="range"]::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -9px; appearance: none; border: 8px solid var(--ink); border-radius: 50%; background: var(--paper); box-shadow: var(--lift); transition: transform 0.15s; }
++.personal-vault input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border: 8px solid var(--ink); border-radius: 50%; background: var(--paper); }
++.personal-vault input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.15); }
++.personal-vault .sets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
++.personal-vault .sets button { min-height: 52px; border-radius: 16px; background: var(--sunk); color: var(--muted); font: 600 17px ui-monospace, Menlo, monospace; transition: background 0.15s, color 0.15s, transform 0.15s; }
++.personal-vault .sets button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
++.personal-vault .sets button:disabled { cursor: not-allowed; }
++.personal-vault .sets button:active:not(:disabled) { transform: scale(0.96); }
++.personal-vault form .generator .actions .primary { flex: none; }
++
++/* What happened to a file, and the place where one is left. */
++.personal-vault .outcome { padding: 20px 22px; display: flex; align-items: center; gap: 16px; border-radius: 20px; background: var(--sunk); font-size: 16px; }
++.personal-vault .outcome svg { flex: none; }
++.personal-vault .outcome p > * { display: block; }
++.personal-vault .drop { padding: 38px 24px; display: grid; justify-items: center; gap: 6px; border: 2px dashed var(--edge); border-radius: 24px; background: var(--sunk); text-align: center; cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.2s; }
++.personal-vault .drop strong { margin-top: 6px; font-size: 18px; font-weight: 600; }
++.personal-vault .drop span { color: var(--muted); }
++.personal-vault .drop:is(:hover, [data-over]) { border-color: var(--ink); background: var(--part); }
++.personal-vault .drop[data-over] { transform: scale(1.015); }
++.personal-vault .drop:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
++.personal-vault .found { max-height: 300px; padding: 6px 14px; overflow-y: auto; border-radius: 20px; background: var(--sunk); }
++.personal-vault .found li { min-height: 56px; display: flex; align-items: center; gap: 12px; }
++.personal-vault .found li + li { border-top: 1px solid var(--line); }
++.personal-vault .found .solid { width: 40px; }
++.personal-vault .said-here { padding: 14px 18px; border-radius: 16px; background: var(--sunk); font-weight: 600; }
++.personal-vault .tiles { display: grid; gap: 10px; }
++.personal-vault .tiles button { width: 100%; min-height: 72px; padding: 14px 20px; display: flex; align-items: center; gap: 18px; border-radius: 20px; background: var(--sunk); text-align: left; transition: background 0.15s; }
++.personal-vault .tiles button:hover { background: var(--part); }
++.personal-vault .tiles svg { flex: none; }
++.personal-vault .tiles :is(strong, span > span) { display: block; }
++.personal-vault .tiles strong { font-size: 16px; font-weight: 600; }
++.personal-vault .tiles span > span { color: var(--muted); font-size: 14px; }
++
 +
 +.personal-vault .fact { min-height: 72px; padding: 12px 0; }
 +.personal-vault .fact + .fact { border-top: 1px solid var(--line); }
@@ -11647,9 +12250,6 @@ index 0000000..6408f2f
 +.personal-vault .choose button { width: 100%; height: 100%; padding: 12px 18px 20px; border-radius: 20px; background: var(--sunk); font-size: 16px; font-weight: 600; text-align: left; transition: background 0.15s; }
 +.personal-vault .choose button:hover { background: var(--part); }
 +.personal-vault .choose .solid { width: 112px; margin: 0 0 6px -10px; }
-+.personal-vault .link-list > li + li { border-top: 1px solid var(--line); }
-+.personal-vault .link-list > li > * { width: 100%; min-height: 54px; display: flex; align-items: center; font-weight: 580; text-align: left; }
-+.personal-vault .link-list > li > *:hover { text-decoration: underline; text-underline-offset: 3px; }
 +.personal-vault .recovery { display: flex; flex-direction: column; gap: 20px; }
 +.personal-vault .recovery-key { padding: 20px; border-radius: 20px; background: var(--ink); color: var(--paper); font-size: 17px; line-height: 1.6; overflow-wrap: anywhere; }
 +
@@ -11673,6 +12273,16 @@ index 0000000..6408f2f
 +@media (prefers-reduced-motion: no-preference) {
 +  .personal-vault .row .names { animation: vault-uncover 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
 +  .personal-vault .sheet { animation: vault-arrive 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
++  .personal-vault .die > span { animation: vault-roll 0.5s cubic-bezier(0.22, 1.18, 0.36, 1); }
++  .personal-vault .die:hover .solid { transform: rotate(-8deg) scale(1.05); }
++  .personal-vault .die .solid { transition: transform 0.2s; }
++  .personal-vault .drawn-value { animation: vault-deal 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
++}
++@keyframes vault-roll {
++  from { transform: rotate(-190deg) scale(0.8); }
++}
++@keyframes vault-deal {
++  from { opacity: 0; clip-path: inset(0 100% 0 0); transform: translateX(14px); }
 +}
 +@keyframes vault-uncover {
 +  from { clip-path: inset(0 100% 0 0); }
@@ -11714,6 +12324,16 @@ index 0000000..6408f2f
 +  .personal-vault .reminder:has(+ [data-pane="detail"]) { display: none; }
 +  .personal-vault .closed, .personal-vault .home + .vault-main .closed { margin: 0 12px 12px; padding: 24px 20px; grid-template-columns: minmax(0, 480px); align-content: start; justify-content: center; gap: 8px; }
 +  .personal-vault .closed > .solid { width: min(240px, 60%); margin: 0 auto; }
++}
++@media (max-width: 560px) {
++  .personal-vault .drawn { grid-template-columns: minmax(0, 1fr) 78px; padding: 18px 16px 10px; }
++  .personal-vault .drawn-value { grid-area: 1 / 1 / 2 / -1; padding-bottom: 6px; }
++  .personal-vault .die { grid-area: 2 / 2; width: 72px; height: 72px; justify-self: end; }
++  .personal-vault .die .solid { width: 84px; margin: -6px; }
++  .personal-vault .drawn > .actions { grid-area: 3 / 1 / 4 / -1; justify-content: flex-start; margin-left: -12px; }
++  .personal-vault .length { grid-template-columns: 44px minmax(60px, 1fr) 44px 42px; }
++  .personal-vault .length > span { grid-column: 1 / -1; margin: 0; }
++  .personal-vault .password-box input { padding-left: 14px; }
 +}
 +/* The panels line up with those of the other areas on a phone. */
 +@media (max-width: 560px) {
@@ -11909,17 +12529,16 @@ index 0000000..5b9db3b
 +}
 diff --git a/src/components/personal-vault/settings.tsx b/src/components/personal-vault/settings.tsx
 new file mode 100644
-index 0000000..96169bd
+index 0000000..9c6c95c
 --- /dev/null
 +++ b/src/components/personal-vault/settings.tsx
-@@ -0,0 +1,218 @@
+@@ -0,0 +1,236 @@
 +"use client";
 +
 +import { signOut } from "next-auth/react";
 +import { useEffect, useRef, useState, type FormEvent } from "react";
 +import { toast } from "sonner";
 +import { generateRecoveryKeyFlow } from "@/components/vault/recovery-key-dialog";
-+import { Link } from "@/i18n/navigation";
 +import { API_ERROR } from "@/lib/http/api-error-codes";
 +import { preventIMESubmit } from "@/lib/ui/ime-guard";
 +import {
@@ -11929,9 +12548,11 @@ index 0000000..96169bd
 +  VaultChangeOutcomeUnknownError,
 +} from "@/lib/vault/vault-context";
 +import { longEnough, NewPassword } from "./gate";
-+import { Head } from "./parts";
++import { Head, Icon } from "./parts";
 +import { copyValue } from "./secret";
 +import { t } from "./text";
++import type { Phrase } from "./texts";
++import { ExportSheet, ImportSheet, RenewSheet } from "./transfer";
 +
 +/** Creates the key that reopens the vault. It is shown once and never stored readable. */
 +function RecoveryKey() {
@@ -12090,38 +12711,55 @@ index 0000000..96169bd
 +  );
 +}
 +
-+const PREVIOUS = [
-+  ["Export an encrypted copy", "/dashboard/export"],
-+  ["Import from another program", "/dashboard/import"],
-+  ["Renew the encryption key", "/dashboard/settings/vault/key-rotation"],
-+] as const;
++type Page = "" | "password" | "export" | "import" | "renew";
++const MORE = [
++  ["export", "download", "Export an encrypted copy", "One file with everything, to keep elsewhere"],
++  ["import", "upload", "Import your passwords", "From a copy of this vault or from another program"],
++  ["renew", "again", "Renew the encryption key", "If you think somebody may have had it"],
++] as const satisfies readonly (readonly [Page, Parameters<typeof Icon>[0]["name"], Phrase, Phrase])[];
 +
-+export function Settings() {
++export function Settings({ changed, onDirty, onRenewed }: {
++  /** The list must be read again. */
++  changed: () => void;
++  onDirty: (dirty: boolean) => void;
++  onRenewed: () => void;
++}) {
 +  const heading = useRef<HTMLHeadingElement>(null);
-+  const [changing, setChanging] = useState(false);
++  const [page, setPage] = useState<Page>("");
 +  const [said, setSaid] = useState("");
-+  useEffect(() => { if (!changing) heading.current?.focus(); }, [changing]);
-+  if (changing) {
++  useEffect(() => { if (!page) heading.current?.focus(); }, [page]);
++  const open = (next: Page) => { setSaid(""); setPage(next); };
++  const finish = (text = "") => { setSaid(text); setPage(""); };
++  if (page === "password") {
 +    return (
 +      <div className="sheet">
 +        <Head kind={t("Recovery and more")} title={t("Change the master password")} solid="key" />
-+        <ChangePassword done={(text) => { setSaid(text); setChanging(false); }} cancel={() => setChanging(false)} />
++        <ChangePassword done={finish} cancel={() => finish()} />
 +      </div>
 +    );
 +  }
++  if (page === "export") return <ExportSheet back={() => finish()} />;
++  if (page === "import") return <ImportSheet back={() => finish()} changed={changed} onDirty={onDirty} />;
++  if (page === "renew") return <RenewSheet back={() => finish()} onRenewed={onRenewed} />;
 +  return (
 +    <div className="sheet">
 +      <Head kind={t("Recovery and more")} title={t("Recovery key")} solid="key" heading={heading} />
++      <p role="status" className={said ? "said-here" : "visually-hidden"}>{said}</p>
 +      <RecoveryKey />
 +      <h3>{t("Master password")}</h3>
 +      <div className="actions">
-+        <button type="button" className="button" onClick={() => { setSaid(""); setChanging(true); }}>{t("Change the master password")}</button>
++        <button type="button" className="button" onClick={() => open("password")}>{t("Change the master password")}</button>
 +      </div>
-+      <p role="status" className="hint">{said}</p>
-+      <h3>{t("The rest")}</h3>
-+      <p className="hint">{t("These pages still have the previous look, in English. The vault stays open.")}</p>
-+      <ul className="link-list">
-+        {PREVIOUS.map(([label, href]) => <li key={href}><Link href={href}>{t(label)}</Link></li>)}
++      <h3>{t("Copies and encryption")}</h3>
++      <ul className="tiles">
++        {MORE.map(([name, icon, label, detail]) => (
++          <li key={name}>
++            <button type="button" onClick={() => open(name)}>
++              <Icon name={icon} size={22} />
++              <span><strong>{t(label)}</strong> <span>{t(detail)}</span></span>
++            </button>
++          </li>
++        ))}
 +      </ul>
 +      <div className="actions">
 +        <button type="button" className="button" onClick={() => void signOut({ redirectTo: "/en/auth/signin?callbackUrl=/dashboard/cassaforte&signedOut=1" })}>
@@ -12269,10 +12907,10 @@ index 0000000..cc681e4
 +export const Say = ({ phrase }: { phrase: Exclude<Phrase, `${string}{${string}`> }) => t(phrase);
 diff --git a/src/components/personal-vault/texts.ts b/src/components/personal-vault/texts.ts
 new file mode 100644
-index 0000000..abb44c2
+index 0000000..0736d19
 --- /dev/null
 +++ b/src/components/personal-vault/texts.ts
-@@ -0,0 +1,598 @@
+@@ -0,0 +1,811 @@
 +import type { Language } from "./language";
 +
 +/** The English phrases of these screens in Italian, Spanish, French and German. */
@@ -12573,7 +13211,6 @@ index 0000000..abb44c2
 +  "English words": ["Parole inglesi", "Palabras inglesas", "Mots anglais", "Englische Wörter"],
 +  "{count} words, about {bits} theoretical bits": ["{count} parole, circa {bits} bit teorici", "{count} palabras, unos {bits} bits teóricos", "{count} mots, environ {bits} bits théoriques", "{count} Wörter, theoretisch rund {bits} Bit"],
 +  "{count} characters, about {bits} theoretical bits": ["{count} caratteri, circa {bits} bit teorici", "{count} caracteres, unos {bits} bits teóricos", "{count} caractères, environ {bits} bits théoriques", "{count} Zeichen, theoretisch rund {bits} Bit"],
-+  "Use symbols too": ["Usa anche i simboli", "Usar también símbolos", "Utiliser aussi des symboles", "Auch Sonderzeichen verwenden"],
 +  Another: ["Un’altra", "Otra", "Un autre", "Ein anderes"],
 +  Copy: ["Copia", "Copiar", "Copier", "Kopieren"],
 +  "Copy: {name}": ["Copia: {name}", "Copiar: {name}", "Copier : {name}", "Kopieren: {name}"],
@@ -12630,7 +13267,6 @@ index 0000000..abb44c2
 +  "Create the recovery key": ["Crea la chiave di recupero", "Crear la clave de recuperación", "Créer la clé de récupération", "Wiederherstellungsschlüssel erstellen"],
 +  "Change the master password": ["Cambia la password principale", "Cambiar la contraseña maestra", "Changer le mot de passe principal", "Hauptpasswort ändern"],
 +  "Export an encrypted copy": ["Esporta una copia cifrata", "Exportar una copia cifrada", "Exporter une copie chiffrée", "Verschlüsselte Kopie exportieren"],
-+  "Import from another program": ["Importa da un altro programma", "Importar desde otro programa", "Importer depuis un autre programme", "Aus einem anderen Programm importieren"],
 +  "Renew the encryption key": ["Rinnova la chiave di cifratura", "Renovar la clave de cifrado", "Renouveler la clé de chiffrement", "Verschlüsselungsschlüssel erneuern"],
 +  "This isn’t the right key. Check what you wrote.": [
 +    "Non è la chiave giusta. Ricontrolla cosa hai scritto.",
@@ -12746,13 +13382,6 @@ index 0000000..abb44c2
 +    "On ne sait pas si le mot de passe principal a changé. Essayez le nouveau, puis l’ancien.",
 +    "Es ist unklar, ob das Hauptpasswort geändert wurde. Versuche das neue, dann das alte.",
 +  ],
-+  "The rest": ["Il resto", "El resto", "Le reste", "Alles Weitere"],
-+  "These pages still have the previous look, in English. The vault stays open.": [
-+    "Queste pagine hanno ancora l’aspetto precedente e sono in inglese. La cassaforte resta aperta.",
-+    "Estas páginas todavía tienen el aspecto anterior y están en inglés. La caja fuerte sigue abierta.",
-+    "Ces pages ont encore l’apparence précédente et sont en anglais. Le coffre-fort reste ouvert.",
-+    "Diese Seiten sehen noch aus wie früher und sind auf Englisch. Der Tresor bleibt offen.",
-+  ],
 +  "Sign out of this account": ["Esci da questo account", "Salir de esta cuenta", "Se déconnecter de ce compte", "Von diesem Konto abmelden"],
 +
 +  // Fingerprint, face and the other devices that open the vault.
@@ -12863,6 +13492,228 @@ index 0000000..abb44c2
 +    "Retiré. Cet appareil n’ouvre plus le coffre-fort.",
 +    "Entfernt. Dieses Gerät öffnet den Tresor nicht mehr.",
 +  ],
++
++  // The generator.
++  PIN: ["PIN", "PIN", "PIN", "PIN"],
++  Words: ["Parole", "Palabras", "Mots", "Wörter"],
++  Length: ["Lunghezza", "Longitud", "Longueur", "Länge"],
++  Shorter: ["Più corta", "Más corta", "Plus court", "Kürzer"],
++  Longer: ["Più lunga", "Más larga", "Plus long", "Länger"],
++  "What it contains": ["Che cosa contiene", "Qué contiene", "Ce qu’il contient", "Was es enthält"],
++  "Capital letters": ["Lettere maiuscole", "Letras mayúsculas", "Lettres majuscules", "Großbuchstaben"],
++  "Small letters": ["Lettere minuscole", "Letras minúsculas", "Lettres minuscules", "Kleinbuchstaben"],
++  Digits: ["Cifre", "Cifras", "Chiffres", "Ziffern"],
++  Symbols: ["Simboli", "Símbolos", "Symboles", "Sonderzeichen"],
++  "Leave out look-alikes, such as l, 1, O and 0": [
++    "Evita i caratteri che si confondono, come l, 1, O e 0",
++    "Evitar los caracteres que se confunden, como l, 1, O y 0",
++    "Éviter les caractères qui se ressemblent, comme l, 1, O et 0",
++    "Ähnliche Zeichen wie l, 1, O und 0 weglassen",
++  ],
++  "Between the words": ["Fra le parole", "Entre las palabras", "Entre les mots", "Zwischen den Wörtern"],
++  Space: ["Spazio", "Espacio", "Espace", "Leerzeichen"],
++  "Start each word with a capital": ["Inizia ogni parola con la maiuscola", "Empezar cada palabra con mayúscula", "Commencer chaque mot par une majuscule", "Jedes Wort großschreiben"],
++  "Add a number": ["Aggiungi un numero", "Añadir un número", "Ajouter un nombre", "Eine Zahl hinzufügen"],
++  "Only for what locks itself after a few wrong attempts, such as a card or a phone.": [
++    "Solo per ciò che si blocca dopo pochi tentativi sbagliati, come una carta o un telefono.",
++    "Solo para lo que se bloquea tras unos pocos intentos fallidos, como una tarjeta o un teléfono.",
++    "Seulement pour ce qui se bloque après quelques essais ratés, comme une carte ou un téléphone.",
++    "Nur für Dinge, die sich nach wenigen Fehlversuchen sperren, etwa eine Karte oder ein Smartphone.",
++  ],
++  "The one before": ["Quella di prima", "La anterior", "Le précédent", "Das vorherige"],
++  "Keep the previous one": ["Tieni la precedente", "Conservar la anterior", "Garder le précédent", "Das vorige behalten"],
++
++  // Copies of the vault, imports and the encryption key.
++  "Copies and encryption": ["Copie e cifratura", "Copias y cifrado", "Copies et chiffrement", "Kopien und Verschlüsselung"],
++  "One file with everything, to keep elsewhere": [
++    "Un file con tutto, da tenere altrove",
++    "Un archivo con todo, para guardar en otro lugar",
++    "Un fichier avec tout, à garder ailleurs",
++    "Eine Datei mit allem, zum Aufbewahren an einem anderen Ort",
++  ],
++  "Import your passwords": ["Importa le tue password", "Importar tus contraseñas", "Importer vos mots de passe", "Deine Passwörter importieren"],
++  "From a copy of this vault or from another program": [
++    "Da una copia di questa cassaforte o da un altro programma",
++    "Desde una copia de esta caja fuerte o desde otro programa",
++    "Depuis une copie de ce coffre-fort ou un autre programme",
++    "Aus einer Kopie dieses Tresors oder einem anderen Programm",
++  ],
++  "If you think somebody may have had it": [
++    "Se pensi che qualcuno possa averla avuta",
++    "Si crees que alguien ha podido tenerla",
++    "Si vous pensez que quelqu’un a pu l’avoir",
++    "Falls jemand ihn gehabt haben könnte",
++  ],
++  "Couldn’t create the copy. Try again.": [
++    "La copia non è stata creata. Riprova.",
++    "No se ha podido crear la copia. Inténtalo de nuevo.",
++    "Impossible de créer la copie. Réessayez.",
++    "Die Kopie konnte nicht erstellt werden. Versuche es noch einmal.",
++  ],
++  "The copy is among your downloads.": ["La copia è fra i tuoi download.", "La copia está en tus descargas.", "La copie est dans vos téléchargements.", "Die Kopie liegt in deinen Downloads."],
++  "It holds 1 item.": ["Contiene 1 voce.", "Contiene 1 elemento.", "Elle contient 1 élément.", "Sie enthält 1 Eintrag."],
++  "It holds {count} items.": ["Contiene {count} voci.", "Contiene {count} elementos.", "Elle contient {count} éléments.", "Sie enthält {count} Einträge."],
++  "Items that can’t be decrypted, left out of the copy: {count}.": [
++    "Voci che non si riescono a decifrare, rimaste fuori dalla copia: {count}.",
++    "Elementos que no se pueden descifrar y han quedado fuera de la copia: {count}.",
++    "Éléments impossibles à déchiffrer, absents de la copie : {count}.",
++    "Einträge, die sich nicht entschlüsseln lassen und in der Kopie fehlen: {count}.",
++  ],
++  "Keep the file and its password in two different places. Without the password nobody can open it, not even you.": [
++    "Tieni il file e la sua password in due posti diversi. Senza la password nessuno può aprirlo, nemmeno tu.",
++    "Guarda el archivo y su contraseña en dos lugares distintos. Sin la contraseña nadie puede abrirlo, ni siquiera tú.",
++    "Gardez le fichier et son mot de passe à deux endroits différents. Sans le mot de passe, personne ne peut l’ouvrir, pas même vous.",
++    "Bewahre die Datei und ihr Passwort an zwei verschiedenen Orten auf. Ohne das Passwort kann sie niemand öffnen, auch du nicht.",
++  ],
++  "One file with all your items, encrypted on this device with a password you choose now. You can open it again from here, even in another vault.": [
++    "Un file con tutte le tue voci, cifrato su questo dispositivo con una password che scegli adesso. Puoi riaprirlo da qui, anche in un’altra cassaforte.",
++    "Un archivo con todos tus elementos, cifrado en este dispositivo con una contraseña que eliges ahora. Puedes volver a abrirlo desde aquí, incluso en otra caja fuerte.",
++    "Un fichier avec tous vos éléments, chiffré sur cet appareil avec un mot de passe que vous choisissez maintenant. Vous pouvez le rouvrir d’ici, même dans un autre coffre-fort.",
++    "Eine Datei mit allen deinen Einträgen, auf diesem Gerät mit einem Passwort verschlüsselt, das du jetzt wählst. Du kannst sie von hier aus wieder öffnen, auch in einem anderen Tresor.",
++  ],
++  "The archive and the trash aren’t included.": [
++    "L’archivio e il cestino non sono compresi.",
++    "El archivo y la papelera no están incluidos.",
++    "Les archives et la corbeille ne sont pas comprises.",
++    "Archiv und Papierkorb sind nicht enthalten.",
++  ],
++  "Password of the copy": ["Password della copia", "Contraseña de la copia", "Mot de passe de la copie", "Passwort der Kopie"],
++  "Encrypting the copy…": ["Cifro la copia…", "Cifrando la copia…", "Chiffrement de la copie…", "Die Kopie wird verschlüsselt …"],
++  "Download the copy": ["Scarica la copia", "Descargar la copia", "Télécharger la copie", "Kopie herunterladen"],
++  Untitled: ["Senza titolo", "Sin título", "Sans titre", "Ohne Titel"],
++  "1 item is now in the vault.": ["1 voce è ora nella cassaforte.", "Ya hay 1 elemento más en la caja fuerte.", "1 élément est maintenant dans le coffre-fort.", "1 Eintrag ist jetzt im Tresor."],
++  "{count} items are now in the vault.": [
++    "{count} voci sono ora nella cassaforte.",
++    "Ya hay {count} elementos más en la caja fuerte.",
++    "{count} éléments sont maintenant dans le coffre-fort.",
++    "{count} Einträge sind jetzt im Tresor.",
++  ],
++  "Not imported: {count}.": ["Non importate: {count}.", "No importados: {count}.", "Non importés : {count}.", "Nicht importiert: {count}."],
++  "Now delete the file you imported: anyone who opens it can read your passwords.": [
++    "Ora elimina il file che hai importato: chi lo apre può leggere le tue password.",
++    "Ahora elimina el archivo que has importado: quien lo abra puede leer tus contraseñas.",
++    "Supprimez maintenant le fichier importé : quiconque l’ouvre peut lire vos mots de passe.",
++    "Lösche jetzt die importierte Datei: Wer sie öffnet, kann deine Passwörter lesen.",
++  ],
++  "Import another file": ["Importa un altro file", "Importar otro archivo", "Importer un autre fichier", "Weitere Datei importieren"],
++  "This copy is encrypted. Write the password you chose when you created it.": [
++    "Questa copia è cifrata. Scrivi la password che hai scelto quando l’hai creata.",
++    "Esta copia está cifrada. Escribe la contraseña que elegiste al crearla.",
++    "Cette copie est chiffrée. Saisissez le mot de passe choisi à sa création.",
++    "Diese Kopie ist verschlüsselt. Gib das Passwort ein, das du beim Erstellen gewählt hast.",
++  ],
++  "Wrong password, or the file is damaged.": [
++    "Password sbagliata, oppure il file è rovinato.",
++    "Contraseña incorrecta, o el archivo está dañado.",
++    "Mot de passe incorrect, ou fichier endommagé.",
++    "Falsches Passwort, oder die Datei ist beschädigt.",
++  ],
++  "Opening the copy…": ["Apro la copia…", "Abriendo la copia…", "Ouverture de la copie…", "Die Kopie wird geöffnet …"],
++  "Open the copy": ["Apri la copia", "Abrir la copia", "Ouvrir la copie", "Kopie öffnen"],
++  "Choose another file": ["Scegli un altro file", "Elegir otro archivo", "Choisir un autre fichier", "Andere Datei wählen"],
++  "1 item found.": ["Trovata 1 voce.", "1 elemento encontrado.", "1 élément trouvé.", "1 Eintrag gefunden."],
++  "{count} items found.": ["Trovate {count} voci.", "{count} elementos encontrados.", "{count} éléments trouvés.", "{count} Einträge gefunden."],
++  "Folders and tags: {count}.": ["Cartelle ed etichette: {count}.", "Carpetas y etiquetas: {count}.", "Dossiers et étiquettes : {count}.", "Ordner und Schlagwörter: {count}."],
++  "The file comes from {program}.": ["Il file viene da {program}.", "El archivo viene de {program}.", "Le fichier vient de {program}.", "Die Datei stammt aus {program}."],
++  "They’re added to those you have, without replacing any.": [
++    "Si aggiungono a quelle che hai, senza sostituirne nessuna.",
++    "Se añaden a los que tienes, sin sustituir ninguno.",
++    "Ils s’ajoutent à ceux que vous avez, sans en remplacer aucun.",
++    "Sie kommen zu deinen hinzu und ersetzen keinen.",
++  ],
++  "Items in the file": ["Voci nel file", "Elementos del archivo", "Éléments du fichier", "Einträge in der Datei"],
++  "The list shows the first {count}. All of them are imported.": [
++    "L’elenco mostra le prime {count}. L’importazione le comprende tutte.",
++    "La lista muestra los primeros {count}. Se importan todos.",
++    "La liste montre les {count} premiers. Tous sont importés.",
++    "Die Liste zeigt die ersten {count}. Importiert werden alle.",
++  ],
++  "The import stopped halfway. Check what arrived before trying again, or you may have doubles.": [
++    "L’importazione si è fermata a metà. Controlla che cosa è arrivato prima di riprovare, o potresti avere doppioni.",
++    "La importación se ha detenido a medias. Comprueba qué ha llegado antes de reintentarlo, o podrías tener duplicados.",
++    "L’importation s’est arrêtée en cours de route. Vérifiez ce qui est arrivé avant de réessayer, pour éviter les doublons.",
++    "Der Import wurde unterbrochen. Prüfe, was angekommen ist, bevor du es erneut versuchst, sonst entstehen Dubletten.",
++  ],
++  "Encrypting and saving: {current} of {total}": [
++    "Cifro e salvo: {current} di {total}",
++    "Cifrando y guardando: {current} de {total}",
++    "Chiffrement et enregistrement : {current} sur {total}",
++    "Verschlüsseln und speichern: {current} von {total}",
++  ],
++  "Importing…": ["Importo…", "Importando…", "Importation…", "Import läuft …"],
++  Import: ["Importa", "Importar", "Importer", "Importieren"],
++  "The encrypted copy of a vault, or the file that Bitwarden, 1Password, Chrome or KeePassXC exports.": [
++    "La copia cifrata di una cassaforte, o il file che esportano Bitwarden, 1Password, Chrome o KeePassXC.",
++    "La copia cifrada de una caja fuerte, o el archivo que exportan Bitwarden, 1Password, Chrome o KeePassXC.",
++    "La copie chiffrée d’un coffre-fort, ou le fichier exporté par Bitwarden, 1Password, Chrome ou KeePassXC.",
++    "Die verschlüsselte Kopie eines Tresors oder die Datei, die Bitwarden, 1Password, Chrome oder KeePassXC exportiert.",
++  ],
++  "Choose a file, or drop it here": ["Scegli un file, o trascinalo qui", "Elige un archivo o arrástralo aquí", "Choisissez un fichier ou déposez-le ici", "Datei wählen oder hier ablegen"],
++  "JSON, CSV or XML, up to 10 MB": ["JSON, CSV o XML, fino a 10 MB", "JSON, CSV o XML, hasta 10 MB", "JSON, CSV ou XML, jusqu’à 10 Mo", "JSON, CSV oder XML, bis 10 MB"],
++  "The file is larger than 10 MB.": ["Il file supera i 10 MB.", "El archivo supera los 10 MB.", "Le fichier dépasse 10 Mo.", "Die Datei ist größer als 10 MB."],
++  "There’s nothing to import in this file. Check that it’s the one you exported.": [
++    "In questo file non c’è niente da importare. Controlla che sia quello che hai esportato.",
++    "En este archivo no hay nada que importar. Comprueba que sea el que exportaste.",
++    "Il n’y a rien à importer dans ce fichier. Vérifiez que c’est bien celui que vous avez exporté.",
++    "In dieser Datei gibt es nichts zu importieren. Prüfe, ob es die exportierte Datei ist.",
++  ],
++  "The file is read on this device, and its content is encrypted before it leaves.": [
++    "Il file si legge su questo dispositivo, e il contenuto viene cifrato prima di uscirne.",
++    "El archivo se lee en este dispositivo y su contenido se cifra antes de salir de él.",
++    "Le fichier est lu sur cet appareil, et son contenu est chiffré avant d’en sortir.",
++    "Die Datei wird auf diesem Gerät gelesen, und ihr Inhalt wird verschlüsselt, bevor er es verlässt.",
++  ],
++  "The vault closed: the encryption key didn’t change.": [
++    "La cassaforte si è chiusa: la chiave di cifratura non è cambiata.",
++    "La caja fuerte se ha cerrado: la clave de cifrado no ha cambiado.",
++    "Le coffre-fort s’est fermé : la clé de chiffrement n’a pas changé.",
++    "Der Tresor wurde geschlossen: Der Schlüssel ist unverändert.",
++  ],
++  "The encryption key changed. Open the vault with the master password.": [
++    "La chiave di cifratura è cambiata. Apri la cassaforte con la password principale.",
++    "La clave de cifrado ha cambiado. Abre la caja fuerte con la contraseña maestra.",
++    "La clé de chiffrement a changé. Ouvrez le coffre-fort avec le mot de passe principal.",
++    "Der Schlüssel wurde geändert. Öffne den Tresor mit dem Hauptpasswort.",
++  ],
++  "It isn’t clear whether the encryption key changed. Open the vault and check your items.": [
++    "Non è chiaro se la chiave di cifratura sia cambiata. Apri la cassaforte e controlla le tue voci.",
++    "No está claro si la clave de cifrado ha cambiado. Abre la caja fuerte y comprueba tus elementos.",
++    "On ne sait pas si la clé de chiffrement a changé. Ouvrez le coffre-fort et vérifiez vos éléments.",
++    "Es ist unklar, ob der Schlüssel geändert wurde. Öffne den Tresor und prüfe deine Einträge.",
++  ],
++  "Close the vault, open it with the master password and try again.": [
++    "Chiudi la cassaforte, aprila con la password principale e riprova.",
++    "Cierra la caja fuerte, ábrela con la contraseña maestra e inténtalo de nuevo.",
++    "Fermez le coffre-fort, ouvrez-le avec le mot de passe principal et réessayez.",
++    "Schließe den Tresor, öffne ihn mit dem Hauptpasswort und versuche es noch einmal.",
++  ],
++  "The encryption key is new.": ["La chiave di cifratura è nuova.", "La clave de cifrado es nueva.", "La clé de chiffrement est nouvelle.", "Der Schlüssel ist neu."],
++  "Come in again, then create a new recovery key and turn on your fingerprint.": [
++    "Entra di nuovo, poi crea un’altra chiave di recupero e riattiva l’impronta.",
++    "Vuelve a entrar, crea otra clave de recuperación y activa de nuevo la huella.",
++    "Reconnectez-vous, puis créez une autre clé de récupération et réactivez votre empreinte.",
++    "Melde dich neu an, erstelle einen neuen Wiederherstellungsschlüssel und aktiviere deinen Fingerabdruck wieder.",
++  ],
++  "You’ll have to come in again on every device. The recovery key and the fingerprint you use now stop working: you create them again afterwards.": [
++    "Dovrai entrare di nuovo su ogni dispositivo. La chiave di recupero e l’impronta che usi adesso smettono di funzionare: le crei di nuovo subito dopo.",
++    "Tendrás que volver a entrar en cada dispositivo. La clave de recuperación y la huella que usas ahora dejan de funcionar: las creas de nuevo después.",
++    "Vous devrez vous reconnecter sur chaque appareil. La clé de récupération et l’empreinte que vous utilisez cessent de fonctionner : vous les recréez ensuite.",
++    "Du musst dich auf jedem Gerät neu anmelden. Der jetzige Wiederherstellungsschlüssel und der Fingerabdruck funktionieren dann nicht mehr: Du richtest sie danach neu ein.",
++  ],
++  "Everything is encrypted again with a new key. The master password stays the same.": [
++    "Tutto viene cifrato di nuovo con una chiave nuova. La password principale resta la stessa.",
++    "Todo se cifra de nuevo con una clave nueva. La contraseña maestra sigue siendo la misma.",
++    "Tout est chiffré à nouveau avec une nouvelle clé. Le mot de passe principal reste le même.",
++    "Alles wird mit einem neuen Schlüssel erneut verschlüsselt. Das Hauptpasswort bleibt gleich.",
++  ],
++  "Encrypting again: {current} of {total}": [
++    "Cifro di nuovo: {current} di {total}",
++    "Cifrando de nuevo: {current} de {total}",
++    "Nouveau chiffrement : {current} sur {total}",
++    "Erneute Verschlüsselung: {current} von {total}",
++  ],
++  "Encrypting again…": ["Cifro di nuovo…", "Cifrando de nuevo…", "Nouveau chiffrement…", "Erneute Verschlüsselung …"],
++  "Renew the key": ["Rinnova la chiave", "Renovar la clave", "Renouveler la clé", "Schlüssel erneuern"],
 +} as const satisfies Record<string, readonly [it: string, es: string, fr: string, de: string]>;
 +
 +/** An English phrase of these screens, which is also its key. */
@@ -12871,6 +13722,353 @@ index 0000000..abb44c2
 +const columns = { it: 0, es: 1, fr: 2, de: 3 } as const;
 +export const phraseIn = (language: Language, phrase: Phrase): string =>
 +  language === "en" ? phrase : texts[phrase][columns[language]];
+diff --git a/src/components/personal-vault/transfer.tsx b/src/components/personal-vault/transfer.tsx
+new file mode 100644
+index 0000000..722f61d
+--- /dev/null
++++ b/src/components/personal-vault/transfer.tsx
+@@ -0,0 +1,341 @@
++"use client";
++
++import { useEffect, useRef, useState, type FormEvent } from "react";
++import { toast } from "sonner";
++import { downloadPersonalExport } from "@/components/passwords/export/personal-export";
++import { formatLabels, type ParsedEntry } from "@/components/passwords/import/password-import-utils";
++import { useImportExecution } from "@/components/passwords/import/use-import-execution";
++import { useImportFileFlow } from "@/components/passwords/import/use-import-file-flow";
++import { Link } from "@/i18n/navigation";
++import { API_PATH } from "@/lib/constants";
++import { API_ERROR } from "@/lib/http/api-error-codes";
++import { preventIMESubmit } from "@/lib/ui/ime-guard";
++import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
++import {
++  ROTATION_EFFECTS_UNAVAILABLE,
++  ROTATION_NOT_STARTED_VAULT_LOCKED,
++  useVault,
++  VaultChangedElsewhereError,
++  VaultChangeOutcomeUnknownError,
++} from "@/lib/vault/vault-context";
++import { longEnough, NewPassword, SIGN_IN } from "./gate";
++import { Head, Icon, Solid, SOLIDS } from "./parts";
++import { t } from "./text";
++import { kindOf } from "./vault-data";
++
++const BackButton = ({ back, disabled }: { back: () => void; disabled?: boolean }) => (
++  <button type="button" className="button" disabled={disabled} onClick={back}>{t("Back")}</button>
++);
++function useHeading() {
++  const heading = useRef<HTMLHeadingElement>(null);
++  useEffect(() => heading.current?.focus(), []);
++  return heading;
++}
++
++/** One encrypted file with every item. It is written on this device. */
++export function ExportSheet({ back }: { back: () => void }) {
++  const { encryptionKey, userId } = useVault();
++  const categories = usePersonalCategoryClient();
++  const [first, setFirst] = useState("");
++  const [second, setSecond] = useState("");
++  const [busy, setBusy] = useState(false);
++  const [problem, setProblem] = useState("");
++  const [saved, setSaved] = useState<{ exported: number; skipped: number } | null>(null);
++  const heading = useHeading();
++  const ready = longEnough(first) && first === second;
++
++  async function submit(event: FormEvent) {
++    event.preventDefault();
++    if (!ready || !encryptionKey) return;
++    setBusy(true);
++    setProblem("");
++    try {
++      setSaved(await downloadPersonalExport({
++        encryptionKey, userId, categories, format: "json", profile: "passwd-sso", password: first, name: "vault-copy",
++      }));
++      setFirst("");
++      setSecond("");
++    } catch {
++      setProblem(t("Couldn’t create the copy. Try again."));
++    } finally {
++      setBusy(false);
++    }
++  }
++  const head = <Head kind={t("Recovery and more")} title={t("Export an encrypted copy")} solid="box" heading={heading} />;
++  if (saved) {
++    return (
++      <div className="sheet">
++        {head}
++        <div className="outcome" role="status">
++          <Icon name="check" size={26} />
++          <p>
++            <strong>{t("The copy is among your downloads.")}</strong>
++            <span>{saved.exported === 1 ? t("It holds 1 item.") : t("It holds {count} items.", { count: saved.exported })}</span>
++          </p>
++        </div>
++        {saved.skipped > 0 && (
++          <p className="notice">{t("Items that can’t be decrypted, left out of the copy: {count}.", { count: saved.skipped })}</p>
++        )}
++        <p>{t("Keep the file and its password in two different places. Without the password nobody can open it, not even you.")}</p>
++        <div className="actions"><BackButton back={back} /></div>
++      </div>
++    );
++  }
++  return (
++    <form className="sheet" onSubmit={submit} onKeyDown={preventIMESubmit}>
++      {head}
++      <p>{t("One file with all your items, encrypted on this device with a password you choose now. You can open it again from here, even in another vault.")}</p>
++      <p className="hint">{t("The archive and the trash aren’t included.")}</p>
++      <NewPassword label={t("Password of the copy")} first={first} second={second} onFirst={setFirst} onSecond={setSecond} />
++      {problem && <p role="alert" className="problem">{problem}</p>}
++      <div className="actions">
++        <button className="button primary" disabled={busy || !ready}><Icon name="download" />{busy ? t("Encrypting the copy…") : t("Download the copy")}</button>
++        <BackButton back={back} disabled={busy} />
++      </div>
++    </form>
++  );
++}
++
++const nameOf = (entry: ParsedEntry) => entry.title || entry.username || entry.url || t("Untitled");
++
++/** Reads a copy of the vault, or the file of another program, on this device. */
++export function ImportSheet({ back, changed, onDirty }: {
++  back: () => void;
++  changed: () => void;
++  onDirty: (dirty: boolean) => void;
++}) {
++  const { encryptionKey, userId, getKeyVersion } = useVault();
++  const heading = useHeading();
++  const { fileRef, ...file } = useImportFileFlow(false, true);
++  const run = useImportExecution({
++    onComplete: changed,
++    isTeamImport: false,
++    tagsPath: API_PATH.TAGS,
++    foldersPath: API_PATH.FOLDERS,
++    sourceFilename: file.sourceFilename,
++    encryptedInput: file.encryptedInput,
++    categoryBackup: file.categoryBackup,
++    userId: userId ?? undefined,
++    encryptionKey: encryptionKey ?? undefined,
++    keyVersion: getKeyVersion(),
++  });
++  // A file that holds nothing says nothing by itself.
++  const [chosen, setChosen] = useState(0);
++  const [nothing, setNothing] = useState(false);
++  const { entries, encryptedFile } = file;
++  const folders = file.categoryBackup?.categories.length ?? 0;
++  const found = entries.length > 0 || folders > 0;
++  useEffect(() => {
++    if (!chosen || found || encryptedFile || file.fileError) return;
++    const timer = setTimeout(() => setNothing(true), 500);
++    return () => clearTimeout(timer);
++  }, [chosen, found, encryptedFile, file.fileError]);
++  const pending = run.importing || encryptedFile !== null || (found && !run.done);
++  useEffect(() => { onDirty(pending); }, [pending, onDirty]);
++  useEffect(() => () => onDirty(false), [onDirty]);
++
++  function reset() {
++    run.resetExecution();
++    file.reset();
++    setChosen(0);
++    setNothing(false);
++  }
++  const read = <E,>(handle: (event: E) => void) => (event: E) => {
++    setNothing(false);
++    setChosen((count) => count + 1);
++    handle(event);
++  };
++  const head = <Head kind={t("Recovery and more")} title={t("Import your passwords")} solid="box" heading={heading} />;
++
++  if (run.done) {
++    const { success, failed } = run.result;
++    return (
++      <div className="sheet">
++        {head}
++        <div className="outcome" role="status">
++          <Icon name="check" size={26} />
++          <p>
++            <strong>{success === 1 ? t("1 item is now in the vault.") : t("{count} items are now in the vault.", { count: success })}</strong>
++            {failed > 0 && <span>{t("Not imported: {count}.", { count: failed })}</span>}
++          </p>
++        </div>
++        {!file.encryptedInput && (
++          <p className="notice">{t("Now delete the file you imported: anyone who opens it can read your passwords.")}</p>
++        )}
++        <div className="actions">
++          <BackButton back={back} />
++          <button type="button" className="button" onClick={reset}>{t("Import another file")}</button>
++        </div>
++      </div>
++    );
++  }
++  if (encryptedFile) {
++    return (
++      <form className="sheet" onKeyDown={preventIMESubmit} onSubmit={(event) => { event.preventDefault(); void file.handleDecrypt("wrong"); }}>
++        {head}
++        <p>{t("This copy is encrypted. Write the password you chose when you created it.")}</p>
++        <label className="field">
++          {t("Password of the copy")}
++          <input className="input" type="password" autoComplete="off" autoFocus required value={file.decryptPassword}
++            onChange={(event) => file.setDecryptPasswordAndClearError(event.target.value)} />
++        </label>
++        {file.decryptError && <p role="alert" className="problem">{t("Wrong password, or the file is damaged.")}</p>}
++        <div className="actions">
++          <button className="button primary" disabled={file.decrypting || !file.decryptPassword}>{file.decrypting ? t("Opening the copy…") : t("Open the copy")}</button>
++          <button type="button" className="button" disabled={file.decrypting} onClick={reset}>{t("Choose another file")}</button>
++        </div>
++      </form>
++    );
++  }
++  if (found) {
++    const { current, total } = run.progress;
++    return (
++      <div className="sheet">
++        {head}
++        <p>
++          <strong>{entries.length === 1 ? t("1 item found.") : t("{count} items found.", { count: entries.length })}</strong>{" "}
++          {folders > 0 && t("Folders and tags: {count}.", { count: folders }) + " "}
++          {!file.encryptedInput && file.format !== "unknown" && t("The file comes from {program}.", { program: formatLabels[file.format] }) + " "}
++          {t("They’re added to those you have, without replacing any.")}
++        </p>
++        <ul className="found" tabIndex={0} aria-label={t("Items in the file")}>
++          {entries.slice(0, 200).map((entry, index) => {
++            const kind = kindOf(entry.entryType);
++            return (
++              <li key={index}>
++                <Solid name={kind ? SOLIDS[kind] : "box"} />
++                <span className="names"><strong>{nameOf(entry)}</strong>{entry.username && <span>{entry.username}</span>}</span>
++              </li>
++            );
++          })}
++        </ul>
++        {entries.length > 200 && <p className="hint">{t("The list shows the first {count}. All of them are imported.", { count: 200 })}</p>}
++        {run.failed && (
++          <p role="alert" className="problem">{t("The import stopped halfway. Check what arrived before trying again, or you may have doubles.")}</p>
++        )}
++        {run.importing && (
++          <p role="status" className="hint">{t("Encrypting and saving: {current} of {total}", { current, total })}</p>
++        )}
++        <div className="actions">
++          <button type="button" className="button primary" disabled={run.importing} onClick={() => void run.runImport(entries)}>
++            <Icon name="upload" />{run.importing ? t("Importing…") : t("Import")}
++          </button>
++          <button type="button" className="button" disabled={run.importing} onClick={reset}>{t("Choose another file")}</button>
++        </div>
++      </div>
++    );
++  }
++  return (
++    <div className="sheet">
++      {head}
++      <p>{t("The encrypted copy of a vault, or the file that Bitwarden, 1Password, Chrome or KeePassXC exports.")}</p>
++      <label className="drop" data-over={file.dragOver || undefined}
++        onDragOver={(event) => { event.preventDefault(); file.setDragOver(true); }}
++        onDragLeave={() => file.setDragOver(false)} onDrop={read(file.handleDrop)}>
++        <Icon name="upload" size={30} />
++        <strong>{t("Choose a file, or drop it here")}</strong>
++        <span>{t("JSON, CSV or XML, up to 10 MB")}</span>
++        <input ref={fileRef} className="visually-hidden" type="file" accept=".json,.csv,.xml" onChange={read(file.handleFileChange)} />
++      </label>
++      {file.fileError && <p role="alert" className="problem">{t("The file is larger than 10 MB.")}</p>}
++      {nothing && <p role="alert" className="problem">{t("There’s nothing to import in this file. Check that it’s the one you exported.")}</p>}
++      <p className="hint">{t("The file is read on this device, and its content is encrypted before it leaves.")}</p>
++      <div className="actions"><BackButton back={back} /></div>
++    </div>
++  );
++}
++
++/**
++ * Encrypts everything again with a new key. What held the old one stops opening,
++ * and the engine also ends every session, this one included.
++ */
++export function RenewSheet({ back, onRenewed }: { back: () => void; onRenewed: () => void }) {
++  const { rotateKey } = useVault();
++  const [renewed, setRenewed] = useState(false);
++  const heading = useHeading();
++  const [password, setPassword] = useState("");
++  const [busy, setBusy] = useState(false);
++  const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
++  const [problem, setProblem] = useState("");
++  // These outcomes come with a closed vault, which removes this screen.
++  const tellAfterLock = (text: string) => toast.warning(text, { duration: Infinity });
++
++  async function submit(event: FormEvent) {
++    event.preventDefault();
++    if (!password || busy) return;
++    setBusy(true);
++    setProblem("");
++    try {
++      const result = await rotateKey(password, ({ current, total }) => setProgress({ current, total }));
++      if (result === ROTATION_NOT_STARTED_VAULT_LOCKED) {
++        return void tellAfterLock(t("The vault closed: the encryption key didn’t change."));
++      }
++      const closed = result !== null && typeof result === "object" && "outcome" in result;
++      const effects = closed ? result.effects : result;
++      if (closed) tellAfterLock(t("The encryption key changed. Open the vault with the master password."));
++      if (effects === ROTATION_EFFECTS_UNAVAILABLE || effects?.invalidationFailed || effects?.cacheTombstoneFailures) {
++        tellAfterLock(t("Your other devices couldn’t be signed out. Sign out from each of them."));
++      }
++      if (closed) return;
++      setRenewed(true);
++      onRenewed();
++    } catch (error) {
++      const code = (error as { error?: string } | null)?.error;
++      if (error instanceof VaultChangeOutcomeUnknownError) {
++        tellAfterLock(t("It isn’t clear whether the encryption key changed. Open the vault and check your items."));
++      } else if (error instanceof VaultChangedElsewhereError) {
++        tellAfterLock(t("The vault changed in another tab or on another device. Open it again and retry."));
++      } else if (code === API_ERROR.INVALID_PASSPHRASE) {
++        setProblem(t("Wrong password."));
++        setPassword("");
++      } else if (code === API_ERROR.RATE_LIMIT_EXCEEDED) {
++        setProblem(t("Too many attempts. Wait a few minutes and try again."));
++      } else if (code === API_ERROR.VERIFIER_NOT_SET) {
++        setProblem(t("Close the vault, open it with the master password and try again."));
++      } else {
++        setProblem(t("It didn’t work. Try again."));
++      }
++    } finally {
++      setBusy(false);
++      setProgress(null);
++    }
++  }
++  const head = <Head kind={t("Recovery and more")} title={t("Renew the encryption key")} solid="key" heading={heading} />;
++  if (renewed) {
++    return (
++      <div className="sheet">
++        {head}
++        <div className="outcome" role="status">
++          <Icon name="check" size={26} />
++          <p>
++            <strong>{t("The encryption key is new.")}</strong>
++            <span>{t("Come in again, then create a new recovery key and turn on your fingerprint.")}</span>
++          </p>
++        </div>
++        <div className="actions"><Link className="button primary" href={SIGN_IN}>{t("Sign in again")}</Link></div>
++      </div>
++    );
++  }
++  return (
++    <form className="sheet" onSubmit={submit} onKeyDown={preventIMESubmit}>
++      {head}
++      <p>{t("Everything is encrypted again with a new key. The master password stays the same.")}</p>
++      <p className="notice">{t("You’ll have to come in again on every device. The recovery key and the fingerprint you use now stop working: you create them again afterwards.")}</p>
++      <label className="field">
++        {t("Master password")}
++        <input className="input" type="password" autoComplete="current-password" required value={password}
++          onChange={(event) => { setPassword(event.target.value); setProblem(""); }} />
++      </label>
++      {problem && <p role="alert" className="problem">{problem}</p>}
++      {busy && (
++        <p role="status" className="hint">
++          {progress?.total ? t("Encrypting again: {current} of {total}", { ...progress }) : t("Encrypting again…")}
++        </p>
++      )}
++      <div className="actions">
++        <button className="button primary" disabled={busy || !password}>{t("Renew the key")}</button>
++        <BackButton back={back} disabled={busy} />
++      </div>
++    </form>
++  );
++}
 diff --git a/src/components/personal-vault/vault-data.ts b/src/components/personal-vault/vault-data.ts
 new file mode 100644
 index 0000000..ffc99ac

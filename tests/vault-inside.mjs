@@ -68,6 +68,8 @@ page.on("request", (request) => {
 
 const vault = page.frameLocator("iframe.vault-frame");
 const button = (name) => vault.getByRole("button", { name, exact: true });
+// These buttons also say what they are for.
+const more = (name) => vault.getByRole("button", { name });
 const closed = vault.getByRole("heading", { name: "Cassaforte chiusa" });
 const opened = button("Chiudi adesso");
 const recognise = vault.getByRole("button", { name: /^Apri con / });
@@ -249,15 +251,102 @@ try {
   await write(passphrase);
   await opened.waitFor();
 
-  // The pages with the earlier look lead back to an open vault.
-  await button("Recupero e altro").click();
-  await vault.getByRole("link", { name: "Esporta una copia cifrata" }).click();
-  await vault.getByRole("link", { name: "Back to the vault" }).click();
-  await opened.waitFor();
+  // A generated password lands in the form, and the draw before it comes back.
+  await button("Nuova voce").click();
+  await button("Un accesso, con utente e password").click();
+  await vault.getByLabel("Titolo", { exact: true }).fill(marker + " accesso");
+  await button("Genera").click();
+  const drawn = vault.locator(".drawn .visually-hidden").first();
+  const before = await drawn.textContent();
+  await button("Un’altra").first().click();
+  assert.notEqual(await drawn.textContent(), before);
+  await button("Quella di prima").click();
+  assert.equal(await drawn.textContent(), before);
+  await vault.getByRole("slider").fill("32");
+  const chosen = await drawn.textContent();
+  assert.equal(chosen.length, 32);
+  await check(page, "vault-inside-generator");
+  await button("Usa questa").click();
+  assert.equal(
+    await vault.locator("#entry-password").inputValue(),
+    chosen,
+    "The form holds another password.",
+  );
+  await button("Salva").click();
+  await vault.getByText("Salvata e cifrata.").waitFor();
 
-  await vault.getByRole("button", { name: marker }).click();
-  await button("Sposta nel cestino").click();
-  await vault.getByText("è nel cestino").waitFor();
+  // Copies and imports stay on this screen. The copy can't be read without its
+  // password.
+  const items = vault.getByRole("button", { name: marker + " accesso" });
+  await button("Recupero e altro").click();
+  await more("Esporta una copia cifrata").click();
+  await vault.getByLabel("Password della copia").fill(changed);
+  await vault.getByLabel("Scrivila di nuovo").fill(changed);
+  const download = page.waitForEvent("download");
+  await button("Scarica la copia").click();
+  const copy = await readFile(await (await download).path());
+  assert.ok(!copy.includes(marker), "The copy is readable.");
+  await vault.getByText("La copia è fra i tuoi download.").waitFor();
+  await check(page, "vault-inside-export");
+  await button("Indietro").click();
+  await more("Importa le tue password").click();
+  await vault.locator('input[type="file"]').setInputFiles({
+    name: "copy.json",
+    mimeType: "application/json",
+    buffer: copy,
+  });
+  await vault.getByLabel("Password della copia").fill(changed);
+  await button("Apri la copia").click();
+  await vault
+    .locator(".found")
+    .getByText(marker + " accesso")
+    .waitFor();
+  await check(page, "vault-inside-import");
+  // Importing it would double what else is in this preview.
+  await button("Scegli un altro file").click();
+  await vault.locator('input[type="file"]').setInputFiles({
+    name: "Chrome.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      `name,url,username,password,note\n${marker} accesso,https://example.test,elena,${chosen},\n`,
+    ),
+  });
+  await vault.getByText("Il file viene da Chrome.").waitFor();
+  await button("Importa").click();
+  await vault.getByText("1 voce è ora nella cassaforte.").waitFor();
+  await items.nth(1).waitFor();
+
+  // A new encryption key ends every session and keeps the content readable.
+  await button("Indietro").click();
+  await more("Rinnova la chiave di cifratura").click();
+  await vault
+    .getByLabel("Password principale", { exact: true })
+    .fill(passphrase);
+  await button("Rinnova la chiave").click();
+  // The engine allows few renewals in a quarter of an hour.
+  const renewed = vault.getByText("La chiave di cifratura è nuova.");
+  const refused = vault.getByText("Troppi tentativi.");
+  await renewed.or(refused).waitFor();
+  assert.ok(
+    await renewed.isVisible(),
+    "Too many renewals: wait 15 minutes or restart the preview.",
+  );
+  await check(page, "vault-inside-renewed");
+  await vault.getByRole("link", { name: "Accedi di nuovo" }).click();
+  await closed.waitFor();
+  await write(passphrase);
+  await opened.waitFor();
+  await items.first().click();
+  await vault.getByRole("button", { name: "Mostra: Password" }).click();
+
+  // The preview keeps nothing of this check.
+  const mine = vault.getByRole("button", { name: marker });
+  await button("Tutto").click();
+  for (let left = await mine.count(); left > 0; left--) {
+    await mine.first().click();
+    await button("Sposta nel cestino").click();
+    await mine.nth(left - 1).waitFor({ state: "detached" });
+  }
   if (chromium) await removeDevices();
 
   // Leaving the page closes it. An expired session comes back by itself.
