@@ -1,3 +1,4 @@
+import { t } from "./text";
 const limit = 2097152;
 
 /**
@@ -12,7 +13,7 @@ export async function photoToPng(photo: File): Promise<File | null> {
   } catch {
     return null;
   }
-  const base = photo.name.replace(/\.[^.]+$/, "") || "ricevuta";
+  const base = photo.name.replace(/\.[^.]+$/, "") || t("receipt");
   for (const side of [1800, 1400, 1100, 850, 650]) {
     const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");

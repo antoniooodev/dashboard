@@ -410,12 +410,12 @@ export function reorderProposals(snapshot: Snapshot) {
   return [...suppliers]
     .map(([supplier, lines]) => ({
       supplier,
-      lines: lines.sort((a, b) => a.item.name.localeCompare(b.item.name, "it")),
+      lines: lines.sort((a, b) => a.item.name.localeCompare(b.item.name, "en")),
     }))
     .sort(
       (a, b) =>
         // Articles without a supplier wait at the end.
         Number(!a.supplier) - Number(!b.supplier) ||
-        a.supplier.localeCompare(b.supplier, "it"),
+        a.supplier.localeCompare(b.supplier, "en"),
     );
 }

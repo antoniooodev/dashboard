@@ -1,3 +1,4 @@
+import { t } from "../../text";
 import { AreaObject, type Area } from "../art";
 import { ScreenLink } from "../screen-link";
 import { countLabel, sizeLabel, useMoment } from "../piattaforma/parts";
@@ -21,7 +22,11 @@ interface Count {
 export function Updated() {
   const { overview } = useWorkspace();
   const moment = useMoment();
-  return <>Aggiornati il {moment(overview.metrics.snapshotAt)}</>;
+  return (
+    <>
+      {t("Updated {moment}", { moment: moment(overview.metrics.snapshotAt) })}
+    </>
+  );
 }
 
 /** The state of the workspace now. The server sends only what a role allows. */
@@ -37,37 +42,40 @@ export function Counts() {
   if (tasks)
     own.push(
       {
-        name: "Aperte",
+        name: t("Open::tasks"),
         value: countLabel(tasks.open),
-        meaning: "Attività tue da finire",
+        meaning: t("Your tasks to finish"),
         object: "tasks",
         href: link("attivita"),
       },
       {
-        name: "In ritardo",
+        name: t("Overdue"),
         value: countLabel(late),
-        meaning: "Aperte, con la scadenza passata",
+        meaning: t("Open, past their due date"),
         strong: late > 0,
         href: link("attivita"),
       },
       {
-        name: "In scadenza",
+        name: t("Due"),
         value: countLabel(tasks.dueSoon),
-        meaning: `Aperte, dal ${dayMonthLabel(tasks.dueFrom)} al ${dayMonthLabel(tasks.dueThrough)}`,
+        meaning: t("Open, from {from} to {to}", {
+          from: dayMonthLabel(tasks.dueFrom),
+          to: dayMonthLabel(tasks.dueThrough),
+        }),
         href: link("attivita"),
       },
       {
-        name: "Completate",
+        name: t("Completed::tasks"),
         value: countLabel(tasks.completed),
-        meaning: "Attività tue finite, da sempre",
+        meaning: t("Your finished tasks, all time"),
         href: link("attivita", { view: "states" }),
       },
     );
   if (projects !== null)
     own.push({
-      name: "Progetti",
+      name: t("Projects"),
       value: countLabel(projects),
-      meaning: "Quelli che puoi vedere",
+      meaning: t("The ones you can see"),
       href: link("progetti"),
     });
 
@@ -77,23 +85,25 @@ export function Counts() {
   if (members)
     shared.push(
       {
-        name: "Persone attive",
+        name: t("Active people"),
         value: countLabel(members.active),
-        meaning: `Su ${countLabel(members.registered)} registrate`,
+        meaning: t("Of {total} registered", {
+          total: countLabel(members.registered),
+        }),
         href: people("active"),
       },
       {
-        name: "Persone sospese",
+        name: t("Suspended people"),
         value: countLabel(members.suspended),
-        meaning: "Non possono entrare",
+        meaning: t("They can’t enter"),
         href: people("suspended"),
       },
     );
   if (typeof pendingInvitations === "number")
     shared.push({
-      name: "Inviti in attesa",
+      name: t("Pending invitations"),
       value: countLabel(pendingInvitations),
-      meaning: "Ancora validi, da accettare",
+      meaning: t("Still valid, to be accepted"),
       href: link("amministrazione", {
         section: "invitations",
         state: "pending",
@@ -103,22 +113,22 @@ export function Counts() {
     const used = BigInt(storage.usedBytes);
     const quota = BigInt(storage.quotaBytes);
     shared.push({
-      name: "Spazio occupato",
+      name: t("Space used"),
       value: sizeLabel(storage.usedBytes),
-      meaning: `Su ${sizeLabel(storage.quotaBytes)} assegnati`,
+      meaning: t("Of {size} assigned", { size: sizeLabel(storage.quotaBytes) }),
       href: link("documenti", { place: "space" }),
       warning:
         used >= quota
-          ? "Lo spazio è finito"
+          ? t("There is no space left")
           : used * 5n >= quota * 4n
-            ? "Occupato più dell’80%"
+            ? t("More than 80% used")
             : undefined,
     });
   }
   return (
     <>
-      <CountList name="Per te" counts={own} />
-      <CountList name="Nel workspace" counts={shared} />
+      <CountList name={t("For you")} counts={own} />
+      <CountList name={t("In the workspace")} counts={shared} />
     </>
   );
 }

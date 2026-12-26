@@ -1,11 +1,12 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { localEventDay } from "../../model";
+import { t } from "../../text";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
 import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
@@ -17,11 +18,7 @@ import {
   useShelfKeys,
   useWide,
 } from "../shelf";
-import {
-  useResource,
-  ScreenProvider,
-  type WorkspaceContext,
-} from "../workspace";
+import { useKept, ScreenProvider, type WorkspaceContext } from "../workspace";
 import type { Directory } from "./files";
 import { FolderSheet } from "./folder-sheet";
 import { Library } from "./library";
@@ -86,7 +83,11 @@ export default function DocumentsPage() {
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject="i documenti">
+    <WorkspaceSession
+      wanted={wanted}
+      choose={choose}
+      subject={t("the documents")}
+    >
       {(session) => (
         <Documents key={session.workspace} {...session} address={address} />
       )}
@@ -107,10 +108,10 @@ function Documents({
 }) {
   const { place, kind, query, sheets, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const { modules } = overview;
-  const directory = useResource<Directory>(
+  const directory = useKept<Directory>(
     modules.storage ? `workspaces/${workspace}/storage/folders` : null,
     revision,
   );
@@ -176,13 +177,13 @@ function Documents({
   return (
     <ScreenProvider value={context}>
       <div className="shell">
-        <Rail {...{ profile, workspace, overview }} current="Documenti" />
+        <Rail {...{ profile, workspace, overview }} current="documents" />
         {areas ? (
-          <Areas {...{ profile, workspace, overview }} current="Documenti" />
+          <Areas {...{ profile, workspace, overview }} current="documents" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
             <AreaPanel
-              label="Documenti"
+              label={t("Documents")}
               object="documents"
               className="library"
               spine={spine}
@@ -191,8 +192,10 @@ function Documents({
               {!modules.notes && !modules.storage ? (
                 <ScreenHead
                   object="documents"
-                  title="Documenti"
-                  summary="Note e file non sono attivi in questo workspace."
+                  title={t("Documents")}
+                  summary={t(
+                    "Notes and files aren’t active in this workspace.",
+                  )}
                 />
               ) : (
                 <Library

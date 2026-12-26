@@ -1,4 +1,5 @@
 import type { MembershipStatus } from "../../model";
+import { msg, t } from "../../text";
 import { Icon } from "../icons";
 import { usePages } from "../pages";
 import { Face } from "../person";
@@ -15,10 +16,10 @@ export interface PeopleFilters {
   team: string;
 }
 const states = [
-  ["", "Tutti", "registered"],
-  ["active", "Attivi", "active"],
-  ["suspended", "Sospesi", "suspended"],
-  ["revoked", "Revocati", "revoked"],
+  ["", msg("Everyone::filter"), "registered"],
+  ["active", msg("Active::people"), "active"],
+  ["suspended", msg("Suspended::people"), "suspended"],
+  ["revoked", msg("Revoked::people"), "revoked"],
 ] as const;
 
 /** Everyone who has or had access to the workspace. */
@@ -48,23 +49,23 @@ export function People({
       }),
     ({ members }) => members,
     "after",
-    "Mostra altre persone",
+    t("Show more people"),
   );
   return (
     <AreaSection
       object="profile"
-      title="Persone"
+      title={t("People")}
       summary={
         data &&
         (data.counts.active === 1
-          ? "Una con accesso attivo"
-          : `${data.counts.active} con accesso attivo`)
+          ? t("One with active access")
+          : t("{active} with active access", { active: data.counts.active }))
       }
       actions={
         invite && (
           <button type="button" className="button primary" onClick={invite}>
             <Icon name="plus" size={16} />
-            Invita
+            {t("Invite")}
           </button>
         )
       }
@@ -74,8 +75,8 @@ export function People({
           <Icon name="search" size={16} />
           <input
             type="search"
-            aria-label="Cerca una persona"
-            placeholder="Cerca per nome"
+            aria-label={t("Search for a person")}
+            placeholder={t("Search by name")}
             maxLength={160}
             value={text}
             onChange={({ target }) => setText(target.value)}
@@ -83,27 +84,27 @@ export function People({
         </label>
         <select
           className="filter"
-          aria-label="Ruolo"
+          aria-label={t("Role")}
           value={local}
           onChange={({ target }) => change({ role: target.value })}
         >
-          <option value="">Tutti i ruoli</option>
+          <option value="">{t("All roles")}</option>
           {Object.entries(roleLabels).map(([value, label]) => (
             <option key={value} value={value}>
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
         {((data?.teams.length ?? 0) > 0 || team) && (
           <select
             className="filter"
-            aria-label="Team"
+            aria-label={t("Team")}
             value={team}
             onChange={({ target }) => change({ team: target.value })}
           >
-            <option value="">Tutti i team</option>
+            <option value="">{t("All teams")}</option>
             {team && !data?.teams.some(({ id }) => id === team) && (
-              <option value={team}>Team scelto</option>
+              <option value={team}>{t("Chosen team")}</option>
             )}
             {data?.teams.map(({ id, name }) => (
               <option key={id} value={id}>
@@ -112,7 +113,7 @@ export function People({
             ))}
           </select>
         )}
-        <div className="choices" role="group" aria-label="Stato dell’accesso">
+        <div className="choices" role="group" aria-label={t("Access status")}>
           {states.map(([value, label, count]) => (
             <button
               key={value}
@@ -120,7 +121,7 @@ export function People({
               aria-pressed={status === value}
               onClick={() => change({ state: value })}
             >
-              {label}
+              {t(label)}
               {data && " " + data.counts[count]}
             </button>
           ))}
@@ -128,19 +129,19 @@ export function People({
       </div>
       {error === 404 && team ? (
         <p className="problem" role="alert">
-          Questo team non è più disponibile.{" "}
+          {t("This team is no longer available.")}{" "}
           <button
             type="button"
             className="link"
             onClick={() => change({ team: "" })}
           >
-            Mostra tutti i team
+            {t("Show all teams")}
           </button>
         </p>
       ) : !data ? (
         <SectionStatus error={error} retry={retry} />
       ) : items.length ? (
-        <ul className="directory" aria-label="Persone del workspace">
+        <ul className="directory" aria-label={t("People in the workspace")}>
           {items.map((member) => (
             <li key={member.id}>
               <button
@@ -151,16 +152,16 @@ export function People({
               >
                 <Face person={{ name: member.name }} workspace={workspace} />
                 <strong>{member.name}</strong>
-                <span>{roleLabels[member.role]}</span>
+                <span>{t(roleLabels[member.role])}</span>
                 <span className="access" data-state={member.status}>
-                  {stateLabels[member.status]}
+                  {t(stateLabels[member.status])}
                 </span>
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <p role="status">Nessuna persona corrisponde ai filtri.</p>
+        <p role="status">{t("No one matches the filters.")}</p>
       )}
       {data && pager}
     </AreaSection>

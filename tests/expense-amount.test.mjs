@@ -37,3 +37,14 @@ test("an unclear, empty or zero amount is refused", () => {
     assert.equal(parseAmount(typed, 2), null, typed);
   assert.equal(parseAmount("10,5", 0), null);
 });
+
+test("English swaps the marks of decimals and thousands", () => {
+  for (const [typed, expected] of [
+    ["148.50", "148.5"],
+    ["1,234.56", "1234.56"],
+    ["1,234", "1234"],
+    ["12,3", "12.3"],
+    ["1.234,56", null],
+  ])
+    assert.equal(parseAmount(typed, 2, "."), expected, typed);
+});

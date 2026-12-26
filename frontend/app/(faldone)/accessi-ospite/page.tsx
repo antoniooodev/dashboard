@@ -2,13 +2,15 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { useAccountLanguage } from "../../language";
 import { localEventDay, type Profile } from "../../model";
+import { t } from "../../text";
 import { AreaObject } from "../art";
 import { AreaSection, PlaceChoice, Places } from "../places";
 import { PlainRail } from "../plain-rail";
 import { Stale } from "../progetti/stale";
 import { ScreenLink } from "../screen-link";
-import { fullDayLabel, nearDayLabel, sentence, timeLabel } from "../week";
+import { dayInSentence, fullDayLabel, sentence, timeLabel } from "../week";
 import { useResource } from "../workspace";
 
 interface GuestProject {
@@ -49,6 +51,7 @@ export default function GuestProjectsPage() {
   }, [refresh]);
   const wanted = useSearchParams().get("project");
   const profile = useResource<Profile>("me", 0);
+  useAccountLanguage(profile.data);
   const projects = useResource<{ items: GuestProject[] }>(path, revision);
 
   if (!profile.data || !projects.data) {
@@ -56,12 +59,14 @@ export default function GuestProjectsPage() {
     return (
       <main className="notice-page">
         {failed.error === undefined ? (
-          <p role="status">Carico i progetti…</p>
+          <p role="status" className="loading">
+            {t("Loading projects…")}
+          </p>
         ) : (
           <>
-            <p role="alert">Non riesco a caricare i progetti.</p>
+            <p role="alert">{t("Couldn’t load the projects.")}</p>
             <button type="button" className="button" onClick={failed.retry}>
-              Riprova
+              {t("Try again")}
             </button>
           </>
         )}
@@ -73,26 +78,26 @@ export default function GuestProjectsPage() {
     items.find((project) => keyOf(project) === wanted) ??
     (wanted ? undefined : items[0]);
   const groups = [
-    ["Progetti", items.map((project) => [keyOf(project), project.name])],
+    [t("Projects"), items.map((project) => [keyOf(project), project.name])],
   ] as [string, [string, string][]][];
   const choose = (key: string) =>
     history.pushState(null, "", "?" + new URLSearchParams({ project: key }));
   return (
     <div className="shell plain">
-      <PlainRail title="Condivisi con te" object="projects">
+      <PlainRail title={t("Shared with you")} object="projects">
         {profile.data.workspaces.length > 0 && (
           <ScreenLink className="button" href="/settimana">
-            La tua settimana
+            {t("Your week")}
           </ScreenLink>
         )}
         <ScreenLink className="button" href="/profilo">
-          Il tuo profilo
+          {t("Your profile")}
         </ScreenLink>
       </PlainRail>
       <main className="shelf">
         {items.length > 1 && (
           <Places
-            label="Progetti"
+            label={t("Projects")}
             groups={groups}
             current={current && keyOf(current)}
             choose={choose}
@@ -100,12 +105,12 @@ export default function GuestProjectsPage() {
         )}
         <section
           className="panel"
-          aria-label="Progetti condivisi"
+          aria-label={t("Shared projects")}
           data-color="none"
         >
           {items.length > 1 && (
             <PlaceChoice
-              label="Progetto"
+              label={t("Project")}
               groups={groups}
               current={current && keyOf(current)}
               choose={choose}
@@ -115,10 +120,11 @@ export default function GuestProjectsPage() {
           {!items.length ? (
             <div className="empty">
               <AreaObject name="projects" />
-              <h1>Nessun progetto condiviso</h1>
+              <h1>{t("No shared projects")}</h1>
               <p>
-                Quando qualcuno ti invita come ospite, il progetto compare qui.
-                Per invitarti serve il codice che trovi nel tuo profilo.
+                {t(
+                  "When someone invites you as a guest, the project appears here. To invite you, they need the code in your profile.",
+                )}
               </p>
             </div>
           ) : current ? (
@@ -131,7 +137,9 @@ export default function GuestProjectsPage() {
           ) : (
             <div className="empty">
               <AreaObject name="projects" />
-              <p role="alert">Questo progetto non è più condiviso con te.</p>
+              <p role="alert">
+                {t("This project is no longer shared with you.")}
+              </p>
             </div>
           )}
         </section>
@@ -155,14 +163,16 @@ function SharedProject({
       <div className="empty">
         <AreaObject name="projects" />
         {error === undefined ? (
-          <p role="status">Carico il progetto…</p>
+          <p role="status" className="loading">
+            {t("Loading the project…")}
+          </p>
         ) : error === 403 || error === 404 ? (
-          <p role="alert">Questo progetto non è più condiviso con te.</p>
+          <p role="alert">{t("This project is no longer shared with you.")}</p>
         ) : (
           <p role="alert">
-            Non riesco a caricare il progetto.{" "}
+            {t("Couldn’t load the project.")}{" "}
             <button type="button" className="link" onClick={retry}>
-              Riprova
+              {t("Try again")}
             </button>
           </p>
         )}
@@ -175,18 +185,21 @@ function SharedProject({
     <AreaSection
       object="projects"
       title={data.name}
-      summary={`Puoi solo leggere, fino a ${nearDayLabel(until, today).toLowerCase()} alle ${timeLabel(data.expires_at, zone)}`}
+      summary={t("You can only read, until {day} at {time}", {
+        day: dayInSentence(until, today),
+        time: timeLabel(data.expires_at, zone),
+      })}
     >
       {error !== undefined && <Stale retry={retry} />}
       {!tasks && !calendar && !notes && (
-        <p>Per ora nessuna parte del progetto è condivisa.</p>
+        <p>{t("No part of the project is shared yet.")}</p>
       )}
       {tasks && (
         <section>
           <div className="list-head">
-            <h2>Attività</h2>
+            <h2>{t("Tasks")}</h2>
           </div>
-          {!tasks.length && <p>Nessuna attività condivisa.</p>}
+          {!tasks.length && <p>{t("No shared tasks.")}</p>}
           {tasks.length > 0 && (
             <ul className="settings-list">
               {tasks.map((task) => (
@@ -196,8 +209,8 @@ function SharedProject({
                     <strong>{task.title}</strong>
                     <span>
                       {task.completed
-                        ? "Completata"
-                        : "Entro " + fullDayLabel(task.due)}
+                        ? t("Completed::task")
+                        : t("Due {day}", { day: fullDayLabel(task.due) })}
                     </span>
                   </div>
                 </li>
@@ -209,9 +222,9 @@ function SharedProject({
       {calendar && (
         <section>
           <div className="list-head">
-            <h2>Appuntamenti</h2>
+            <h2>{t("Events")}</h2>
           </div>
-          {!calendar.length && <p>Nessun appuntamento condiviso.</p>}
+          {!calendar.length && <p>{t("No shared events.")}</p>}
           {calendar.length > 0 && (
             <ul className="settings-list">
               {calendar.map((event) => {
@@ -243,13 +256,13 @@ function SharedProject({
       {notes && (
         <section>
           <div className="list-head">
-            <h2>Note</h2>
+            <h2>{t("Notes")}</h2>
           </div>
-          {!notes.length && <p>Nessuna nota condivisa.</p>}
+          {!notes.length && <p>{t("No shared notes.")}</p>}
           {notes.map((note) => (
             <details key={note.id} className="shared-note">
               <summary>{note.title}</summary>
-              <p>{note.content || "La nota è vuota."}</p>
+              <p>{note.content || t("The note is empty.")}</p>
             </details>
           ))}
         </section>

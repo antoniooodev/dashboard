@@ -1,5 +1,6 @@
 "use client";
 
+import { type Message, msg, t } from "../../text";
 import { AreaObject, ProjectSolid } from "../art";
 import { FileMark } from "../form-parts";
 import { Icon } from "../icons";
@@ -41,7 +42,7 @@ export function LinkCard({ item }: { item: LinkedItem }) {
       <span>
         <strong>{item.title}</strong>
         <span>
-          {[linkLabels[item.kind], linkDetail(item, today, zone)]
+          {[t(linkLabels[item.kind]), linkDetail(item, today, zone)]
             .filter(Boolean)
             .join(", ")}
         </span>
@@ -71,17 +72,17 @@ export function FileCard({
       <FileMark name={file.name} />
       <span>
         <strong>{file.name}</strong>
-        <span>Scarica il file</span>
+        <span>{t("Download the file")}</span>
       </span>
       <Icon name="download" size={18} />
     </a>
   );
 }
 
-const groups: [LinkKind, string][] = [
-  ["task", "Attività"],
-  ["meeting", "Riunioni"],
-  ["note", "Note"],
+const groups: [LinkKind, Message][] = [
+  ["task", msg("Tasks")],
+  ["meeting", msg("Meetings")],
+  ["note", msg("Notes")],
 ];
 
 /** Everything linked or attached in the conversation, gathered by kind. */
@@ -93,13 +94,19 @@ export function ResourceList({
   thread: string;
 }) {
   const { id, today, zone, open } = useWorkspace();
-  if (!resources) return <p role="status">Carico…</p>;
+  if (!resources)
+    return (
+      <p role="status" className="loading">
+        {t("Loading…")}
+      </p>
+    );
   const { links, files } = resources;
   if (!links.length && !files.length)
     return (
       <p className="quiet">
-        Ancora niente. Collega attività, note, riunioni e file mentre scrivi:
-        restano raccolti qui.
+        {t(
+          "Nothing yet. Link tasks, notes, meetings and files while you write: they’re collected here.",
+        )}
       </p>
     );
   return (
@@ -110,7 +117,7 @@ export function ResourceList({
           items.length > 0 && (
             <section key={kind} className="gathered">
               <h3>
-                {label} <span>{items.length}</span>
+                {t(label)} <span>{items.length}</span>
               </h3>
               <ul>
                 {items.map((item) => (
@@ -138,7 +145,7 @@ export function ResourceList({
       {files.length > 0 && (
         <section className="gathered">
           <h3>
-            File <span>{files.length}</span>
+            {t("Files")} <span>{files.length}</span>
           </h3>
           <ul>
             {files.map((file) => (

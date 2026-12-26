@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { request } from "../../model";
+import { msg, t } from "../../text";
 import { Outdated, useDraft } from "../draft";
 import { Problem } from "../sheet";
 import { useResource, useScreen } from "../workspace";
@@ -20,7 +21,7 @@ export function LookSheet({ workspace }: { workspace: string }) {
   const logo = useResource<Logo>(path + "/logo", revision);
   return (
     <SubjectSheet
-      title="Aspetto"
+      title={t("Look")}
       object="brush"
       workspace={workspace}
       resource={look}
@@ -53,13 +54,13 @@ function LookForm({ path, look }: { path: string; look: Look }) {
                   revision: base.revision,
                 }),
               }),
-            "Aspetto salvato.",
+            t("Look saved."),
           )
           .then((saved) => saved && adopt(saved.value));
       }}
     >
       <label className="field">
-        Sigla
+        {t("Initials")}
         <input
           className="input"
           maxLength={3}
@@ -76,13 +77,15 @@ function LookForm({ path, look }: { path: string; look: Look }) {
         />
       </label>
       <p className="quiet" id="monogram-help">
-        Fino a tre lettere o cifre. Senza sigla si usano le iniziali del nome.
+        {t(
+          "Up to three letters or digits. Without them, the initials of the name are used.",
+        )}
       </p>
       {change.feedback}
       {outdated && <Outdated adopt={() => adopt()} />}
       <div className="actions">
         <button className="button primary" disabled={change.busy || !dirty}>
-          Salva
+          {t("Save")}
         </button>
       </div>
     </form>
@@ -103,8 +106,10 @@ const readPng = (file: File) =>
 
 function LogoForm({ path, logo }: { path: string; logo: Logo }) {
   const change = useChange({
-    400: "Scegli un’immagine PNG valida, di 512 × 512 pixel al massimo.",
-    503: "Il controllo antivirus non è disponibile, quindi il logo non è stato caricato. Riprova più tardi.",
+    400: msg("Choose a valid PNG image, 512 × 512 pixels at most."),
+    503: msg(
+      "The antivirus check isn’t available, so the logo wasn’t uploaded. Try again later.",
+    ),
   });
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -119,7 +124,7 @@ function LogoForm({ path, logo }: { path: string; logo: Logo }) {
             png: next && (await readPng(next)),
           }),
         }),
-      next ? "Logo caricato." : "Logo tolto.",
+      next ? t("Logo uploaded.") : t("Logo removed."),
     );
     if (!saved) return;
     if (input.current) input.current.value = "";
@@ -133,7 +138,7 @@ function LogoForm({ path, logo }: { path: string; logo: Logo }) {
       }}
     >
       <label className="field">
-        {logo.has_logo ? "Cambia il logo" : "Logo"}
+        {logo.has_logo ? t("Change the logo") : t("Logo")}
         <input
           ref={input}
           className="input"
@@ -146,15 +151,17 @@ function LogoForm({ path, logo }: { path: string; logo: Logo }) {
         />
       </label>
       <p className="quiet">
-        PNG fino a 512 × 512 pixel e 64 KB. Lo vede chi fa parte del workspace.
+        {t(
+          "PNG up to 512 × 512 pixels and 64 KB. The people in the workspace see it.",
+        )}
       </p>
       <Problem>
-        {large ? "Il file supera 64 KB. Scegline uno più piccolo." : ""}
+        {large ? t("The file is larger than 64 KB. Choose a smaller one.") : ""}
       </Problem>
       {change.feedback}
       <div className="actions">
         <button className="button" disabled={change.busy || !file || large}>
-          Carica il logo
+          {t("Upload the logo")}
         </button>
         {logo.has_logo && (
           <button
@@ -163,7 +170,7 @@ function LogoForm({ path, logo }: { path: string; logo: Logo }) {
             disabled={change.busy}
             onClick={() => void save(null)}
           >
-            Togli il logo
+            {t("Remove the logo")}
           </button>
         )}
       </div>

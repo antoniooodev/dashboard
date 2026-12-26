@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { request } from "../../model";
 import { moveDestinations } from "../../note-tree";
+import { msg, t } from "../../text";
 import { Problem } from "../sheet";
 import { useAction, useResource, useWorkspace } from "../workspace";
 import type { Note } from "./model";
@@ -27,9 +28,9 @@ export function NotePlace({
   if (!data)
     return error === undefined ? null : (
       <p className="problem" role="alert">
-        Non riesco a caricare le altre note.{" "}
+        {t("Couldn’t load the other notes.")}{" "}
         <button type="button" className="link" onClick={retry}>
-          Riprova
+          {t("Try again")}
         </button>
       </p>
     );
@@ -49,7 +50,7 @@ export function NotePlace({
           body: JSON.stringify({ parent_id: target || null, version }),
         });
       },
-      { 404: "Quella nota non è più disponibile. Scegline un’altra." },
+      { 404: msg("That note is no longer available. Choose another one.") },
     );
     if (moved) setChosen(null);
   }
@@ -62,14 +63,14 @@ export function NotePlace({
     >
       <strong>{entry.title}</strong>
       <span>
-        {entry.id === note.parent_id ? "Contiene questa nota" : "Sottopagina"}
+        {entry.id === note.parent_id ? t("Contains this note") : t("Subpage")}
       </span>
     </button>
   );
   return (
     <>
       {(parent || inside.length > 0) && (
-        <ul className="settings-list" aria-label="Note vicine">
+        <ul className="settings-list" aria-label={t("Nearby notes")}>
           {[...(parent ? [parent] : []), ...inside].map((entry) => (
             <li key={entry.id}>{link(entry)}</li>
           ))}
@@ -83,18 +84,18 @@ export function NotePlace({
           }}
         >
           <label className="field">
-            Sta dentro
+            {t("It sits inside")}
             <select
               className="input"
               value={target}
               disabled={busy}
               onChange={({ target }) => setChosen(target.value)}
             >
-              <option value="">Nessuna nota</option>
+              <option value="">{t("No note")}</option>
               {note.parent_id &&
                 !destinations.some(({ id }) => id === note.parent_id) && (
                   <option value={note.parent_id}>
-                    {parent?.title ?? "Una nota non disponibile"}
+                    {parent?.title ?? t("A note that isn’t available")}
                   </option>
                 )}
               {destinations.map((entry) => (
@@ -108,7 +109,7 @@ export function NotePlace({
           {target !== (note.parent_id ?? "") && (
             <div className="actions">
               <button className="button" disabled={busy}>
-                Sposta la nota
+                {t("Move the note")}
               </button>
             </div>
           )}

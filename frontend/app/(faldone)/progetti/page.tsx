@@ -1,11 +1,12 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { localEventDay } from "../../model";
+import { t } from "../../text";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
 import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
@@ -73,7 +74,11 @@ export default function ProjectsPage() {
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject="i progetti">
+    <WorkspaceSession
+      wanted={wanted}
+      choose={choose}
+      subject={t("the projects")}
+    >
       {(session) => (
         <Projects key={session.workspace} {...session} address={address} />
       )}
@@ -86,6 +91,7 @@ function Projects({
   profile,
   overview,
   stale,
+  waiting,
   revision,
   refresh,
   address,
@@ -94,9 +100,7 @@ function Projects({
 }) {
   const { project: chosen, view, sheets, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
-  // A project just created is not in the loaded list yet.
-  const [awaited, setAwaited] = useState("");
+  const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
@@ -141,10 +145,9 @@ function Projects({
     if (kind === "project-new")
       return (
         <NewProjectSheet
-          created={(project) => {
-            setAwaited(project);
-            go({ project, view: "story", sheets: [] }, true);
-          }}
+          created={(project) =>
+            go({ project, view: "story", sheets: [] }, true)
+          }
         />
       );
     // These sheets belong to the project behind them.
@@ -162,13 +165,13 @@ function Projects({
   return (
     <ScreenProvider value={context}>
       <div className="shell">
-        <Rail {...{ profile, workspace, overview }} current="Progetti" />
+        <Rail {...{ profile, workspace, overview }} current="projects" />
         {areas ? (
-          <Areas {...{ profile, workspace, overview }} current="Progetti" />
+          <Areas {...{ profile, workspace, overview }} current="projects" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
             <AreaPanel
-              label={project?.name ?? "Progetti"}
+              label={project?.name ?? t("Projects")}
               project={project}
               object="projects"
               className="project"
@@ -178,29 +181,31 @@ function Projects({
               {!overview.modules.projects ? (
                 <ScreenHead
                   object="projects"
-                  title="Progetti"
-                  summary="I progetti non sono attivi in questo workspace."
+                  title={t("Projects")}
+                  summary={t("Projects aren’t active in this workspace.")}
                 />
-              ) : chosen && !project && chosen === awaited ? (
+              ) : chosen && !project && (waiting || stale) ? (
+                // A project just created is not in the loaded list yet.
                 <div className="project-wait">
                   {stale ? (
                     <Stale retry={refresh} />
                   ) : (
-                    <p role="status">Apro il progetto…</p>
+                    <p role="status">{t("Opening the project…")}</p>
                   )}
                 </div>
               ) : chosen && !project ? (
                 <div className="project-wait">
                   <p role="alert">
-                    Questo progetto non è disponibile con i tuoi permessi,
-                    oppure non esiste più.
+                    {t(
+                      "This project isn’t available with your permissions, or it no longer exists.",
+                    )}
                   </p>
                   <button
                     type="button"
                     className="button"
                     onClick={() => go({ project: null, sheets: [] })}
                   >
-                    Vedi tutti i progetti
+                    {t("See all projects")}
                   </button>
                 </div>
               ) : project ? (

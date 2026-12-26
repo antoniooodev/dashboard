@@ -64,6 +64,14 @@
   cursor: not-allowed;
   opacity: 0.55;
 }
+/* The language of a page without a profile: quiet, after everything else. */
+.language-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--muted);
+}
 .find {
   flex: 1 1 200px;
   max-width: 340px;
@@ -263,7 +271,7 @@
 }
 .line-field {
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
+  grid-template-columns: 98px minmax(0, 1fr);
   align-items: center;
   gap: 8px 12px;
 }
@@ -278,7 +286,7 @@ fieldset.line-field {
 }
 fieldset.line-field > legend {
   float: left;
-  width: 100px;
+  width: 110px;
   min-height: 40px;
   align-content: center;
 }
@@ -891,15 +899,6 @@ input.title-input:focus {
     height: 18px;
   }
 }
-@media (max-width: 820px) {
-  .line-field {
-    grid-template-columns: 74px minmax(0, 1fr);
-  }
-  fieldset.line-field > legend {
-    width: 86px;
-  }
-}
-
 /* Large choices, each with a solid or an icon. */
 .tiles {
   display: grid;

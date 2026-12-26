@@ -1,3 +1,6 @@
+import { noteChange } from "./answers";
+import type { Language } from "./languages";
+import { dateFormat, type Message, msg, t } from "./text";
 export interface Project {
   has_lead: boolean;
   can_manage: boolean;
@@ -18,12 +21,12 @@ export interface Project {
   visible_progress: { total: number; completed: number } | null;
 }
 export const projectStatusLabels = {
-  planned: "Pianificato",
-  active: "Attivo",
-  on_hold: "In pausa",
-  completed: "Completato",
-  cancelled: "Annullato",
-  archived: "Archiviato",
+  planned: msg("Planned::state"),
+  active: msg("Active"),
+  on_hold: msg("Paused"),
+  completed: msg("Completed::project"),
+  cancelled: msg("Cancelled::project"),
+  archived: msg("Archived::one"),
 } as const;
 export interface ProjectDetails extends Pick<
   Project,
@@ -40,12 +43,12 @@ export interface ProjectDetails extends Pick<
   version: number;
 }
 export const statusLabels = {
-  backlog: "Da pianificare",
-  todo: "Da fare",
-  in_progress: "In corso",
-  in_review: "In revisione",
-  done: "Completata",
-  cancelled: "Annullata",
+  backlog: msg("To plan"),
+  todo: msg("To do"),
+  in_progress: msg("In progress"),
+  in_review: msg("In review"),
+  done: msg("Completed::task"),
+  cancelled: msg("Cancelled::task"),
 } as const;
 export type TaskStatus = keyof typeof statusLabels;
 export interface TaskWorkflow {
@@ -61,7 +64,16 @@ export function taskTransitionAllowed(
 ) {
   return !workflow?.blocked_transitions.includes(from + ":" + to);
 }
+/** The API keeps these words. They are codes, not text. */
 export const priorities = ["Urgente", "Alta", "Media", "Bassa"] as const;
+export const priorityLabels: Record<(typeof priorities)[number], Message> = {
+  Urgente: msg("Urgent"),
+  Alta: msg("High"),
+  Media: msg("Medium"),
+  Bassa: msg("Low"),
+};
+export const priorityLabel = (priority: string) =>
+  t(priorityLabels[priority as (typeof priorities)[number]]);
 export interface Task {
   shared: boolean;
   status: TaskStatus;
@@ -137,18 +149,13 @@ export interface CalendarEvent extends EventTiming {
   version: number | null;
 }
 
-const calendarDateRange = new Intl.DateTimeFormat("it-IT", {
-  dateStyle: "medium",
-  timeZone: "UTC",
-});
-
 export function calendarDateLabel({
   event_day,
   last_day,
 }: Pick<CalendarEvent, "event_day" | "last_day">) {
   return event_day === last_day
     ? displayDay(event_day)
-    : calendarDateRange.formatRange(
+    : dateFormat({ dateStyle: "medium", timeZone: "UTC" }).formatRange(
         new Date(event_day + "T00:00:00Z"),
         new Date(last_day + "T00:00:00Z"),
       );
@@ -158,10 +165,10 @@ export function calendarAudience(
   event: Pick<CalendarEvent, "project_id" | "visibility">,
   projects: Map<string, Project>,
 ) {
-  if (event.visibility === "personal") return "Personale";
+  if (event.visibility === "personal") return t("Personal");
   if (event.project_id)
-    return projects.get(event.project_id)?.name ?? "Progetto";
-  return "Aziendale";
+    return projects.get(event.project_id)?.name ?? t("Project");
+  return t("Business");
 }
 export interface Day {
   day: string;
@@ -171,15 +178,15 @@ export interface Day {
 export type MembershipStatus = "active" | "suspended" | "revoked";
 
 export const workspaceModuleLabels = {
-  calendar: "Calendario",
-  chat: "Chat",
-  finance: "Spese",
-  meetings: "Riunioni",
-  notes: "Note",
-  projects: "Progetti",
-  storage: "File",
-  tasks: "Attività",
-  warehouse: "Magazzino",
+  calendar: msg("Calendar::module"),
+  chat: msg("Chat"),
+  finance: msg("Expenses"),
+  meetings: msg("Meetings"),
+  notes: msg("Notes"),
+  projects: msg("Projects"),
+  storage: msg("Files"),
+  tasks: msg("Tasks"),
+  warehouse: msg("Warehouse"),
 };
 export type WorkspaceModule = keyof typeof workspaceModuleLabels;
 
@@ -257,7 +264,7 @@ export interface Profile {
   account_id: string;
   /** Revision of the photo, when there is one. */
   photo?: number;
-  language: "it" | "en";
+  language: Language;
   avatar_color: "violet" | "blue" | "teal" | "amber";
   event_reminders: boolean;
   event_reminder_minutes: number;
@@ -290,10 +297,15 @@ export async function request<T>(
   options?: RequestInit,
   prefix = "/api/v1/",
 ): Promise<T> {
+  const reads = !options?.method || options.method === "GET";
+  if (!reads) noteChange();
   const response = await fetch(prefix + path, {
     ...options,
     cache: "no-store",
     headers: { "Content-Type": "application/json", ...options?.headers },
+  }).finally(() => {
+    // What was read while the change was on its way may miss it.
+    if (!reads) noteChange();
   });
   if (!response.ok) throw new ApiError(response.status);
   return response.status === 204 ||
@@ -302,7 +314,6 @@ export async function request<T>(
     : response.json();
 }
 export const displayDay = (day: string) =>
-  new Date(day + "T12:00:00").toLocaleDateString("it-IT", {
-    day: "numeric",
-    month: "short",
-  });
+  dateFormat({ day: "numeric", month: "short" }).format(
+    new Date(day + "T12:00:00"),
+  );

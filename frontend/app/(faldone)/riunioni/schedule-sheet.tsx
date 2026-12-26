@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { localEventDay, request } from "../../model";
+import { t } from "../../text";
 import { mediaErrors, type Meeting, type Person } from "../room/meeting";
 import { DayField, likelyDays, ProjectField, TitleField } from "../form-parts";
 import { Face } from "../person";
@@ -32,7 +33,7 @@ export function ScheduleSheet({
   );
   if (edit && !data)
     return (
-      <Sheet title="Modifica riunione" kind="Riunioni" object="meetings">
+      <Sheet title={t("Edit meeting")} kind={t("Meetings")} object="meetings">
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
@@ -110,13 +111,15 @@ function ScheduleForm({
     const ends = instant(end <= start ? addDays(day, 1) : day, end, zone);
     if (!starts || !ends)
       return setInvalid(
-        "Quest’ora non esiste o si ripete per il cambio dell’ora. Scegline un’altra.",
+        t(
+          "This time doesn’t exist or repeats because the clocks change. Choose another one.",
+        ),
       );
     const minutes = (Date.parse(ends) - Date.parse(starts)) / 60_000;
     if (minutes > 480)
-      return setInvalid("Una riunione può durare al massimo 8 ore.");
+      return setInvalid(t("A meeting can last 8 hours at most."));
     if (Date.parse(ends) <= Date.now())
-      return setInvalid("Quest’orario è già passato.");
+      return setInvalid(t("This time has already passed."));
     const body = JSON.stringify({
       title: title.trim(),
       agenda: agenda.trim(),
@@ -141,14 +144,14 @@ function ScheduleForm({
 
   return (
     <Sheet
-      title={meeting ? "Modifica riunione" : "Nuova riunione"}
-      kind={meeting ? "Modifica riunione" : "Nuova riunione"}
+      title={meeting ? t("Edit meeting") : t("New meeting")}
+      kind={meeting ? t("Edit meeting") : t("New meeting")}
       project={project}
       object="meetings"
       field={
         <TitleField
           form={form}
-          placeholder="Di che cosa parlate?"
+          placeholder={t("What will you talk about?")}
           value={title}
           change={setTitle}
         />
@@ -159,7 +162,7 @@ function ScheduleForm({
           className="button primary"
           disabled={busy || !title.trim() || !isDay(day) || !start || !end}
         >
-          {meeting ? "Salva le modifiche" : "Programma la riunione"}
+          {meeting ? t("Save the changes") : t("Schedule the meeting")}
         </button>
       }
     >
@@ -173,7 +176,7 @@ function ScheduleForm({
         {!meeting && (
           <ProjectField
             value={projectId}
-            others={open ? [["", "Tutto il workspace"]] : []}
+            others={open ? [["", t("The whole workspace")]] : []}
             choices={managed}
             change={(next) => {
               setProjectId(next);
@@ -182,7 +185,7 @@ function ScheduleForm({
           />
         )}
         <DayField
-          label="Giorno"
+          label={t("Day")}
           value={day}
           min={today}
           days={likelyDays(today)}
@@ -190,7 +193,7 @@ function ScheduleForm({
         />
         <div className="when-fields">
           <label className="field">
-            Dalle
+            {t("From::time")}
             <input
               className="input"
               type="time"
@@ -200,7 +203,7 @@ function ScheduleForm({
             />
           </label>
           <label className="field">
-            Alle
+            {t("To::time")}
             <input
               className="input"
               type="time"
@@ -211,31 +214,31 @@ function ScheduleForm({
           </label>
         </div>
         <label className="field">
-          Ordine del giorno
+          {t("Agenda")}
           <textarea
             className="input"
             rows={3}
             maxLength={2000}
-            placeholder="Un punto per riga"
+            placeholder={t("One point per line")}
             value={agenda}
             onChange={(event) => setAgenda(event.target.value)}
           />
         </label>
         <label className="field">
-          Invita
+          {t("Invite")}
           <input
             className="input"
             type="search"
             value={query}
             maxLength={160}
-            placeholder="Cerca una persona"
+            placeholder={t("Search for a person")}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") event.preventDefault();
             }}
           />
         </label>
-        <ul className="steps people" aria-label="Persone da invitare">
+        <ul className="steps people" aria-label={t("People to invite")}>
           {listed.map((person) => {
             const checked = chosen.some((entry) => entry.id === person.id);
             return (
@@ -263,15 +266,17 @@ function ScheduleForm({
           })}
         </ul>
         {people.error !== undefined ? (
-          <Problem>Non riesco a cercare le persone.</Problem>
+          <Problem>{t("Couldn’t search for people.")}</Problem>
         ) : (
           people.data && (
             <p className="quiet">
               {listed.length === 0
-                ? "Nessuna persona trovata."
+                ? t("No one found.")
                 : people.data.next
-                  ? "Ce ne sono altre: scrivi un nome per trovarle."
-                  : "L’invito arriva in agenda e nelle notifiche."}
+                  ? t("There are more: type a name to find them.")
+                  : t(
+                      "The invitation arrives in the calendar and in notifications.",
+                    )}
             </p>
           )
         )}
@@ -284,9 +289,9 @@ function ScheduleForm({
               onChange={(event) => setEncrypted(event.target.checked)}
             />
             <span>
-              Cifra audio e video tra i partecipanti
+              {t("Encrypt audio and video between the participants")}
               <span className="quiet">
-                Serve una chiave. Niente chat, ospiti e registrazione
+                {t("It needs a key. No chat, guests or recording")}
               </span>
             </span>
           </label>

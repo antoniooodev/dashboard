@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../model";
+import { msg, t } from "../text";
 import { Confirm } from "./amministrazione/parts";
 import { FreshSignIn, Problem } from "./sheet";
 import { useAction, useReceipt, useResource, useWorkspace } from "./workspace";
@@ -52,18 +53,18 @@ export function TemplateChoice<Fields>({
   return (
     <>
       <label className="field">
-        Parti da un modello
+        {t("Start from a template")}
         <select
           className="input"
           value={chosen}
           disabled={busy}
           onChange={({ target }) => void choose(target.value)}
         >
-          <option value="">Nessuno</option>
+          <option value="">{t("None")}</option>
           {(
             [
-              ["Tuoi", own],
-              ["Del workspace", shared],
+              [t("Yours::templates"), own],
+              [t("From the workspace"), shared],
             ] as const
           ).map(
             ([label, entries]) =>
@@ -121,8 +122,12 @@ export function TemplateManager({
         return request(`${place}/${id}`, { method: "PUT", body });
       },
       {
-        400: "È troppo lungo per diventare un modello, oppure manca qualcosa.",
-        409: "Hai già un modello con questo nome, oppure sono già 50.",
+        400: msg(
+          "It’s too long to become a template, or something is missing.",
+        ),
+        409: msg(
+          "You already have a template with this name, or there are already 50.",
+        ),
       },
     );
     if (!saved) return;
@@ -130,8 +135,8 @@ export function TemplateManager({
     receipt("");
     setDone(
       publish
-        ? "Modello pubblicato: ora lo vede tutto il workspace."
-        : "Modello salvato.",
+        ? t("Template published: now the whole workspace sees it.")
+        : t("Template saved."),
     );
   }
   async function remove(address: string, wasShared: boolean) {
@@ -139,7 +144,7 @@ export function TemplateManager({
     const removed = await run(() => request(address, { method: "DELETE" }));
     if (!removed) return;
     setRemoving("");
-    setDone(wasShared ? "Modello ritirato." : "Modello eliminato.");
+    setDone(wasShared ? t("Template withdrawn.") : t("Template deleted."));
   }
   const rows = [
     ...(own.data ?? []).map((entry) => ({
@@ -155,7 +160,7 @@ export function TemplateManager({
   ];
   return (
     <section>
-      <h3>Modelli</h3>
+      <h3>{t("Templates")}</h3>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -163,7 +168,7 @@ export function TemplateManager({
         }}
       >
         <label className="field">
-          Nome del modello
+          {t("Template name")}
           <input
             className="input"
             required
@@ -179,12 +184,12 @@ export function TemplateManager({
               checked={everyone}
               onChange={({ target }) => setEveryone(target.checked)}
             />
-            <span>Rendilo disponibile a tutto il workspace</span>
+            <span>{t("Make it available to the whole workspace")}</span>
           </label>
         )}
         <div className="actions">
           <button className="button" disabled={busy || !name.trim()}>
-            Salva come modello
+            {t("Save as a template")}
           </button>
         </div>
       </form>
@@ -192,29 +197,43 @@ export function TemplateManager({
       <Problem>{problem}</Problem>
       {fresh && (
         <FreshSignIn
-          reason="Per cambiare i modelli del workspace serve un accesso recente con doppia verifica. Conferma, poi ripeti."
+          reason={t(
+            "To change the workspace templates, you need a recent sign-in with two-step verification. Confirm, then try again.",
+          )}
           confirmed={clear}
         />
       )}
       {rows.length > 0 && (
-        <ul className="settings-list" aria-label="Modelli salvati">
+        <ul className="settings-list" aria-label={t("Saved templates")}>
           {rows.map((entry) => {
-            const action = entry.shared ? "Ritira" : "Elimina";
+            const action = entry.shared ? t("Withdraw") : t("Delete");
             return (
               <li key={entry.address}>
                 <div>
                   <strong>{entry.name}</strong>
-                  <span>{entry.shared ? "Del workspace" : "Solo tuo"}</span>
+                  <span>
+                    {entry.shared
+                      ? t("From the workspace")
+                      : t("Only yours::template")}
+                  </span>
                 </div>
                 {removing === entry.address ? (
                   <Confirm
                     label={`${action} ${entry.name}?`}
                     effect={
                       entry.shared
-                        ? "Nessuno potrà più usarlo. Ciò che è già stato creato non cambia."
-                        : "Il modello sparisce per sempre. Ciò che hai già creato non cambia."
+                        ? t(
+                            "No one can use it any more. What has already been created doesn’t change.",
+                          )
+                        : t(
+                            "The template disappears forever. What you’ve already created doesn’t change.",
+                          )
                     }
-                    action={action + " modello"}
+                    action={
+                      entry.shared
+                        ? t("Withdraw the template")
+                        : t("Delete the template")
+                    }
                     busy={busy}
                     confirm={() => void remove(entry.address, entry.shared)}
                     cancel={() => {

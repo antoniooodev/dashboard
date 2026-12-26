@@ -1,13 +1,13 @@
 import { request } from "../../model";
+import { msg, t } from "../../text";
 import { Solid } from "../art";
 import { Problem } from "../sheet";
 import { localEventDay } from "../../model";
-import { nearDayLabel, sentence } from "../week";
+import { dayInSentence, sentence } from "../week";
 import { useAction, useReceipt, useWorkspace } from "../workspace";
 import {
   amount,
   euro,
-  ofShelf,
   plural,
   shelfName,
   useRights,
@@ -22,15 +22,17 @@ export const countSheet = (id: string) => "stock-count:" + id;
 
 /** Shelves to count, one at a time, and differences that wait for a manager. */
 export function CountsSection() {
-  const { data, error, retry } = useStock<Counts>("/counts");
+  const { data, error, retry } = useStock<Counts>("/counts", true);
   if (!data)
     return error === undefined ? (
-      <p role="status">Carico le conte…</p>
+      <p role="status" className="loading">
+        {t("Loading counts…")}
+      </p>
     ) : (
       <p className="problem" role="alert">
-        Non riesco a leggere le conte.{" "}
+        {t("Couldn’t read the counts.")}{" "}
         <button type="button" className="link" onClick={retry}>
-          Riprova
+          {t("Try again")}
         </button>
       </p>
     );
@@ -39,7 +41,9 @@ export function CountsSection() {
       <div>
         {data.shelves.length === 0 ? (
           <p className="quiet">
-            Le conte partono dagli scaffali. Prima crea almeno un posto.
+            {t(
+              "Counts start from the shelves. Create at least one location first.",
+            )}
           </p>
         ) : (
           <ul className="count-cards">
@@ -49,15 +53,15 @@ export function CountsSection() {
           </ul>
         )}
         <p className="quiet stock-foot">
-          Chi conta non vede la quantità attesa, così il conto non è
-          influenzato. Ciò che si muove di più si conta ogni mese, il resto ogni
-          tre. Intanto il magazzino resta aperto.
+          {t(
+            "The person who counts doesn’t see the expected quantity, so it can’t influence the count. What moves most is counted every month, the rest every three. The warehouse stays open meanwhile.",
+          )}
         </p>
       </div>
       {data.reviews.length > 0 && (
         <section
           className="stock-aside ask"
-          aria-label="Differenze da decidere"
+          aria-label={t("Differences to decide")}
         >
           {data.reviews.map((review) => (
             <ReviewCard key={review.id} review={review} />
@@ -83,44 +87,46 @@ function ShelfCard({ shelf }: { shelf: Shelf }) {
           headers: receipt(body),
           body,
         }),
-      { 409: "Qualcuno la sta già contando." },
+      { 409: msg("Someone is already counting it.") },
     );
     if (!saved) return;
     receipt("");
     open(countSheet(saved.value.id));
   }
-  const near = (day: string) => nearDayLabel(day, today).toLowerCase();
+  const near = (day: string) => dayInSentence(day, today);
   const by =
     running?.by?.id === profile.account_id ? "tu" : (running?.by?.name ?? "");
   const state = running
     ? running.status === "review"
-      ? "Contato, differenze da decidere"
+      ? t("Counted, differences to decide")
       : (running.counted
-          ? plural(running.counted, "riga contata", "righe contate")
-          : "Appena cominciata") + (by && ", " + by)
+          ? plural(running.counted, t("line counted"), t("lines counted"))
+          : t("Just started")) + (by && ", " + by)
     : due_on <= today
       ? counted_at
-        ? "Da contare"
-        : "Mai contato"
-      : "Tocca " + near(due_on);
+        ? t("To count")
+        : t("Never counted")
+      : t("Due {day}::count", { day: near(due_on) });
   const action = !running
-    ? "Conta"
+    ? t("Count::verb")
     : running.status === "open"
-      ? "Continua"
-      : "Guarda";
+      ? t("Continue")
+      : t("View::verb");
   return (
     <li>
       <h2>{shelfName(shelf.shelf, shelf.rack)}</h2>
       <p className="quiet">
-        {plural(shelf.places, "posto", "posti")},{" "}
-        {plural(shelf.articles, "articolo", "articoli")}
+        {plural(shelf.places, t("location"), t("locations"))},{" "}
+        {plural(shelf.articles, t("item"), t("items"))}
       </p>
       <Solid shape="shelf" className="object" />
       <div>
         <strong>{sentence(state)}</strong>
         {counted_at && (
           <span className="quiet">
-            Ultima volta {near(localEventDay(counted_at, zone))}
+            {t("Last time {day}", {
+              day: near(localEventDay(counted_at, zone)),
+            })}
             {counted_by && ", " + counted_by}
           </span>
         )}
@@ -157,17 +163,36 @@ export function ReviewCard({ review }: { review: Review }) {
   return (
     <div className="decision">
       <h2>
-        {plural(lines.length, "differenza", "differenze")} nella conta{" "}
-        {ofShelf(shelf, rack)}
+        {rack
+          ? t("{differences} in the count of shelf {shelf}", {
+              differences: plural(
+                lines.length,
+                t("difference"),
+                t("differences"),
+              ),
+              shelf,
+            })
+          : t("{differences} in the count of {shelf}", {
+              differences: plural(
+                lines.length,
+                t("difference"),
+                t("differences"),
+              ),
+              shelf,
+            })}
       </h2>
-      {by && <p>Ha contato {by.name}.</p>}
+      {by && <p>{t("Counted by {name}.", { name: by.name })}</p>}
       <ul className="differences">
         {lines.map(({ item, place, expected, counted }) => (
           <li key={item.id + place}>
             <span>
               <strong>{item.name}</strong>
               <span>
-                {place}: attesi {amount(expected)}, contati {amount(counted)}
+                {t("{place}: {amount} expected, {total} counted", {
+                  place,
+                  amount: amount(expected),
+                  total: amount(counted),
+                })}
               </span>
             </span>
             <span className="stock-number">
@@ -178,8 +203,8 @@ export function ReviewCard({ review }: { review: Review }) {
         ))}
       </ul>
       <p>
-        Se approvi, il magazzino prende le quantità contate.
-        {value !== null && ` Valore: ${euro(value)}.`}
+        {t("If you approve, the warehouse takes the counted quantities.")}
+        {value !== null && " " + t("Value: {price}.", { price: euro(value) })}
       </p>
       {manages && (
         <div className="actions">
@@ -189,7 +214,7 @@ export function ReviewCard({ review }: { review: Review }) {
             disabled={busy}
             onClick={() => void decide("apply")}
           >
-            Approva
+            {t("Approve")}
           </button>
           <button
             type="button"
@@ -197,7 +222,7 @@ export function ReviewCard({ review }: { review: Review }) {
             disabled={busy}
             onClick={() => void decide("recount")}
           >
-            Fai ricontare
+            {t("Ask for a recount")}
           </button>
         </div>
       )}

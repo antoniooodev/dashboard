@@ -5,6 +5,7 @@ import {
   type Project,
   type ProjectDetails,
 } from "../../model";
+import { decimalMark, lowered, msg, numberFormat, t } from "../../text";
 import { durationLabel } from "../attention";
 import { download } from "../download";
 import { ProjectSolid } from "../art";
@@ -32,22 +33,23 @@ interface Plan {
   roster: { id: string; name: string; allocation: Allocation | null }[];
 }
 
-const freshReason =
-  "Per cambiare il piano serve un accesso recente con doppia verifica. Conferma, poi ripeti la modifica.";
-const conflict =
-  "Il piano è cambiato altrove. L’ho ricaricato: controlla e salva di nuovo.";
+const freshReason = msg(
+  "To change the plan, you need a recent sign-in with two-step verification. Confirm, then make the change again.",
+);
+const conflict = msg(
+  "The plan has changed elsewhere and was loaded again: check it and save once more.",
+);
 const typedHours = (minutes: number) =>
-  (minutes / 60).toLocaleString("it-IT", {
-    maximumFractionDigits: 2,
-    useGrouping: false,
-  });
+  numberFormat({ maximumFractionDigits: 2, useGrouping: false }).format(
+    minutes / 60,
+  );
 
 /** Prerequisites for every reader. Budget and time only for who manages. */
 export function PlanSheet({ project }: { project: Project }) {
   const { id } = useWorkspace();
   const path = `workspaces/${id}/projects/${project.id}`;
   return (
-    <Sheet title="Piano" kind={project.name} project={project}>
+    <Sheet title={t("Plan")} kind={project.name} project={project}>
       {project.can_manage && <Planning path={path} project={project} />}
       <Prerequisites path={path} />
       <Exports path={path} project={project} />
@@ -97,24 +99,26 @@ function BudgetForm({ path, plan }: { path: string; plan: Plan }) {
           body: JSON.stringify({ revision: plan.revision, budget: next }),
         }),
       {
-        400: "Controlla importo e valuta.",
+        400: msg("Check amount and currency."),
         409: conflict,
       },
     );
     if (!saved) return;
     setDraft(null);
-    setDone(next ? "Budget salvato." : "Budget tolto.");
+    setDone(next ? t("Budget saved.") : t("Budget removed."));
   }
   function submit() {
-    const amount = parseAmount(text.amount, fractionDigits(text.currency));
-    setInvalid(
-      amount ? "" : "Scrivi un importo valido, per esempio 12.000,00.",
+    const amount = parseAmount(
+      text.amount,
+      fractionDigits(text.currency),
+      decimalMark(),
     );
+    setInvalid(amount ? "" : t("Type a valid amount, for example 12,000.00."));
     if (amount) void save({ amount, currency: text.currency });
   }
   return (
     <section>
-      <h3>Budget previsto</h3>
+      <h3>{t("Planned budget")}</h3>
       {budget && (
         <p className="amount">{formatAmount(budget.amount, budget.currency)}</p>
       )}
@@ -126,7 +130,7 @@ function BudgetForm({ path, plan }: { path: string; plan: Plan }) {
       >
         <div className="when-fields">
           <label className="field">
-            Importo
+            {t("Amount")}
             <input
               className="input"
               inputMode="decimal"
@@ -138,7 +142,7 @@ function BudgetForm({ path, plan }: { path: string; plan: Plan }) {
             />
           </label>
           <label className="field">
-            Valuta
+            {t("Currency")}
             <select
               className="input"
               value={text.currency}
@@ -151,15 +155,16 @@ function BudgetForm({ path, plan }: { path: string; plan: Plan }) {
           </label>
         </div>
         <p className="quiet">
-          È una previsione: non blocca le spese e lo vede solo chi gestisce il
-          progetto.
+          {t(
+            "It’s an estimate: it doesn’t block expenses, and only the people who manage the project see it.",
+          )}
         </p>
         <Problem>{invalid || problem}</Problem>
-        {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
+        {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
         <div role="status">{done && <p>{done}</p>}</div>
         <div className="actions">
           <button className="button" disabled={busy || !draft}>
-            Salva il budget
+            {t("Save the budget")}
           </button>
           {budget && (
             <button
@@ -168,7 +173,7 @@ function BudgetForm({ path, plan }: { path: string; plan: Plan }) {
               disabled={busy}
               onClick={() => void save(null)}
             >
-              Togli il budget
+              {t("Remove the budget")}
             </button>
           )}
         </div>
@@ -229,7 +234,7 @@ function Time({
     allocation: Allocation | { minutes: null },
   ) {
     setDone("");
-    const name = plan.roster.find(({ id }) => id === member_id)?.name;
+    const name = plan.roster.find(({ id }) => id === member_id)?.name ?? "";
     const saved = await run(
       () =>
         request(path, {
@@ -240,8 +245,8 @@ function Time({
           }),
         }),
       {
-        400: "Controlla ore e date.",
-        404: "Questa persona non fa più parte del progetto.",
+        400: msg("Check hours and dates."),
+        404: msg("This person is no longer in the project."),
         409: conflict,
       },
     );
@@ -249,16 +254,16 @@ function Time({
     setText(null);
     setDone(
       allocation.minutes === null
-        ? `Tolto il tempo di ${name}.`
-        : `Salvato il tempo di ${name}.`,
+        ? t("Removed the time of {name}.", { name })
+        : t("Saved the time of {name}.", { name }),
     );
   }
   function submit() {
     if (!text) return;
-    const hours = parseAmount(text.hours, 2);
+    const hours = parseAmount(text.hours, 2, decimalMark());
     const minutes = Math.round(Number(hours) * 60);
     const valid = minutes >= 1 && minutes <= 2_147_483_647;
-    setInvalid(valid ? "" : "Scrivi le ore, per esempio 20 oppure 7,5.");
+    setInvalid(valid ? "" : t("Type the hours, for example 20 or 7.5."));
     if (valid)
       void save(text.member, {
         minutes,
@@ -268,10 +273,10 @@ function Time({
   }
   return (
     <section>
-      <h3>Tempo delle persone</h3>
+      <h3>{t("People’s time")}</h3>
       {planned.length ? (
         <>
-          <p>In tutto {durationLabel(total)}.</p>
+          <p>{t("{duration} in all.", { duration: durationLabel(total) })}</p>
           <ul className="roster">
             {planned.map(({ id, name, allocation }) => (
               <li key={id}>
@@ -287,8 +292,10 @@ function Time({
                     />
                   </span>
                   <span className="quiet">
-                    Dal {fullDayLabel(allocation!.starts_on)} al{" "}
-                    {fullDayLabel(allocation!.ends_on)}
+                    {t("From {day} to {to}", {
+                      day: fullDayLabel(allocation!.starts_on),
+                      to: fullDayLabel(allocation!.ends_on),
+                    })}
                   </span>
                 </div>
                 <div className="actions">
@@ -297,8 +304,11 @@ function Time({
                     className="button"
                     onClick={() => choose(id)}
                   >
-                    Cambia
-                    <span className="visually-hidden"> il tempo di {name}</span>
+                    {t("Change")}
+                    <span className="visually-hidden">
+                      {" "}
+                      {t("the time of {name}", { name })}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -306,8 +316,11 @@ function Time({
                     disabled={busy}
                     onClick={() => void save(id, { minutes: null })}
                   >
-                    Togli
-                    <span className="visually-hidden"> il tempo di {name}</span>
+                    {t("Remove")}
+                    <span className="visually-hidden">
+                      {" "}
+                      {t("the time of {name}", { name })}
+                    </span>
                   </button>
                 </div>
               </li>
@@ -315,15 +328,17 @@ function Time({
           </ul>
         </>
       ) : (
-        <p className="quiet">Non hai ancora previsto quanto tempo serve.</p>
+        <p className="quiet">
+          {t("You haven’t planned how much time it needs yet.")}
+        </p>
       )}
       <Problem>{invalid || problem}</Problem>
-      {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
+      {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
       <div role="status">{done && <p>{done}</p>}</div>
       {!text ? (
         <div className="actions">
           <button type="button" className="button" onClick={() => choose("")}>
-            Prevedi il tempo
+            {t("Plan the time")}
           </button>
         </div>
       ) : (
@@ -336,14 +351,14 @@ function Time({
         >
           <div className="when-fields">
             <label className="field">
-              Persona
+              {t("Person")}
               <select
                 className="input"
                 required
                 value={text.member}
                 onChange={({ target }) => choose(target.value)}
               >
-                <option value="">Scegli</option>
+                <option value="">{t("Choose")}</option>
                 {plan.roster.map(({ id, name }) => (
                   <option key={id} value={id}>
                     {name}
@@ -352,7 +367,7 @@ function Time({
               </select>
             </label>
             <label className="field">
-              Ore
+              {t("Hours")}
               <input
                 className="input"
                 inputMode="decimal"
@@ -366,7 +381,7 @@ function Time({
           </div>
           <div className="when-fields" data-whole>
             <label className="field">
-              Dal
+              {t("From::day")}
               <input
                 className="input"
                 type="date"
@@ -376,7 +391,7 @@ function Time({
               />
             </label>
             <label className="field">
-              Al
+              {t("To::day")}
               <input
                 className="input"
                 type="date"
@@ -389,14 +404,14 @@ function Time({
           </div>
           <div className="actions">
             <button className="button" disabled={busy}>
-              Salva il tempo
+              {t("Save the time")}
             </button>
             <button
               type="button"
               className="button"
               onClick={() => setText(null)}
             >
-              Annulla
+              {t("Cancel")}
             </button>
           </div>
         </form>
@@ -414,12 +429,12 @@ function Prerequisites({ path }: { path: string }) {
   const change = async (id: string, method: "PUT" | "DELETE") =>
     Boolean(
       await run(() => request(`${path}/dependencies/${id}`, { method }), {
-        409: "Così i progetti si aspetterebbero a vicenda. Scegline un altro.",
+        409: msg("The projects would wait for each other. Choose another one."),
       }),
     );
   return (
     <section>
-      <h3>Che cosa viene prima</h3>
+      <h3>{t("What comes first")}</h3>
       <PrerequisitePage {...{ path, busy, change }} after="" />
       <Problem>{problem}</Problem>
     </section>
@@ -448,7 +463,7 @@ function PrerequisitePage({
   return (
     <>
       {!after && !data.items.length && (
-        <p className="quiet">Questo progetto non ne aspetta altri.</p>
+        <p className="quiet">{t("This project doesn’t wait for others.")}</p>
       )}
       <ul className="roster">
         {data.items.map(({ id, name, status }) => (
@@ -460,7 +475,7 @@ function PrerequisitePage({
               <ScreenLink href={projectScreen(workspace, id)}>
                 <strong>{name}</strong>
               </ScreenLink>
-              <span className="quiet">{projectStatusLabels[status]}</span>
+              <span className="quiet">{t(projectStatusLabels[status])}</span>
             </div>
             {data.can_manage && (
               <div className="actions">
@@ -470,7 +485,7 @@ function PrerequisitePage({
                   disabled={busy}
                   onClick={() => void change(id, "DELETE")}
                 >
-                  Non aspettarlo più
+                  {t("Stop waiting for it")}
                   <span className="visually-hidden">: {name}</span>
                 </button>
               </div>
@@ -487,7 +502,7 @@ function PrerequisitePage({
             className="button"
             onClick={() => setMore(true)}
           >
-            Mostra gli altri
+            {t("Show the others")}
           </button>
         ))}
       {!after && data.can_manage && (
@@ -520,7 +535,7 @@ function AddPrerequisite({
     <>
       {(query || data?.more) && (
         <label className="field">
-          Filtra per nome o codice
+          {t("Filter by name or code")}
           <input
             className="input"
             type="search"
@@ -541,7 +556,7 @@ function AddPrerequisite({
         }}
       >
         <label className="field">
-          Aspetta un altro progetto
+          {t("Wait for another project")}
           <select
             className="input"
             required
@@ -549,7 +564,7 @@ function AddPrerequisite({
             onChange={({ target }) => setChosen(target.value)}
           >
             <option value="">
-              {data && !data.items.length ? "Nessun progetto" : "Scegli"}
+              {data && !data.items.length ? t("No projects") : t("Choose")}
             </option>
             {data?.items.map(({ id, name }) => (
               <option key={id} value={id}>
@@ -559,7 +574,7 @@ function AddPrerequisite({
           </select>
         </label>
         <button className="button" disabled={busy || !project}>
-          Aggiungi
+          {t("Add")}
         </button>
       </form>
     </>
@@ -574,30 +589,36 @@ function Exports({ path, project }: { path: string; project: Project }) {
     .replace(/[^\p{L}\p{N}]+/gu, "-");
   const save = (file: string, target: string) =>
     void run(() => download(`${path}/${file}`, target), {
-      413: "Ci sono più di 10.000 voci: sono troppe per un solo file.",
+      413: msg(
+        "There are more than 10,000 entries: too many for a single file.",
+      ),
     });
   return (
     <section>
-      <h3>Scarica</h3>
-      <p className="quiet">I file contengono solo ciò che puoi vedere tu.</p>
+      <h3>{t("Download")}</h3>
+      <p className="quiet">{t("The files contain only what you can see.")}</p>
       <div className="actions">
         {overview.modules.tasks && (
           <button
             type="button"
             className="button"
             disabled={busy}
-            onClick={() => save("task-plan.csv", `attivita-${name}.csv`)}
+            onClick={() =>
+              save("task-plan.csv", `${lowered(t("Tasks"))}-${name}.csv`)
+            }
           >
-            Attività in CSV
+            {t("Tasks as CSV")}
           </button>
         )}
         <button
           type="button"
           className="button"
           disabled={busy}
-          onClick={() => save("report.json", `progetto-${name}.json`)}
+          onClick={() =>
+            save("report.json", `${lowered(t("Project"))}-${name}.json`)
+          }
         >
-          Tutto il progetto in JSON
+          {t("The whole project as JSON")}
         </button>
       </div>
       <Problem>{problem}</Problem>

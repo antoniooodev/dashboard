@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -10,24 +10,24 @@
   <body>
     <main>
       <div class="brand"><img src="/icon.svg" alt="" /><span>Forma</span></div>
-      <h1>Apri il tuo workspace</h1>
+      <h1 data-text>Open your workspace</h1>
       <form id="connection">
         <fieldset>
-          <legend>Modalità di utilizzo</legend>
+          <legend data-text>How to use Forma</legend>
           <label class="option"
             ><input type="radio" name="mode" value="local" checked /><span
-              ><strong>Locale</strong
-              ><small
-                >Progetti, attività, note e agenda sul dispositivo, anche senza
-                Internet.</small
+              ><strong data-text>On this computer</strong
+              ><small data-text
+                >Projects, tasks, notes and calendar on this device, even
+                offline.</small
               ></span
             ></label
           >
           <label class="option"
             ><input type="radio" name="mode" value="shared" /><span
-              ><strong>Server condiviso</strong
-              ><small
-                >Accedi al tuo workspace con gli inviti e i permessi del
+              ><strong data-text>Shared server</strong
+              ><small data-text
+                >Your workspace, with the invitations and permissions of the
                 server.</small
               ></span
             ></label
@@ -35,27 +35,27 @@
         </fieldset>
         <div id="shared" hidden>
           <label
-            >Indirizzo del server<input
+            ><span data-text>Server address</span
+            ><input
               id="server"
               type="url"
               placeholder="https://forma.example"
               autocomplete="url"
           /></label>
           <label
-            >Origini dei provider di accesso (facoltativo)<input
+            ><span data-text>Addresses of the sign-in services (optional)</span
+            ><input
               id="identity"
               type="text"
-              placeholder="https://identita.example"
+              placeholder="https://identity.example"
           /></label>
           <label
-            >Link di invito (facoltativo)<input
-              id="invitation"
-              type="url"
-              autocomplete="off"
+            ><span data-text>Invitation link (optional)</span
+            ><input id="invitation" type="url" autocomplete="off"
           /></label>
         </div>
         <p id="status" role="status" aria-live="polite"></p>
-        <button type="submit">Continua</button>
+        <button type="submit" data-text>Continue</button>
       </form>
     </main>
   </body>

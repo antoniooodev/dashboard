@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { statusLabels } from "../../model";
+import { t } from "../../text";
 import { Icon } from "../icons";
 import { addDays, dayMonthLabel, fullDayLabel, mondayOf } from "../week";
 import { useWorkspace } from "../workspace";
@@ -39,8 +40,10 @@ export function Schedule({ tasks }: { tasks: ProjectTask[] }) {
             <span className="quiet">
               {" "}
               {outside === 1
-                ? "Un’attività è fuori da questo periodo."
-                : `${outside} attività sono fuori da questo periodo.`}
+                ? t("One task is outside this period.")
+                : t("{count} tasks are outside this period.", {
+                    count: outside,
+                  })}
             </span>
           )}
         </p>
@@ -48,7 +51,7 @@ export function Schedule({ tasks }: { tasks: ProjectTask[] }) {
           <button
             type="button"
             className="square"
-            aria-label="Quattro settimane prima"
+            aria-label={t("Four weeks before")}
             onClick={() => move(-28)}
           >
             <Icon name="back" size={16} />
@@ -56,7 +59,7 @@ export function Schedule({ tasks }: { tasks: ProjectTask[] }) {
           <button
             type="button"
             className="square"
-            aria-label="Quattro settimane dopo"
+            aria-label={t("Four weeks after")}
             onClick={() => move(28)}
           >
             <Icon name="forward" size={16} />
@@ -67,7 +70,7 @@ export function Schedule({ tasks }: { tasks: ProjectTask[] }) {
               className="button"
               onClick={() => setFirst(current)}
             >
-              Oggi
+              {t("Today")}
             </button>
           )}
         </div>
@@ -85,9 +88,7 @@ export function Schedule({ tasks }: { tasks: ProjectTask[] }) {
           );
         })}
       </div>
-      {!rows.length && (
-        <p className="quiet">Nessuna attività in queste settimane.</p>
-      )}
+      {!rows.length && <p className="quiet">{t("No tasks in these weeks.")}</p>}
       <ul>
         {rows.map((task) => {
           const from =
@@ -97,7 +98,7 @@ export function Schedule({ tasks }: { tasks: ProjectTask[] }) {
           const start = Math.max(0, dayCount(first, from));
           const end = Math.min(span, dayCount(first, task.due) + 1);
           const isLate = late(task, today);
-          const state = isLate ? "In ritardo" : statusLabels[task.status];
+          const state = isLate ? t("Overdue") : t(statusLabels[task.status]);
           return (
             <li key={task.id} data-color={task.color}>
               <button
@@ -111,9 +112,13 @@ export function Schedule({ tasks }: { tasks: ProjectTask[] }) {
               >
                 <strong>{task.title}</strong>
                 <span className="plan-when">
-                  {state}, {from !== task.due && `dal ${fullDayLabel(from)} `}
-                  {from !== task.due ? "al " : ""}
-                  {fullDayLabel(task.due)}
+                  {state},{" "}
+                  {from === task.due
+                    ? fullDayLabel(task.due)
+                    : t("from {from} to {to}", {
+                        from: fullDayLabel(from),
+                        to: fullDayLabel(task.due),
+                      })}
                   {task.place && `, ${task.place}`}
                 </span>
                 <span className="plan-track" aria-hidden="true">

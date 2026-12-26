@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { ApiError, request } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { AreaObject, ProjectSolid } from "../art";
 import { FileMark } from "../form-parts";
 import { Sheet, SheetStatus } from "../sheet";
@@ -14,12 +15,14 @@ interface Upload {
   state: "waiting" | "done" | "failed";
   message: string;
 }
-const failures: Record<number, string> = {
-  400: "File rifiutato: il contenuto non corrisponde al tipo, oppure l’antivirus l’ha bloccato.",
-  403: "Non puoi più caricare in questa cartella.",
-  404: "Non puoi più caricare in questa cartella.",
-  413: "Lo spazio del workspace è finito.",
-  503: "Il controllo antivirus non risponde. Riprova tra poco.",
+const failures: Record<number, Message> = {
+  400: msg(
+    "File refused: the content doesn’t match the type, or the antivirus blocked it.",
+  ),
+  403: msg("You can no longer upload to this folder."),
+  404: msg("You can no longer upload to this folder."),
+  413: msg("The workspace has no space left."),
+  503: msg("The antivirus check isn’t answering. Try again shortly."),
 };
 
 export function UploadSheet({
@@ -68,7 +71,7 @@ export function UploadSheet({
       } catch (reason) {
         const status = reason instanceof ApiError ? reason.status : 0;
         if (status === 401) return signIn();
-        mark(id, "failed", failures[status] ?? "Caricamento non riuscito.");
+        mark(id, "failed", t(failures[status] ?? msg("Upload failed.")));
       }
     }
     setBusy(false);
@@ -91,8 +94,8 @@ export function UploadSheet({
   }
   return (
     <Sheet
-      title="Carica file"
-      kind={folder?.name ?? "File"}
+      title={t("Upload files")}
+      kind={folder?.name ?? t("Files")}
       project={project}
       object="documents"
     >
@@ -100,21 +103,21 @@ export function UploadSheet({
         <SheetStatus error={undefined} retry={() => undefined} />
       ) : !writable.length ? (
         <div>
-          <p>I file stanno nelle cartelle. Creane una per iniziare.</p>
+          <p>{t("Files live in folders. Create one to start.")}</p>
           <div className="actions">
             <button
               type="button"
               className="button primary"
               onClick={() => open("folder:new")}
             >
-              Nuova cartella
+              {t("New folder")}
             </button>
           </div>
         </div>
       ) : (
         <div>
           <div className="line-field">
-            <label htmlFor={field}>Cartella</label>
+            <label htmlFor={field}>{t("Folder")}</label>
             <span className="solid-select">
               {project ? (
                 <ProjectSolid project={project} />
@@ -128,7 +131,7 @@ export function UploadSheet({
                 disabled={busy}
                 onChange={(event) => setChosen(event.target.value)}
               >
-                {!folder && <option value="">Scegli</option>}
+                {!folder && <option value="">{t("Choose")}</option>}
                 {writable.map(({ id, name }) => (
                   <option key={id} value={id}>
                     {name}
@@ -153,22 +156,22 @@ export function UploadSheet({
             }}
           >
             <AreaObject name="documents" />
-            <strong>Trascina qui i file</strong>
-            <p className="quiet">TXT, MD, PNG o PDF, fino a 2 MB ciascuno</p>
+            <strong>{t("Drag files here")}</strong>
+            <p className="quiet">{t("TXT, MD, PNG or PDF, up to 2 MB each")}</p>
             <button
               type="button"
               className="button"
               disabled={!folder || busy}
               onClick={() => picker.current?.click()}
             >
-              Scegli i file
+              {t("Choose files")}
             </button>
             <input
               ref={picker}
               type="file"
               hidden
               multiple
-              aria-label="File da caricare"
+              aria-label={t("Files to upload")}
               accept={acceptedFiles}
               onChange={(event) => {
                 const files = [...(event.target.files ?? [])];
@@ -185,9 +188,9 @@ export function UploadSheet({
                   <strong>{upload.file.name}</strong>
                   <span>
                     {upload.state === "done"
-                      ? "Caricato"
+                      ? t("Uploaded")
                       : upload.state === "waiting"
-                        ? "Controllo e carico…"
+                        ? t("Checking and uploading…")
                         : upload.message}
                   </span>
                 </div>
@@ -195,10 +198,10 @@ export function UploadSheet({
                   <button
                     type="button"
                     className="button"
-                    aria-label={"Apri " + upload.file.name}
+                    aria-label={t("Open {name}", { name: upload.file.name })}
                     onClick={() => open(`file:${upload.folder}/${upload.id}`)}
                   >
-                    Apri
+                    {t("Open")}
                   </button>
                 ) : (
                   upload.state === "failed" &&
@@ -207,10 +210,12 @@ export function UploadSheet({
                       type="button"
                       className="button"
                       disabled={busy}
-                      aria-label={"Riprova con " + upload.file.name}
+                      aria-label={t("Try again with {name}", {
+                        name: upload.file.name,
+                      })}
                       onClick={() => void send([upload])}
                     >
-                      Riprova
+                      {t("Try again")}
                     </button>
                   )
                 )}

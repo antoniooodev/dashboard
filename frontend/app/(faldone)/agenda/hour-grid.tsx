@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { t } from "../../text";
 import { Icon } from "../icons";
 import { dayNumber, fullDayLabel, timeLabel, weekdayLabel } from "../week";
 import { useWorkspace } from "../workspace";
@@ -113,7 +114,11 @@ export function HourGrid({
           </span>{" "}
           <span>{item.place}</span>
           <span className="visually-hidden">
-            {` fino alle ${timeLabel(item.timed.ends_at, zone)}, ${fullDayLabel(day)}`}
+            {" "}
+            {t("until {time}, {day}", {
+              time: timeLabel(item.timed.ends_at, zone),
+              day: fullDayLabel(day),
+            })}
           </span>
         </>
       ) : (
@@ -134,7 +139,7 @@ export function HourGrid({
         }
       >
         <div className="hour-head">
-          <span className="hour-zone">Tutto il giorno</span>
+          <span className="hour-zone">{t("All day")}</span>
           {columns.map(({ day, whole }) => (
             <section
               key={day}
@@ -147,7 +152,7 @@ export function HourGrid({
                   <span>{weekdayLabel(day)} </span>
                   {dayNumber(day)}
                   {day === today && (
-                    <span className="visually-hidden">, oggi</span>
+                    <span className="visually-hidden">{t(", today")}</span>
                   )}
                 </h2>
                 {canAdd && (
@@ -155,9 +160,9 @@ export function HourGrid({
                     type="button"
                     className="add"
                     data-opens={"appointment:" + day}
-                    aria-label={
-                      "Aggiungi un appuntamento, " + fullDayLabel(day)
-                    }
+                    aria-label={t("Add an event, {day}", {
+                      day: fullDayLabel(day),
+                    })}
                     onClick={() => open("appointment:" + day)}
                   >
                     <Icon name="plus" size={16} />
@@ -207,7 +212,7 @@ export function HourGrid({
               {day === now.day && (
                 <span className="hour-now" style={{ top: percent(now.minute) }}>
                   <span>
-                    <span className="visually-hidden">Adesso, </span>
+                    <span className="visually-hidden">{t("Now,")} </span>
                     {clock(now.minute)}
                   </span>
                 </span>

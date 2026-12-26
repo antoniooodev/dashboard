@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { request } from "../../model";
+import { t } from "../../text";
 import {
   durationLabel,
   type Attention,
@@ -9,10 +10,16 @@ import {
   type WorkLog,
 } from "../attention";
 import { Icon } from "../icons";
-import { ofShelf } from "../magazzino/model";
+
 import { FreshSignIn, Problem } from "../sheet";
 import { formatAmount } from "../spese/model";
-import { eventDays, nearDayLabel, sentence, timeLabel } from "../week";
+import {
+  dayInSentence,
+  eventDays,
+  nearDayLabel,
+  sentence,
+  timeLabel,
+} from "../week";
 import { useAction, useWorkspace } from "../workspace";
 
 interface Answer {
@@ -72,9 +79,9 @@ export function Queue({
     );
     if (saved)
       setResult(
-        (response === "accepted" ? "Parteciperai a " : "Hai rifiutato ") +
-          title +
-          ".",
+        response === "accepted"
+          ? t("You’re going to {event}.", { event: title })
+          : t("You declined {event}.", { event: title }),
       );
   }
 
@@ -88,8 +95,15 @@ export function Queue({
     );
     if (saved)
       setResult(
-        `${sentence(durationLabel(log.minutes))} su ${log.task_title}: ` +
-          (decision === "approved" ? "approvate." : "rifiutate."),
+        decision === "approved"
+          ? t("Hours approved: {duration} on {task}.", {
+              duration: durationLabel(log.minutes),
+              task: log.task_title,
+            })
+          : t("Hours refused: {duration} on {task}.", {
+              duration: durationLabel(log.minutes),
+              task: log.task_title,
+            }),
       );
   }
 
@@ -100,42 +114,49 @@ export function Queue({
       figure: formatAmount(claim.amount, claim.currency),
       title: claim.description,
       detail: claim.owner_name
-        ? claim.owner_name + " chiede il rimborso"
-        : "Richiesta di rimborso",
+        ? t("{name} asks for reimbursement", { name: claim.owner_name })
+        : t("Reimbursement request"),
       sheet: "claim:" + claim.id,
     })),
     ...logs.map((log): Waiting => {
       const duration = durationLabel(log.minutes);
-      const subject = `${duration} su ${log.task_title}`;
+      const work = { duration, task: log.task_title };
       return {
         key: log.id,
         figure: sentence(duration),
         title: log.task_title,
         detail: [
-          log.author ?? "Ex membro",
-          nearDayLabel(log.worked_on, today).toLowerCase(),
+          log.author ?? t("Former member"),
+          dayInSentence(log.worked_on, today),
           projects.get(log.project_id)?.name,
         ]
           .filter(Boolean)
           .join(", "),
         sheet: `task:${log.task_id}/hours`,
         accept: {
-          label: "Approva",
-          name: "Approva " + subject,
+          label: t("Approve"),
+          name: t("Approve {duration} on {task}", work),
           act: () => void review(log, "approved"),
         },
         refuse: {
-          label: "Rifiuta",
-          name: "Rifiuta " + subject,
+          label: t("Refuse"),
+          name: t("Refuse {duration} on {task}", work),
           act: () => void review(log, "rejected"),
         },
       };
     }),
     ...counts.map(({ id: review, shelf, rack, author, lines }): Waiting => ({
       key: review,
-      figure: lines === 1 ? "1 differenza" : lines + " differenze",
-      title: "Conta " + ofShelf(shelf, rack),
-      detail: author ? "Ha contato " + author : "Conta finita",
+      figure:
+        lines === 1
+          ? t("1 difference")
+          : t("{count} differences", { count: lines }),
+      title: rack
+        ? t("Count of shelf {shelf}", { shelf })
+        : t("Count of {shelf}", { shelf }),
+      detail: author
+        ? t("Counted by {author}", { author })
+        : t("Count finished"),
       sheet: "stock-count:" + review,
     })),
     ...invitations.map((invitation): Waiting => {
@@ -145,20 +166,21 @@ export function Queue({
         key: invitation.id,
         title: invitation.title,
         detail:
-          nearDayLabel(day, today) +
           (invitation.starts_at
-            ? " alle " + timeLabel(invitation.starts_at, zone)
-            : "") +
-          (project ? ", " + project.name : ""),
+            ? t("{day} at {time}", {
+                day: nearDayLabel(day, today),
+                time: timeLabel(invitation.starts_at, zone),
+              })
+            : nearDayLabel(day, today)) + (project ? ", " + project.name : ""),
         sheet: "event:" + invitation.id,
         accept: {
-          label: "Partecipo",
-          name: "Partecipo a " + invitation.title,
+          label: t("I’m going"),
+          name: t("I’m going to {title}", { title: invitation.title }),
           act: () => void answer(invitation, "accepted"),
         },
         refuse: {
-          label: "Rifiuta",
-          name: "Rifiuta " + invitation.title,
+          label: t("Decline"),
+          name: t("Decline {title}", { title: invitation.title }),
           act: () => void answer(invitation, "declined"),
         },
       };
@@ -179,32 +201,32 @@ export function Queue({
   return (
     <aside
       className="panel queue"
-      aria-label="Tocca a te"
+      aria-label={t("Your turn")}
       data-spine={spine || undefined}
       data-asked={asked || undefined}
       data-calm={!count || undefined}
     >
       {spine ? (
         <button type="button" className="spine" onClick={expand}>
-          <span className="visually-hidden">Apri: </span>
+          <span className="visually-hidden">{t("Open:")} </span>
           <span className="queue-count">{count} </span>
-          <span className="spine-title">Tocca a te</span>
+          <span className="spine-title">{t("Your turn")}</span>
         </button>
       ) : (
         <div className="queue-scroll">
           <div className="queue-stack" data-more={count > 1 || undefined}>
             <div className="queue-card">
               <div className="queue-head">
-                <h2>Tocca a te</h2>
+                <h2>{t("Your turn")}</h2>
                 <span className="queue-count">
                   {count}
-                  <span className="visually-hidden"> in attesa</span>
+                  <span className="visually-hidden"> {t("waiting")}</span>
                 </span>
               </div>
               <Problem>{problem}</Problem>
               {fresh && <FreshSignIn confirmed={clear} />}
               {unavailable && (
-                <Problem>L’elenco potrebbe non essere aggiornato.</Problem>
+                <Problem>{t("The list may not be up to date.")}</Problem>
               )}
               {first && (
                 <>
@@ -246,7 +268,7 @@ export function Queue({
                         data-opens={first.sheet}
                         onClick={() => open(first.sheet)}
                       >
-                        Guarda e decidi
+                        {t("Look and decide")}
                       </button>
                     )}
                   </div>
@@ -256,8 +278,9 @@ export function Queue({
                 <div className="empty">
                   <img src="/art/calm.webp" alt="" width={150} height={150} />
                   <p>
-                    Niente in attesa. Nessun invito, nessuna spesa e nessuna ora
-                    aspettano una tua risposta.
+                    {t(
+                      "Nothing is waiting. No invitations, expenses or hours need your answer.",
+                    )}
                   </p>
                 </div>
               )}
@@ -269,7 +292,7 @@ export function Queue({
                 <div>
                   <h3>
                     {link(item)}
-                    {item.figure && ", " + item.figure.toLowerCase()}
+                    {item.figure && ", " + item.figure}
                   </h3>
                   <p>{item.detail}</p>
                 </div>
@@ -293,7 +316,9 @@ export function Queue({
                       type="button"
                       className="square bare"
                       onClick={() => open(item.sheet)}
-                      aria-label={"Guarda e decidi: " + item.title}
+                      aria-label={t("Look and decide: {title}", {
+                        title: item.title,
+                      })}
                     >
                       <Icon name="forward" />
                     </button>
@@ -304,7 +329,9 @@ export function Queue({
           </ul>
           {hidden > 0 && (
             <p className="queue-note">
-              Altre {hidden} compariranno qui quando avrai risposto a queste.
+              {t("{hidden} more will appear here once you’ve answered these.", {
+                hidden,
+              })}
             </p>
           )}
           <p role="status" className="queue-result">

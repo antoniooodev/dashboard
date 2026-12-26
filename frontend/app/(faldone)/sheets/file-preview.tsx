@@ -1,32 +1,33 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useState } from "react";
 import { ApiError } from "../../model";
+import { t } from "../../text";
 import { IconButton } from "../form-parts";
 import { usePdfDocument, usePdfPages } from "../../use-pdf-preview";
 
 function PdfPages({ document }: { document: PDFDocumentProxy }) {
   const { canvas, page, pages, ready, failed, setPage } = usePdfPages(document);
-  const label = `Pagina ${page} di ${pages}`;
+  const label = t("Page {page} of {pages}", { page, pages });
   return (
     <>
       <canvas ref={canvas} role="img" aria-label={label} hidden={!ready} />
       {!ready && (
         <p role="status">
-          {failed ? "Questa pagina non si può mostrare." : "Carico la pagina…"}
+          {failed ? t("This page can’t be shown.") : t("Loading the page…")}
         </p>
       )}
       {pages > 1 && (
         <div className="file-pages">
           <IconButton
             icon="back"
-            label="Indietro"
+            label={t("Back")}
             disabled={page === 1}
             onClick={() => setPage(page - 1)}
           />
           <p role="status">{label}</p>
           <IconButton
             icon="forward"
-            label="Avanti"
+            label={t("Next")}
             disabled={page === pages}
             onClick={() => setPage(page + 1)}
           />
@@ -41,7 +42,7 @@ function PdfPreview({ href }: { href: string }) {
   if (document) return <PdfPages document={document} />;
   return (
     <p role="status">
-      {failed ? "L’anteprima non è disponibile." : "Carico l’anteprima…"}
+      {failed ? t("The preview isn’t available.") : t("Loading the preview…")}
     </p>
   );
 }
@@ -72,12 +73,12 @@ function DirectPreview({ href, image }: { href: string; image: boolean }) {
   if (content === null)
     return (
       <p role="status">
-        {failed ? "L’anteprima non è disponibile." : "Carico l’anteprima…"}
+        {failed ? t("The preview isn’t available.") : t("Loading the preview…")}
       </p>
     );
   return image ? (
     // The address is a local copy, which the image optimizer cannot read.
-    <img src={content} alt="Anteprima" />
+    <img src={content} alt={t("Preview")} />
   ) : (
     <pre>{content}</pre>
   );

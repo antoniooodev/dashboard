@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { localEventDay, request, type TaskStatus } from "../../model";
+import { msg, rich, t } from "../../text";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import { Face } from "../person";
 import { fullDayLabel, timeLabel } from "../week";
@@ -39,12 +40,13 @@ interface Team {
 }
 type Save = (route: string, body: object, done: string) => Promise<boolean>;
 
-const freshReason =
-  "Per cambiare le persone serve un accesso recente con doppia verifica. Conferma, poi ripeti la modifica.";
+const freshReason = msg(
+  "To change the people, you need a recent sign-in with two-step verification. Confirm, then make the change again.",
+);
 const durations = [
-  [1, "24 ore"],
-  [7, "7 giorni"],
-  [30, "30 giorni"],
+  [1, msg("24 hours")],
+  [7, msg("7 days")],
+  [30, msg("30 days")],
 ] as const;
 
 function happened(
@@ -52,15 +54,15 @@ function happened(
   who: string,
   whom: string,
 ) {
-  if (role === "removed") return `${who} ha tolto ${whom}`;
-  if (role === "lead") return `${whom} è responsabile`;
+  if (role === "removed") return t("{who} removed {whom}", { who, whom });
+  if (role === "lead") return t("{whom} is the lead", { whom });
   if (role === "delegate")
     return from === "delegate"
-      ? `${who} ha rinnovato l’incarico di ${whom}`
-      : `${who} ha nominato manager ${whom}`;
+      ? t("{who} renewed the assignment of {whom}", { who, whom })
+      : t("{who} made {whom} a manager", { who, whom });
   return from === "delegate"
-    ? `${who} ha tolto l’incarico di manager a ${whom}`
-    : `${who} ha aggiunto ${whom}`;
+    ? t("{who} removed {whom} as a manager", { who, whom })
+    : t("{who} added {whom}", { who, whom });
 }
 
 /** Who works on the project, for its lead and its managers. */
@@ -83,14 +85,14 @@ export function PeopleSheet({ id }: { id: string }) {
     return Boolean(saved);
   };
   const names = new Map(data?.people.map((person) => [person.id, person.name]));
-  const nameOf = (person: string) => names.get(person) ?? "Una persona";
+  const nameOf = (person: string) => names.get(person) ?? t("Someone::person");
   const roster = (data?.people ?? [])
     .filter(({ role }) => role !== "outside")
     .toSorted((a, b) => Number(b.role === "lead") - Number(a.role === "lead"));
   return (
     <Sheet
-      title="Persone del progetto"
-      kind={project?.name ?? "Progetto"}
+      title={t("People in the project")}
+      kind={project?.name ?? t("Project")}
       project={project}
       object="projects"
     >
@@ -101,7 +103,7 @@ export function PeopleSheet({ id }: { id: string }) {
           <section>
             <div role="status">{done && <p>{done}</p>}</div>
             <Problem>{problem}</Problem>
-            {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
+            {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
             <ul className="roster">
               {roster.map((person) => (
                 <MemberRow
@@ -120,15 +122,16 @@ export function PeopleSheet({ id }: { id: string }) {
               {...{ busy, save }}
             />
             <p className="quiet">
-              I manager gestiscono persone, incarichi e piano del progetto. Solo
-              chi è responsabile può nominarli.
+              {t(
+                "Managers handle people, assignments and the plan of the project. Only the lead can appoint them.",
+              )}
             </p>
           </section>
           <Assignments tasks={data.tasks} {...{ roster, busy, save }} />
           {data.lead && <Guests path={path + "/guests"} />}
           {data.changes.length > 0 && (
             <section>
-              <h3>Ultime modifiche</h3>
+              <h3>{t("Latest changes")}</h3>
               <ul className="trail">
                 {data.changes.slice(0, 5).map((change) => (
                   <li key={change.revision}>
@@ -185,14 +188,16 @@ function MemberRow({
         <strong>{name}</strong>
         <span className="quiet">
           {role === "lead"
-            ? "Responsabile"
+            ? t("Lead")
             : manager
-              ? "Manager" +
-                (until
-                  ? ` fino a ${fullDayLabel(localEventDay(until, zone))}, ${timeLabel(until, zone)}`
-                  : "")
-              : "Partecipa"}
-          {!active && ", account sospeso"}
+              ? until
+                ? t("Manager until {day}, {time}", {
+                    day: fullDayLabel(localEventDay(until, zone)),
+                    time: timeLabel(until, zone),
+                  })
+                : t("Manager")
+              : t("Takes part")}
+          {!active && ", " + t("account suspended")}
         </span>
       </div>
       {!fixed && asking === null && (
@@ -203,7 +208,7 @@ function MemberRow({
               className="button"
               onClick={() => setAsking("manager")}
             >
-              {manager ? "Rinnova" : "Nomina manager"}
+              {manager ? t("Renew") : t("Make manager")}
               {hidden}
             </button>
           )}
@@ -215,12 +220,15 @@ function MemberRow({
               onClick={() =>
                 void change(
                   { role: "member", expires_at: null },
-                  `${name} non è più manager.`,
+                  t("{name} is no longer a manager.", { name }),
                 )
               }
             >
-              Togli l’incarico
-              <span className="visually-hidden"> a {name}</span>
+              {t("Remove the role")}
+              <span className="visually-hidden">
+                {" "}
+                {t("from {name}", { name })}
+              </span>
             </button>
           )}
           <button
@@ -228,8 +236,7 @@ function MemberRow({
             className="button"
             onClick={() => setAsking("remove")}
           >
-            Togli dal progetto
-            {hidden}
+            {rich("Remove{hidden} from the project", { hidden })}
           </button>
         </div>
       )}
@@ -237,9 +244,9 @@ function MemberRow({
         <div
           className="confirm"
           role="group"
-          aria-label={"Durata dell’incarico di " + name}
+          aria-label={t("Duration of the role of {name}", { name })}
         >
-          <p>Per quanto tempo?</p>
+          <p>{t("For how long?")}</p>
           <div className="choices">
             {durations.map(([days, label]) => (
               <button
@@ -254,11 +261,14 @@ function MemberRow({
                         Date.now() + days * 86_400_000,
                       ).toISOString(),
                     },
-                    `${name} è manager per ${label}.`,
+                    t("{name} is a manager for {label}.", {
+                      name,
+                      label: t(label),
+                    }),
                   )
                 }
               >
-                {label}
+                {t(label)}
               </button>
             ))}
             <button
@@ -266,16 +276,21 @@ function MemberRow({
               className="button"
               onClick={() => setAsking(null)}
             >
-              Annulla
+              {t("Cancel")}
             </button>
           </div>
         </div>
       )}
       {asking === "remove" && (
-        <div className="confirm" role="group" aria-label={`Togliere ${name}?`}>
+        <div
+          className="confirm"
+          role="group"
+          aria-label={t("Remove {name}?", { name })}
+        >
           <p>
-            Non vedrà più ciò che è riservato al progetto. Le attività condivise
-            che segue tornano da affidare.
+            {t(
+              "They no longer see what is reserved for the project. The shared tasks they follow go back to being unassigned.",
+            )}
           </p>
           <div className="actions">
             <button
@@ -285,18 +300,18 @@ function MemberRow({
               onClick={() =>
                 void change(
                   { role: "removed" },
-                  `${name} non fa più parte del progetto.`,
+                  t("{name} is no longer in the project.", { name }),
                 )
               }
             >
-              Togli {name}
+              {t("Remove {name}", { name })}
             </button>
             <button
               type="button"
               className="button"
               onClick={() => setAsking(null)}
             >
-              Annulla
+              {t("Cancel")}
             </button>
           </div>
         </div>
@@ -320,7 +335,7 @@ function AddMember({
   const person = people.find(({ id }) => id === chosen);
   if (!people.length)
     return (
-      <p className="quiet">Tutte le persone del workspace sono già qui.</p>
+      <p className="quiet">{t("Everyone in the workspace is already here.")}</p>
     );
   return (
     <form
@@ -331,19 +346,19 @@ function AddMember({
           void save(
             "members/" + person.id,
             { role: "member", version },
-            `${person.name} fa parte del progetto.`,
+            t("{name} is in the project.", { name: person.name }),
           );
       }}
     >
       <label className="field">
-        Aggiungi una persona
+        {t("Add a person")}
         <select
           className="input"
           required
           value={person ? chosen : ""}
           onChange={({ target }) => setChosen(target.value)}
         >
-          <option value="">Scegli</option>
+          <option value="">{t("Choose")}</option>
           {people.map(({ id, name }) => (
             <option key={id} value={id}>
               {name}
@@ -352,7 +367,7 @@ function AddMember({
         </select>
       </label>
       <button className="button" disabled={busy || !person}>
-        Aggiungi
+        {t("Add")}
       </button>
     </form>
   );
@@ -379,9 +394,11 @@ function Assignments({
   if (!active.length) return null;
   return (
     <section>
-      <h3>Attività da affidare</h3>
+      <h3>{t("Tasks to assign")}</h3>
       {!waiting.length && (
-        <p className="quiet">Ogni attività condivisa ha chi la segue.</p>
+        <p className="quiet">
+          {t("Every shared task has someone who follows it.")}
+        </p>
       )}
       <ul className="roster">
         {(all ? [...waiting, ...followed] : waiting).map((task) => (
@@ -395,8 +412,10 @@ function Assignments({
       {followed.length > 0 && (
         <button type="button" className="button" onClick={() => setAll(!all)}>
           {all
-            ? "Nascondi quelle già affidate"
-            : `Mostra quelle già affidate (${followed.length})`}
+            ? t("Hide the ones already assigned")
+            : t("Show the ones already assigned ({count})", {
+                count: followed.length,
+              })}
         </button>
       )}
     </section>
@@ -434,19 +453,22 @@ function AssignmentRow({
           void save(
             "assignments/" + task.id,
             { assignee_id: chosen, version: task.version },
-            `Ora “${task.title}” è affidata a ${roster.find(({ id }) => id === chosen)?.name}.`,
+            t("“{title}” is now assigned to {name}.", {
+              title: task.title,
+              name: roster.find(({ id }) => id === chosen)?.name ?? "",
+            }),
           );
         }}
       >
         <select
           className="input"
           required
-          aria-label={"Chi segue " + task.title}
+          aria-label={t("Who follows {title}", { title: task.title })}
           value={chosen}
           onChange={({ target }) => setChosen(target.value)}
         >
           <option value="" disabled>
-            Scegli chi la segue
+            {t("Choose who follows it")}
           </option>
           {roster
             .filter(({ id, active }) => active || id === task.assignee_id)
@@ -460,7 +482,8 @@ function AssignmentRow({
           className="button"
           disabled={busy || !chosen || chosen === task.assignee_id}
         >
-          Affida<span className="visually-hidden"> {task.title}</span>
+          {t("Assign::task")}
+          <span className="visually-hidden"> {task.title}</span>
         </button>
       </form>
     </li>

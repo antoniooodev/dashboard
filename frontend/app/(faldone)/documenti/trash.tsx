@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { localEventDay, request } from "../../model";
+import { msg, t } from "../../text";
 import { Confirm } from "../amministrazione/parts";
 import { FileMark } from "../form-parts";
 import { FreshSignIn, Problem } from "../sheet";
@@ -22,7 +23,12 @@ interface TrashedFile {
 }
 
 const trashedName = ({ filename, version_number }: TrashedFile) =>
-  version_number ? `la versione ${version_number} di ${filename}` : filename;
+  version_number
+    ? t("version {version} of {filename}", {
+        version: version_number,
+        filename,
+      })
+    : filename;
 
 export function Trash({ query }: { query: string }) {
   const { id: workspace, zone, revision, refresh } = useWorkspace();
@@ -35,12 +41,14 @@ export function Trash({ query }: { query: string }) {
   const [purging, setPurging] = useState("");
   if (!data)
     return error === undefined ? (
-      <p role="status">Carico il cestino…</p>
+      <p role="status" className="loading">
+        {t("Loading the trash…")}
+      </p>
     ) : (
       <p className="problem" role="alert">
-        Non riesco a caricare il cestino.{" "}
+        {t("Couldn’t load the trash.")}{" "}
         <button type="button" className="link" onClick={retry}>
-          Riprova
+          {t("Try again")}
         </button>
       </p>
     );
@@ -50,7 +58,9 @@ export function Trash({ query }: { query: string }) {
       {fresh && (
         <FreshSignIn
           multifactor={false}
-          reason="Per eliminare un file serve un accesso recente. Conferma, poi ripeti."
+          reason={t(
+            "To delete a file, you need a recent sign-in. Confirm, then try again.",
+          )}
           confirmed={clear}
         />
       )}
@@ -64,8 +74,10 @@ export function Trash({ query }: { query: string }) {
                 <span>
                   {file.folder}, {sizeLabel(file.size_bytes)}.{" "}
                   {file.version_number
-                    ? `Versione ${file.version_number}, sostituita`
-                    : "Nel cestino da"}{" "}
+                    ? t("Version {version}, replaced", {
+                        version: file.version_number,
+                      })
+                    : t("In the trash since")}{" "}
                   {fullDayLabel(localEventDay(file.trashed_at, zone))}
                 </span>
               </div>
@@ -77,8 +89,14 @@ export function Trash({ query }: { query: string }) {
                     disabled={busy}
                     aria-label={
                       file.version_number
-                        ? `Recupera come copia la versione ${file.version_number} di ${file.filename}`
-                        : "Ripristina " + file.filename
+                        ? t(
+                            "Recover version {version} of {filename} as a copy",
+                            {
+                              version: file.version_number,
+                              filename: file.filename,
+                            },
+                          )
+                        : t("Restore {filename}", { filename: file.filename })
                     }
                     onClick={() =>
                       void run(() =>
@@ -89,7 +107,9 @@ export function Trash({ query }: { query: string }) {
                       )
                     }
                   >
-                    {file.version_number ? "Recupera come copia" : "Ripristina"}
+                    {file.version_number
+                      ? t("Recover as a copy")
+                      : t("Restore")}
                   </button>
                   {file.can_purge && (
                     <button
@@ -101,10 +121,10 @@ export function Trash({ query }: { query: string }) {
                         setPurging(file.id);
                       }}
                     >
-                      Elimina
+                      {t("Delete")}
                       <span className="visually-hidden">
                         {" "}
-                        per sempre {trashedName(file)}
+                        {t("{name} forever", { name: trashedName(file) })}
                       </span>
                     </button>
                   )}
@@ -112,13 +132,15 @@ export function Trash({ query }: { query: string }) {
               )}
               {purging === file.id && (
                 <Confirm
-                  label={`Eliminare per sempre ${trashedName(file)}?`}
+                  label={t("Delete {name} forever?", {
+                    name: trashedName(file),
+                  })}
                   effect={
                     file.version_number
-                      ? "Questa versione non si potrà più recuperare. Le altre restano."
-                      : "Il file non si potrà più recuperare."
+                      ? t("This version can’t be recovered. The others stay.")
+                      : t("The file can’t be recovered.")
                   }
-                  action="Elimina per sempre"
+                  action={t("Delete forever")}
                   busy={busy}
                   confirm={() =>
                     void run(
@@ -128,7 +150,9 @@ export function Trash({ query }: { query: string }) {
                           { method: "DELETE" },
                         ),
                       {
-                        409: "Il file è cambiato, oppure va conservato ancora. Controlla e riprova.",
+                        409: msg(
+                          "The file has changed, or it must still be kept. Check it and try again.",
+                        ),
                       },
                     )
                   }
@@ -144,19 +168,20 @@ export function Trash({ query }: { query: string }) {
       ) : (
         <p className="quiet">
           {query
-            ? "Nessun file nel cestino corrisponde alla ricerca."
-            : "Il cestino è vuoto."}
+            ? t("No files in the trash match the search.")
+            : t("The trash is empty.")}
         </p>
       )}
       {data.next && (
         <p className="quiet">
-          Qui vedi 50 file. Cerca per nome per trovare gli altri.
+          {t("You see 50 files here. Search by name to find the others.")}
         </p>
       )}
       {data.files.some((file) => !file.can_purge) && (
         <p className="quiet">
-          Il workspace conserva i file nel cestino per un periodo minimo. Dopo,
-          qui compare anche “Elimina”.
+          {t(
+            "The workspace keeps files in the trash for a minimum time. After that, “Delete” appears here too.",
+          )}
         </p>
       )}
     </>

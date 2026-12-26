@@ -2,13 +2,15 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { useAccountLanguage } from "../../language";
 import { localEventDay, type Overview, type Profile } from "../../model";
+import { msg, t } from "../../text";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
-import { PlaceChoice, Places } from "../places";
+import { PlaceChoice, Places, readGroups } from "../places";
 import { PlainRail } from "../plain-rail";
 import { Stale } from "../progetti/stale";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { ScreenLink } from "../screen-link";
 import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
@@ -22,7 +24,7 @@ import {
 } from "../shelf";
 import {
   ScreenProvider,
-  useResource,
+  useKept,
   type ScreenContext,
   type WorkspaceContext,
 } from "../workspace";
@@ -35,26 +37,26 @@ import { AccountActivity, Credentials, Devices } from "./security";
 
 const groups = [
   [
-    "Tu",
+    msg("You"),
     [
-      ["personal", "Dati personali"],
-      ["card", "Il tuo profilo"],
+      ["personal", msg("Personal data")],
+      ["card", msg("Your profile")],
     ],
   ],
   [
-    "Avvisi",
+    msg("Alerts"),
     [
-      ["inbox", "Ricevuti"],
-      ["notices", "Che cosa ricevere"],
-      ["delivery", "Email e browser"],
+      ["inbox", msg("Received")],
+      ["notices", msg("What to receive")],
+      ["delivery", msg("Email and browser")],
     ],
   ],
   [
-    "Sicurezza",
+    msg("Security"),
     [
-      ["access", "Accesso"],
-      ["devices", "Dispositivi"],
-      ["activity", "Attività dell’account"],
+      ["access", msg("Sign-in")],
+      ["devices", msg("Devices")],
+      ["activity", msg("Account activity")],
     ],
   ],
 ] as const;
@@ -114,12 +116,13 @@ export default function ProfilePage() {
     return () => window.removeEventListener("focus", refresh);
   }, [refresh]);
   const { workspace: wanted, ...address } = useProfileAddress();
-  const profile = useResource<Profile>("me", revision);
+  const profile = useKept<Profile>("me", revision);
+  useAccountLanguage(profile.data);
   const workspaces = profile.data?.workspaces;
   const workspace = (
     workspaces?.find(({ id }) => id === wanted) ?? workspaces?.[0]
   )?.id;
-  const overview = useResource<Overview>(
+  const overview = useKept<Overview>(
     workspace ? `workspaces/${workspace}/overview` : null,
     revision,
   );
@@ -141,12 +144,14 @@ export default function ProfilePage() {
   return (
     <main className="notice-page">
       {profile.error === undefined ? (
-        <p role="status">Carico il profilo…</p>
+        <p role="status" className="loading">
+          {t("Loading the profile…")}
+        </p>
       ) : (
         <>
-          <p role="alert">Non riesco a caricare il profilo.</p>
+          <p role="alert">{t("Couldn’t load the profile.")}</p>
           <button type="button" className="button" onClick={profile.retry}>
-            Riprova
+            {t("Try again")}
           </button>
         </>
       )}
@@ -193,7 +198,7 @@ function ProfileScreen({
 }) {
   const { sheets, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const zone = profile.timezone;
   const available = groups.map(
     ([title, list]) =>
@@ -247,17 +252,17 @@ function ProfileScreen({
   const choose = (next: Section) =>
     go({ section: next, source: "", unread: false, sheets: [] });
   const spine = sheets.length > (wide ? 1 : 0);
-  const rail = place && { profile, ...place, current: "Profilo" as const };
+  const rail = place && { profile, ...place, current: "profile" as const };
   return (
     <ScreenProvider value={context}>
       <div className={"shell" + (rail ? "" : " plain")}>
         {rail ? (
           <Rail {...rail} />
         ) : (
-          <PlainRail title="Profilo" object="profile">
+          <PlainRail title={t("Profile")} object="profile">
             {profile.has_guest_projects && (
               <ScreenLink className="button" href="/accessi-ospite">
-                Condivisi con te
+                {t("Shared with you")}
               </ScreenLink>
             )}
           </PlainRail>
@@ -267,17 +272,21 @@ function ProfileScreen({
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
             {!spine && (
-              <Places groups={available} current={section} choose={choose} />
+              <Places
+                groups={readGroups(available)}
+                current={section}
+                choose={choose}
+              />
             )}
             <AreaPanel
-              label="Profilo"
+              label={t("Profile")}
               object="profile"
               spine={spine}
               reopen={() => keep(0)}
               key={section}
             >
               <PlaceChoice
-                groups={available}
+                groups={readGroups(available)}
                 current={section}
                 choose={choose}
               />

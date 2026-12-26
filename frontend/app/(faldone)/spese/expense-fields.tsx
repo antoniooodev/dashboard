@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { decimalMark, msg, t } from "../../text";
 import { ChoiceField, DayField, ProjectField } from "../form-parts";
 import { addDays } from "../week";
 import { useResource, useWorkspace } from "../workspace";
@@ -14,12 +15,12 @@ import {
 
 /** Suggestions for workspaces that accept any category. */
 const suggested = [
-  "Viaggi",
-  "Alloggio",
-  "Vitto",
-  "Materiali",
-  "Software",
-  "Formazione",
+  msg("Travel"),
+  msg("Lodging"),
+  msg("Meals"),
+  msg("Materials"),
+  msg("Software"),
+  msg("Training"),
 ];
 
 export interface Money {
@@ -27,12 +28,13 @@ export interface Money {
   currency: string;
   category: string;
 }
-export const invalidAmount =
-  "Scrivi un importo maggiore di zero, per esempio 148,50.";
+export const invalidAmount = msg(
+  "Type an amount greater than zero, for example 148.50.",
+);
 
 /** The typed amount as the service expects it, or null. */
 export const readAmount = ({ amount, currency }: Money) =>
-  parseAmount(amount, fractionDigits(currency));
+  parseAmount(amount, fractionDigits(currency), decimalMark());
 
 /** The amount, large enough to read twice, with its currency. */
 export function AmountField({
@@ -48,7 +50,7 @@ export function AmountField({
   return (
     <div className="amount-field">
       <label>
-        <span className="visually-hidden">Importo</span>
+        <span className="visually-hidden">{t("Amount")}</span>
         <input
           className="amount-input"
           data-first-field={form && ""}
@@ -64,7 +66,7 @@ export function AmountField({
       </label>
       <select
         className="filter"
-        aria-label="Valuta"
+        aria-label={t("Currency")}
         form={form}
         value={value.currency}
         onChange={({ target }) => change({ currency: target.value })}
@@ -98,11 +100,12 @@ export function CategoryField({
     ...(first && !policy.includes(first) ? [first] : []),
   ];
   const label = (name: string) =>
-    name + (waiting || policy.includes(name) ? "" : ", non più ammessa");
+    name +
+    (waiting || policy.includes(name) ? "" : ", " + t("no longer allowed"));
   if (policy.length && listed.length <= pillLimit)
     return (
       <ChoiceField
-        label="Categoria"
+        label={t("Category")}
         value={value}
         choices={listed.map((name) => [name, label(name)] as const)}
         change={change}
@@ -110,7 +113,7 @@ export function CategoryField({
     );
   return (
     <label className="field">
-      Categoria
+      {t("Category")}
       {waiting || policy.length ? (
         <select
           className="input"
@@ -118,7 +121,9 @@ export function CategoryField({
           value={value}
           onChange={({ target }) => change(target.value)}
         >
-          {!value && <option value="">{waiting ? "Carico…" : "Scegli"}</option>}
+          {!value && (
+            <option value="">{waiting ? t("Loading…") : t("Choose")}</option>
+          )}
           {listed.map((name) => (
             <option key={name} value={name}>
               {label(name)}
@@ -137,7 +142,7 @@ export function CategoryField({
           />
           <datalist id="expense-categories">
             {suggested.map((name) => (
-              <option key={name} value={name} />
+              <option key={t(name)} value={t(name)} />
             ))}
           </datalist>
         </>
@@ -163,10 +168,10 @@ export const expenseText = (expense: Expense): ExpenseText => ({
 /** Says what keeps an expense from being saved, or nothing. */
 export const expenseProblem = (text: Money) =>
   !readAmount(text)
-    ? invalidAmount
+    ? t(invalidAmount)
     : text.category.trim()
       ? ""
-      : "Scegli una categoria.";
+      : t("Choose a category.");
 
 /** Request fields, or null when the amount or the category is missing. */
 export function expenseBody(text: ExpenseText, saved?: ExpenseText) {
@@ -201,13 +206,13 @@ export function ExpenseFields({
   return (
     <>
       <label className="field">
-        Per cosa
+        {t("What it’s for::expense")}
         <input
           className="input"
           maxLength={2000}
           required
           value={value.description}
-          placeholder="Per esempio, treno Milano–Roma"
+          placeholder={t("For example, London–Paris train")}
           onChange={({ target }) => update({ description: target.value })}
         />
       </label>
@@ -216,19 +221,19 @@ export function ExpenseFields({
         change={(category) => update({ category })}
       />
       <DayField
-        label="Data"
-        input="Data della spesa"
+        label={t("Date")}
+        input={t("Date of the expense")}
         value={value.spent_on}
         days={[
-          [today, "Oggi"],
-          [addDays(today, -1), "Ieri"],
+          [today, t("Today")],
+          [addDays(today, -1), t("Yesterday")],
         ]}
         change={(spent_on) => update({ spent_on })}
       />
       {(projects.data?.length ?? 0) > 0 && (
         <ProjectField
           value={value.project}
-          others={[["", "Nessun progetto"]]}
+          others={[["", t("No projects")]]}
           choices={projects.data!.map((option) => ({
             color: "none",
             shape: null,

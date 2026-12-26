@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { request } from "../../model";
 import { pushSupported, subscribeToPush } from "../../push-subscription";
+import { type Message, msg, t } from "../../text";
 import { EmblemObject } from "../art";
 import { SectionStatus } from "../amministrazione/parts";
 import { AreaSection } from "../places";
@@ -65,7 +66,7 @@ function QuietHours({
       {value && (
         <div className="time-pair">
           <label className="field">
-            Dalle
+            {t("From::time")}
             <input
               className="input"
               type="time"
@@ -77,7 +78,7 @@ function QuietHours({
             />
           </label>
           <label className="field">
-            Alle
+            {t("To::time")}
             <input
               className="input"
               type="time"
@@ -87,7 +88,7 @@ function QuietHours({
             />
           </label>
           {sameTime(value) && (
-            <p role="status">Scegli due orari diversi tra loro.</p>
+            <p role="status">{t("Choose two different times.")}</p>
           )}
         </div>
       )}
@@ -104,72 +105,74 @@ const noticeKeys = [
   "event_reminder_minutes",
   "event_quiet_hours",
 ] as const;
-const leads: Record<number, string> = {
-  5: "5 minuti prima",
-  10: "10 minuti prima",
-  15: "15 minuti prima",
-  30: "30 minuti prima",
-  60: "1 ora prima",
-  120: "2 ore prima",
-  1440: "1 giorno prima",
+const leads: Record<number, Message> = {
+  5: msg("5 minutes before"),
+  10: msg("10 minutes before"),
+  15: msg("15 minutes before"),
+  30: msg("30 minutes before"),
+  60: msg("1 hour before"),
+  120: msg("2 hours before"),
+  1440: msg("1 day before"),
 };
 
 /** What reaches the inbox, in every workspace. */
 export function NoticeChoices() {
   const { values, change, form, footer } = useProfileDraft(
     noticeKeys,
-    "Controlla gli orari e riprova.",
+    msg("Check the times and try again."),
   );
   const minutes = values.event_reminder_minutes;
   return (
     <AreaSection
       object="megaphone"
-      title="Che cosa ricevere"
-      summary="In tutti i tuoi workspace. Quello che aspetta una tua decisione resta comunque in «Tocca a te»."
+      title={t("What to receive")}
+      summary={t(
+        "In all your workspaces. What waits for your decision still stays in “Your turn”.",
+      )}
     >
       <form {...form}>
         <fieldset className="part">
-          <legend className="visually-hidden">Avvisi</legend>
+          <legend className="visually-hidden">{t("Alerts")}</legend>
           <Check
-            label="Inviti e appuntamenti"
-            hint="Inviti nuovi, modifiche e annullamenti"
+            label={t("Invitations and events")}
+            hint={t("New invitations, changes and cancellations")}
             checked={values.calendar_notices}
             change={(calendar_notices) => change({ calendar_notices })}
           />
           <Check
-            label="Attività che ti assegnano"
+            label={t("Tasks assigned to you")}
             checked={values.task_assignment_notices}
             change={(task_assignment_notices) =>
               change({ task_assignment_notices })
             }
           />
           <Check
-            label="Scadenze"
-            hint="Il giorno stesso e quando sono passate"
+            label={t("Due dates")}
+            hint={t("On the day and once they’ve passed")}
             checked={values.task_deadline_notices}
             change={(task_deadline_notices) =>
               change({ task_deadline_notices })
             }
           />
           <Check
-            label="Rimborsi"
-            hint="Richieste da esaminare ed esito delle tue"
+            label={t("Reimbursements")}
+            hint={t("Requests to review and the outcome of yours")}
             checked={values.finance_notices}
             change={(finance_notices) => change({ finance_notices })}
           />
         </fieldset>
         <fieldset className="part">
-          <legend>Promemoria degli appuntamenti</legend>
+          <legend>{t("Event reminders")}</legend>
           <Check
-            label="Ricordameli"
-            hint="Solo quelli a cui partecipi"
+            label={t("Remind me")}
+            hint={t("Only the ones you attend")}
             checked={values.event_reminders}
             change={(event_reminders) => change({ event_reminders })}
           />
           {values.event_reminders && (
             <>
               <label className="field">
-                Quando
+                {t("When")}
                 <select
                   className="input"
                   value={minutes}
@@ -178,25 +181,27 @@ export function NoticeChoices() {
                   }
                 >
                   {!(minutes in leads) && (
-                    <option value={minutes}>{minutes} minuti prima</option>
+                    <option value={minutes}>
+                      {t("{minutes} minutes before", { minutes })}
+                    </option>
                   )}
                   {Object.entries(leads).map(([value, label]) => (
                     <option key={value} value={value}>
-                      {label}
+                      {t(label)}
                     </option>
                   ))}
                 </select>
               </label>
               <QuietHours
-                label="Niente promemoria in certe ore"
-                hint="Per esempio di notte"
+                label={t("No reminders at certain hours")}
+                hint={t("For example at night")}
                 value={values.event_quiet_hours}
                 change={(event_quiet_hours) => change({ event_quiet_hours })}
               />
             </>
           )}
         </fieldset>
-        {footer("Salva le scelte", sameTime(values.event_quiet_hours))}
+        {footer(t("Save the choices"), sameTime(values.event_quiet_hours))}
       </form>
     </AreaSection>
   );
@@ -233,8 +238,11 @@ export function DeliveryChoices() {
   return (
     <AreaSection
       object="envelope"
-      title="Email e browser"
-      summary={`Riguarda solo ${name}. Email e notifiche dicono che c’è un avviso, senza mostrarne il contenuto.`}
+      title={t("Email and browser")}
+      summary={t(
+        "It concerns only {name}. Emails and notifications say that there is an alert, without showing its content.",
+        { name: name! },
+      )}
     >
       {!data ? (
         <SectionStatus error={error} retry={retry} />
@@ -245,8 +253,9 @@ export function DeliveryChoices() {
         </>
       ) : (
         <p>
-          Questo workspace non invia email né notifiche del browser. Trovi gli
-          avvisi qui, in «Ricevuti».
+          {t(
+            "This workspace doesn’t send emails or browser notifications. You find the alerts here, in “Received”.",
+          )}
         </p>
       )}
     </AreaSection>
@@ -262,32 +271,36 @@ function Push({ query, settings }: { query: string; settings: Delivery }) {
   async function change() {
     setDone("");
     if (!enabled && !pushSupported()) {
-      setDone("Questo browser non può ricevere notifiche.");
+      setDone(t("This browser can’t receive notifications."));
       return;
     }
     const saved = await run(async () => {
       if (enabled) {
         await request(pushPath + query, { method: "DELETE" });
-        return "Notifiche disattivate in questo browser.";
+        return t("Notifications turned off in this browser.");
       }
       const subscription = await subscribeToPush(settings.push_key ?? "");
       if (!subscription)
-        return "Il browser non ha dato il permesso. Puoi cambiarlo nelle sue impostazioni.";
+        return t(
+          "The browser didn’t give permission. You can change it in its settings.",
+        );
       await request(pushPath + query, {
         method: "PUT",
         body: JSON.stringify(subscription.toJSON()),
       });
-      return "Notifiche attive in questo browser.";
+      return t("Notifications are on in this browser.");
     });
     if (saved) setDone(saved.value);
   }
   return (
-    <ul className="settings-list" aria-label="Browser">
+    <ul className="settings-list" aria-label={t("Browser")}>
       <li>
         <EmblemObject name="monitor" />
         <div>
-          <strong>Notifiche in questo browser</strong>
-          <span>{enabled ? "Attive" : "Non attive"}</span>
+          <strong>{t("Notifications in this browser")}</strong>
+          <span>
+            {enabled ? t("On::notifications") : t("Off::notifications")}
+          </span>
         </div>
         <button
           type="button"
@@ -295,8 +308,8 @@ function Push({ query, settings }: { query: string; settings: Delivery }) {
           disabled={busy}
           onClick={() => void change()}
         >
-          {enabled ? "Disattiva" : "Attiva"}
-          <span className="visually-hidden"> le notifiche del browser</span>
+          {enabled ? t("Turn off") : t("Turn on")}
+          <span className="visually-hidden"> {t("browser notifications")}</span>
         </button>
         <p role="status">{done}</p>
         <Problem>{problem}</Problem>
@@ -306,9 +319,9 @@ function Push({ query, settings }: { query: string; settings: Delivery }) {
 }
 
 const emailModes = {
-  off: "Nessuna email",
-  instant: "Una email quando arriva un avviso",
-  digest: "Un riepilogo al giorno",
+  off: msg("No emails"),
+  instant: msg("One email when an alert arrives"),
+  digest: msg("One summary a day"),
 };
 function DeliveryForm({
   query,
@@ -350,7 +363,7 @@ function DeliveryForm({
             digest_at: minuteOfDay(draft.digest),
           }),
         }),
-      { 403: "Le email non sono disponibili per questo indirizzo." },
+      { 403: msg("Emails aren’t available for this address.") },
     );
     if (!result) return;
     setSaved(result.value);
@@ -365,7 +378,7 @@ function DeliveryForm({
       }}
     >
       <label className="field">
-        Email
+        {t("Email")}
         <select
           className="input"
           value={draft.mode}
@@ -379,24 +392,25 @@ function DeliveryForm({
               value={mode}
               disabled={mode !== "off" && !deliverable}
             >
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
       </label>
       {!settings.email_available ? (
-        <p className="quiet">Questo workspace non invia email.</p>
+        <p className="quiet">{t("This workspace doesn’t send emails.")}</p>
       ) : (
         !settings.verified_email && (
           <p className="quiet">
-            Per riceverle serve un indirizzo verificato. Verificalo, poi esci e
-            rientra.
+            {t(
+              "To receive them, you need a verified address. Verify it, then sign out and in again.",
+            )}
           </p>
         )
       )}
       {draft.mode === "digest" && (
         <label className="field">
-          Ora del riepilogo
+          {t("Time of the summary")}
           <input
             className="input"
             type="time"
@@ -407,19 +421,19 @@ function DeliveryForm({
         </label>
       )}
       <QuietHours
-        label="Non inviare in certe ore"
-        hint={`Gli avvisi restano in «Ricevuti». Ora di ${zone}`}
+        label={t("Don’t send at certain hours")}
+        hint={t("The alerts stay in “Received”. Time in {zone}", { zone })}
         value={draft.quiet}
         change={(quiet) => change({ quiet })}
       />
       <Problem>{problem}</Problem>
-      <div role="status">{done && <p>Salvato.</p>}</div>
+      <div role="status">{done && <p>{t("Saved.")}</p>}</div>
       <div className="actions">
         <button
           className="button primary"
           disabled={busy || !edit || sameTime(draft.quiet)}
         >
-          Salva l’invio
+          {t("Save the delivery")}
         </button>
       </div>
     </form>

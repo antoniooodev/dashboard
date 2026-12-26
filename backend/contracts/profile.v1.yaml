@@ -79,7 +79,7 @@ components:
             default: true,
             description: Show expense claim notices in the inbox.,
           }
-        language: { type: string, enum: [it, en], default: it }
+        language: { type: string, enum: [en, it, es, fr, de], default: en }
         avatar_color:
           { type: string, enum: [violet, blue, teal, amber], default: violet }
     Preferences:

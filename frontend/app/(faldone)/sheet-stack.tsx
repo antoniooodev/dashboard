@@ -1,7 +1,8 @@
 "use client";
 
 import { SheetFrameProvider } from "./sheet";
-import { useShelf } from "./shelf";
+import { NewSheet, newSheetKind } from "./sheets/new-sheet";
+import { showSheets, useShelf } from "./shelf";
 import { ScreenProvider, type ScreenContext } from "./workspace";
 
 /** Shows the open sheets side by side, after the ones that became spines. */
@@ -37,9 +38,15 @@ export function SheetStack({
             spine: !leaving && index < firstOpen,
             reopen: () => keep(index + 1),
             close: () => keep(index),
+            replace: (next) =>
+              showSheets([...sheets.slice(0, index), next], true),
           }}
         >
-          {content(sheet, index)}
+          {sheet.startsWith(newSheetKind) ? (
+            <NewSheet sheet={sheet} />
+          ) : (
+            content(sheet, index)
+          )}
         </SheetFrameProvider>
       </ScreenProvider>
     );

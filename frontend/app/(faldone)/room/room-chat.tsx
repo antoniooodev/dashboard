@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { request } from "../../model";
+import { msg, t } from "../../text";
 import { Emoji } from "../emoji";
 import { Face, personSheet } from "../person";
 import { IconButton } from "../form-parts";
@@ -11,9 +12,9 @@ import type { RoomPerson } from "./meeting";
 import { addToMinutes } from "./minutes";
 
 const reactions = {
-  like: ["👍", "Mi piace"],
-  clap: ["👏", "Applauso"],
-  heart: ["❤️", "Cuore"],
+  like: ["👍", msg("Like")],
+  clap: ["👏", msg("Applause")],
+  heart: ["❤️", msg("Heart")],
 } as const;
 type Reaction = keyof typeof reactions;
 export interface RoomMessage {
@@ -65,7 +66,11 @@ export function RoomChat({
           method: "PUT",
           body: JSON.stringify({ body: text }),
         }),
-      { 429: "Hai inviato molti messaggi in poco tempo. Riprova tra poco." },
+      {
+        429: msg(
+          "You’ve sent many messages in a short time. Try again shortly.",
+        ),
+      },
     );
     if (!saved) return;
     pending.current = { body: "", id: "" };
@@ -78,11 +83,12 @@ export function RoomChat({
         className="minutes-body room-chat"
         ref={list}
         tabIndex={0}
-        aria-label="Messaggi della sala"
+        aria-label={t("Room messages")}
       >
         <li className="quiet">
-          Questa chat si chiude con la sala. Quello che serve dopo va nel
-          verbale.
+          {t(
+            "This chat closes with the room. What you need later belongs in the minutes.",
+          )}
         </li>
         {room?.items.map((message) => (
           <li key={message.id}>
@@ -115,7 +121,7 @@ export function RoomChat({
                     type="button"
                     disabled={busy}
                     aria-pressed={reaction?.mine ?? false}
-                    title={reactions[kind][1]}
+                    title={t(reactions[kind][1])}
                     onClick={() =>
                       void run(() =>
                         request(
@@ -151,8 +157,8 @@ export function RoomChat({
                     }}
                   >
                     {moved.includes(message.id)
-                      ? "Nel verbale"
-                      : "Porta nel verbale"}
+                      ? t("In the minutes")
+                      : t("Add to the minutes")}
                   </button>
                   <button
                     type="button"
@@ -165,7 +171,7 @@ export function RoomChat({
                       )
                     }
                   >
-                    Rimuovi
+                    {t("Remove::message")}
                   </button>
                 </>
               )}
@@ -183,15 +189,15 @@ export function RoomChat({
         <Problem>{problem}</Problem>
         <div className="quick-line">
           <input
-            aria-label="Messaggio alla sala"
-            placeholder="Scrivi a chi è in sala"
+            aria-label={t("Message to the room")}
+            placeholder={t("Write to the people in the room")}
             maxLength={2000}
             value={body}
             onChange={(event) => setBody(event.target.value)}
           />
           <IconButton
             icon="send"
-            label="Invia"
+            label={t("Send")}
             type="submit"
             disabled={busy || !body.trim()}
           />

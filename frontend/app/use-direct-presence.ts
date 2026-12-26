@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, request } from "./model";
+import { t } from "./text";
 
 type PresenceLease = { path: string; started: Promise<void> };
 
@@ -72,7 +73,7 @@ export function useDirectPresence(
           stopSharing();
           setSharing(false);
           setStarting(false);
-          setIssue("La condivisione della presenza è terminata.");
+          setIssue(t("Sharing your presence has ended."));
         }
       } finally {
         running = false;
@@ -120,10 +121,7 @@ export function useDirectPresence(
       if (lease.current === next) {
         lease.current = null;
         if (reason instanceof ApiError && reason.status === 401) expire();
-        else
-          setIssue(
-            "Impossibile condividere la presenza in questa conversazione.",
-          );
+        else setIssue(t("Couldn’t share your presence in this conversation."));
       }
     } finally {
       if (!lease.current || lease.current === next) setStarting(false);

@@ -50,6 +50,13 @@ test("numbers are read the Italian and the English way", () => {
     ["1,2,3", NaN],
   ])
     assert.equal(parseNumber(typed), expected, typed);
+  for (const [typed, expected] of [
+    ["12,345", 12345],
+    ["12.345", 12.345],
+    ["1,234.5", 1234.5],
+    ["3.5", 3.5],
+  ])
+    assert.equal(parseNumber(typed, "."), expected, typed);
 });
 
 test("usual heads find their column, and wrong numbers their row", () => {

@@ -3,9 +3,9 @@
 // check then covers everything around audio and video.
 import assert from "node:assert/strict";
 import {
-  browser,
   check,
   finish,
+  newVisitor,
   origin,
   owner,
   problems,
@@ -183,8 +183,7 @@ try {
   await panel.getByRole("button", { name: "1 ora" }).click();
   await panel.getByRole("button", { name: "Crea il link" }).click();
   const link = await panel.getByLabel("Link da mandare").inputValue();
-  const visitor = await browser.newContext();
-  visitor.setDefaultTimeout(10_000);
+  const visitor = await newVisitor();
   const visit = await visitor.newPage();
   await visit.goto(link);
   await stage.getByText("Giorgia Neri, ospite, aspetta fuori").waitFor();
@@ -216,11 +215,12 @@ try {
   await page.getByRole("heading", { name: "Messaggi" }).waitFor();
   // The search opens over the screen and closes without cutting the call.
   await page.keyboard.press("ControlOrMeta+k");
-  await page.waitForURL(/\/cerca/);
-  await page.getByRole("searchbox", { name: "Cerca o crea" }).waitFor();
+  const search = page.getByRole("searchbox", { name: "Cerca o crea" });
+  await search.waitFor();
   await strip.waitFor();
   await page.keyboard.press("Escape");
-  await page.waitForURL(/\/messaggi/);
+  await search.waitFor({ state: "hidden" });
+  assert.match(page.url(), /\/messaggi/);
   assert.equal(await page.evaluate(() => window.sameDocument), true);
   await strip.getByRole("button", { name: "Torna nella sala" }).click();
   await stage.getByRole("heading", { name: title }).waitFor();

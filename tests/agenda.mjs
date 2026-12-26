@@ -283,7 +283,7 @@ try {
   await calendars.getByText("1 evento aggiunto.").waitFor();
   await entry(/^Evento importato 08:00/).waitFor();
   await load();
-  await calendars.getByText("0 eventi aggiunti, 1 già presenti.").waitFor();
+  await calendars.getByText("0 eventi aggiunti. Già presenti: 1.").waitFor();
   const sharing = calendars.getByRole("switch", { name: "Portale clienti" });
   await owner.query(
     "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE user_id=$1",

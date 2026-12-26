@@ -1,4 +1,5 @@
 import type { CalendarEvent, Overview, Project, Task } from "../../model";
+import { compareText, dateFormat, type Message, msg, t } from "../../text";
 import {
   addDays,
   dayMonthLabel,
@@ -11,19 +12,18 @@ import {
 } from "../week";
 
 export type View = "day" | "week" | "month" | "list";
-export const views: [View, string][] = [
-  ["day", "Giorno"],
-  ["week", "Settimana"],
-  ["month", "Mese"],
-  ["list", "Elenco"],
+export const views: [View, Message][] = [
+  ["day", msg("Day")],
+  ["week", msg("Week")],
+  ["month", msg("Month")],
+  ["list", msg("List")],
 ];
 const listDays = 28;
 
-const month = new Intl.DateTimeFormat("it-IT", {
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
+const monthName = (first: string) =>
+  dateFormat({ month: "long", year: "numeric", timeZone: "UTC" }).format(
+    new Date(first + "T00:00:00Z"),
+  );
 
 function shiftMonth(day: string, count: number) {
   const first = new Date(day.slice(0, 7) + "-01T00:00:00Z");
@@ -41,7 +41,6 @@ export function period(view: View, day: string) {
       title: sentence(fullDayLabel(day)),
       previous: addDays(day, -1),
       next: addDays(day, 1),
-      unit: "Giorno",
     };
   if (view === "month") {
     const first = day.slice(0, 7) + "-01";
@@ -50,10 +49,9 @@ export function period(view: View, day: string) {
     const weeks = (Date.parse(mondayOf(last)) - Date.parse(start)) / 604800000;
     return {
       days: range(start, (weeks + 1) * 7),
-      title: sentence(month.format(new Date(first + "T00:00:00Z"))),
+      title: sentence(monthName(first)),
       previous: shiftMonth(day, -1),
       next: shiftMonth(day, 1),
-      unit: "Mese",
     };
   }
   if (view === "list")
@@ -62,7 +60,6 @@ export function period(view: View, day: string) {
       title: `${dayMonthLabel(day)} – ${dayMonthLabel(addDays(day, listDays - 1))}`,
       previous: addDays(day, -listDays),
       next: addDays(day, listDays),
-      unit: "Periodo",
     };
   const monday = mondayOf(day);
   return {
@@ -70,7 +67,6 @@ export function period(view: View, day: string) {
     title: weekLabel(monday),
     previous: addDays(day, -7),
     next: addDays(day, 7),
-    unit: "Settimana",
   };
 }
 
@@ -89,16 +85,16 @@ export interface Item {
   timed: { starts_at: string; ends_at: string } | null;
 }
 
-const sources = { google: "Google Calendar", microsoft: "Outlook" };
+const sources = { google: msg("Google Calendar"), microsoft: msg("Outlook") };
 
 function eventPlace(
   event: CalendarEvent,
   projects: Map<string, Project>,
 ): string {
-  if (event.external_provider) return sources[event.external_provider];
-  if (event.visibility === "personal") return "Solo tu";
-  if (!event.project_id) return "Tutto il workspace";
-  return projects.get(event.project_id)?.name ?? "Progetto";
+  if (event.external_provider) return t(sources[event.external_provider]);
+  if (event.visibility === "personal") return t("Only you");
+  if (!event.project_id) return t("The whole workspace");
+  return projects.get(event.project_id)?.name ?? t("Project");
 }
 
 /** Hidden calendars are "personal", "workspace" or project IDs. */
@@ -123,7 +119,7 @@ export function agendaItems(
       kind: "task",
       done: task.done,
       late: isLate(task, today),
-      place: projects.get(task.project_id)?.name ?? "Attività",
+      place: projects.get(task.project_id)?.name ?? t("Tasks"),
       from: task.due,
       through: task.due,
       timed: null,
@@ -171,24 +167,26 @@ export function itemsOn(items: Item[], day: string) {
         (rank(a) === 1
           ? a.timed!.starts_at.localeCompare(b.timed!.starts_at)
           : 0) ||
-        a.title.localeCompare(b.title, "it"),
+        compareText(a.title, b.title),
     );
 }
 
-const states = {
-  waiting: "da confermare",
-  declined: "non partecipi",
-  event: "",
-  task: "",
-};
-export const itemState = (item: Item) =>
-  item.kind === "task"
-    ? item.done
-      ? "attività fatta"
-      : item.late
-        ? "attività in ritardo"
-        : "attività"
-    : states[item.kind];
+export function itemState(item: Item) {
+  switch (item.kind) {
+    case "task":
+      return item.done
+        ? t("completed task")
+        : item.late
+          ? t("overdue task")
+          : t("task");
+    case "waiting":
+      return t("to confirm");
+    case "declined":
+      return t("you’re not going");
+    case "event":
+      return "";
+  }
+}
 
 /** What the position in a view tells the eye, for assistive technology. */
 export const itemContext = (item: Item, day: string) =>

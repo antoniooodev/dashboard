@@ -1,6 +1,9 @@
 import { useId, useState } from "react";
 import { request, type Profile } from "../../model";
+import type { Language } from "../../languages";
+import { type Message, msg, t } from "../../text";
 import { Outdated, useDraft } from "../draft";
+import { LanguageOptions } from "../language-choice";
 import { ScreenLink } from "../screen-link";
 import { AreaSection } from "../places";
 import { Problem } from "../sheet";
@@ -11,6 +14,7 @@ type Preferences = Pick<
   Profile,
   | "name"
   | "timezone"
+  | "language"
   | "event_reminders"
   | "event_reminder_minutes"
   | "event_quiet_hours"
@@ -26,7 +30,7 @@ type Preferences = Pick<
  */
 export function useProfileDraft<K extends keyof Preferences>(
   keys: readonly K[],
-  invalid: string,
+  invalid: Message,
 ) {
   const { profile, refresh } = useScreen();
   const { run, busy, problem } = useAction(refresh);
@@ -55,7 +59,9 @@ export function useProfileDraft<K extends keyof Preferences>(
         }),
       {
         400: invalid,
-        409: "Nel frattempo il profilo è cambiato da un’altra parte. Non ho salvato.",
+        409: msg(
+          "The profile has changed elsewhere meanwhile. Nothing was saved.",
+        ),
       },
     );
     if (!saved) return;
@@ -78,7 +84,7 @@ export function useProfileDraft<K extends keyof Preferences>(
       <>
         <Problem>{problem}</Problem>
         {outdated && <Outdated adopt={() => adopt()} />}
-        <div role="status">{done && !dirty && <p>Salvato.</p>}</div>
+        <div role="status">{done && !dirty && <p>{t("Saved.")}</p>}</div>
         <div className="actions">
           <button
             className="button primary"
@@ -92,30 +98,34 @@ export function useProfileDraft<K extends keyof Preferences>(
   };
 }
 
-const personal = ["name", "timezone"] as const;
-const themes: Record<ThemeChoice, string> = {
-  system: "Come il dispositivo",
-  light: "Chiaro",
-  dark: "Scuro",
+const personal = ["name", "timezone", "language"] as const;
+const themes: Record<ThemeChoice, Message> = {
+  system: msg("Same as the device"),
+  light: msg("Light"),
+  dark: msg("Dark"),
 };
 
 export function Personal() {
   const { profile } = useScreen();
   const { values, change, form, footer } = useProfileDraft(
     personal,
-    "Controlla il nome e scegli un fuso orario dell’elenco, per esempio Europe/Rome.",
+    msg(
+      "Check the name and choose a time zone from the list, for example Europe/Rome.",
+    ),
   );
   const theme = useThemeChoice();
   const zones = useId();
   return (
     <AreaSection
       object="profile"
-      title="Dati personali"
-      summary="Agenda, scadenze e promemoria seguono il tuo orario, solo per te"
+      title={t("Personal data")}
+      summary={t(
+        "Calendar, due dates and reminders follow your time, only for you",
+      )}
     >
       <form {...form}>
         <label className="field">
-          Nome
+          {t("Name")}
           <input
             className="input"
             required
@@ -126,7 +136,7 @@ export function Personal() {
           />
         </label>
         <label className="field">
-          Fuso orario
+          {t("Time zone")}
           <input
             className="input"
             required
@@ -142,11 +152,26 @@ export function Personal() {
             <option key={zone} value={zone} />
           ))}
         </datalist>
-        {footer("Salva i dati", !values.name.trim())}
+        <label className="field">
+          {t("Language")}
+          <select
+            className="input"
+            value={values.language}
+            onChange={({ target }) =>
+              change({ language: target.value as Language })
+            }
+          >
+            <LanguageOptions />
+          </select>
+          <small>
+            {t("On all your devices, and in the emails you receive.")}
+          </small>
+        </label>
+        {footer(t("Save the data"), !values.name.trim())}
       </form>
       <section aria-labelledby="theme-title">
-        <h2 id="theme-title">Tema</h2>
-        <p className="quiet">Vale per questo browser, da subito.</p>
+        <h2 id="theme-title">{t("Theme")}</h2>
+        <p className="quiet">{t("It applies to this browser, right away.")}</p>
         <div
           className="choices track"
           role="group"
@@ -159,22 +184,23 @@ export function Personal() {
               aria-pressed={choice === theme}
               onClick={() => chooseTheme(choice)}
             >
-              {themes[choice]}
+              {t(themes[choice])}
             </button>
           ))}
         </div>
       </section>
       <section aria-labelledby="account-code-title">
-        <h2 id="account-code-title">Il tuo codice</h2>
+        <h2 id="account-code-title">{t("Your code")}</h2>
         <p className="quiet">
-          Comunicalo a chi ti invita come ospite in un progetto o ti affida una
-          delega. Da solo non dà accesso a niente.
+          {t(
+            "Give it to someone who invites you as a guest in a project or entrusts you with a delegation. On its own it gives access to nothing.",
+          )}
         </p>
         <AccountCode code={profile.account_id} />
         {profile.has_guest_projects && (
           <p>
             <ScreenLink className="link" href="/accessi-ospite">
-              Apri i progetti in cui sei ospite
+              {t("Open the projects where you’re a guest")}
             </ScreenLink>
           </p>
         )}
@@ -188,7 +214,7 @@ function AccountCode({ code }: { code: string }) {
   return (
     <div className="with-button invite-form">
       <label className="field">
-        Codice dell’account
+        {t("Account code")}
         <input
           className="input"
           readOnly
@@ -201,12 +227,12 @@ function AccountCode({ code }: { code: string }) {
         className="button"
         onClick={() =>
           void navigator.clipboard.writeText(code).then(
-            () => setCopied("Codice copiato."),
-            () => setCopied("Seleziona il codice e copialo."),
+            () => setCopied(t("Code copied.")),
+            () => setCopied(t("Select the code and copy it.")),
           )
         }
       >
-        Copia il codice
+        {t("Copy the code")}
       </button>
       <p role="status">{copied}</p>
     </div>

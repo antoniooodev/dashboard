@@ -1,3 +1,4 @@
+import { lowered, msg, t } from "../../text";
 import { nobody, SectionStatus } from "../amministrazione/parts";
 import { RegisterDays, type Entry } from "../amministrazione/register";
 import { AreaSection } from "../places";
@@ -38,7 +39,8 @@ interface GovernanceEvent {
 
 /** A name may be missing when its account or place is gone. */
 const called = (name: string | null | undefined, id?: string | null) =>
-  name ?? (id ? `una voce non più disponibile (${id})` : nobody.toLowerCase());
+  name ??
+  (id ? t("an entry no longer available ({id})", { id }) : lowered(t(nobody)));
 
 function governanceObject({ kind }: GovernanceEvent): Emblem {
   if (/^(bootstrap|offer|accept|cancel|recover)/.test(kind)) return "crown";
@@ -48,7 +50,8 @@ function governanceObject({ kind }: GovernanceEvent): Emblem {
   return kind.startsWith("workspace") ? "platform" : "building";
 }
 function describeGovernance(event: GovernanceEvent): Entry {
-  const who = event.actor_name ?? (event.actor_id ? nobody : "Il sistema");
+  const who =
+    event.actor_name ?? t(event.actor_id ? nobody : msg("The system"));
   const whom = called(event.account_name, event.account_id);
   const where = called(event.scope_name, event.scope_id);
   const entry = (text: string, detail?: string) => ({
@@ -59,67 +62,92 @@ function describeGovernance(event: GovernanceEvent): Entry {
   });
   const delegation =
     event.delegation_kind &&
-    delegationKinds[event.delegation_kind].name +
+    t(delegationKinds[event.delegation_kind].name) +
       (event.scope_id ? `: ${where}` : "");
   switch (event.kind) {
     case "bootstrap":
-      return entry(`${whom} è titolare della piattaforma`);
+      return entry(t("{whom} owns the platform", { whom }));
     case "offer":
-      return entry(`${who} ha proposto a ${whom} di diventare titolare`);
+      return entry(
+        t("{who} proposed that {whom} become the owner", { who, whom }),
+      );
     case "accept":
-      return entry(`${who} è diventato titolare della piattaforma`);
+      return entry(t("{who} became the platform owner", { who }));
     case "cancel":
-      return entry(`${who} ha ritirato la proposta di successione`);
+      return entry(t("{who} withdrew the succession proposal", { who }));
     case "recovery_requested":
-      return entry("È stato chiesto il recupero dell’accesso del titolare");
+      return entry(t("Recovery of the owner’s access was requested"));
     case "recovered":
-      return entry("L’accesso del titolare è stato recuperato");
+      return entry(t("The owner’s access was recovered"));
     case "delegation_granted":
       return entry(
-        `${who} ha assegnato o rinnovato una delega a ${whom}`,
+        t("{who} assigned or renewed a delegation to {whom}", { who, whom }),
         delegation ?? undefined,
       );
     case "delegation_revoked":
       return entry(
-        `${who} ha revocato una delega a ${whom}`,
+        t("{who} revoked a delegation of {whom}", { who, whom }),
         delegation ?? undefined,
       );
     case "offboarding_delegation_granted":
     case "offboarding_delegation_revoked":
       return entry(
-        `${who} ha ${event.kind.endsWith("granted") ? "affidato" : "tolto"} a ${whom} le consegne di ${called(event.offboarding_member_name, event.offboarding_member_id)}`,
+        event.kind.endsWith("granted")
+          ? t("{who} entrusted {whom} with the handover of {member}", {
+              who,
+              whom,
+              member: called(
+                event.offboarding_member_name,
+                event.offboarding_member_id,
+              ),
+            })
+          : t("{who} removed from {whom} the handover of {member}", {
+              who,
+              whom,
+              member: called(
+                event.offboarding_member_name,
+                event.offboarding_member_id,
+              ),
+            }),
         event.scope_id ? where : undefined,
       );
     case "workspace_role_changed":
       return entry(
-        `${who} ha ${event.next_role === "admin" ? "reso Admin" : "tolto da Admin"} ${whom}`,
+        event.next_role === "admin"
+          ? t("{who} made {whom} an Admin", { who, whom })
+          : t("{who} removed {whom} as Admin", { who, whom }),
         where,
       );
     case "workspace_defaults_changed":
-      return entry(`${who} ha cambiato i valori iniziali dei workspace`);
+      return entry(
+        t("{who} changed the starting values of workspaces", { who }),
+      );
     case "workspace_lifecycle":
     case "holding_lifecycle": {
       const kind = event.kind.startsWith("workspace") ? "workspace" : "holding";
       const { previous_state: before, next_state: after } = event;
       return entry(
         !before
-          ? `${who} ha creato ${where}`
+          ? t("{who} created {where}", { who, where })
           : before === after
-            ? `${who} ha cambiato il nome di ${where}`
-            : `${who} ha cambiato lo stato di ${where}`,
+            ? t("{who} changed the name of {where}", { who, where })
+            : t("{who} changed the state of {where}", { who, where }),
         before && after && before !== after
-          ? `Da ${stateLabels[kind][before].toLowerCase()} a ${stateLabels[kind][after].toLowerCase()}`
+          ? t("From {before} to {after}", {
+              before: lowered(t(stateLabels[kind][before])),
+              after: lowered(t(stateLabels[kind][after])),
+            })
           : undefined,
       );
     }
     case "holding_attached":
-      return entry(`${who} ha collegato ${where} a una holding`);
+      return entry(t("{who} linked {where} to a holding", { who, where }));
     case "holding_detached":
-      return entry(`${who} ha reso indipendente ${where}`);
+      return entry(t("{who} made {where} independent", { who, where }));
     case "holding_changed":
-      return entry(`${who} ha spostato ${where} in un’altra holding`);
+      return entry(t("{who} moved {where} to another holding", { who, where }));
     default:
-      return entry(`${who} ha fatto una modifica`);
+      return entry(t("{who} made a change", { who }));
   }
 }
 
@@ -131,14 +159,14 @@ export function GovernanceLog() {
     "platform/governance/audit",
     (page) => page.items,
     "after",
-    "Mostra le voci precedenti",
+    t("Show earlier entries"),
   );
   return (
     <AreaSection
       object="book"
-      title="Registro della piattaforma"
+      title={t("Platform log")}
       reading
-      summary="Chi ha deciso che cosa, e quando"
+      summary={t("Who decided what, and when")}
     >
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
@@ -148,7 +176,7 @@ export function GovernanceLog() {
           {pager}
         </>
       ) : (
-        <p role="status">Nessuna voce.</p>
+        <p role="status">{t("No entries.")}</p>
       )}
     </AreaSection>
   );
@@ -165,12 +193,12 @@ export function ScopedLogs() {
   const { data, items, pager, error, retry } = usePages<
     Page<LogScope>,
     LogScope
-  >("platform/audit", (page) => page.items, "after", "Mostra altri registri");
+  >("platform/audit", (page) => page.items, "after", t("Show more logs"));
   return (
     <AreaSection
       object="book"
-      title="Registri affidati a te"
-      summary="Le decisioni sui workspace e sulle holding che segui"
+      title={t("Logs entrusted to you")}
+      summary={t("Decisions on the workspaces and holdings you follow")}
     >
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
@@ -189,7 +217,7 @@ export function ScopedLogs() {
                     onClick={() => open(sheet)}
                   >
                     <strong>{name}</strong>
-                    <span>{kindLabels[kind]}</span>
+                    <span>{t(kindLabels[kind])}</span>
                   </button>
                 </li>
               );
@@ -198,7 +226,7 @@ export function ScopedLogs() {
           {pager}
         </>
       ) : (
-        <p role="status">Nessun registro è affidato a te.</p>
+        <p role="status">{t("No log is entrusted to you.")}</p>
       )}
     </AreaSection>
   );
@@ -219,29 +247,32 @@ const kindObjects: Record<Kind, Emblem> = {
   holding: "building",
 };
 const moves = {
-  attached: "Collegato a una holding",
-  moved: "Spostato in un’altra holding",
-  detached: "Reso indipendente",
+  attached: msg("Linked to a holding"),
+  moved: msg("Moved to another holding"),
+  detached: msg("Made independent"),
 };
 const describeScoped =
   (kind: Kind) =>
   (event: ScopedEvent): Entry => {
     const lines = [];
     let text: string;
-    if (event.kind === "association") text = moves[event.action];
+    if (event.kind === "association") text = t(moves[event.action]);
     else {
       const { state, previous_state: before, name, previous_name } = event;
       const labels = stateLabels[kind];
       text = !before
-        ? `Creazione di ${name}`
+        ? t("Creation of {name}", { name })
         : before === state
-          ? `Nuovo nome: ${name}`
-          : `Stato: da ${labels[before].toLowerCase()} a ${labels[state].toLowerCase()}`;
+          ? t("New name: {name}", { name })
+          : t("State: from {before} to {after}", {
+              before: lowered(t(labels[before])),
+              after: lowered(t(labels[state])),
+            });
       if (previous_name && previous_name !== name)
-        lines.push(`Prima si chiamava ${previous_name}`);
+        lines.push(t("It was called {name} before", { name: previous_name }));
     }
     // This register identifies people only by the code of their account.
-    lines.push("Fatto dall’account " + event.actor_id);
+    lines.push(t("Done by the account {id}", { id: event.actor_id }));
     return {
       at: event.occurred_at,
       object: event.kind === "association" ? "rings" : kindObjects[kind],
@@ -255,13 +286,13 @@ export function LogSheet({ kind, id }: { kind: Kind; id: string }) {
     `${listPaths[kind]}/${id}/audit`,
     (page) => page.items,
     "after",
-    "Mostra le voci precedenti",
+    t("Show earlier entries"),
   );
   const { items, pager } = resource;
   const latest = items.find((event) => event.kind === "lifecycle");
   return (
     <SubjectSheet
-      title="Registro"
+      title={t("Log")}
       object="book"
       kind={kind}
       workspace={id}
@@ -275,7 +306,7 @@ export function LogSheet({ kind, id }: { kind: Kind; id: string }) {
             {pager}
           </>
         ) : (
-          <p>Nessuna voce.</p>
+          <p>{t("No entries.")}</p>
         )
       }
     </SubjectSheet>

@@ -1,6 +1,7 @@
 import { DOMSerializer } from "prosemirror-model";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { noteSchema } from "../../note-schema";
+import { t } from "../../text";
 import { blockChanges } from "./block-changes";
 import { noteBlocks, type Note } from "./model";
 
@@ -39,7 +40,8 @@ export function RevisionChanges({
         if (kind !== "same") {
           element.dataset.change = kind;
           const label = document.createElement("small");
-          label.textContent = kind === "removed" ? "Solo allora" : "Solo ora";
+          label.textContent =
+            kind === "removed" ? t("Only then") : t("Only now");
           element.append(label);
         }
         element.append(serializer.serializeNode(block));
@@ -52,22 +54,22 @@ export function RevisionChanges({
     <>
       {before.title !== now.title && (
         <p>
-          Il titolo era <strong>{before.title}</strong>
+          {t("The title was")} <strong>{before.title}</strong>
         </p>
       )}
       {tags !== now.tags.join(", ") && (
         <p>
           {tags ? (
             <>
-              Le etichette erano <strong>{tags}</strong>
+              {t("The tags were")} <strong>{tags}</strong>
             </>
           ) : (
-            "Non aveva etichette"
+            t("It had no tags")
           )}
         </p>
       )}
       {changes.every(({ kind }) => kind === "same") && (
-        <p className="quiet">Il testo è uguale a quello attuale.</p>
+        <p className="quiet">{t("The text is the same as the current one.")}</p>
       )}
       <div className="note note-changes" ref={target} />
     </>

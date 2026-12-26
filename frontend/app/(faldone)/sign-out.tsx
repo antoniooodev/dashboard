@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { signOut } from "../sign-in";
+import { t } from "../text";
 
 export function SignOut({ className }: { className: string }) {
   const [problem, setProblem] = useState(false);
@@ -13,11 +14,11 @@ export function SignOut({ className }: { className: string }) {
           signOut().catch(() => setProblem(true));
         }}
       >
-        Esci
+        {t("Sign out")}
       </button>
       {problem && (
         <p className="problem" role="alert">
-          Disconnessione non riuscita. Riprova.
+          {t("Couldn’t sign out. Try again.")}
         </p>
       )}
     </>

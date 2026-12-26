@@ -1,3 +1,4 @@
+import { msg, t } from "../../text";
 import { SectionStatus } from "../amministrazione/parts";
 import { AreaSection } from "../places";
 import { usePages } from "../pages";
@@ -32,17 +33,29 @@ interface Snapshot {
 }
 
 const plurals = {
-  workspace: ["Attivi", "In bozza", "Sospesi", "Archiviati"],
-  holding: ["Attive", "In bozza", "Sospese", "Archiviate"],
+  workspace: [
+    msg("Active::workspaces"),
+    msg("Draft"),
+    msg("Suspended::workspaces"),
+    msg("Archived::many"),
+  ],
+  holding: [
+    msg("Active::holdings"),
+    msg("Draft"),
+    msg("Suspended::holdings"),
+    msg("Archived::holdings"),
+  ],
 };
 const states: State[] = ["active", "draft", "suspended", "archived"];
 const byState = (kind: Kind, counts: StateCounts) =>
-  states.map((state, index) => [plurals[kind][index], counts[state]] as const);
+  states.map(
+    (state, index) => [t(plurals[kind][index]), counts[state]] as const,
+  );
 const byOutcome = ({ passed, failed, unreported }: Coverage) =>
   [
-    ["Riusciti", passed],
-    ["Non riusciti", failed],
-    ["Senza notizie", unreported],
+    [t("Succeeded"), passed],
+    [t("Failed"), failed],
+    [t("No news"), unreported],
   ] as const;
 
 function Figures({
@@ -82,19 +95,21 @@ export function Health() {
   return (
     <AreaSection
       object="heart"
-      title="Salute della piattaforma"
+      title={t("Platform health")}
       reading
       summary={
         data &&
         error !== 428 && (
-          <span role="status">Dati del {moment(data.as_of)}</span>
+          <span role="status">
+            {t("Data from {moment}", { moment: moment(data.as_of) })}
+          </span>
         )
       }
       actions={
         data &&
         error !== 428 && (
           <button type="button" className="button" onClick={refresh}>
-            Aggiorna
+            {t("Update")}
           </button>
         )
       }
@@ -104,41 +119,44 @@ export function Health() {
       ) : (
         <>
           <Figures
-            title="Backup"
-            note="Ultimo esito di ogni workspace attivo."
+            title={t("Backup")}
+            note={t("Latest outcome of each active workspace.")}
             rows={byOutcome(data.recovery.backup)}
           />
           <Figures
-            title="Verifiche di ripristino"
-            note="Ultimo esito di ogni workspace attivo."
+            title={t("Restore checks")}
+            note={t("Latest outcome of each active workspace.")}
             rows={byOutcome(data.recovery.restore_preflight)}
           />
           <Figures
-            title="Workspace"
+            title={t("Workspace")}
             rows={byState("workspace", data.workspaces)}
           />
-          <Figures title="Holding" rows={byState("holding", data.holdings)} />
           <Figures
-            title="Account"
+            title={t("Holding")}
+            rows={byState("holding", data.holdings)}
+          />
+          <Figures
+            title={t("Account")}
             rows={[
-              ["Abilitati", data.accounts.enabled],
-              ["Disabilitati", data.accounts.disabled],
+              [t("Enabled"), data.accounts.enabled],
+              [t("Disabled"), data.accounts.disabled],
             ]}
           />
           <Figures
-            title="Spazio per i file"
+            title={t("Space for files")}
             rows={[
-              ["Occupato", sizeLabel(data.storage.charged_bytes)],
-              ["Assegnato", sizeLabel(data.storage.quota_bytes)],
-              ["Workspace con uno spazio", data.storage.workspace_count],
+              [t("Used::space"), sizeLabel(data.storage.charged_bytes)],
+              [t("Assigned::space"), sizeLabel(data.storage.quota_bytes)],
+              [t("Workspaces with space"), data.storage.workspace_count],
             ]}
           />
           <Figures
-            title="Inviti rifiutati"
-            note="Aperti da un indirizzo diverso da quello invitato."
+            title={t("Refused invitations")}
+            note={t("Opened from an address different from the invited one.")}
             rows={[
               [
-                "Negli ultimi 30 giorni",
+                t("In the last 30 days"),
                 data.security.invitation_mismatches_30d,
               ],
             ]}
@@ -172,13 +190,15 @@ export function Backups() {
     "platform/recovery",
     (page) => page.items,
     "after",
-    "Mostra altri workspace",
+    t("Show more workspaces"),
   );
   return (
     <AreaSection
       object="umbrella"
-      title="Backup e verifiche"
-      summary="Una copia serve solo se si riesce a ripristinarla: per questo ogni verifica la riapre e la controlla."
+      title={t("Backups and checks")}
+      summary={t(
+        "A copy is useful only if it can be restored: that’s why each check reopens it and examines it.",
+      )}
     >
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
@@ -196,20 +216,39 @@ export function Backups() {
                     <strong>{item.name}</strong>
                     <span data-bad={backup?.outcome === "failed" || undefined}>
                       {backup
-                        ? `Backup ${backup.outcome === "passed" ? "riuscito" : "non riuscito"} il ${moment(backup.occurred_at)}`
-                        : "Nessun backup registrato"}
+                        ? backup.outcome === "passed"
+                          ? t("Backup succeeded on {moment}", {
+                              moment: moment(backup.occurred_at),
+                            })
+                          : t("Backup failed on {moment}", {
+                              moment: moment(backup.occurred_at),
+                            })
+                        : t("No backup recorded")}
                     </span>
                     {backup?.outcome === "failed" &&
                       item.last_successful_backup_point_at && (
                         <span>
-                          Ultima copia buona:{" "}
-                          {moment(item.last_successful_backup_point_at)}
+                          {t("Last good copy: {moment}", {
+                            moment: moment(
+                              item.last_successful_backup_point_at,
+                            ),
+                          })}
                         </span>
                       )}
                     <span data-bad={check?.outcome === "failed" || undefined}>
                       {check
-                        ? `Verifica ${check.outcome === "passed" ? "superata" : "non superata"} il ${moment(check.occurred_at)}, ${check.objects_checked ? "database e file" : "solo database"}`
-                        : "Nessuna verifica di ripristino registrata"}
+                        ? (check.outcome === "passed"
+                            ? t("Check passed on {moment}", {
+                                moment: moment(check.occurred_at),
+                              })
+                            : t("Check failed on {moment}", {
+                                moment: moment(check.occurred_at),
+                              })) +
+                          ", " +
+                          (check.objects_checked
+                            ? t("database and files")
+                            : t("database only"))
+                        : t("No restore check recorded")}
                     </span>
                   </div>
                   <button
@@ -218,8 +257,11 @@ export function Backups() {
                     data-opens={"operations:" + item.id}
                     onClick={() => open("operations:" + item.id)}
                   >
-                    Richieste
-                    <span className="visually-hidden"> per {item.name}</span>
+                    {t("Requests")}
+                    <span className="visually-hidden">
+                      {" "}
+                      {t("for {name}", { name: item.name })}
+                    </span>
                   </button>
                 </li>
               );
@@ -228,7 +270,7 @@ export function Backups() {
           {pager}
         </>
       ) : (
-        <p role="status">Nessun workspace è affidato a te.</p>
+        <p role="status">{t("No workspace is entrusted to you.")}</p>
       )}
     </AreaSection>
   );

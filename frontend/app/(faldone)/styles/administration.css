@@ -162,6 +162,7 @@
 .module-cards strong {
   font-size: 17px;
   font-weight: 600;
+  hyphens: auto;
 }
 .module-cards div:not(.confirm) > span {
   color: var(--muted);

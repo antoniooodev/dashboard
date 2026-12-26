@@ -1,13 +1,14 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { isOpenTask, localEventDay, type CalendarEvent } from "../../model";
+import { t } from "../../text";
 import { AreaObject } from "../art";
 import { useAttention } from "../attention";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { ScreenHead } from "../screen-head";
 import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
@@ -31,12 +32,9 @@ import {
   weekLabel,
   weekRows,
   weekdayLabel,
+  weekdayNumberLabel,
 } from "../week";
-import {
-  useResource,
-  ScreenProvider,
-  type WorkspaceContext,
-} from "../workspace";
+import { useKept, ScreenProvider, type WorkspaceContext } from "../workspace";
 import { CreateSheet } from "../sheets/create-sheet";
 import { Queue } from "./queue";
 import { WeekGrid } from "./week-grid";
@@ -86,7 +84,7 @@ export default function WeekPage() {
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject="la settimana">
+    <WorkspaceSession wanted={wanted} choose={choose} subject={t("the week")}>
       {(session) => (
         <Week key={session.workspace} {...session} address={address} />
       )}
@@ -107,7 +105,7 @@ function Week({
 }) {
   const { sheets, asked, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
   const selected = isDay(address.day) ? address.day : today;
@@ -118,7 +116,7 @@ function Week({
   );
   const base = "workspaces/" + workspace;
   // One extra day on each side covers events stored in another time zone.
-  const calendar = useResource<CalendarEvent[]>(
+  const calendar = useKept<CalendarEvent[]>(
     overview.modules.calendar
       ? `${base}/calendar/events?from=${addDays(monday, -1)}&to=${addDays(monday, 7)}`
       : null,
@@ -173,9 +171,13 @@ function Week({
       .map((entry) => entry.sheet),
   ).size;
   const summary = [
-    inWeek === 1 ? "1 attività da fare" : inWeek + " attività da fare",
-    appointments === 1 ? "1 appuntamento" : appointments + " appuntamenti",
-    ...(late ? [late + " in ritardo"] : []),
+    inWeek === 1
+      ? t("1 task to do")
+      : t("{count} tasks to do", { count: inWeek }),
+    appointments === 1
+      ? t("1 event")
+      : t("{count} events", { count: appointments }),
+    ...(late ? [t("{count} overdue", { count: late })] : []),
   ].join(", ");
   const parentProject = (index: number) => {
     const [kind, id] = splitSheet(sheets[index - 1] ?? "");
@@ -190,7 +192,7 @@ function Week({
     <button
       type="button"
       className={className}
-      aria-label={count < 0 ? "Settimana precedente" : "Settimana successiva"}
+      aria-label={count < 0 ? t("Previous week") : t("Next week")}
       onClick={() => go({ day: addDays(selected, count) })}
     >
       <Icon name={count < 0 ? "back" : "forward"} />
@@ -216,14 +218,14 @@ function Week({
   return (
     <ScreenProvider value={context}>
       <div className="shell">
-        <Rail {...{ profile, workspace, overview }} current="Settimana" />
+        <Rail {...{ profile, workspace, overview }} current="week" />
         {areas ? (
-          <Areas {...{ profile, workspace, overview }} current="Settimana" />
+          <Areas {...{ profile, workspace, overview }} current="week" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
             <section
               className="panel week"
-              aria-label="Settimana"
+              aria-label={t("Week")}
               data-spine={!panels.week || undefined}
             >
               {panels.week ? (
@@ -236,9 +238,7 @@ function Week({
                           {weekLabel(monday)}
                         </span>
                         <span className="phone-only">
-                          {sentence(
-                            fullDayLabel(selected).replace(/ \p{L}+$/u, ""),
-                          )}
+                          {sentence(weekdayNumberLabel(selected))}
                         </span>
                       </>
                     }
@@ -250,13 +250,13 @@ function Week({
                         className="button"
                         onClick={() => go({ day: today })}
                       >
-                        Oggi
+                        {t("Today")}
                       </button>
                     )}
                     {weekStep(-7, "square desktop-only")}
                     {weekStep(7, "square desktop-only")}
                   </ScreenHead>
-                  <div className="phone-day" role="group" aria-label="Giorno">
+                  <div className="phone-day" role="group" aria-label={t("Day")}>
                     {weekStep(-7, "")}
                     {days.map((day) => (
                       <button
@@ -275,10 +275,10 @@ function Week({
                   {(stale || calendar.error !== undefined) && (
                     <p className="problem" role="alert">
                       {stale
-                        ? "I dati potrebbero non essere aggiornati. "
-                        : "Gli appuntamenti non sono disponibili ora. "}
+                        ? t("The data may not be up to date.")
+                        : t("Events aren’t available now.")}{" "}
                       <button type="button" className="link" onClick={refresh}>
-                        Riprova
+                        {t("Try again")}
                       </button>
                     </p>
                   )}
@@ -298,10 +298,10 @@ function Week({
                   onClick={() => go({ sheets: [], queue: false })}
                 >
                   <AreaObject name="week" />
-                  <span className="visually-hidden">Torna a </span>
+                  <span className="visually-hidden">{t("Back to")} </span>
                   <span className="spine-title">
                     <span className="desktop-only">
-                      Settimana {weekLabel(monday)}
+                      {t("Week {week}", { week: weekLabel(monday) })}
                     </span>
                     <span className="phone-only">
                       {sentence(fullDayLabel(selected))}

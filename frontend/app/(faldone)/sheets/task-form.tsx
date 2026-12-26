@@ -1,10 +1,12 @@
 import { useId, useState } from "react";
 import {
-  priorities,
-  request,
   type ChecklistItem,
+  priorities,
+  priorityLabel,
+  request,
   type TaskDetails,
 } from "../../model";
+import { t } from "../../text";
 import {
   ChoiceField,
   DayField,
@@ -75,11 +77,11 @@ const labels = (text: string) =>
 function fieldProblem({ tags, starts, due }: Fields) {
   const names = labels(tags);
   if (names.length > 12 || names.some((name) => name.length > 32))
-    return "Usa al massimo 12 etichette di 32 caratteri.";
+    return t("Use at most 12 tags of 32 characters.");
   if (new Set(names.map((name) => name.toLowerCase())).size !== names.length)
-    return "Un’etichetta è scritta due volte.";
+    return t("A tag is written twice.");
   if (starts && isDay(due) && starts > due)
-    return "L’inizio non può venire dopo la scadenza.";
+    return t("The start can’t come after the due date.");
   return "";
 }
 const details = (fields: Fields) => ({
@@ -102,14 +104,14 @@ function StepFields({
 }) {
   return (
     <fieldset className="plain">
-      <legend>Passi</legend>
+      <legend>{t("Steps")}</legend>
       <ul className="step-fields">
         {steps.map((item, index) => (
           <li key={item.id}>
             <input
               className="input"
-              aria-label={`Passo ${index + 1}`}
-              placeholder="Scrivi e premi Invio per il prossimo"
+              aria-label={t("Step {index}", { index: index + 1 })}
+              placeholder={t("Type, then press Enter for the next one")}
               maxLength={180}
               // A new step is ready for its text.
               autoFocus={!item.text}
@@ -134,7 +136,7 @@ function StepFields({
             />
             <IconButton
               icon="close"
-              label={`Togli passo ${index + 1}`}
+              label={t("Remove step {index}", { index: index + 1 })}
               onClick={() =>
                 change(steps.filter((entry) => entry.id !== item.id))
               }
@@ -149,7 +151,7 @@ function StepFields({
           onClick={() => change([...steps, step()])}
         >
           <Icon name="plus" size={16} />
-          Aggiungi un passo
+          {t("Add a step")}
         </button>
       )}
     </fieldset>
@@ -182,17 +184,17 @@ function detailParts(
   return [
     {
       id: "steps",
-      label: "Passi",
+      label: t("Steps"),
       content: (
         <StepFields steps={value.steps} change={(steps) => set({ steps })} />
       ),
     },
     {
       id: "description",
-      label: "Descrizione",
+      label: t("Description"),
       content: (
         <label className="field">
-          Descrizione
+          {t("Description")}
           <textarea
             className="input"
             rows={4}
@@ -205,10 +207,10 @@ function detailParts(
     },
     {
       id: "starts",
-      label: "Inizio",
+      label: t("Start"),
       content: (
         <label className="field">
-          Inizio
+          {t("Start")}
           <input
             className="input"
             type="date"
@@ -220,10 +222,10 @@ function detailParts(
     },
     {
       id: "estimate",
-      label: "Tempo previsto",
+      label: t("Expected time"),
       content: (
         <DurationField
-          legend="Tempo previsto"
+          legend={t("Expected time")}
           value={value.estimate}
           change={(estimate) => set({ estimate })}
         />
@@ -231,10 +233,10 @@ function detailParts(
     },
     {
       id: "tags",
-      label: "Etichette",
+      label: t("Tags"),
       content: (
         <label className="field">
-          Etichette, separate da virgole
+          {t("Tags, separated by commas")}
           <input
             className="input"
             maxLength={420}
@@ -246,7 +248,7 @@ function detailParts(
     },
     {
       id: "milestone",
-      label: "Traguardo",
+      label: t("Milestone"),
       content: (
         <label className="check">
           <input
@@ -256,8 +258,8 @@ function detailParts(
             onChange={({ target }) => set({ milestone: target.checked })}
           />
           <span>
-            È un traguardo del progetto
-            <span className="quiet">Si vede nel piano del progetto</span>
+            {t("It’s a project milestone")}
+            <span className="quiet">{t("It shows in the project plan")}</span>
           </span>
         </label>
       ),
@@ -273,9 +275,9 @@ const PriorityField = ({
   set: (change: Partial<Fields>) => void;
 }) => (
   <ChoiceField
-    label="Priorità"
+    label={t("Priority")}
     value={value.priority}
-    choices={priorities.map((name) => [name, name] as const)}
+    choices={priorities.map((name) => [name, priorityLabel(name)] as const)}
     change={(priority) => set({ priority })}
   />
 );
@@ -347,8 +349,8 @@ export function NewTaskSheet({
   }
   return (
     <Sheet
-      title="Nuova attività"
-      kind="Nuova attività"
+      title={t("New task")}
+      kind={t("New task")}
       project={project}
       object="tasks"
       foot={
@@ -364,7 +366,7 @@ export function NewTaskSheet({
               Boolean(invalid)
             }
           >
-            Aggiungi
+            {t("Add")}
           </button>
         )
       }
@@ -372,7 +374,7 @@ export function NewTaskSheet({
         choices.length > 0 && (
           <TitleField
             form={form}
-            placeholder="Che cosa c’è da fare?"
+            placeholder={t("What needs doing?")}
             value={value.title}
             change={(next) => set({ title: next })}
           />
@@ -381,7 +383,9 @@ export function NewTaskSheet({
     >
       {!choices.length ? (
         <p>
-          Per aggiungere un’attività serve un progetto in corso a cui partecipi.
+          {t(
+            "To add a task, you need a project in progress that you take part in.",
+          )}
         </p>
       ) : (
         <form
@@ -397,7 +401,7 @@ export function NewTaskSheet({
             change={(next) => set({ project: next })}
           />
           <DayField
-            label="Entro"
+            label={t("By::due")}
             value={value.due}
             days={likelyDays(today)}
             change={(due) => set({ due })}
@@ -424,14 +428,14 @@ export function NewTaskSheet({
               ...detailParts(value, set),
               {
                 id: "repeat",
-                label: "Ripetizione",
+                label: t("Repetition"),
                 content: <RepeatFields value={repeat} change={setRepeat} />,
               },
               ...(project?.joined
                 ? [
                     {
                       id: "share",
-                      label: "Condivisione",
+                      label: t("Sharing"),
                       content: (
                         <label className="check">
                           <input
@@ -441,9 +445,9 @@ export function NewTaskSheet({
                             onChange={({ target }) => setShare(target.checked)}
                           />
                           <span>
-                            Condividi con chi gestisce il progetto
+                            {t("Share with the project managers")}
                             <span className="quiet">
-                              Potrà vederla e assegnarla ad altri
+                              {t("They can see it and assign it to others")}
                             </span>
                           </span>
                         </label>
@@ -468,12 +472,16 @@ export function NewTaskSheet({
           />
           <p className="quiet">
             {recurrence && validRepeat(repeat)
-              ? `Creo ${repeat.count} attività, tutte assegnate a te.`
-              : "L’attività è assegnata a te."}
+              ? t("{count} tasks will be created, all assigned to you.", {
+                  count: repeat.count,
+                })
+              : t("The task is assigned to you.")}
           </p>
           {fresh && (
             <FreshSignIn
-              reason="Per condividere l’attività serve un accesso recente con doppia verifica. Conferma, poi aggiungila di nuovo."
+              reason={t(
+                "To share the task, you need a recent sign-in with two-step verification. Confirm, then add it again.",
+              )}
               confirmed={clear}
             />
           )}
@@ -495,7 +503,7 @@ export function TaskEditSheet({ id }: { id: string }) {
   const task = edition ?? data;
   if (!task || !own)
     return (
-      <Sheet title="Modifica attività" kind="Attività" object="tasks">
+      <Sheet title={t("Edit task")} kind={t("Task")} object="tasks">
         <SheetStatus error={error ?? (own ? undefined : 403)} retry={retry} />
       </Sheet>
     );
@@ -564,15 +572,15 @@ function TaskForm({
   }
   return (
     <Sheet
-      title={"Modifica " + task.title}
-      kind={(project?.name ?? "Attività") + ", modifica"}
+      title={t("Edit {title}", { title: task.title })}
+      kind={t("{project}, editing", { project: project?.name ?? t("Tasks") })}
       project={project}
       object="tasks"
       foot={
         <>
           {" "}
           <button type="button" className="button" onClick={close}>
-            Annulla
+            {t("Cancel")}
           </button>
           <button
             form={form}
@@ -585,7 +593,7 @@ function TaskForm({
               Boolean(invalid)
             }
           >
-            Salva
+            {t("Save")}
           </button>
         </>
       }
@@ -615,11 +623,11 @@ function TaskForm({
         />
         {task.shared && (
           <p className="quiet">
-            È condivisa con chi gestisce il progetto, quindi resta qui.
+            {t("It’s shared with the project managers, so it stays here.")}
           </p>
         )}
         <DayField
-          label="Entro"
+          label={t("By::due")}
           value={value.due}
           days={likelyDays(today)}
           change={(due) => set({ due })}
@@ -641,14 +649,17 @@ function TaskForm({
         />
         {task.series_ordinal && (
           <p className="quiet">
-            Cambia solo questa: le altre ripetizioni restano come sono.
+            {t(
+              "Only this one changes: the other repetitions stay as they are.",
+            )}
           </p>
         )}
         {conflict ? (
           <div className="problem" role="alert">
             <p>
-              L’attività è cambiata altrove mentre scrivevi. Il tuo testo è
-              ancora qui: scegli quale tenere.
+              {t(
+                "The task changed elsewhere while you were writing. Your text is still here: choose which one to keep.",
+              )}
             </p>
             <div className="actions">
               <button
@@ -661,7 +672,7 @@ function TaskForm({
                   )
                 }
               >
-                Tieni il mio
+                {t("Keep mine")}
               </button>
               <button
                 type="button"
@@ -673,7 +684,7 @@ function TaskForm({
                   )
                 }
               >
-                Usa l’altro e perdi il mio
+                {t("Use the other one and lose mine")}
               </button>
             </div>
           </div>

@@ -5,6 +5,7 @@ import {
   type TaskDetails,
   type TaskStatus,
 } from "../../model";
+import { msg, t } from "../../text";
 import { Confirm } from "../amministrazione/parts";
 import { AttachedFiles } from "../attachments";
 import { Comments } from "../comments";
@@ -17,12 +18,12 @@ import { TaskHours } from "./hours";
 import { Notepad } from "./notepad";
 
 const panels = {
-  linked: "Collegati",
-  comments: "Commenti",
-  files: "File",
-  hours: "Ore",
-  notepad: "Appunti",
-  more: "Altro",
+  linked: msg("Linked"),
+  comments: msg("Comments"),
+  files: msg("Files"),
+  hours: msg("Hours"),
+  notepad: msg("Scratchpad"),
+  more: msg("More"),
 } as const;
 type Panel = keyof typeof panels;
 
@@ -56,7 +57,7 @@ export function TaskPanels({
   );
   return (
     <div className="note-panels">
-      <div className="choices" role="group" aria-label="Sull’attività">
+      <div className="choices" role="group" aria-label={t("About the task")}>
         {shown.map((name) => (
           <button
             key={name}
@@ -64,11 +65,11 @@ export function TaskPanels({
             aria-pressed={panel === name}
             onClick={() => setPanel(name)}
           >
-            {panels[name]}
+            {t(panels[name])}
           </button>
         ))}
       </div>
-      <section aria-label={panels[panel]}>
+      <section aria-label={t(panels[panel])}>
         {panel === "linked" && (
           <TaskConnections task={task} path={path} editable={own} />
         )}
@@ -81,8 +82,8 @@ export function TaskPanels({
             audience={
               task.shared
                 ? own
-                  ? "chi gestisce il progetto"
-                  : "la persona assegnata"
+                  ? t("the project managers")
+                  : t("the assignee")
                 : undefined
             }
           />
@@ -152,8 +153,8 @@ function Actions({
   const project = projects.get(task.project_id);
   const aside = (
     [
-      ["backlog", "Rimanda: è da pianificare"],
-      ["cancelled", "Annulla l’attività"],
+      ["backlog", t("Postpone: to be planned")],
+      ["cancelled", t("Cancel the task")],
     ] as const
   ).filter(([next]) => next !== status);
   return (
@@ -179,15 +180,18 @@ function Actions({
             className="button"
             onClick={() => setAsking(true)}
           >
-            Condividi con il progetto
+            {t("Share with the project")}
           </button>
         )}
       </div>
       {asking && !task.shared && (
         <Confirm
-          label="Condividere l’attività?"
-          effect={`Chi gestisce ${project?.name ?? "il progetto"} potrà vederla, con commenti e ore, e assegnarla ad altri. Poi non torna privata.`}
-          action="Condividi"
+          label={t("Share the task?")}
+          effect={t(
+            "The people who manage {name} can see it, with comments and hours, and assign it to others. After that it can’t become private again.",
+            { name: project?.name ?? t("the project") },
+          )}
+          action={t("Share")}
           busy={sharing.busy}
           confirm={() =>
             void sharing
@@ -209,7 +213,9 @@ function Actions({
       {sharing.fresh && (
         <FreshSignIn
           multifactor={false}
-          reason="Per condividere serve un accesso recente. Conferma, poi ripeti."
+          reason={t(
+            "To share, you need a recent sign-in. Confirm, then try again.",
+          )}
           confirmed={sharing.clear}
         />
       )}

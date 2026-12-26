@@ -1,10 +1,12 @@
 import { useId, useState } from "react";
 import { request } from "../../model";
+import { msg, t } from "../../text";
 import { ProjectField, Parts, TitleField, type Part } from "../form-parts";
 import { Icon } from "../icons";
 import { findShapes, shapeLabel, type Shape } from "../shapes";
 import { ShapeField } from "../shape-picker";
 import { Problem, Sheet, SheetStatus, useSheetFrame } from "../sheet";
+import { sentence } from "../week";
 import { useAction, useReceipt, useWorkspace } from "../workspace";
 import {
   noOffer,
@@ -13,13 +15,14 @@ import {
   type OfferText,
 } from "./article-sheet";
 import {
+  type ArticleDetail,
   articleShape,
   articleSheet,
   readNumber,
   typed,
+  unitLabel,
   useStock,
   useWarehousePath,
-  type ArticleDetail,
   type WarehouseOverview,
 } from "./model";
 import { LineField, PlaceField, QuantityLine, usePlaces } from "./parts";
@@ -52,7 +55,7 @@ function suggestShape(name: string): Shape {
   for (const word of name.split(/\s+/)) {
     if (word.length < 4) continue;
     const found = findShapes(root(word));
-    const same = found.find(({ label }) => root(label) === root(word));
+    const same = found.find(({ label }) => root(t(label)) === root(word));
     if (found.length) return (same ?? found[0]).id;
   }
   return "box";
@@ -73,8 +76,10 @@ const articleBody = (text: Text) => ({
   minimum: readNumber(text.minimum),
 });
 const conflicts = {
-  400: "Controlla i dati: il codice usa lettere, numeri, punti e trattini, il codice a barre ha da 8 a 14 cifre.",
-  409: "Questo codice è già di un altro articolo.",
+  400: msg(
+    "Check the details: the code uses letters, numbers, dots and hyphens, the barcode has 8 to 14 digits.",
+  ),
+  409: msg("Another item already has this code."),
 };
 
 function Fields({
@@ -119,10 +124,10 @@ function Fields({
   const parts: Part<Detail>[] = [
     {
       id: "minimum",
-      label: "Avvisami sotto",
+      label: t("Alert me below"),
       content: (
         <QuantityLine
-          label="Avvisami sotto"
+          label={t("Alert me below")}
           value={text.minimum}
           change={(minimum) => change({ minimum })}
         />
@@ -132,7 +137,7 @@ function Fields({
       ? [
           {
             id: "offer" as const,
-            label: "Fornitore",
+            label: t("Supplier"),
             content: (
               <OfferFields
                 value={text.offer}
@@ -144,11 +149,11 @@ function Fields({
       : []),
     {
       id: "project",
-      label: "Progetto",
+      label: t("Project"),
       content: (
         <ProjectField
           value={text.project}
-          others={[["", "Nessuno"]]}
+          others={[["", t("None")]]}
           choices={[...projects.values()]}
           change={(project) => change({ project })}
         />
@@ -156,41 +161,41 @@ function Fields({
     },
     {
       id: "codes",
-      label: "Codici",
+      label: t("Codes"),
       content: (
         <>
           {input(
             "code",
-            "Codice interno",
+            t("Internal code"),
             40,
-            fresh ? "Se lo lasci vuoto lo scelgo io" : undefined,
+            fresh ? t("Leave it empty to get one automatically") : undefined,
           )}
           {input(
             "barcode",
-            "Codice a barre",
+            t("Barcode"),
             14,
-            fresh ? "Se lo lasci vuoto lo creo io" : undefined,
+            fresh ? t("Leave it empty to create one automatically") : undefined,
           )}
         </>
       ),
     },
-    { id: "brand", label: "Marca", content: input("brand", "Marca", 80) },
+    { id: "brand", label: t("Brand"), content: input("brand", t("Brand"), 80) },
     {
       id: "aliases",
-      label: "Altri nomi",
+      label: t("Other names"),
       content: input(
         "aliases",
-        "Altri nomi",
+        t("Other names"),
         300,
-        "Come lo chiamano gli altri: scotch, nastro",
+        t("What others call it: scotch, sticky tape"),
       ),
     },
     {
       id: "note",
-      label: "Nota",
+      label: t("Note"),
       content: (
         <label className="field">
-          Nota
+          {t("Note")}
           <textarea
             className="input"
             rows={3}
@@ -219,12 +224,14 @@ function Fields({
   return (
     <>
       <div className="line-field">
-        <span aria-hidden="true">Forma</span>
+        <span aria-hidden="true">{t("Shape")}</span>
         <button
           type="button"
           className="button"
           aria-expanded={shaping}
-          aria-label={`Forma: ${shapeLabel(looked(text))}. Cambia`}
+          aria-label={t("Shape: {shape}. Change", {
+            shape: shapeLabel(looked(text)),
+          })}
           onClick={() => setShaping(!shaping)}
         >
           {shapeLabel(looked(text))}
@@ -232,7 +239,7 @@ function Fields({
         </button>
       </div>
       {shaping && (
-        <section className="look" aria-label="Scegli la forma">
+        <section className="look" aria-label={t("Choose the shape")}>
           <ShapeField
             color={projects.get(text.project)?.color}
             value={looked(text)}
@@ -240,7 +247,7 @@ function Fields({
           />
         </section>
       )}
-      <LineField label="Categoria">
+      <LineField label={t("Category")}>
         {(id) => (
           <>
             <input
@@ -261,8 +268,8 @@ function Fields({
         )}
       </LineField>
       <div className="line-field">
-        <span aria-hidden="true">Si conta in</span>
-        <div className="choices" role="group" aria-label="Si conta in">
+        <span aria-hidden="true">{t("Counted in")}</span>
+        <div className="choices" role="group" aria-label={t("Counted in")}>
           {units.map((unit) => (
             <button
               key={unit}
@@ -270,24 +277,24 @@ function Fields({
               aria-pressed={text.unit === unit}
               onClick={() => change({ unit })}
             >
-              {unit[0].toUpperCase() + unit.slice(1)}
+              {sentence(unitLabel(unit))}
             </button>
           ))}
         </div>
       </div>
       <PlaceField
         value={text.place}
-        none="Ancora nessuno"
+        none={t("None yet")}
         places={places.map(({ id, code, items }) => ({
           id,
           code,
-          note: items.length ? "" : "libero",
+          note: items.length ? "" : t("free"),
         }))}
         change={(place) => change({ place })}
       />
       {fresh && (
         <QuantityLine
-          label="Ne hai"
+          label={t("You have")}
           value={text.quantity}
           change={(quantity) => change({ quantity })}
         />
@@ -311,7 +318,7 @@ export function NewArticleSheet({
     name,
     shape: null,
     category: "",
-    unit: "pezzi",
+    unit: usualUnits[0]!,
     place: "",
     quantity: "0",
     minimum: "",
@@ -335,13 +342,13 @@ export function NewArticleSheet({
     const offer = text.offer.supplier.trim() ? offerBody(text.offer) : null;
     const wrong =
       quantity === null
-        ? "La quantità deve essere un numero."
+        ? t("The quantity must be a number.")
         : quantity > 0 && !text.place
-          ? "Scegli il posto in cui si trova, oppure lascia la quantità a zero."
+          ? t("Choose the location where it is, or leave the quantity at zero.")
           : text.minimum.trim() && readNumber(text.minimum) === null
-            ? "La scorta minima deve essere un numero."
+            ? t("The minimum stock must be a number.")
             : text.offer.supplier.trim() && !offer
-              ? "Costo, giorni e lotto vogliono un numero."
+              ? t("Cost, days and batch need a number.")
               : "";
     setInvalid(wrong);
     setDone("");
@@ -359,7 +366,7 @@ export function NewArticleSheet({
     if (!saved) return;
     if (!another) return created(articleSheet(saved.value.id));
     receipt("");
-    setDone(text.name.trim() + " è in magazzino.");
+    setDone(t("{name} is in the warehouse.", { name: text.name.trim() }));
     // The next one is often alike, so it keeps its category, unit and place.
     const { category, unit, place, project } = text;
     setText({ ...empty, name: "", category, unit, place, project });
@@ -369,15 +376,15 @@ export function NewArticleSheet({
   const project = projects.get(text.project);
   return (
     <Sheet
-      title="Nuovo articolo"
-      kind="Nuovo articolo"
+      title={t("New item")}
+      kind={t("New item")}
       project={project && { color: project.color, shape: looked(text) }}
       object={looked(text)}
       field={
         <TitleField
           form={form}
-          label="Nome"
-          placeholder="Che cos’è?"
+          label={t("Name")}
+          placeholder={t("What is it?")}
           value={text.name}
           change={(next) => setText({ ...text, name: next })}
         />
@@ -390,10 +397,10 @@ export function NewArticleSheet({
             className="button"
             disabled={busy}
           >
-            Crea e aggiungine un altro
+            {t("Create and add another")}
           </button>
           <button form={form} className="button primary" disabled={busy}>
-            Crea articolo
+            {t("Create item")}
           </button>
         </>
       }
@@ -444,7 +451,7 @@ export function EditArticleSheet({ id }: { id: string }) {
   const { data, error, retry } = useStock<ArticleDetail>("/articles/" + id);
   if (!data)
     return (
-      <Sheet title="Modifica articolo" kind="Modifica" object="warehouse">
+      <Sheet title={t("Edit item")} kind={t("Edit")} object="warehouse">
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
@@ -480,7 +487,9 @@ function EditForm({ article }: { article: ArticleDetail }) {
       () => request(path, { method: "PUT", body: JSON.stringify(body) }),
       {
         ...conflicts,
-        409: "Il codice è già usato, oppure qualcuno ha appena cambiato l’articolo. Controlla e riprova.",
+        409: msg(
+          "The code is already in use, or someone has just changed the item. Check it and try again.",
+        ),
       },
     );
     if (saved) close();
@@ -498,21 +507,21 @@ function EditForm({ article }: { article: ArticleDetail }) {
   ).flatMap(([name, value]) => (value ? [name] : []));
   return (
     <Sheet
-      title={"Modifica " + article.name}
-      kind={"Modifica, " + article.code}
+      title={t("Edit {name}", { name: article.name })}
+      kind={t("Edit, {code}", { code: article.code })}
       project={project && { color: project.color, shape: looked(text) }}
       object={looked(text)}
       field={
         <TitleField
           form={form}
-          label="Nome"
+          label={t("Name")}
           value={text.name}
           change={(name) => setText({ ...text, name })}
         />
       }
       foot={
         <button form={form} className="button primary" disabled={busy}>
-          Salva
+          {t("Save")}
         </button>
       }
     >
@@ -541,13 +550,13 @@ export function RuleSheet({ id }: { id: string }) {
   const form = useId();
   return (
     <Sheet
-      title="Quando riordinare"
-      kind={data?.name ?? "Articolo"}
+      title={t("When to reorder")}
+      kind={data?.name ?? t("Item")}
       object="hourglass"
       foot={
         data?.stock && (
           <button form={form} className="button primary">
-            Salva
+            {t("Save")}
           </button>
         )
       }
@@ -604,11 +613,15 @@ function RuleForm({
         void save();
       }}
     >
-      <div className="choices track" role="group" aria-label="Scorta minima">
+      <div
+        className="choices track"
+        role="group"
+        aria-label={t("Minimum stock")}
+      >
         {(
           [
-            [false, "Calcolata"],
-            [true, "Fissa"],
+            [false, t("Calculated")],
+            [true, t("Fixed")],
           ] as const
         ).map(([choice, label]) => (
           <button
@@ -623,7 +636,7 @@ function RuleForm({
       </div>
       {fixed ? (
         <QuantityLine
-          label="Avvisami sotto"
+          label={t("Alert me below")}
           value={minimum}
           change={setMinimum}
         />
@@ -631,9 +644,9 @@ function RuleForm({
         <>
           <dl className="figures small">
             {[
-              ["usati al giorno", per_day],
-              ["giorni di consegna", lead],
-              ["di riserva", reserve],
+              [t("used per day"), per_day],
+              [t("delivery days"), lead],
+              [t("in reserve"), reserve],
             ].map(([label, figure]) => (
               <div key={label}>
                 <dt>{label}</dt>
@@ -642,20 +655,29 @@ function RuleForm({
             ))}
           </dl>
           <p>
-            In {typed(lead)} giorni ne escono circa {typed(meanwhile)}, più{" "}
-            {typed(reserve)} di riserva.{" "}
+            {t(
+              "In {typed} days about {used} go out, plus {reserve} in reserve.",
+              {
+                typed: typed(lead),
+                used: typed(meanwhile),
+                reserve: typed(reserve),
+              },
+            )}{" "}
             <strong>
-              Ti avviso quando scendi sotto {typed(meanwhile + reserve)}.
+              {t("You get an alert when you go below {typed}.", {
+                typed: typed(meanwhile + reserve),
+              })}
             </strong>
           </p>
           <p className="quiet">
-            Il consumo è la media degli ultimi 90 giorni, senza i prestiti. I
-            giorni di consegna sono quelli del fornitore preferito.
+            {t(
+              "Usage is the average of the last 90 days, without loans. Delivery days come from the preferred supplier.",
+            )}
           </p>
         </>
       )}
       <Problem>
-        {fixed && value === null ? "Scrivi un numero, anche zero." : problem}
+        {fixed && value === null ? t("Type a number, zero included.") : problem}
       </Problem>
     </form>
   );

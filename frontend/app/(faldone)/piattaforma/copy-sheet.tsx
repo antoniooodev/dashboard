@@ -4,16 +4,17 @@ import {
   workspaceModuleLabels,
   type WorkspaceModule,
 } from "../../model";
+import { msg, t } from "../../text";
 import { Confirm } from "../amministrazione/parts";
 import { useReceipt, useResource, useScreen } from "../workspace";
 import { sizeLabel, useChange, type Place } from "./parts";
 import { SubjectSheet } from "./subject-sheet";
 
 const parts = {
-  modules: "Moduli attivi",
-  timezone: "Fuso orario",
-  structure: "Team e reparti, senza persone",
-  storage: "Spazio e conservazione dei file",
+  modules: msg("Active modules"),
+  timezone: msg("Time zone"),
+  structure: msg("Teams and departments, without people"),
+  storage: msg("File space and retention"),
 };
 type Part = keyof typeof parts;
 const allParts = Object.keys(parts) as Part[];
@@ -48,7 +49,7 @@ export function CopySheet({
   const templates = useResource<Template[]>(path + "/templates", revision);
   return (
     <SubjectSheet
-      title="Duplica la configurazione"
+      title={t("Duplicate the configuration")}
       object="stack"
       workspace={workspace}
       resource={current}
@@ -65,15 +66,21 @@ export function CopySheet({
 
 const describe: Record<Part, (from: Configuration) => string> = {
   modules: ({ modules }) =>
-    modules.map((module) => workspaceModuleLabels[module]).join(", ") ||
-    "Nessuno",
+    modules.map((module) => t(workspaceModuleLabels[module])).join(", ") ||
+    t("None"),
   timezone: ({ timezone }) => timezone,
   structure: ({ team_count, department_count }) =>
-    `${team_count} team, ${department_count} ${department_count === 1 ? "reparto" : "reparti"}`,
+    t("Teams: {teams}, departments: {departments}", {
+      teams: team_count,
+      departments: department_count,
+    }),
   storage: ({ quota_bytes, retention_days }) =>
     quota_bytes === null
-      ? "Non configurati"
-      : `${sizeLabel(quota_bytes)}, ${retention_days} giorni nel cestino`,
+      ? t("Not configured")
+      : t("{size}, {days} days in the trash", {
+          size: sizeLabel(quota_bytes),
+          days: retention_days!,
+        }),
 };
 
 function CopyForm({
@@ -89,9 +96,13 @@ function CopyForm({
 }) {
   const receipt = useReceipt();
   const change = useChange({
-    404: "Il modello non c’è più. Scegli un’altra configurazione.",
-    409: "La configurazione è cambiata nel frattempo. L’ho ricaricata: controllala e riprova.",
-    422: "Controlla le parti scelte. I modelli attivi possono essere al massimo 50.",
+    404: msg("The template is gone. Choose another configuration."),
+    409: msg(
+      "The configuration has changed meanwhile and was loaded again. Check it and try again.",
+    ),
+    422: msg(
+      "Check the chosen parts. There can be at most 50 active templates.",
+    ),
   });
   const [chosen, setChosen] = useState("");
   const [kept, setKept] = useState<Part[]>(allParts);
@@ -135,7 +146,7 @@ function CopyForm({
       >
         {templates.length > 0 && (
           <label className="field">
-            Parti da
+            {t("Start from")}
             <select
               className="input"
               value={template?.id ?? ""}
@@ -145,17 +156,17 @@ function CopyForm({
                 setChosen(target.value);
               }}
             >
-              <option value="">La configurazione attuale</option>
+              <option value="">{t("The current configuration")}</option>
               {templates.map((item) => (
                 <option key={item.id} value={item.id}>
-                  Modello: {item.name}
+                  {t("Template: {name}", { name: item.name })}
                 </option>
               ))}
             </select>
           </label>
         )}
         <fieldset disabled={Boolean(template)} className="switches">
-          <legend>Che cosa copiare</legend>
+          <legend>{t("What to copy")}</legend>
           {allParts.map((part) => (
             <label key={part} className="check">
               <input
@@ -171,7 +182,7 @@ function CopyForm({
                 }
               />
               <span>
-                {parts[part]}
+                {t(parts[part])}
                 <span className="quiet">{describe[part](source)}</span>
               </span>
             </label>
@@ -179,12 +190,13 @@ function CopyForm({
         </fieldset>
         {missing && (
           <p>
-            Il modulo File ha bisogno di uno spazio assegnato: copia anche
-            quello, se è configurato.
+            {t(
+              "The Files module needs assigned space: copy that too, if it’s configured.",
+            )}
           </p>
         )}
         <label className="field">
-          Nome del nuovo workspace
+          {t("Name of the new workspace")}
           <input
             className="input"
             required
@@ -194,12 +206,12 @@ function CopyForm({
           />
         </label>
         <p className="quiet">
-          Nasce in bozza, senza persone e senza contenuti.
+          {t("It starts as a draft, without people and without content.")}
         </p>
         {change.feedback}
         <div className="actions">
           <button className="button primary" disabled={!ready || !name.trim()}>
-            Crea la copia
+            {t("Create the copy")}
           </button>
         </div>
       </form>
@@ -207,9 +219,11 @@ function CopyForm({
         <section>
           {removing ? (
             <Confirm
-              label={`Archivia il modello ${template.name}?`}
-              effect="Non comparirà più tra le scelte. I workspace già creati non cambiano."
-              action="Archivia il modello"
+              label={t("Archive the template {name}?", { name: template.name })}
+              effect={t(
+                "It no longer appears among the choices. Workspaces already created don’t change.",
+              )}
+              action={t("Archive the template")}
               busy={change.busy}
               confirm={() =>
                 void change
@@ -218,7 +232,7 @@ function CopyForm({
                       request(`${path}/templates/${template.id}`, {
                         method: "DELETE",
                       }),
-                    "Modello archiviato.",
+                    t("Template archived."),
                   )
                   .then((saved) => {
                     if (!saved) return;
@@ -235,7 +249,7 @@ function CopyForm({
                 className="button"
                 onClick={() => setRemoving(true)}
               >
-                Archivia questo modello
+                {t("Archive this template")}
               </button>
             </div>
           )}
@@ -244,25 +258,25 @@ function CopyForm({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void post("/templates", title, "Modello salvato.").then(
+            void post("/templates", title, t("Template saved.")).then(
               (saved) => saved && setTitle(""),
             );
           }}
         >
           <div className="with-button">
             <label className="field">
-              Salva queste scelte come modello
+              {t("Save these choices as a template")}
               <input
                 className="input"
                 required
                 maxLength={120}
-                placeholder="Nome del modello"
+                placeholder={t("Template name")}
                 value={title}
                 onChange={({ target }) => setTitle(target.value)}
               />
             </label>
             <button className="button" disabled={!ready || !title.trim()}>
-              Salva il modello
+              {t("Save the template")}
             </button>
           </div>
         </form>

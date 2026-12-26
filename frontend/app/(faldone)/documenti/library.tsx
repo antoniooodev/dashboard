@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { type Message, msg, t } from "../../text";
 import { AreaObject, ProjectSolid } from "../art";
 import { Icon } from "../icons";
 import { Stale } from "../progetti/stale";
@@ -11,10 +12,10 @@ import type { Address, Kind } from "./page";
 import { Space } from "./space";
 import { Trash } from "./trash";
 
-const kinds: [Kind, string][] = [
-  ["", "Tutto"],
-  ["note", "Note"],
-  ["file", "File"],
+const kinds: [Kind, Message][] = [
+  ["", msg("Everything")],
+  ["note", msg("Notes")],
+  ["file", msg("Files")],
 ];
 type Place = [address: string, name: string];
 
@@ -55,22 +56,25 @@ export function Library({
     [
       "",
       [
-        ["all", "Tutti i documenti"],
-        ...(notes ? ([["favorites", "Preferite"]] as Place[]) : []),
+        ["all", t("All documents")],
+        ...(notes ? ([["favorites", t("Favorites")]] as Place[]) : []),
       ],
     ],
     [
-      "Progetti",
+      t("Projects"),
       overview.projects.map(({ id, name }): Place => ["project:" + id, name]),
     ],
-    ["Cartelle", folders.map(({ id, name }): Place => ["folder:" + id, name])],
     [
-      "Da parte",
+      t("Folders"),
+      folders.map(({ id, name }): Place => ["folder:" + id, name]),
+    ],
+    [
+      t("Set aside"),
       [
-        ...(notes ? ([["archive", "Note archiviate"]] as Place[]) : []),
-        ...(storage ? ([["trash", "Cestino dei file"]] as Place[]) : []),
+        ...(notes ? ([["archive", t("Archived notes")]] as Place[]) : []),
+        ...(storage ? ([["trash", t("File trash")]] as Place[]) : []),
         ...(directory.data?.canViewUsage || directory.data?.canManageQuota
-          ? ([["space", "Spazio per i file"]] as Place[])
+          ? ([["space", t("Space for files")]] as Place[])
           : []),
       ],
     ],
@@ -97,12 +101,12 @@ export function Library({
     <>
       <ScreenHead
         object="documents"
-        title={place === "all" ? "Documenti" : (name ?? "Documenti")}
+        title={place === "all" ? t("Documents") : (name ?? t("Documents"))}
         summary={
           folder
             ? folderFacts(folder, projects.get(folder.project_id ?? "")?.name)
             : place === "all"
-              ? "Note e file, dal più recente"
+              ? t("Notes and files, newest first")
               : undefined
         }
       >
@@ -114,7 +118,7 @@ export function Library({
             onClick={() => open(upload)}
           >
             <Icon name="upload" size={18} />
-            Carica file
+            {t("Upload files")}
           </button>
         )}
         {notes && (
@@ -125,22 +129,22 @@ export function Library({
             onClick={() => open(create)}
           >
             <Icon name="plus" size={18} />
-            Nuova nota
+            {t("New note")}
           </button>
         )}
       </ScreenHead>
       <div className="screen-body library">
         <div className="filters">
           {notes && storage && !aside && place !== "favorites" && !folder && (
-            <div className="choices track" role="group" aria-label="Tipo">
+            <div className="choices track" role="group" aria-label={t("Type")}>
               {kinds.map(([value, label]) => (
                 <button
-                  key={label}
+                  key={t(label)}
                   type="button"
                   aria-pressed={kind === value}
                   onClick={() => go({ kind: value }, true)}
                 >
-                  {label}
+                  {t(label)}
                 </button>
               ))}
             </div>
@@ -150,11 +154,11 @@ export function Library({
               <Icon name="search" size={16} />
               <input
                 type="search"
-                aria-label="Cerca nei documenti"
+                aria-label={t("Search documents")}
                 placeholder={
                   place === "trash"
-                    ? "Cerca nel cestino"
-                    : "Cerca nei titoli e nel testo"
+                    ? t("Search the trash")
+                    : t("Search titles and text")
                 }
                 maxLength={160}
                 value={text}
@@ -164,7 +168,7 @@ export function Library({
           )}
           <select
             className="filter push"
-            aria-label="Dove cercare"
+            aria-label={t("Where to search")}
             value={name ? place : "all"}
             onChange={(event) => go({ place: event.target.value })}
           >
@@ -190,16 +194,16 @@ export function Library({
               data-opens={"folder:" + folder.id}
               onClick={() => open("folder:" + folder.id)}
             >
-              Modifica cartella
+              {t("Edit folder")}
             </button>
           )}
         </div>
         {stale && <Stale retry={refresh} />}
         {directory.error !== undefined && (
           <p className="problem" role="alert">
-            Non riesco a caricare le cartelle.{" "}
+            {t("Couldn’t load the folders.")}{" "}
             <button type="button" className="link" onClick={directory.retry}>
-              Riprova
+              {t("Try again")}
             </button>
           </p>
         )}
@@ -208,7 +212,7 @@ export function Library({
           !query &&
           kind !== "note" &&
           (place === "all" || project) && (
-            <nav aria-label="Cartelle">
+            <nav aria-label={t("Folders")}>
               <ul className="folders">
                 {shownFolders.map((entry) => {
                   const owner = projects.get(entry.project_id ?? "");
@@ -236,7 +240,7 @@ export function Library({
                     onClick={() => open("folder:new")}
                   >
                     <Icon name="plus" size={16} />
-                    Nuova cartella
+                    {t("New folder")}
                   </button>
                 </li>
               </ul>
@@ -244,8 +248,9 @@ export function Library({
           )}
         {missing ? (
           <p className="problem" role="alert">
-            Questo posto non è disponibile con i tuoi permessi, oppure non
-            esiste più.
+            {t(
+              "This place isn’t available with your permissions, or it no longer exists.",
+            )}
           </p>
         ) : place === "archive" ? (
           <NoteArchive query={query} />
@@ -266,14 +271,16 @@ export function Library({
             }}
             empty={
               query
-                ? "Nessun documento corrisponde alla ricerca."
+                ? t("No documents match the search.")
                 : place === "favorites"
-                  ? "Segna una nota come preferita per ritrovarla qui."
+                  ? t("Mark a note as a favorite to find it here.")
                   : folder
-                    ? "La cartella è vuota."
+                    ? t("The folder is empty.")
                     : project
-                      ? "Qui compaiono le note condivise con il progetto e i file delle sue cartelle."
-                      : "Non ci sono ancora documenti."
+                      ? t(
+                          "Notes shared with the project and the files of its folders appear here.",
+                        )
+                      : t("There are no documents yet.")
             }
           />
         )}

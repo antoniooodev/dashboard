@@ -3,6 +3,7 @@ import nodemailer from "nodemailer";
 import { generateRequestDetails } from "web-push";
 import type { PushSubscription } from "web-push";
 import { invitationEmail } from "./invitation-email.js";
+import { noticeTexts, type Language } from "./languages.js";
 
 function smtpConfiguration() {
   const endpoint = process.env.NOTIFICATION_SMTP_URL;
@@ -124,32 +125,38 @@ export function notificationTransports(publicOrigin: string) {
   const mailer = smtp && nodemailer.createTransport(smtp.options);
   const inbox = new URL("/?notifications=1", publicOrigin).href;
   return {
-    async email(address: string, key: string, count: number | null) {
+    async email(
+      address: string,
+      key: string,
+      count: number | null,
+      language: Language,
+    ) {
       if (!smtp || !mailer) return false;
+      const text = noticeTexts[language];
       const line =
         count === null
-          ? "Hai nuove notifiche da leggere su Forma."
+          ? text.waiting
           : count === 1
-            ? "Nel riepilogo di oggi hai una nuova notifica da leggere."
-            : "Nel riepilogo di oggi hai " +
-              (count === 250 ? "almeno 250" : count) +
-              " nuove notifiche da leggere.";
+            ? text.one
+            : text.many(count === 250 ? text.atLeast + " 250" : String(count));
       const result = await mailer.sendMail({
         from: { name: "Forma", address: smtp.from },
         to: { address },
         envelope: { from: smtp.from, to: [address] },
         messageId: "<notification-" + key + "@" + smtp.from.split("@")[1] + ">",
-        subject: "Notifiche Forma",
+        subject: text.title,
         text: line + "\n\n" + inbox,
         disableFileAccess: true,
         disableUrlAccess: true,
       });
       return result.accepted.length === 1;
     },
-    async push(subscription: PushSubscription) {
+    async push(subscription: PushSubscription, language: Language) {
       if (!vapid || !notificationPushSubscription(subscription))
         return "expired";
-      const details = generateRequestDetails(subscription, "{}", {
+      const { title, waiting } = noticeTexts[language];
+      const payload = JSON.stringify({ title, body: waiting });
+      const details = generateRequestDetails(subscription, payload, {
         vapidDetails: vapid,
         TTL: 60,
         topic: "forma-inbox",

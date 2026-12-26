@@ -2,11 +2,12 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
+import { t } from "../../text";
 import { AreaObject } from "../art";
 import { localEventDay, type CalendarEvent } from "../../model";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { usePulse, type Meeting, type PermanentRoom } from "../room/meeting";
 import { WorkspaceSession, type Session } from "../session";
 import { ResourceSheet } from "../sheets";
@@ -19,11 +20,7 @@ import {
   useWide,
 } from "../shelf";
 import { isDay } from "../week";
-import {
-  useResource,
-  ScreenProvider,
-  type WorkspaceContext,
-} from "../workspace";
+import { useKept, ScreenProvider, type WorkspaceContext } from "../workspace";
 import { groupMeetings, MeetingList, type MeetingPage } from "./meeting-list";
 import { MeetingView, RoomView } from "./meeting-view";
 import { ScheduleSheet } from "./schedule-sheet";
@@ -76,7 +73,11 @@ export default function MeetingsPage() {
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject="le riunioni">
+    <WorkspaceSession
+      wanted={wanted}
+      choose={choose}
+      subject={t("the meetings")}
+    >
       {(session) => (
         <Meetings key={session.workspace} {...session} address={address} />
       )}
@@ -96,19 +97,19 @@ function Meetings({
 }) {
   const { sheets, room, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const [changes, setChanges] = useState(0);
   const changed = useCallback(() => setChanges((count) => count + 1), []);
   const revision = loaded + changes;
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
   const attention = useAttention(workspace, loaded);
-  const list = useResource<MeetingPage>(
+  const list = useKept<MeetingPage>(
     `workspaces/${workspace}/meetings`,
     // Meetings start and end without a signal, so the list is read again.
     revision + usePulse(15_000),
   );
-  const rooms = useResource<{ items: PermanentRoom[] }>(
+  const rooms = useKept<{ items: PermanentRoom[] }>(
     `workspaces/${workspace}/meeting-rooms`,
     revision,
   );
@@ -173,20 +174,20 @@ function Meetings({
   return (
     <ScreenProvider value={context}>
       <div className="shell">
-        <Rail {...{ profile, workspace, overview }} current="Riunioni" />
+        <Rail {...{ profile, workspace, overview }} current="meetings" />
         {areas ? (
-          <Areas {...{ profile, workspace, overview }} current="Riunioni" />
+          <Areas {...{ profile, workspace, overview }} current="meetings" />
         ) : (
           <main className="shelf chat" data-thread={chosen ? true : undefined}>
             <section
               className="panel threads"
-              aria-label="Elenco delle riunioni"
+              aria-label={t("List of meetings")}
               data-spine={(!wide && sheets.length > 0) || undefined}
             >
               {!wide && sheets.length > 0 ? (
                 <button type="button" className="spine" onClick={() => keep(0)}>
                   <AreaObject name="meetings" />
-                  <span className="spine-title">Riunioni</span>
+                  <span className="spine-title">{t("Meetings")}</span>
                 </button>
               ) : (
                 <MeetingList
@@ -202,7 +203,7 @@ function Meetings({
                 />
               )}
             </section>
-            <section className="panel conversation" aria-label="Riunione">
+            <section className="panel conversation" aria-label={t("Meeting")}>
               {room ? (
                 <RoomView
                   key={room}
@@ -226,8 +227,8 @@ function Meetings({
                   <AreaObject name="meetings" />
                   <p role="status">
                     {list.data || list.error !== undefined
-                      ? "Scegli una riunione dall’elenco."
-                      : "Carico…"}
+                      ? t("Choose a meeting from the list.")
+                      : t("Loading…")}
                   </p>
                 </div>
               )}

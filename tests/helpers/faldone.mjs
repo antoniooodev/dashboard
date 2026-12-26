@@ -40,7 +40,23 @@ export const problems = [];
 export const addDays = (day, count) =>
   new Date(Date.parse(day) + count * 86400000).toISOString().slice(0, 10);
 
-export async function signIn(options = {}) {
+const speak = (context, language) =>
+  context.addCookies([
+    { name: "forma-language", value: language, url: origin },
+  ]);
+/** A browser that has not signed in, after its language choice. */
+export async function newVisitor(options = {}, engine = browser) {
+  const context = await engine.newContext(options);
+  context.setDefaultTimeout(10_000);
+  await speak(context, "it");
+  await context.addInitScript(() =>
+    sessionStorage.setItem("language-chosen", "1"),
+  );
+  return context;
+}
+
+/** The checks read the interface in Italian unless they ask for another language. */
+export async function signIn({ language = "it", ...options } = {}) {
   const context = await browser.newContext({
     colorScheme: "light",
     viewport: { width: 1440, height: 900 },
@@ -76,6 +92,9 @@ export async function signIn(options = {}) {
     );
     return response.status() === 204 ? null : response.json();
   };
+  const { name, timezone, version } = await call("GET", "me");
+  await call("PUT", "me/profile", { name, timezone, version, language });
+  await speak(context, language);
   const create = (path, data) =>
     call("POST", path, data, { "Idempotency-Key": crypto.randomUUID() });
   const chat = (method, path, data) =>

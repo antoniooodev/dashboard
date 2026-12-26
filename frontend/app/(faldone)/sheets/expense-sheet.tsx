@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { request, type Project } from "../../model";
+import { msg, t } from "../../text";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import {
   AmountField,
@@ -20,7 +21,7 @@ import {
 } from "../spese/model";
 import { Receipts, useReceipts } from "../spese/receipts";
 import { isDay } from "../week";
-import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
+import { useAction, useReceipt, useKept, useWorkspace } from "../workspace";
 import { ClaimSheet } from "./claim-sheet";
 
 /** A new expense. Its receipts and request follow once it is saved. */
@@ -61,15 +62,15 @@ export function NewExpenseSheet({
           headers: receipt(body),
           body,
         }),
-      { 400: "Controlla data, importo, valuta e progetto." },
+      { 400: msg("Check date, amount, currency and project.") },
     );
     if (saved) created("expense:" + saved.value.id);
   }
   const chosen = projects.get(text.project);
   return (
     <Sheet
-      title="Nuova spesa"
-      kind="Nuova spesa"
+      title={t("New expense")}
+      kind={t("New expense")}
       project={chosen}
       object="expenses"
       field={
@@ -81,7 +82,7 @@ export function NewExpenseSheet({
       }
       foot={
         <button form={form} className="button primary" disabled={busy}>
-          Salva la spesa
+          {t("Save the expense")}
         </button>
       }
     >
@@ -94,8 +95,9 @@ export function NewExpenseSheet({
       >
         <ExpenseFields value={text} change={setText} />
         <p className="quiet">
-          La vedi solo tu finché non chiedi il rimborso. Dopo il salvataggio
-          puoi allegare la ricevuta.
+          {t(
+            "Only you see it until you ask for reimbursement. After saving, you can attach the receipt.",
+          )}
         </p>
         <Problem>{invalid || problem}</Problem>
       </form>
@@ -107,11 +109,11 @@ export function NewExpenseSheet({
 export function ExpenseSheet({ id }: { id: string }) {
   const { projects, revision } = useWorkspace();
   const path = useExpensePath() + "/" + id;
-  const { data, error, retry } = useResource<Expense>(path, revision);
+  const { data, error, retry } = useKept<Expense>(path, revision);
   if (data?.claim) return <ClaimSheet id={id} />;
   if (!data)
     return (
-      <Sheet title="Spesa" kind="Spesa" object="expenses">
+      <Sheet title={t("Expense")} kind={t("Expense")} object="expenses">
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
@@ -164,8 +166,8 @@ function Draft({
           body: JSON.stringify({ ...fields, revision: base.revision }),
         }),
       {
-        400: "Controlla data, importo, valuta e progetto.",
-        409: "La spesa è cambiata altrove mentre la modificavi.",
+        400: msg("Check date, amount, currency and project."),
+        409: msg("The expense changed elsewhere while you were editing it."),
       },
     );
     if (!result) return;
@@ -178,8 +180,8 @@ function Draft({
       title={latest.description}
       kind={
         latest.project
-          ? latest.project.name + ", bozza di spesa"
-          : "Bozza di spesa"
+          ? t("{name}, expense draft", { name: latest.project.name })
+          : t("Expense draft")
       }
       project={project}
       object="expenses"
@@ -197,11 +199,11 @@ function Draft({
         <>
           {done && !dirty && (
             <p role="status" className="apart">
-              Salvata.
+              {t("Saved.::expense")}
             </p>
           )}
           <button form={form} className="button" disabled={busy || !dirty}>
-            Salva le modifiche
+            {t("Save the changes")}
           </button>
         </>
       }
@@ -224,7 +226,7 @@ function Draft({
         {outdated && (
           <p>
             <button type="button" className="link" onClick={adopt}>
-              Carica la versione aggiornata e lascia le mie modifiche
+              {t("Load the updated version and drop my changes")}
             </button>
           </p>
         )}
@@ -271,26 +273,30 @@ function Submission({
   );
   const ready = attached.filter((item) => item.ready).length;
   const blocked = !options.enabled
-    ? "Qui le richieste di rimborso non sono attive. La spesa resta nel tuo elenco."
+    ? t(
+        "Reimbursement requests aren’t active here. The expense stays in your list.",
+      )
     : categories.length > 0 && !categories.includes(expense.category)
-      ? "Per chiedere il rimborso scegli una categoria ammessa."
+      ? t("To ask for reimbursement, choose an allowed category.")
       : policy !== "none" && !options.receipts_available
-        ? "Ora non si possono caricare i giustificativi. Riprova più tardi."
+        ? t("Receipts can’t be uploaded now. Try again later.")
         : !approvers.length
-          ? "Non c’è ancora nessuno che possa approvare le tue spese."
+          ? t("There is no one who can approve your expenses yet.")
           : !limit
-            ? `I rimborsi in ${expense.currency} non sono previsti.`
+            ? t("Reimbursements in {currency} aren’t supported.", {
+                currency: expense.currency,
+              })
             : options.cost_center_required && !centers.length
-              ? "Serve un centro di costo, ma non ce ne sono di disponibili."
+              ? t("A cost center is needed, but none is available.")
               : "";
   const missing = dirty
-    ? "Prima salva le modifiche."
+    ? t("Save the changes first.")
     : attached.length > ready
-      ? "Finisci o togli il caricamento in sospeso."
+      ? t("Finish or remove the pending upload.")
       : policy === "required" && !ready
-        ? "Allega almeno un giustificativo."
+        ? t("Attach at least one receipt.")
         : policy === "none" && ready
-          ? "Togli i giustificativi: qui i rimborsi non li prevedono."
+          ? t("Remove the receipts: reimbursements here don’t use them.")
           : "";
   if (blocked) return <p className="quiet">{blocked}</p>;
   async function submit() {
@@ -307,7 +313,9 @@ function Submission({
           body,
         }),
       {
-        422: "Le regole di spesa non consentono questa richiesta. Controlla limite, budget e centro di costo.",
+        422: msg(
+          "The expense rules don’t allow this request. Check limit, budget and cost center.",
+        ),
       },
     );
   }
@@ -319,22 +327,23 @@ function Submission({
         void submit();
       }}
     >
-      <h3>Chiedi il rimborso</h3>
+      <h3>{t("Ask for reimbursement")}</h3>
       {limit?.max_amount && (
         <p>
-          Si rimborsano fino a{" "}
-          {formatAmount(limit.max_amount, expense.currency)} per spesa.
+          {t("Up to {amount} is reimbursed per expense.", {
+            amount: formatAmount(limit.max_amount, expense.currency),
+          })}
         </p>
       )}
       <label className="field">
-        Chi approva
+        {t("Who approves")}
         <select
           className="input"
           required
           value={chosen}
           onChange={({ target }) => setApprover(target.value)}
         >
-          {!chosen && <option value="">Scegli</option>}
+          {!chosen && <option value="">{t("Choose")}</option>}
           {approvers.map(({ id, name }) => (
             <option key={id} value={id}>
               {name}
@@ -344,7 +353,7 @@ function Submission({
       </label>
       {centers.length > 0 && (
         <label className="field">
-          Centro di costo
+          {t("Cost center")}
           <select
             className="input"
             required={options.cost_center_required}
@@ -352,7 +361,7 @@ function Submission({
             onChange={({ target }) => setCenter(target.value)}
           >
             <option value="">
-              {options.cost_center_required ? "Scegli" : "Nessuno"}
+              {options.cost_center_required ? t("Choose") : t("None")}
             </option>
             {centers.map(({ code, name }) => (
               <option key={code} value={code}>
@@ -363,14 +372,15 @@ function Submission({
         </label>
       )}
       <p className="quiet">
-        Dopo l’invio la spesa non si modifica più. Chi approva vede importo,
-        descrizione e giustificativi.
+        {t(
+          "Once sent, the expense can’t be changed. The people who approve see amount, description and receipts.",
+        )}
       </p>
       {missing && <p role="status">{missing}</p>}
       <Problem>{problem}</Problem>
       <div className="actions">
         <button className="button primary" disabled={busy || Boolean(missing)}>
-          Invia la richiesta
+          {t("Send the request")}
         </button>
       </div>
     </form>

@@ -1,5 +1,6 @@
 "use client";
 
+import { type Message, msg, t } from "../../text";
 import type { ProjectLook } from "../art";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -32,7 +33,11 @@ import { useAction, useReceipt, useResource, useWorkspace } from "../workspace";
 
 const NoteEditor = dynamic(() => import("../note/note-editor"), {
   ssr: false,
-  loading: () => <p role="status">Carico l’editor…</p>,
+  loading: () => (
+    <p role="status" className="loading">
+      {t("Loading the editor…")}
+    </p>
+  ),
 });
 
 type Details = Partial<Pick<Note, "title" | "tags" | "favorite" | "archived">>;
@@ -76,7 +81,7 @@ function TitleField({
   const field = useRef<HTMLTextAreaElement>(null);
   // A new note starts from its title.
   useEffect(() => {
-    if (field.current?.value === "Senza titolo") {
+    if (field.current?.value === t("Untitled")) {
       field.current.focus();
       field.current.select();
     }
@@ -85,7 +90,7 @@ function TitleField({
     <textarea
       ref={field}
       className="title-input"
-      aria-label="Titolo della nota"
+      aria-label={t("Title of the note")}
       rows={1}
       maxLength={noteTitleLimit}
       value={value}
@@ -113,7 +118,7 @@ function TagField({
   return (
     <>
       <label className="field">
-        Etichette, separate da virgole
+        {t("Tags, separated by commas")}
         <input
           className="input"
           value={text}
@@ -121,7 +126,7 @@ function TagField({
           onChange={(event) => setText(event.target.value)}
           onBlur={() => {
             const next = readTags(text);
-            setProblem(next ? "" : tagsProblem);
+            setProblem(next ? "" : t(tagsProblem));
             if (next && next.join(", ") !== joined) change(next);
           }}
         />
@@ -132,11 +137,11 @@ function TagField({
 }
 
 const panels = {
-  comments: "Commenti",
-  files: "File",
-  audience: "Chi la vede",
-  versions: "Versioni",
-  more: "Altro",
+  comments: msg("Comments"),
+  files: msg("Files"),
+  audience: msg("Who sees it::note"),
+  versions: msg("Versions"),
+  more: msg("More"),
 } as const;
 type Panel = keyof typeof panels;
 
@@ -192,14 +197,18 @@ function Panels({
     const { title, blocks, content, tags: labels } = latest.value;
     await create({
       parent_id: null,
-      title: noteTitle("Copia di " + title),
+      title: noteTitle(t("Copy of {title}", { title })),
       ...(blocks ? { blocks } : { content, blocks: null }),
       tags: labels,
     });
   }
   return (
     <div className="note-panels">
-      <div className="choices track" role="group" aria-label="Sulla nota">
+      <div
+        className="choices track"
+        role="group"
+        aria-label={t("About the note")}
+      >
         {shown.map((name) => (
           <button
             key={name}
@@ -207,18 +216,18 @@ function Panels({
             aria-pressed={panel === name}
             onClick={() => setPanel(name)}
           >
-            {panels[name]}
+            {t(panels[name])}
           </button>
         ))}
       </div>
-      <section aria-label={panels[panel]}>
+      <section aria-label={t(panels[panel])}>
         {panel === "comments" && <Comments path={path} mention />}
         {panel === "files" && (
           <AttachedFiles
             kind="note"
             parent={note.id}
             canUpload={note.owned}
-            audience="chi legge la nota"
+            audience={t("anyone who reads the note")}
           />
         )}
         {panel === "audience" && <NoteAudience path={path} changed={refresh} />}
@@ -231,7 +240,7 @@ function Panels({
             <div className="tiles">
               <button type="button" disabled={busy} onClick={() => void copy()}>
                 <Icon name="copy" />
-                Duplica
+                {t("Duplicate")}
               </button>
               {note.owned && (
                 <>
@@ -241,14 +250,14 @@ function Panels({
                     onClick={() =>
                       void create({
                         parent_id: note.id,
-                        title: "Senza titolo",
+                        title: t("Untitled"),
                         content: "",
                         tags: [],
                       })
                     }
                   >
                     <Icon name="plus" />
-                    Nuova sottopagina
+                    {t("New subpage")}
                   </button>
                   <button
                     type="button"
@@ -260,7 +269,7 @@ function Panels({
                     }
                   >
                     <Icon name="box" />
-                    Archivia
+                    {t("Archive")}
                   </button>
                 </>
               )}
@@ -299,20 +308,20 @@ function FavoriteButton({
   return (
     <IconButton
       icon="star"
-      label="Preferita"
+      label={t("Favorite")}
       aria-pressed={active}
       onClick={() => change(!active)}
     />
   );
 }
 
-const draftLabels: Record<DraftState, string> = {
-  saved: "Salvata",
-  waiting: "Salvo…",
-  offline: "Non riesco a salvare. Riprovo tra poco: tieni aperta la pagina.",
-  conflict: "",
-  rejected: "",
-  gone: "",
+const draftLabels: Record<DraftState, Message | null> = {
+  saved: msg("Saved::note"),
+  waiting: msg("Saving…"),
+  offline: msg("Couldn’t save. Trying again shortly: keep the page open."),
+  conflict: null,
+  rejected: null,
+  gone: null,
 };
 
 function OwnNote({
@@ -328,12 +337,12 @@ function OwnNote({
   const work = useNoteDraft(path, note, refresh);
   const { draft, state, edition, edit } = work;
   const { run, busy, problem } = useAction(refresh);
-  const title = draft.title.trim() || "Senza titolo";
+  const title = draft.title.trim() || t("Untitled");
   return (
     <Sheet
       wide
       title={title}
-      kind="Nota"
+      kind={t("Note")}
       project={project}
       object="documents"
       field={
@@ -347,8 +356,8 @@ function OwnNote({
         <div className="note-state">
           <p role="status">
             {state === "waiting" && !draft.title.trim()
-              ? "Scrivi un titolo per salvarla"
-              : draftLabels[state]}
+              ? t("Type a title to save it")
+              : draftLabels[state] && t(draftLabels[state])}
           </p>
           <FavoriteButton
             active={draft.favorite}
@@ -358,8 +367,9 @@ function OwnNote({
         {state === "conflict" && (
           <div className="confirm" role="alert">
             <p>
-              La nota è stata salvata altrove, forse da un’altra scheda. Se
-              tieni il tuo testo, l’altro resta tra le versioni.
+              {t(
+                "The note was saved elsewhere, perhaps from another tab. If you keep your text, the other one stays among the versions.",
+              )}
             </p>
             <div className="actions">
               <button
@@ -368,7 +378,7 @@ function OwnNote({
                 disabled={busy}
                 onClick={() => void run(work.keepMine)}
               >
-                Tieni il mio
+                {t("Keep mine")}
               </button>
               <button
                 type="button"
@@ -376,27 +386,30 @@ function OwnNote({
                 disabled={busy}
                 onClick={() => void run(work.takeTheirs)}
               >
-                Usa l’altro e perdi il mio
+                {t("Use the other one and lose mine")}
               </button>
             </div>
           </div>
         )}
         {state === "rejected" && (
           <Problem>
-            La nota è troppo lunga o contiene qualcosa che non si può salvare.
-            Accorciala per continuare.
+            {t(
+              "The note is too long or contains something that can’t be saved. Shorten it to continue.",
+            )}
           </Problem>
         )}
         {state === "gone" && (
           <Problem>
-            Non puoi più salvare questa nota. Copia il testo se ti serve.
+            {t(
+              "You can no longer save this note. Copy the text if you need it.",
+            )}
           </Problem>
         )}
         <Problem>{problem}</Problem>
         <NoteEditor
           key={edition}
           // A page without words is there to be written.
-          start={!note.content && note.title !== "Senza titolo"}
+          start={!note.content && note.title !== t("Untitled")}
           document={noteBlocks(draft)}
           edited={(blocks, content) => edit({ blocks, content })}
         />
@@ -444,7 +457,7 @@ function SharedNote({
     <Sheet
       wide
       title={note.title}
-      kind="Nota scritta insieme"
+      kind={t("Note written together")}
       project={project}
       object="documents"
       field={
@@ -465,14 +478,14 @@ function SharedNote({
         <div className="note-state">
           <p role="status">
             {paused
-              ? "Connessione interrotta. Riprovo tra poco."
+              ? t("Connection interrupted. Trying again shortly.")
               : gone && dirty
-                ? "Non salvata"
+                ? t("Not saved")
                 : dirty
-                  ? "Salvo…"
+                  ? t("Saving…")
                   : document
-                    ? "Salvata. Le modifiche degli altri compaiono qui."
-                    : "Carico la nota…"}
+                    ? t("Saved. Other people’s changes appear here.")
+                    : t("Loading the note…")}
           </p>
           {note.owned && (
             <FavoriteButton
@@ -483,16 +496,21 @@ function SharedNote({
         </div>
         {gone && dirty && (
           <Problem>
-            Non puoi più modificare questa nota. Copia le ultime parole, se ti
-            servono.
+            {t(
+              "You can no longer edit this note. Copy the last words, if you need them.",
+            )}
           </Problem>
         )}
         {(conflict || invalid) && (
           <div className="problem" role="alert">
             <p>
               {conflict
-                ? "Qualcuno ha cambiato lo stesso punto mentre scrivevi. Il tuo testo non è ancora salvato: copialo se ti serve, poi carica quello attuale."
-                : "Il testo è troppo lungo o contiene qualcosa che non si può salvare. Accorcialo per continuare."}
+                ? t(
+                    "Someone changed the same place while you were writing. Your text isn’t saved yet: copy it if you need it, then load the current one.",
+                  )
+                : t(
+                    "The text is too long or contains something that can’t be saved. Shorten it to continue.",
+                  )}
             </p>
             <div className="actions">
               <button
@@ -500,7 +518,7 @@ function SharedNote({
                 className="button"
                 onClick={shared.loadLatest}
               >
-                Carica il testo attuale
+                {t("Load the current text")}
               </button>
             </div>
           </div>
@@ -543,13 +561,15 @@ function ReadNote({
     <Sheet
       wide
       title={note.title}
-      kind={note.archived ? "Nota archiviata" : "Nota di un’altra persona"}
+      kind={note.archived ? t("Archived note") : t("Someone else’s note")}
       project={project}
       object="documents"
     >
       <div>
         <p className="quiet">
-          Ultima modifica {fullDayLabel(localEventDay(note.updated_at, zone))}
+          {t("Last changed {day}", {
+            day: fullDayLabel(localEventDay(note.updated_at, zone)),
+          })}
         </p>
         {note.archived && (
           <div className="actions">
@@ -561,7 +581,7 @@ function ReadNote({
                 void run(() => changeDetails(path, { archived: false }))
               }
             >
-              Rimetti tra le note
+              {t("Put back among the notes")}
             </button>
           </div>
         )}
@@ -596,7 +616,12 @@ export function NoteSheet({
   const { data: note, error, retry } = useResource<Note>(path, revision);
   if (!note)
     return (
-      <Sheet title="Nota" kind="Nota" project={project} object="documents">
+      <Sheet
+        title={t("Note")}
+        kind={t("Note")}
+        project={project}
+        object="documents"
+      >
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );

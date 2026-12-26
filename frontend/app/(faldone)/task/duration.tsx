@@ -1,3 +1,4 @@
+import { t } from "../../text";
 /** Minutes as people say them: "2 h 30 min". */
 export function durationLabel(minutes: number) {
   const hours = Math.floor(minutes / 60);
@@ -28,7 +29,7 @@ export function DurationField({
       <legend>{legend}</legend>
       <div className="when-fields" data-whole>
         <label className="field">
-          Ore
+          {t("Hours")}
           <input
             className="input"
             type="number"
@@ -43,7 +44,7 @@ export function DurationField({
           />
         </label>
         <label className="field">
-          Minuti
+          {t("Minutes::time")}
           <input
             className="input"
             type="number"

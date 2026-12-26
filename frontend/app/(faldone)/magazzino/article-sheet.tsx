@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { localEventDay, request } from "../../model";
+import { lowered, msg, t } from "../../text";
 import { IconButton } from "../form-parts";
 import { Icon } from "../icons";
 import { usePages } from "../pages";
 import { Face } from "../person";
 import { Problem, Sheet, SheetStatus } from "../sheet";
-import { dayMonthLabel, nearDayLabel, timeLabel } from "../week";
+import { dayInSentence, dayMonthLabel, timeLabel } from "../week";
 import { useAction, useWorkspace } from "../workspace";
 import { bars } from "./barcode";
 import {
@@ -34,10 +35,10 @@ import { orderSheet } from "./orders";
 import { LineField } from "./parts";
 
 const tabs = {
-  dove: "Dove",
-  persone: "Persone",
-  storia: "Storia",
-  fornitori: "Fornitori",
+  dove: msg("Where"),
+  persone: msg("People"),
+  storia: msg("History"),
+  fornitori: msg("Suppliers"),
 } as const;
 type Tab = keyof typeof tabs;
 
@@ -52,7 +53,7 @@ export function ArticleSheet({ id, tab }: { id: string; tab?: string }) {
   );
   if (!data)
     return (
-      <Sheet title="Articolo" kind="Articolo" object="warehouse">
+      <Sheet title={t("Item")} kind={t("Item")} object="warehouse">
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
@@ -76,7 +77,7 @@ export function ArticleSheet({ id, tab }: { id: string; tab?: string }) {
               onClick={() => open(stockSheet("out", id))}
             >
               <Icon name="minus" size={18} />
-              Uscita
+              {t("Goods out")}
             </button>
             <button
               type="button"
@@ -85,7 +86,7 @@ export function ArticleSheet({ id, tab }: { id: string; tab?: string }) {
               onClick={() => open(stockSheet("in", id))}
             >
               <Icon name="plus" size={18} />
-              Entrata
+              {t("Goods in")}
             </button>
           </>
         )
@@ -95,11 +96,17 @@ export function ArticleSheet({ id, tab }: { id: string; tab?: string }) {
         {stock ? (
           <dl className="figures small">
             {[
-              [stock.free, stock.free === 1 ? "disponibile" : "disponibili"],
-              [stock.held, stock.held === 1 ? "impegnato" : "impegnati"],
+              [
+                stock.free,
+                stock.free === 1 ? t("available::one") : t("available::many"),
+              ],
+              [
+                stock.held,
+                stock.held === 1 ? t("reserved::one") : t("reserved::many"),
+              ],
               stock.lent
-                ? [stock.lent, "in prestito"]
-                : [stock.coming, "in arrivo"],
+                ? [stock.lent, t("on loan")]
+                : [stock.coming, t("arriving")],
             ].map(([value, label]) => (
               <div key={label}>
                 <dt>{label}</dt>
@@ -109,11 +116,16 @@ export function ArticleSheet({ id, tab }: { id: string; tab?: string }) {
           </dl>
         ) : (
           <p>
-            Questo articolo è in archivio. La sua storia resta, ma non si muove
-            più.
+            {t(
+              "This item is archived. Its history stays, but it no longer moves.",
+            )}
           </p>
         )}
-        <div className="choices track" role="group" aria-label="Che cosa vedi">
+        <div
+          className="choices track"
+          role="group"
+          aria-label={t("What you see")}
+        >
           {(Object.keys(tabs) as Tab[]).map((name) => (
             <button
               key={name}
@@ -121,7 +133,7 @@ export function ArticleSheet({ id, tab }: { id: string; tab?: string }) {
               aria-pressed={current === name}
               onClick={() => setCurrent(name)}
             >
-              {tabs[name]}
+              {t(tabs[name])}
             </button>
           ))}
         </div>
@@ -160,19 +172,21 @@ function Where({ article }: { article: ArticleDetail }) {
                   <button
                     type="button"
                     className="button"
-                    aria-label={"Correggi la quantità in " + place.code}
+                    aria-label={t("Correct the quantity in {code}", {
+                      code: place.code,
+                    })}
                     onClick={() => open(stockSheet("correct", id, place.id))}
                   >
-                    Correggi
+                    {t("Correct")}
                   </button>
                 )}
                 <button
                   type="button"
                   className="button"
-                  aria-label={"Sposta da " + place.code}
+                  aria-label={t("Move from {code}", { code: place.code })}
                   onClick={() => open(stockSheet("move", id, place.id))}
                 >
-                  Sposta
+                  {t("Move")}
                 </button>
               </span>
             )}
@@ -183,8 +197,14 @@ function Where({ article }: { article: ArticleDetail }) {
             <div>
               <strong>{reservation.project}</strong>
               <span>
-                {plural(reservation.quantity, "impegnato", "impegnati")} fino al{" "}
-                {dayMonthLabel(reservation.until_on)}
+                {t("{items} until {day}", {
+                  items: plural(
+                    reservation.quantity,
+                    t("reserved::one"),
+                    t("reserved::many"),
+                  ),
+                  day: dayMonthLabel(reservation.until_on),
+                })}
               </span>
             </div>
             {moves && (
@@ -192,10 +212,12 @@ function Where({ article }: { article: ArticleDetail }) {
                 type="button"
                 className="button"
                 disabled={busy}
-                aria-label={"Libera quelli per " + reservation.project}
+                aria-label={t("Release the ones for {project}", {
+                  project: reservation.project,
+                })}
                 onClick={() => void release(reservation.id)}
               >
-                Libera
+                {t("Release")}
               </button>
             )}
           </li>
@@ -205,47 +227,47 @@ function Where({ article }: { article: ArticleDetail }) {
             <div>
               <strong>{order.supplier}</strong>
               <span>
-                {amount(order.quantity)} in arrivo
+                {t("{amount} arriving", { amount: amount(order.quantity) })}
                 {order.expected_on &&
-                  ", " + nearDayLabel(order.expected_on, today).toLowerCase()}
+                  ", " + dayInSentence(order.expected_on, today)}
               </span>
             </div>
             {moves && (
               <button
                 type="button"
                 className="button"
-                aria-label={"Apri l’ordine " + order.number}
+                aria-label={t("Open order {number}", { number: order.number })}
                 onClick={() => open(orderSheet(order.id))}
               >
-                Ordine {order.number}
+                {t("Order {number}", { number: order.number })}
               </button>
             )}
           </li>
         ))}
       </ul>
-      {!places.length && <p className="quiet">Adesso non ce n’è nessuno.</p>}
+      {!places.length && <p className="quiet">{t("There are none now.")}</p>}
       <Problem>{problem}</Problem>
       <dl className="facts">
         {stock && (
           <>
-            <dt>Stato</dt>
+            <dt>{t("Status")}</dt>
             <dd>{stateOf(stock)}</dd>
-            <dt>Scorta minima</dt>
+            <dt>{t("Minimum stock")}</dt>
             <dd>
               {measure(stock.minimum, unit)}
-              {article.minimum === null && ", calcolata"}
+              {article.minimum === null && ", " + t("calculated")}
             </dd>
           </>
         )}
         {article.brand && (
           <>
-            <dt>Marca</dt>
+            <dt>{t("Brand")}</dt>
             <dd>{article.brand}</dd>
           </>
         )}
         {article.aliases && (
           <>
-            <dt>Altri nomi</dt>
+            <dt>{t("Other names")}</dt>
             <dd>{article.aliases}</dd>
           </>
         )}
@@ -260,7 +282,7 @@ function Where({ article }: { article: ArticleDetail }) {
             data-opens={"stock-reserve:" + id}
             onClick={() => open("stock-reserve:" + id)}
           >
-            Impegna per un progetto
+            {t("Reserve for a project")}
           </button>
         </div>
       )}
@@ -291,7 +313,7 @@ export function Barcode({ code }: { code: string }) {
         </svg>
       )}
       <figcaption>
-        <span className="visually-hidden">Codice a barre </span>
+        <span className="visually-hidden">{t("Barcode")} </span>
         {code}
       </figcaption>
     </figure>
@@ -307,7 +329,7 @@ function Loans({ article }: { article: ArticleDetail }) {
       {loans.length ? (
         <ul className="settings-list">
           {loans.map((loan) => {
-            const name = loan.person?.name ?? "Ex membro";
+            const name = loan.person?.name ?? t("Former member");
             const late = loan.due_on && loan.due_on < today;
             return (
               <li key={loan.id}>
@@ -317,9 +339,16 @@ function Loans({ article }: { article: ArticleDetail }) {
                   <span>
                     {measure(loan.quantity, unit)},{" "}
                     {loan.due_on
-                      ? (late ? "doveva rientrare " : "rientra ") +
-                        nearDayLabel(loan.due_on, today).toLowerCase()
-                      : "dal " + dayMonthLabel(localEventDay(loan.since, zone))}
+                      ? late
+                        ? t("was due back {day}", {
+                            day: dayInSentence(loan.due_on, today),
+                          })
+                        : t("due back {day}", {
+                            day: dayInSentence(loan.due_on, today),
+                          })
+                      : t("since {day}", {
+                          day: dayMonthLabel(localEventDay(loan.since, zone)),
+                        })}
                   </span>
                   {loan.note && <span>{loan.note}</span>}
                 </div>
@@ -327,10 +356,10 @@ function Loans({ article }: { article: ArticleDetail }) {
                   <button
                     type="button"
                     className="button"
-                    aria-label={"Registra il rientro da " + name}
+                    aria-label={t("Record the return from {name}", { name })}
                     onClick={() => open(stockSheet("return", id, loan.id))}
                   >
-                    Rientro
+                    {t("Return")}
                   </button>
                 )}
               </li>
@@ -338,7 +367,7 @@ function Loans({ article }: { article: ArticleDetail }) {
           })}
         </ul>
       ) : (
-        <p className="quiet">Nessuno ne ha uno in prestito.</p>
+        <p className="quiet">{t("No one has one on loan.")}</p>
       )}
       {moves && stock && stock.free > 0 && (
         <div className="actions">
@@ -349,7 +378,7 @@ function Loans({ article }: { article: ArticleDetail }) {
             onClick={() => open(stockSheet("loan", id))}
           >
             <Icon name="hand" size={18} />
-            Consegna a qualcuno
+            {t("Hand it to someone")}
           </button>
         </div>
       )}
@@ -364,37 +393,47 @@ function History({ article }: { article: ArticleDetail }) {
     `${path}/movements?article=${article.id}`,
     (page: { items: Movement[]; next: string | null }) => page.items,
     "before",
-    "Mostra i precedenti",
+    t("Show earlier ones"),
   );
   const reversible = useReversible();
   const reversal = useReversal();
   if (!data) return <SheetStatus error={error} retry={retry} />;
   if (!items.length)
-    return <p className="quiet">Non si è ancora mosso niente.</p>;
+    return <p className="quiet">{t("Nothing has moved yet.")}</p>;
   return (
     <>
       <ol className="trail stock-trail">
         {items.map((movement) => (
           <li key={movement.id} data-reversed={movement.reversed || undefined}>
             <strong>
-              {kindLabels[movement.kind]} {change(movement)}
+              {t(kindLabels[movement.kind])} {change(movement)}
               {motive(movement) && ", " + motive(movement)}
             </strong>
             <span>
-              {movement.own ? "Tu" : (movement.actor?.name ?? "Ex membro")},{" "}
-              {nearDayLabel(
-                localEventDay(movement.occurred_at, zone),
-                today,
-              ).toLowerCase()}{" "}
-              alle {timeLabel(movement.occurred_at, zone)},{" "}
-              {movementPlace(movement)}
-              {movement.reversed && ". Annullato"}
+              {movement.own
+                ? t("You")
+                : (movement.actor?.name ?? t("Former member"))}
+              ,{" "}
+              {t("{day} at {time}", {
+                day: dayInSentence(
+                  localEventDay(movement.occurred_at, zone),
+                  today,
+                ),
+                time: timeLabel(movement.occurred_at, zone),
+              })}
+              , {movementPlace(movement)}
+              {movement.reversed && ". " + t("Undone::movement")}
             </span>
             {movement.note && <p>{movement.note}</p>}
             {reversible(movement) && (
               <IconButton
                 icon="undo"
-                label={`Annulla ${kindLabels[movement.kind].toLowerCase()} ${change(movement)}`}
+                label={t("Undo {movement}", {
+                  movement:
+                    lowered(t(kindLabels[movement.kind])) +
+                    " " +
+                    change(movement),
+                })}
                 onClick={() => reversal.setAsked(movement.id)}
               />
             )}
@@ -429,34 +468,42 @@ function Suppliers({ article }: { article: ArticleDetail }) {
             <div>
               <strong>{offer.supplier}</strong>
               <span>
-                {offer.unit_cost !== undefined &&
-                  (offer.unit_cost === null
-                    ? "Senza costo, "
-                    : euro(offer.unit_cost) + ", ")}
-                arriva in {plural(offer.lead_days, "giorno", "giorni")}
-                {offer.lot ? ", a lotti di " + amount(offer.lot) : ""}
+                {[
+                  offer.unit_cost === null
+                    ? t("No cost")
+                    : offer.unit_cost !== undefined && euro(offer.unit_cost),
+                  t("arrives in {days}", {
+                    days: plural(offer.lead_days, t("day"), t("days")),
+                  }),
+                  offer.lot &&
+                    t("in batches of {amount}", { amount: amount(offer.lot) }),
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
               </span>
             </div>
             <span className="actions">
               {offer.preferred ? (
-                <span className="pill">Preferito</span>
+                <span className="pill">{t("Preferred")}</span>
               ) : (
                 manages && (
                   <button
                     type="button"
                     className="button"
                     disabled={busy}
-                    aria-label={"Usa " + offer.supplier}
+                    aria-label={t("Use {supplier}", {
+                      supplier: offer.supplier,
+                    })}
                     onClick={() => void act(offer.id, "PUT")}
                   >
-                    Usa
+                    {t("Use")}
                   </button>
                 )
               )}
               {manages && (
                 <IconButton
                   icon="remove"
-                  label={"Togli " + offer.supplier}
+                  label={t("Remove {supplier}", { supplier: offer.supplier })}
                   disabled={busy}
                   onClick={() => void act(offer.id, "DELETE")}
                 />
@@ -466,7 +513,7 @@ function Suppliers({ article }: { article: ArticleDetail }) {
         ))}
       </ul>
       {!article.offers.length && (
-        <p className="quiet">Ancora nessun fornitore.</p>
+        <p className="quiet">{t("No suppliers yet.")}</p>
       )}
       <Problem>{problem}</Problem>
       {manages &&
@@ -480,7 +527,7 @@ function Suppliers({ article }: { article: ArticleDetail }) {
               onClick={() => setAdding(true)}
             >
               <Icon name="plus" size={18} />
-              Fornitore
+              {t("Supplier")}
             </button>
             <button
               type="button"
@@ -488,7 +535,7 @@ function Suppliers({ article }: { article: ArticleDetail }) {
               data-opens={"article-rule:" + article.id}
               onClick={() => open("article-rule:" + article.id)}
             >
-              Quando riordinare
+              {t("When to reorder")}
             </button>
           </div>
         ))}
@@ -529,13 +576,13 @@ export function OfferFields({
 }) {
   const { data } = useStock<WarehouseOverview>("");
   const fields = [
-    ["cost", "Costo l’uno", "€", "decimal"],
-    ["lead", "Arriva in", "giorni", "numeric"],
-    ["lot", "Si ordina a", "pezzi", "decimal"],
+    ["cost", t("Cost each"), "€", "decimal"],
+    ["lead", t("Arrives in::field"), t("days"), "numeric"],
+    ["lot", t("Ordered in"), t("pieces"), "decimal"],
   ] as const;
   return (
     <>
-      <LineField label="Fornitore">
+      <LineField label={t("Supplier")}>
         {(id) => (
           <>
             <input
@@ -608,14 +655,14 @@ function NewOffer({ path, done }: { path: string; done: () => void }) {
       >
         <OfferFields value={value} change={setValue} />
         <Problem>
-          {invalid ? "Costo, giorni e lotto vogliono un numero." : problem}
+          {invalid ? t("Cost, days and batch need a number.") : problem}
         </Problem>
         <div className="actions">
           <button className="button primary" disabled={busy}>
-            Aggiungi
+            {t("Add")}
           </button>
           <button type="button" className="button" onClick={done}>
-            Annulla
+            {t("Cancel")}
           </button>
         </div>
       </form>
@@ -636,7 +683,9 @@ function Upkeep({ article }: { article: ArticleDetail }) {
           body: JSON.stringify({ version, archived: !archived }),
         }),
       {
-        422: "Prima deve essere vuoto: ci sono ancora pezzi sugli scaffali o in prestito.",
+        422: msg(
+          "It must be empty first: there are still some on the shelves or on loan.",
+        ),
       },
     );
   return (
@@ -649,7 +698,7 @@ function Upkeep({ article }: { article: ArticleDetail }) {
             data-opens={"article-edit:" + id}
             onClick={() => open("article-edit:" + id)}
           >
-            Modifica
+            {t("Edit")}
           </button>
           <button
             type="button"
@@ -657,7 +706,7 @@ function Upkeep({ article }: { article: ArticleDetail }) {
             data-opens={"stock-labels:article/" + id}
             onClick={() => open("stock-labels:article/" + id)}
           >
-            Stampa l’etichetta
+            {t("Print the label")}
           </button>
         </>
       )}
@@ -667,7 +716,7 @@ function Upkeep({ article }: { article: ArticleDetail }) {
         disabled={busy}
         onClick={() => void archive()}
       >
-        {archived ? "Rimetti in magazzino" : "Archivia"}
+        {archived ? t("Put it back in the warehouse") : t("Archive")}
       </button>
       <Problem>{problem}</Problem>
     </div>

@@ -11,11 +11,14 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UnprocessableEntityException,
 } from "@nestjs/common";
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import type { PoolClient } from "pg";
 import { uuid } from "./creation.js";
+import { readLanguage } from "./database.js";
+import { movementTexts } from "./languages.js";
 import {
   changeStock,
   inWarehouse,
@@ -117,15 +120,6 @@ const cell = (value: string | number | null) => {
     typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
   return `"${safe.replaceAll('"', '""')}"`;
 };
-const kindNames: Record<string, string> = {
-  in: "Entrata",
-  out: "Uscita",
-  move: "Spostamento",
-  loan: "Prestito",
-  return: "Rientro",
-  correct: "Correzione",
-};
-
 @Controller("workspaces/:workspace/warehouse")
 export class WarehouseMovementsController {
   @Get("movements") list(
@@ -146,37 +140,30 @@ export class WarehouseMovementsController {
 
   @Get("movements.csv")
   @Header("Content-Type", "text/csv; charset=utf-8")
-  @Header("Content-Disposition", 'attachment; filename="movimenti.csv"')
   @Header("Cache-Control", "no-store")
   export(
     @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
     @Param("workspace", ParseUUIDPipe) workspace: string,
     @Query() query: Record<string, unknown>,
   ) {
     const filters = readFilters(query);
-    return inWarehouse(req, workspace, "read", async ({ db }) => {
+    return inWarehouse(req, workspace, "read", async ({ db, user }) => {
+      const language = await readLanguage(db, user);
+      const { file, heads, kinds } = movementTexts[language];
       const rows = await readMovements(db, workspace, filters, exportLimit);
+      // Spreadsheets expect a semicolon wherever the comma keeps decimals.
+      const separator = language === "en" ? "," : ";";
+      const quantity = (value: number) =>
+        language === "en" ? value : String(value).replace(".", ",");
       const lines = [
-        [
-          "Quando",
-          "Movimento",
-          "Codice",
-          "Articolo",
-          "Quantità",
-          "Unità",
-          "Da",
-          "A",
-          "Persona",
-          "Progetto",
-          "Registrato da",
-          "Nota",
-        ],
+        heads,
         ...rows.map((row) => [
           row.occurred_at.toISOString(),
-          kindNames[row.kind]!,
+          kinds[row.kind as keyof typeof kinds],
           row.item.code,
           row.item.name,
-          row.quantity,
+          quantity(row.quantity),
           row.item.unit,
           row.from_place,
           row.to_place,
@@ -186,9 +173,10 @@ export class WarehouseMovementsController {
           row.note,
         ]),
       ];
+      res.attachment(file + ".csv");
       return (
         "\uFEFF" +
-        lines.map((line) => line.map(cell).join(";")).join("\r\n") +
+        lines.map((line) => line.map(cell).join(separator)).join("\r\n") +
         "\r\n"
       );
     });

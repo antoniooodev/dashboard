@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { request, type CalendarEvent } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { meetingScreen, ScreenLink } from "../screen-link";
 import { Problem, Sheet, SheetStatus, useSheetFrame } from "../sheet";
 import { Face } from "../person";
@@ -49,13 +50,14 @@ interface CheckResult {
   mine?: Checks;
   people?: { id: string; name: string; status: Status }[];
 }
-const statusLabels: Record<Status, string> = {
-  busy: "occupata",
-  free: "libera",
-  not_shared: "agenda non condivisa",
+const statusLabels: Record<Status, Message> = {
+  busy: msg("busy"),
+  free: msg("free::person"),
+  not_shared: msg("calendar not shared"),
 };
-const clockChange =
-  "Quest’ora non esiste o si ripete per il cambio dell’ora. Scegline un’altra.";
+const clockChange = msg(
+  "This time doesn’t exist or repeats because the clocks change. Choose another one.",
+);
 
 /** Starts from the day, and from the hour or project when they were picked. */
 export function AppointmentSheet({
@@ -90,7 +92,7 @@ export function EventEditSheet({ id }: { id: string }) {
   const locked = data && (!data.can_edit || data.cancelled) ? 403 : undefined;
   if (!data || locked || (manages && !roster.data))
     return (
-      <Sheet title="Modifica appuntamento" kind="Agenda" object="calendar">
+      <Sheet title={t("Edit event")} kind={t("Calendar")} object="calendar">
         <SheetStatus
           error={event.error ?? locked ?? roster.error}
           retry={() => {
@@ -216,10 +218,10 @@ function EventForm({
   function schedule(): { fields: object } | { problem: string } {
     const { whole, from, through, start, end } = when;
     if (!isDay(from) || !isDay(through))
-      return { problem: "Scegli il giorno." };
+      return { problem: t("Choose the day.") };
     if (whole)
       return through < from
-        ? { problem: "L’ultimo giorno non può precedere il primo." }
+        ? { problem: t("The last day can’t come before the first.") }
         : { fields: { kind: "all_day", event_day: from, last_day: through } };
     // Unchanged hours keep their exact instants, even when a clock repeats.
     const kept =
@@ -232,9 +234,9 @@ function EventForm({
       end === initial.end;
     const starts = kept ? event.starts_at : instant(from, start, eventZone);
     const ends = kept ? event.ends_at : instant(through, end, eventZone);
-    if (!starts || !ends) return { problem: clockChange };
+    if (!starts || !ends) return { problem: t(clockChange) };
     if (Date.parse(ends) <= Date.parse(starts))
-      return { problem: "La fine deve seguire l’inizio." };
+      return { problem: t("The end must come after the start.") };
     return {
       fields: {
         kind: "timed",
@@ -303,7 +305,9 @@ function EventForm({
         ),
       event
         ? {
-            409: "L’appuntamento è cambiato mentre lo modificavi. Copia ciò che ti serve, poi chiudi e riapri questo foglio.",
+            409: msg(
+              "The event changed while you were editing it. Copy what you need, then close and reopen this sheet.",
+            ),
           }
         : {},
     );
@@ -313,18 +317,18 @@ function EventForm({
   const place = project
     ? project.name
     : audience === "workspace"
-      ? "Tutto il workspace"
-      : "Solo tu";
+      ? t("The whole workspace")
+      : t("Only you");
   return (
     <Sheet
-      title={event ? "Modifica appuntamento" : "Nuovo appuntamento"}
-      kind={event ? place : "Nuovo appuntamento"}
+      title={event ? t("Edit event") : t("New event")}
+      kind={event ? place : t("New event")}
       project={project}
       object="calendar"
       field={
         <TitleField
           form={form}
-          placeholder="Di che cosa si tratta?"
+          placeholder={t("What is it about?")}
           value={title}
           change={setTitle}
         />
@@ -335,7 +339,7 @@ function EventForm({
           className="button primary"
           disabled={busy || !title.trim()}
         >
-          {event ? "Salva le modifiche" : "Aggiungi all’agenda"}
+          {event ? t("Save the changes") : t("Add to the calendar")}
         </button>
       }
     >
@@ -349,13 +353,13 @@ function EventForm({
         {!event &&
           (managed.length > 0 || overview.canPublishWorkspaceEvent) && (
             <ProjectField
-              label="Per chi"
+              label={t("For whom")}
               value={audience}
               choices={managed}
               others={[
-                ["personal", "Solo per me"],
+                ["personal", t("Only for me")],
                 ...(overview.canPublishWorkspaceEvent
-                  ? ([["workspace", "Tutto il workspace"]] as const)
+                  ? ([["workspace", t("The whole workspace")]] as const)
                   : []),
               ]}
               change={(next) => {
@@ -366,8 +370,8 @@ function EventForm({
             />
           )}
         <DayField
-          label={when.whole ? "Dal" : "Giorno"}
-          input={when.whole ? "Dal" : "Inizio"}
+          label={when.whole ? t("From::day") : t("Day")}
+          input={when.whole ? t("From::day") : t("Start")}
           value={when.from}
           days={likelyDays(today)}
           change={(from) =>
@@ -393,7 +397,7 @@ function EventForm({
           {!when.whole && (
             <>
               <label className="field">
-                Dalle
+                {t("From::time")}
                 <input
                   className="input"
                   type="time"
@@ -403,7 +407,7 @@ function EventForm({
                 />
               </label>
               <label className="field">
-                Alle
+                {t("To::time")}
                 <input
                   className="input"
                   type="time"
@@ -415,7 +419,7 @@ function EventForm({
             </>
           )}
           <label className="field">
-            {when.whole ? "Al" : "Fine"}
+            {when.whole ? t("To::day") : t("End")}
             <input
               className="input"
               type="date"
@@ -442,7 +446,7 @@ function EventForm({
               })
             }
           />
-          <span>Tutto il giorno</span>
+          <span>{t("All day")}</span>
         </label>
         <Parts
           open={opened}
@@ -461,16 +465,16 @@ function EventForm({
               : [
                   {
                     id: "repeat" as const,
-                    label: "Ripetizione",
+                    label: t("Repetition"),
                     content: <RepeatFields value={repeat} change={setRepeat} />,
                   },
                 ]),
             {
               id: "description",
-              label: "Descrizione",
+              label: t("Description"),
               content: (
                 <label className="field">
-                  Descrizione
+                  {t("Description")}
                   <textarea
                     className="input"
                     rows={3}
@@ -486,10 +490,10 @@ function EventForm({
               : [
                   {
                     id: "zone" as const,
-                    label: "Fuso orario",
+                    label: t("Time zone"),
                     content: (
                       <label className="field">
-                        Fuso orario
+                        {t("Time zone")}
                         <select
                           className="input"
                           value={eventZone}
@@ -505,7 +509,7 @@ function EventForm({
                           ].map((name) => (
                             <option key={name} value={name}>
                               {name.replaceAll("_", " ")}
-                              {name === zone && ", il tuo"}
+                              {name === zone && ", " + t("yours")}
                             </option>
                           ))}
                         </select>
@@ -527,15 +531,15 @@ function EventForm({
               }}
             />
             <span>
-              Scegli chi invitare
+              {t("Choose who to invite")}
               <span className="quiet">
-                Altrimenti l’invito arriva a tutto il gruppo del progetto
+                {t("Otherwise the invitation goes to the whole project group")}
               </span>
             </span>
           </label>
         )}
         {people ? (
-          <ul className="steps people" aria-label="Persone da invitare">
+          <ul className="steps people" aria-label={t("People to invite")}>
             {people.map((person) => {
               const state = status.get(person.id);
               return (
@@ -556,11 +560,11 @@ function EventForm({
                     <Face person={person} workspace={id} />
                     <span>
                       {person.name}
-                      {person.organizer && ", organizza"}
+                      {person.organizer && ", " + t("organizes")}
                     </span>
                     {state && (
                       <span className="availability" data-state={state}>
-                        {statusLabels[state]}
+                        {t(statusLabels[state])}
                       </span>
                     )}
                   </label>
@@ -575,13 +579,13 @@ function EventForm({
         )}
         {!people && checks.people && checks.people.length > 0 && (
           <div>
-            <h3>Disponibilità</h3>
+            <h3>{t("Availability")}</h3>
             <ul className="availability-list">
               {checks.people.map((person) => (
                 <li key={person.id}>
                   <span>{person.name}</span>
                   <span className="availability" data-state={person.status}>
-                    {statusLabels[person.status]}
+                    {t(statusLabels[person.status])}
                   </span>
                 </li>
               ))}
@@ -591,7 +595,7 @@ function EventForm({
         <div role="status">
           {checks.mine && checks.mine.events.length > 0 && (
             <div className="overlaps">
-              <p>In quell’orario hai già:</p>
+              <p>{t("At that time you already have:")}</p>
               <ul>
                 {checks.mine.events.map((entry) => (
                   <li key={entry.id}>
@@ -603,7 +607,7 @@ function EventForm({
                   </li>
                 ))}
               </ul>
-              {checks.mine.more && <p>E altri ancora.</p>}
+              {checks.mine.more && <p>{t("And others too.")}</p>}
             </div>
           )}
         </div>
@@ -616,7 +620,7 @@ function EventForm({
                 sheet: `new:${project?.id ?? ""}/${when.from}`,
               })}
             >
-              Per una riunione con audio e video, vai a Riunioni
+              {t("For a meeting with audio and video, go to Meetings")}
             </ScreenLink>
           </p>
         )}

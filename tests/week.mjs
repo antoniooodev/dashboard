@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import {
   addDays,
-  browser,
   check,
   finish,
+  newVisitor,
   origin,
   owner,
   problems,
@@ -214,11 +214,11 @@ try {
   await queue.getByText("Parteciperai a Prova dei componenti.").waitFor();
   await queue.getByText("3 in attesa").waitFor();
   const approveHours = queue.getByRole("button", {
-    name: "Approva 2 ore e 30 minuti su Provare i componenti",
+    name: "Approva 2 ore 30 minuti su Provare i componenti",
   });
   const confirm = queue.getByRole("button", { name: "Conferma accesso" });
   const approved = queue.getByText(
-    "2 ore e 30 minuti su Provare i componenti: approvate.",
+    "Ore approvate: 2 ore 30 minuti su Provare i componenti.",
   );
   await approveHours.click();
   await confirm.or(approved).first().waitFor();
@@ -284,7 +284,7 @@ try {
   await check(page, "phone-areas");
 
   // A reader without a session comes back after signing in.
-  const visitor = await browser.newPage();
+  const visitor = await (await newVisitor()).newPage();
   await visitor.goto(origin + "/settimana?day=" + today);
   await visitor.waitForURL(/\/settimana\?.*w=/);
   await visitor.getByText("Tocca a te").first().waitFor();

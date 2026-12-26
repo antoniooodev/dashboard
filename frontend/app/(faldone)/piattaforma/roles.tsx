@@ -4,6 +4,7 @@ import {
   workspaceModuleLabels,
   type WorkspaceModule,
 } from "../../model";
+import { msg, t } from "../../text";
 import { Confirm, SectionStatus } from "../amministrazione/parts";
 import { Outdated, useDraft } from "../draft";
 import { AreaSection } from "../places";
@@ -58,8 +59,8 @@ export function RoleWorkspaces() {
   return (
     <AreaSection
       object="crown"
-      title="Ruoli nei workspace"
-      summary="Un ruolo permette di amministrare, non di leggere i contenuti privati"
+      title={t("Roles in workspaces")}
+      summary={t("A role lets people administer, not read private content")}
     >
       {profile.platform_ownership_role === "owner" ? (
         <EveryWorkspace />
@@ -80,7 +81,7 @@ function EveryWorkspace() {
     "platform/governance/scopes/workspace",
     (page) => page.items,
     "after",
-    "Mostra altri workspace",
+    t("Show more workspaces"),
   );
   if (!data || error === 428)
     return <SectionStatus error={error} retry={retry} />;
@@ -94,7 +95,7 @@ function EveryWorkspace() {
 
 function WorkspaceLinks({ items }: { items: Scope[] }) {
   const { open } = useScreen();
-  if (!items.length) return <p role="status">Nessun workspace.</p>;
+  if (!items.length) return <p role="status">{t("No workspaces.")}</p>;
   return (
     <ul className="settings-list">
       {items.map(({ id, name, state }) => (
@@ -114,7 +115,7 @@ function WorkspaceLinks({ items }: { items: Scope[] }) {
           ) : (
             <div>
               <strong>{name}</strong>
-              <span>I ruoli si cambiano quando è attivo</span>
+              <span>{t("Roles can be changed when it’s active")}</span>
             </div>
           )}
           <StateBadge kind="workspace" state={state} />
@@ -129,7 +130,7 @@ export function RolesSheet({ workspace }: { workspace: string }) {
   const resource = useResource<Roles>(rolesPath(workspace), revision);
   return (
     <SubjectSheet
-      title="Ruoli"
+      title={t("Roles")}
       object="crown"
       workspace={workspace}
       resource={resource}
@@ -153,7 +154,9 @@ function Admins({
   members: Roles["members"];
 }) {
   const change = useChange({
-    409: "Il ruolo è cambiato nel frattempo. Ho ricaricato l’elenco: controlla e riprova.",
+    409: msg(
+      "The role has changed meanwhile. The list was loaded again: check it and try again.",
+    ),
   });
   const receipt = useReceipt();
   const [asking, setAsking] = useState("");
@@ -172,36 +175,42 @@ function Admins({
           body,
         });
       },
-      next === "admin" ? `${name} ora è Admin.` : `${name} non è più Admin.`,
+      next === "admin"
+        ? t("{name} is now an Admin.", { name })
+        : t("{name} is no longer an Admin.", { name }),
     );
     if (saved) setAsking("");
   }
   return (
     <section>
-      <h3>Admin</h3>
+      <h3>{t("Admin")}</h3>
       <p className="quiet">
-        Amministrano persone, moduli e impostazioni di questo workspace.
+        {t("They administer people, modules and settings of this workspace.")}
       </p>
       {change.feedback}
       {members.length ? (
         <ul className="settings-list">
           {members.map((member) => {
             const admin = member.role === "admin";
-            const action = admin ? "Togli Admin" : "Rendi Admin";
+            const action = admin ? t("Remove Admin") : t("Make Admin");
             return (
               <li key={member.id}>
                 <Face person={{ name: member.name }} workspace="" />
                 <div>
                   <strong>{member.name}</strong>
-                  <span>{admin ? "Admin" : "Membro"}</span>
+                  <span>{admin ? t("Admin") : t("Member::role")}</span>
                 </div>
                 {asking === member.id ? (
                   <Confirm
                     label={`${action}: ${member.name}`}
                     effect={
                       admin
-                        ? "Resta nel workspace, ma non potrà più amministrarlo."
-                        : "Potrà gestire persone, moduli e impostazioni del workspace."
+                        ? t(
+                            "They stay in the workspace, but can no longer administer it.",
+                          )
+                        : t(
+                            "They can manage people, modules and settings of the workspace.",
+                          )
                     }
                     action={action}
                     busy={change.busy}
@@ -226,10 +235,10 @@ function Admins({
           })}
         </ul>
       ) : (
-        <p>Non ci sono altre persone in questo workspace.</p>
+        <p>{t("There is no one else in this workspace.")}</p>
       )}
       {members.length === 100 && (
-        <p className="quiet">Qui vedi le prime 100 persone.</p>
+        <p className="quiet">{t("You see the first 100 people here.")}</p>
       )}
     </section>
   );
@@ -253,8 +262,12 @@ function Grants({
 }) {
   const moment = useMoment();
   const change = useChange({
-    404: "Questa persona non può ricevere il ruolo: deve far parte del workspace ed essere attiva.",
-    409: "La delega è cambiata nel frattempo. Ho ricaricato l’elenco: controlla e riprova.",
+    404: msg(
+      "This person can’t receive the role: they must be an active member of the workspace.",
+    ),
+    409: msg(
+      "The delegation has changed meanwhile. The list was loaded again: check it and try again.",
+    ),
   });
   const [person, setPerson] = useState<Person | null>(null);
   const [days, setDays] = useState<Days>(7);
@@ -279,22 +292,28 @@ function Grants({
       {listed.length > 0 && (
         <ul className="settings-list">
           {listed.map(({ account_id, account_name, expires_at }) => {
-            const name = account_name ?? "Account " + account_id;
+            const name = account_name ?? t("Account {id}", { id: account_id });
             return (
               <li key={account_id}>
                 <Face person={{ name }} workspace="" />
                 <div>
                   <strong>{name}</strong>
-                  <span>Fino al {moment(expires_at!)}</span>
+                  <span>
+                    {t("Until {moment}", { moment: moment(expires_at!) })}
+                  </span>
                 </div>
                 {asking === account_id ? (
                   <Confirm
-                    label={`Revoca ${label}: ${name}`}
+                    label={t("Revoke {label}: {name}", { label, name })}
                     effect={revokeEffect}
-                    action="Revoca"
+                    action={t("Revoke")}
                     busy={change.busy}
                     confirm={() =>
-                      void put(account_id, null, `Delega revocata: ${name}.`)
+                      void put(
+                        account_id,
+                        null,
+                        t("Delegation revoked: {name}.", { name }),
+                      )
                     }
                     cancel={() => setAsking("")}
                   />
@@ -307,7 +326,8 @@ function Grants({
                       setAsking(account_id);
                     }}
                   >
-                    Revoca<span className="visually-hidden"> {name}</span>
+                    {t("Revoke")}
+                    <span className="visually-hidden"> {name}</span>
                   </button>
                 )}
               </li>
@@ -322,12 +342,12 @@ function Grants({
           void put(
             person.id,
             expiryIn(days),
-            `Delega assegnata: ${person.name}.`,
+            t("Delegation assigned: {name}.", { name: person.name }),
           ).then((saved) => saved && setPerson(null));
         }}
       >
         <PersonField
-          label={"Chi diventa " + label}
+          label={t("Who becomes {label}", { label })}
           workspace={workspace}
           value={person}
           change={setPerson}
@@ -337,7 +357,7 @@ function Grants({
         {change.feedback}
         <div className="actions">
           <button className="button" disabled={change.busy || !person}>
-            Assegna
+            {t("Assign")}
           </button>
         </div>
       </form>
@@ -353,14 +373,18 @@ const SuperAdmins = ({
   roles: Roles;
 }) => (
   <section>
-    <h3>Super Admin</h3>
+    <h3>{t("Super Admin")}</h3>
     <Grants
       grants={roles.super_admins}
       path={rolesPath(workspace) + "/super-admins"}
       workspace={workspace}
-      label="Super Admin"
-      effect="Per il tempo scelto potrà decidere chi è Admin in questo workspace."
-      revokeEffect="Non potrà più scegliere gli Admin. Quelli già scelti restano."
+      label={t("Super Admin")}
+      effect={t(
+        "For the chosen time, they can decide who is an Admin in this workspace.",
+      )}
+      revokeEffect={t(
+        "They can no longer choose the Admins. The ones already chosen stay.",
+      )}
     />
   </section>
 );
@@ -376,7 +400,7 @@ function CustomRoles({
   const sheet = (id: string) => `custom:${workspace}:${id}`;
   return (
     <section>
-      <h3>Ruoli su misura</h3>
+      <h3>{t("Custom roles")}</h3>
       {roles.length > 0 && (
         <ul className="settings-list">
           {roles.map(({ id, name, active }) => {
@@ -394,10 +418,12 @@ function CustomRoles({
                   <strong>{name}</strong>
                   <span>
                     {!active
-                      ? "Disattivato"
+                      ? t("Off::module")
                       : people === 1
-                        ? "1 persona"
-                        : `${people || "Nessuna"} person${people ? "e" : "a"}`}
+                        ? t("1 person")
+                        : people
+                          ? t("{count} people", { count: people })
+                          : t("No people")}
                   </span>
                 </button>
               </li>
@@ -412,7 +438,7 @@ function CustomRoles({
           data-opens={sheet("new")}
           onClick={() => open(sheet("new"))}
         >
-          Nuovo ruolo
+          {t("New role")}
         </button>
       </div>
     </section>
@@ -427,8 +453,12 @@ const capabilities: Capability[] = [
 ];
 const capabilityLabel = (capability: Capability) =>
   capability === "membership.audit"
-    ? "Leggere il registro degli accessi"
-    : `Attivare e disattivare ${workspaceModuleLabels[capability.slice(8) as WorkspaceModule]}`;
+    ? t("Read the access log")
+    : t("Turn {module} on and off", {
+        module: t(
+          workspaceModuleLabels[capability.slice(8) as WorkspaceModule],
+        ),
+      });
 
 export function CustomRoleSheet({
   workspace,
@@ -453,14 +483,14 @@ export function CustomRoleSheet({
     id === "new" ? fresh : resource.data?.roles.find((one) => one.id === id);
   return (
     <SubjectSheet
-      title={id === "new" ? "Nuovo ruolo" : (role?.name ?? "Ruolo su misura")}
+      title={id === "new" ? t("New role") : (role?.name ?? t("Custom role"))}
       object="crown"
       workspace={workspace}
       resource={resource}
     >
       {({ grants }) =>
         !role ? (
-          <p>Questo ruolo non c’è più.</p>
+          <p>{t("This role is gone.")}</p>
         ) : (
           <>
             <CustomRoleForm
@@ -472,14 +502,18 @@ export function CustomRoleSheet({
             />
             {id !== "new" && role.active && (
               <section>
-                <h3>Chi ha questo ruolo</h3>
+                <h3>{t("Who has this role")}</h3>
                 <Grants
                   grants={grants.filter(({ role_id }) => role_id === id)}
                   path={`${rolesPath(workspace)}/custom/${id}/accounts`}
                   workspace={workspace}
                   label={role.name}
-                  effect="Per il tempo scelto potrà fare solo ciò che il ruolo permette."
-                  revokeEffect="Perderà subito quello che il ruolo permette. Resta nel workspace."
+                  effect={t(
+                    "For the chosen time, they can do only what the role allows.",
+                  )}
+                  revokeEffect={t(
+                    "They lose right away what the role allows. They stay in the workspace.",
+                  )}
                 />
               </section>
             )}
@@ -500,7 +534,7 @@ function CustomRoleForm({
   saved: () => void;
 }) {
   const change = useChange({
-    409: "Il ruolo è cambiato nel frattempo. Controlla e riprova.",
+    409: msg("The role has changed meanwhile. Check it and try again."),
   });
   const { draft, setDraft, base, dirty, outdated, adopt } = useDraft(role);
   const [asking, setAsking] = useState(false);
@@ -530,11 +564,11 @@ function CustomRoleForm({
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        void save(draft, "Ruolo salvato.");
+        void save(draft, t("Role saved."));
       }}
     >
       <label className="field">
-        Nome del ruolo
+        {t("Role name")}
         <input
           className="input"
           required
@@ -544,7 +578,7 @@ function CustomRoleForm({
         />
       </label>
       <fieldset className="switches">
-        <legend>Che cosa può fare</legend>
+        <legend>{t("What it can do")}</legend>
         {capabilities.map((capability) => (
           <label key={capability} className="check">
             <input
@@ -570,12 +604,14 @@ function CustomRoleForm({
       {outdated && <Outdated adopt={() => adopt()} />}
       {asking ? (
         <Confirm
-          label={`Disattiva ${role.name}?`}
-          effect="Chi lo ha perderà subito questi permessi. Riattivandolo dovrai assegnarlo di nuovo."
-          action="Disattiva il ruolo"
+          label={t("Turn off {name}?", { name: role.name })}
+          effect={t(
+            "People who have it lose these permissions right away. If you turn it on again, you need to assign it again.",
+          )}
+          action={t("Turn off the role")}
           busy={change.busy}
           confirm={() =>
-            void save({ ...base, active: false }, "Ruolo disattivato.")
+            void save({ ...base, active: false }, t("Role turned off."))
           }
           cancel={() => setAsking(false)}
         />
@@ -590,7 +626,7 @@ function CustomRoleForm({
               !draft.capabilities.length
             }
           >
-            {role.revision ? "Salva" : "Crea il ruolo"}
+            {role.revision ? t("Save") : t("Create the role")}
           </button>
           {role.revision > 0 &&
             (role.active ? (
@@ -599,7 +635,7 @@ function CustomRoleForm({
                 className="button"
                 onClick={() => setAsking(true)}
               >
-                Disattiva
+                {t("Turn off")}
               </button>
             ) : (
               <button
@@ -607,10 +643,13 @@ function CustomRoleForm({
                 className="button"
                 disabled={change.busy}
                 onClick={() =>
-                  void save({ ...draft, active: true }, "Ruolo riattivato.")
+                  void save(
+                    { ...draft, active: true },
+                    t("Role turned on again."),
+                  )
                 }
               >
-                Riattiva
+                {t("Reactivate")}
               </button>
             ))}
         </div>

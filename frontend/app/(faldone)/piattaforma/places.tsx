@@ -4,6 +4,7 @@ import {
   workspaceModuleLabels,
   type WorkspaceModule,
 } from "../../model";
+import { lowered, type Message, msg, t } from "../../text";
 import { Confirm, SectionStatus } from "../amministrazione/parts";
 import { EmblemObject, type Emblem } from "../art";
 import { TitleField } from "../form-parts";
@@ -41,19 +42,22 @@ const moduleOrder: WorkspaceModule[] = [
 ];
 const texts = {
   workspace: {
-    about:
-      "Qui governi quelli affidati a te. I contenuti restano a chi ci lavora.",
-    create: "Nuovo workspace",
-    more: "Mostra altri workspace",
-    none: "Nessun workspace è affidato a te.",
-    name: "Nome del workspace",
+    about: msg(
+      "Here you govern the ones entrusted to you. The content belongs to the people who work there.",
+    ),
+    create: msg("New workspace"),
+    more: msg("Show more workspaces"),
+    none: msg("No workspace is entrusted to you."),
+    name: msg("Workspace name"),
   },
   holding: {
-    about: "Una holding riunisce più workspace, senza aprirne i contenuti.",
-    create: "Nuova holding",
-    more: "Mostra altre holding",
-    none: "Nessuna holding è affidata a te.",
-    name: "Nome della holding",
+    about: msg(
+      "A holding brings several workspaces together, without opening their content.",
+    ),
+    create: msg("New holding"),
+    more: msg("Show more holdings"),
+    none: msg("No holding is entrusted to you."),
+    name: msg("Holding name"),
   },
 };
 
@@ -64,14 +68,14 @@ export function Places({ kind }: { kind: Kind }) {
     listPaths[kind],
     (page) => page.items,
     "after",
-    text.more,
+    t(text.more),
   );
   const detailed = items.some(({ modules }) => modules);
   return (
     <AreaSection
       object={kind === "workspace" ? "platform" : "building"}
-      title={kindLabels[kind]}
-      summary={text.about}
+      title={t(kindLabels[kind])}
+      summary={t(text.about)}
       actions={
         data?.can_create &&
         error !== 428 && (
@@ -82,7 +86,7 @@ export function Places({ kind }: { kind: Kind }) {
             onClick={() => open(kind + ":new")}
           >
             <Icon name="plus" size={16} />
-            {text.create}
+            {t(text.create)}
           </button>
         )
       }
@@ -90,18 +94,18 @@ export function Places({ kind }: { kind: Kind }) {
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
       ) : !items.length ? (
-        <p role="status">{text.none}</p>
+        <p role="status">{t(text.none)}</p>
       ) : (
         <>
           <table className="places-table">
             <thead>
               <tr>
-                <th scope="col">Nome</th>
-                <th scope="col">Stato</th>
+                <th scope="col">{t("Name")}</th>
+                <th scope="col">{t("Status")}</th>
                 {detailed && (
                   <>
-                    <th scope="col">Persone</th>
-                    <th scope="col">Moduli</th>
+                    <th scope="col">{t("People")}</th>
+                    <th scope="col">{t("Modules")}</th>
                   </>
                 )}
               </tr>
@@ -122,8 +126,9 @@ export function Places({ kind }: { kind: Kind }) {
                       {kind === "workspace" && (
                         <span className="quiet">
                           {place.holding
-                            ? (place.holding.name ?? "In una holding riservata")
-                            : "Indipendente"}
+                            ? (place.holding.name ??
+                              t("In a confidential holding"))
+                            : t("Independent")}
                         </span>
                       )}
                     </button>
@@ -134,11 +139,18 @@ export function Places({ kind }: { kind: Kind }) {
                   {detailed && (
                     <>
                       <td>
-                        {place.members}
-                        {place.member_limit ? ` di ${place.member_limit}` : ""}
+                        {place.member_limit
+                          ? t("{members} of {limit}", {
+                              members: place.members!,
+                              limit: place.member_limit,
+                            })
+                          : place.members}
                       </td>
                       <td>
-                        {place.modules?.length} su {moduleOrder.length}
+                        {t("{count} of {total}", {
+                          count: place.modules?.length ?? 0,
+                          total: moduleOrder.length,
+                        })}
                       </td>
                     </>
                   )}
@@ -148,7 +160,9 @@ export function Places({ kind }: { kind: Kind }) {
           </table>
           {detailed && (
             <p className="quiet">
-              I moduli si attivano nell’amministrazione di ciascun workspace.
+              {t(
+                "Modules are turned on in the administration of each workspace.",
+              )}
             </p>
           )}
           {pager}
@@ -167,7 +181,9 @@ export function CreatePlace({
   created: (sheet: string) => void;
 }) {
   const { save, busy, feedback } = useChange({
-    422: "Non si può creare adesso. Controlla i valori iniziali dei nuovi workspace.",
+    422: msg(
+      "It can’t be created now. Check the starting values of new workspaces.",
+    ),
   });
   const receipt = useReceipt();
   const form = useId();
@@ -187,14 +203,14 @@ export function CreatePlace({
   }
   return (
     <Sheet
-      title={texts[kind].create}
-      kind={texts[kind].create}
+      title={t(texts[kind].create)}
+      kind={t(texts[kind].create)}
       object={kind === "workspace" ? "platform" : "building"}
       field={
         <TitleField
           form={form}
-          label={texts[kind].name}
-          placeholder="Come si chiama?"
+          label={t(texts[kind].name)}
+          placeholder={t("What is it called?")}
           maxLength={120}
           value={name}
           change={setName}
@@ -206,7 +222,7 @@ export function CreatePlace({
           className="button primary"
           disabled={busy || !name.trim()}
         >
-          Crea la bozza
+          {t("Create the draft")}
         </button>
       }
     >
@@ -219,8 +235,12 @@ export function CreatePlace({
       >
         <p>
           {kind === "workspace"
-            ? "Nasce in bozza, senza persone. Nessuno può entrare finché non lo attivi."
-            : "Nasce in bozza. Quando la attivi può accogliere i workspace."}
+            ? t(
+                "It starts as a draft, without people. No one can enter until you activate it.",
+              )
+            : t(
+                "It starts as a draft. Once you activate it, it can host workspaces.",
+              )}
         </p>
         {feedback}
       </form>
@@ -236,27 +256,32 @@ function subjects({ id, state }: Place, rights: PlacePage) {
       state === "active" && [
         "roles",
         "crown",
-        "Ruoli",
-        "Admin, Super Admin e ruoli su misura",
+        t("Roles"),
+        t("Admin, Super Admin and custom roles"),
       ],
-    owner && ["look", "brush", "Aspetto", "Sigla, logo e colore"],
-    owner && ["domain", "globe", "Dominio", "Un indirizzo proprio per entrare"],
+    owner && ["look", "brush", t("Look"), t("Initials, logo and color")],
+    owner && [
+      "domain",
+      "globe",
+      t("Domain"),
+      t("An address of its own to enter"),
+    ],
     owner && [
       "operations",
-      "Esporta, ripristina o dismetti",
-      "Serve la firma di un’altra persona",
+      t("Export, restore or retire"),
+      t("Another person has to sign"),
     ],
     owner &&
       state === "active" && [
         "keys",
         "key",
-        "Credenziali di servizio",
-        "Leggono solo stato e moduli",
+        t("Service credentials"),
+        t("They read only state and modules"),
       ],
     rights.can_clone && [
       "copy",
-      "Duplica la configurazione",
-      "Un nuovo workspace con le stesse impostazioni",
+      t("Duplicate the configuration"),
+      t("A new workspace with the same settings"),
     ],
   ]
     .filter((entry) => Array.isArray(entry))
@@ -280,16 +305,16 @@ export function PlaceSheet({ kind, id }: { kind: Kind; id: string }) {
               {
                 sheet: "report:" + id,
                 object: "chart" as Emblem,
-                title: "Ore pianificate",
-                detail: "Somma dei workspace collegati",
+                title: t("Planned hours"),
+                detail: t("Sum of the linked workspaces"),
               },
             ]
           : []
       : [];
   return (
     <Sheet
-      title={place?.name ?? kindLabels[kind]}
-      kind={kindLabels[kind]}
+      title={place?.name ?? t(kindLabels[kind])}
+      kind={t(kindLabels[kind])}
       object="platform"
     >
       {!place || !rights ? (
@@ -306,7 +331,7 @@ export function PlaceSheet({ kind, id }: { kind: Kind; id: string }) {
           {rights.can_manage_member_limits && <MemberLimit workspace={id} />}
           {links.length > 0 && (
             <section>
-              <h3>Altro</h3>
+              <h3>{t("More")}</h3>
               <ul className="settings-list">
                 {links.map(({ sheet, object, title, detail }) => (
                   <li key={sheet}>
@@ -337,25 +362,32 @@ const nextStates: Record<State, State[]> = {
   suspended: ["active", "archived"],
   archived: ["active"],
 };
-const effects: Record<Kind, Record<Exclude<State, "draft">, string>> = {
+const effects: Record<Kind, Record<Exclude<State, "draft">, Message>> = {
   workspace: {
-    active: "Chi ne fa parte potrà entrare e lavorare.",
-    suspended:
-      "Nessuno potrà entrare finché non lo riattivi. I dati restano al loro posto.",
-    archived: "Nessuno potrà più entrare. I dati restano e potrai riattivarlo.",
+    active: msg("Its members can enter and work."),
+    suspended: msg(
+      "No one can enter until you reactivate it. The data stays in place.",
+    ),
+    archived: msg(
+      "No one can enter any more. The data stays and you can reactivate it.",
+    ),
   },
   holding: {
-    active: "Potrà accogliere altri workspace.",
-    suspended:
-      "Non potrà accogliere altri workspace finché non la riattivi. Quelli collegati restano collegati.",
-    archived:
-      "Non potrà accogliere altri workspace. Quelli collegati restano collegati e potrai riattivarla.",
+    active: msg("It can host other workspaces."),
+    suspended: msg(
+      "It can’t host other workspaces until you reactivate it. The linked ones stay linked.",
+    ),
+    archived: msg(
+      "It can’t host other workspaces. The linked ones stay linked and you can reactivate it.",
+    ),
   },
 };
-const verbs = { suspended: "Sospendi", archived: "Archivia" };
+const verbs = { suspended: msg("Suspend"), archived: msg("Archive") };
 const conflict = {
-  409: "Nel frattempo è cambiato. Ho ricaricato i dati: controlla e riprova.",
-  422: "Da questo stato non si può fare. Ricarica e riprova.",
+  409: msg(
+    "It has changed meanwhile. The data was loaded again: check it and try again.",
+  ),
+  422: msg("This can’t be done from this state. Reload and try again."),
 };
 const save = (kind: Kind, place: Place, change: Partial<Place>) =>
   request<Place>(`${listPaths[kind]}/${place.id}`, {
@@ -374,32 +406,32 @@ function Lifecycle({ kind, place }: { kind: Kind; place: Place }) {
   const next = asking && nextStates[place.state].includes(asking) && asking;
   const label = (state: State) =>
     state === "suspended" || state === "archived"
-      ? verbs[state]
+      ? t(verbs[state])
       : place.state === "draft"
-        ? "Attiva"
-        : "Riattiva";
+        ? t("Activate")
+        : t("Reactivate");
   async function apply(state: State) {
     const saved = await change.save(
       () => save(kind, place, { state }),
-      `Ora è ${stateLabels[kind][state].toLowerCase()}.`,
+      t("It’s now {state}.", { state: lowered(t(stateLabels[kind][state])) }),
     );
     if (saved) setAsking(null);
   }
   return (
     <section>
       <dl className="facts">
-        <dt>Stato</dt>
+        <dt>{t("Status")}</dt>
         <dd>
           <StateBadge kind={kind} state={place.state} />
         </dd>
         {place.modules && (
           <>
-            <dt>Moduli</dt>
+            <dt>{t("Modules")}</dt>
             <dd>
               {moduleOrder
                 .filter((module) => place.modules?.includes(module))
-                .map((module) => workspaceModuleLabels[module])
-                .join(", ") || "Nessuno"}
+                .map((module) => t(workspaceModuleLabels[module]))
+                .join(", ") || t("None")}
             </dd>
           </>
         )}
@@ -407,9 +439,15 @@ function Lifecycle({ kind, place }: { kind: Kind; place: Place }) {
       {change.feedback}
       {next && next !== "draft" ? (
         <Confirm
-          label={`${label(next)} ${place.name}?`}
-          effect={effects[kind][next]}
-          action={`${label(next)} ${place.name}`}
+          label={t("{action} {name}?", {
+            action: label(next),
+            name: place.name,
+          })}
+          effect={t(effects[kind][next])}
+          action={t("{action} {name}", {
+            action: label(next),
+            name: place.name,
+          })}
           busy={change.busy}
           confirm={() => void apply(next)}
           cancel={() => {
@@ -447,13 +485,13 @@ function Name({ kind, place }: { kind: Kind; place: Place }) {
       onSubmit={(event) => {
         event.preventDefault();
         void change
-          .save(() => save(kind, place, { name: typed }), "Nome cambiato.")
+          .save(() => save(kind, place, { name: typed }), t("Name changed."))
           .then((saved) => saved && field.reset());
       }}
     >
       <div className="with-button">
         <label className="field">
-          Nome
+          {t("Name")}
           <input
             className="input"
             required
@@ -466,7 +504,7 @@ function Name({ kind, place }: { kind: Kind; place: Place }) {
           className="button"
           disabled={change.busy || !typed || typed === place.name}
         >
-          Rinomina
+          {t("Rename")}
         </button>
       </div>
       {field.news && <News value={place.name} adopt={field.reset} />}
@@ -491,10 +529,10 @@ function HoldingLink({ workspace }: { workspace: string }) {
       : null,
     (page) => page.items,
     "after",
-    texts.holding.more,
+    t(texts.holding.more),
   );
   const change = useChange({
-    422: "La holding scelta deve essere attiva.",
+    422: msg("The chosen holding must be active."),
   });
   const { data } = link;
   const current = data?.holding?.id ?? "";
@@ -502,7 +540,7 @@ function HoldingLink({ workspace }: { workspace: string }) {
   if (!data || link.error === 428)
     return link.error === 428 ? null : (
       <section>
-        <h3>Holding</h3>
+        <h3>{t("Holding")}</h3>
         <SheetStatus error={link.error} retry={link.retry} />
       </section>
     );
@@ -513,11 +551,15 @@ function HoldingLink({ workspace }: { workspace: string }) {
   if (!data.can_change || (!data.holding && !available.length))
     return (
       <section>
-        <h3>Holding</h3>
+        <h3>{t("Holding")}</h3>
         <p>
           {data.linked
-            ? "Fa parte di una holding che non gestisci. Per cambiarla serve una delega su quella holding."
-            : "Non fa parte di una holding e non ne gestisci una attiva a cui collegarlo."}
+            ? t(
+                "It belongs to a holding you don’t manage. To change it, you need a delegation on that holding.",
+              )
+            : t(
+                "It doesn’t belong to a holding, and you don’t manage an active one to link it to.",
+              )}
         </p>
       </section>
     );
@@ -535,20 +577,20 @@ function HoldingLink({ workspace }: { workspace: string }) {
                   revision: data.revision,
                 }),
               }),
-            "Collegamento cambiato.",
+            t("Link changed."),
           )
           .then((saved) => saved && field.reset());
       }}
     >
       <div className="with-button">
         <label className="field">
-          Holding
+          {t("Holding")}
           <select
             className="input"
             value={value}
             onChange={({ target }) => field.change(target.value)}
           >
-            <option value="">Nessuna, è indipendente</option>
+            <option value="">{t("None, it’s independent")}</option>
             {data.holding && (
               <option value={data.holding.id}>{data.holding.name}</option>
             )}
@@ -560,12 +602,15 @@ function HoldingLink({ workspace }: { workspace: string }) {
           </select>
         </label>
         <button className="button" disabled={change.busy || value === current}>
-          Collega
+          {t("Connect")}
         </button>
       </div>
       {options.pager}
       {field.news && (
-        <News value={data.holding?.name ?? "Nessuna"} adopt={field.reset} />
+        <News
+          value={data.holding?.name ?? t("None::holding")}
+          adopt={field.reset}
+        />
       )}
       {change.feedback}
     </form>
@@ -582,14 +627,14 @@ function MemberLimit({ workspace }: { workspace: string }) {
   const path = `platform/workspaces/${workspace}/member-limit`;
   const { data, error, retry } = useResource<Capacity>(path, revision);
   const change = useChange({
-    422: "Il limite è più basso delle persone che ci sono già.",
+    422: msg("The limit is lower than the number of people already there."),
   });
   const current = data?.member_limit?.toString() ?? "";
   const field = useField(current);
   if (!data || error === 428)
     return error === 428 ? null : (
       <section>
-        <h3>Numero di persone</h3>
+        <h3>{t("Number of people")}</h3>
         <SheetStatus error={error} retry={retry} />
       </section>
     );
@@ -608,36 +653,37 @@ function MemberLimit({ workspace }: { workspace: string }) {
                   revision: data.revision,
                 }),
               }),
-            "Limite cambiato.",
+            t("Limit changed."),
           )
           .then((saved) => saved && field.reset());
       }}
     >
       <div className="with-button">
         <label className="field">
-          Numero massimo di persone
+          {t("Maximum number of people")}
           <input
             className="input"
             type="number"
             min={1}
             max={2147483647}
-            placeholder="Nessun limite"
+            placeholder={t("No limit")}
             value={value}
             onChange={({ target }) => field.change(target.value)}
           />
         </label>
         <button className="button" disabled={change.busy || value === current}>
-          Salva il limite
+          {t("Save the limit")}
         </button>
       </div>
       <p className="quiet">
         {data.used === 1
-          ? "Ora è occupato 1 posto"
-          : `Ora sono occupati ${data.used} posti`}
-        , compresi quelli di chi è sospeso.
+          ? t("1 seat is used now, suspended people included.")
+          : t("{count} seats are used now, suspended people included.", {
+              count: data.used,
+            })}
       </p>
       {field.news && (
-        <News value={current || "Nessun limite"} adopt={field.reset} />
+        <News value={current || t("No limit")} adopt={field.reset} />
       )}
       {change.feedback}
     </form>

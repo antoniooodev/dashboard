@@ -61,17 +61,17 @@ export function scaleTop(highest: number) {
       if (step * unit >= highest) return step * unit;
 }
 
-export function hoursLabel(minutes: string) {
+export function hoursLabel(minutes: string, locale = "en-GB") {
   const total = BigInt(minutes);
-  const hours = (total / 60n).toLocaleString("it-IT");
+  const hours = (total / 60n).toLocaleString(locale);
   const rest = total % 60n;
   if (total < 60n) return `${total} min`;
   return rest ? `${hours} h ${rest} min` : `${hours} h`;
 }
 
-export const activityCsv = (daily: Day[]) =>
+export const activityCsv = (daily: Day[], heads: string[]) =>
   [
-    "giorno,create,completate,in scadenza,minuti stimati",
+    heads.join(","),
     ...daily.map((entry) =>
       [
         entry.day,

@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { t } from "../../text";
 import { Sheet, SheetStatus, useSheetFrame } from "../sheet";
 import {
   articleShape,
@@ -33,32 +34,32 @@ export function StockSheet({ id }: { id: string }) {
   );
   const [label, action] = formLabels[kind];
   const allowed = kind === "correct" ? manages : moves;
-  const title = data ? data.name : "Registra un movimento";
+  const title = data ? data.name : t("Record a movement");
   return (
     <Sheet
       title={title}
-      kind={label}
+      kind={t(label)}
       project={data && look(data)}
       object={data ? articleShape(data) : "trolley"}
       foot={
         data?.stock &&
         allowed && (
           <button form={form} className="button primary">
-            {action}
+            {t(action)}
           </button>
         )
       }
     >
       <div>
         {!allowed ? (
-          <p>Per questo serve il permesso di chi gestisce il magazzino.</p>
+          <p>{t("For this you need the permission of a warehouse manager.")}</p>
         ) : (
           <>
             {!known && (
               <div
                 className="choices track"
                 role="group"
-                aria-label="Che cosa fai"
+                aria-label={t("What you’re doing")}
               >
                 {startable.map((one) => (
                   <button
@@ -67,7 +68,7 @@ export function StockSheet({ id }: { id: string }) {
                     aria-pressed={kind === one}
                     onClick={() => setKind(one)}
                   >
-                    {formLabels[one][0]}
+                    {t(formLabels[one][0])}
                   </button>
                 ))}
               </div>
@@ -77,7 +78,7 @@ export function StockSheet({ id }: { id: string }) {
             ) : !data ? (
               <SheetStatus error={error} retry={retry} />
             ) : !data.stock ? (
-              <p>Questo articolo è in archivio e non si muove più.</p>
+              <p>{t("This item is archived and no longer moves.")}</p>
             ) : (
               <MovementForm
                 key={kind + item}

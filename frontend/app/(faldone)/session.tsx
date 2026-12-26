@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useAccountLanguage } from "../language";
 import type { Overview, Profile } from "../model";
+import { t } from "../text";
 import { ScreenLink } from "./screen-link";
 import { SignOut } from "./sign-out";
-import { useResource } from "./workspace";
+import { useKept } from "./workspace";
 
 export interface Session {
   workspace: string;
@@ -12,6 +14,8 @@ export interface Session {
   overview: Overview;
   /** The last refresh failed and the data may be out of date. */
   stale: boolean;
+  /** An answer is on its way, so something missing may still arrive. */
+  waiting: boolean;
   revision: number;
   refresh: () => void;
 }
@@ -36,14 +40,15 @@ export function WorkspaceSession({
     return () => window.removeEventListener("focus", refresh);
   }, [refresh]);
 
-  const profile = useResource<Profile>("me", 0);
+  const profile = useKept<Profile>("me", 0);
+  useAccountLanguage(profile.data);
   const workspaces = profile.data?.workspaces;
   const workspace =
     workspaces?.find(({ id }) => id === wanted)?.id ?? workspaces?.[0]?.id;
   useEffect(() => {
     if (workspace && workspace !== wanted) choose(workspace);
   }, [workspace, wanted, choose]);
-  const overview = useResource<Overview>(
+  const overview = useKept<Overview>(
     workspace ? `workspaces/${workspace}/overview` : null,
     revision,
   );
@@ -51,11 +56,11 @@ export function WorkspaceSession({
   if (profile.data && !workspace)
     return (
       <main className="notice-page">
-        <h1>Nessun workspace</h1>
-        <p>Non fai ancora parte di un workspace attivo.</p>
+        <h1>{t("No workspace")}</h1>
+        <p>{t("You aren’t in an active workspace yet.")}</p>
         <div className="actions">
           <ScreenLink className="button" href="/profilo">
-            Apri il tuo profilo
+            {t("Open your profile")}
           </ScreenLink>
           <SignOut className="button" />
         </div>
@@ -67,6 +72,7 @@ export function WorkspaceSession({
       profile: profile.data,
       overview: overview.data,
       stale: overview.error !== undefined,
+      waiting: overview.waiting,
       revision,
       refresh,
     });
@@ -74,16 +80,18 @@ export function WorkspaceSession({
   return (
     <main className="notice-page">
       {failed.error === undefined ? (
-        <p role="status">Carico {subject}…</p>
+        <p role="status" className="loading">
+          {t("Loading {subject}…", { subject })}
+        </p>
       ) : (
         <>
           <p role="alert">
             {failed.error === 403 || failed.error === 404
-              ? "Questo workspace non è disponibile con i tuoi permessi."
-              : `Non riesco a caricare ${subject}.`}
+              ? t("This workspace isn’t available with your permissions.")
+              : t("Couldn’t load {subject}.", { subject })}
           </p>
           <button type="button" className="button" onClick={failed.retry}>
-            Riprova
+            {t("Try again")}
           </button>
         </>
       )}

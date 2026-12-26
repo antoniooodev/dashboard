@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { request } from "../../model";
+import { t } from "../../text";
 import { Icon } from "../icons";
 import { Problem, Sheet } from "../sheet";
 import { useWorkspace } from "../workspace";
@@ -74,12 +75,13 @@ function Camera({ read }: { read: (code: string) => void }) {
   }, []);
   return refused ? (
     <p className="stock-hint">
-      Non riesco a usare la fotocamera. Controlla il permesso del browser,
-      oppure scrivi il codice.
+      {t(
+        "Couldn’t use the camera. Check the browser permission, or type the code.",
+      )}
     </p>
   ) : (
     <div className="viewfinder">
-      <video ref={video} muted playsInline aria-label="Fotocamera" />
+      <video ref={video} muted playsInline aria-label={t("Camera")} />
       <span aria-hidden="true" />
     </div>
   );
@@ -121,24 +123,24 @@ export function ScanSheet() {
       );
       if (!found) {
         setItem("");
-        return setProblem(`Nessun articolo ha il codice ${code}.`);
+        return setProblem(t("No item has the code {code}.", { code }));
       }
       setItem(found.id);
       setText("");
     } catch {
-      setProblem("Connessione non riuscita. Riprova.");
+      setProblem(t("Connection failed. Try again."));
     }
   }
   return (
     <Sheet
-      title="Scansiona un codice"
-      kind="Magazzino"
+      title={t("Scan a code")}
+      kind={t("Warehouse")}
       object="label"
       foot={
         data?.stock &&
         moves && (
           <button form={form} className="button primary">
-            {formLabels[kind][1]}
+            {t(formLabels[kind][1])}
           </button>
         )
       }
@@ -157,8 +159,8 @@ export function ScanSheet() {
             <input
               type="text"
               data-first-field=""
-              aria-label="Codice"
-              placeholder="Codice a barre, codice o posto"
+              aria-label={t("Code")}
+              placeholder={t("Barcode, code or location")}
               autoComplete="off"
               maxLength={40}
               value={text}
@@ -166,7 +168,7 @@ export function ScanSheet() {
             />
           </label>
           <button className="button" disabled={!text.trim()}>
-            Trova
+            {t("Find")}
           </button>
         </form>
         <p role="status" className="stock-hint" hidden={!message}>
@@ -176,8 +178,12 @@ export function ScanSheet() {
         {!item && !message && (
           <p className="quiet">
             {camera
-              ? "Inquadra l’etichetta. Funziona anche con un lettore USB, o scrivendo il codice."
-              : "Questo browser non legge i codici con la fotocamera. Usa un lettore USB, oppure scrivi il codice."}
+              ? t(
+                  "Point at the label. It also works with a USB reader, or by typing the code.",
+                )
+              : t(
+                  "This browser can’t read codes with the camera. Use a USB reader, or type the code.",
+                )}
           </p>
         )}
         {data?.stock && (
@@ -202,7 +208,7 @@ export function ScanSheet() {
                 <div
                   className="choices track"
                   role="group"
-                  aria-label="Che cosa fai"
+                  aria-label={t("What you’re doing")}
                 >
                   {kinds.map((one) => (
                     <button
@@ -211,7 +217,7 @@ export function ScanSheet() {
                       aria-pressed={kind === one}
                       onClick={() => setKind(one)}
                     >
-                      {formLabels[one][0]}
+                      {t(formLabels[one][0])}
                     </button>
                   ))}
                 </div>
@@ -222,7 +228,9 @@ export function ScanSheet() {
                   article={data}
                   done={(next) => {
                     setItem("");
-                    setMessage(next + " Puoi passare al prossimo.");
+                    setMessage(
+                      t("{next} You can go on to the next one.", { next }),
+                    );
                   }}
                 />
               </>

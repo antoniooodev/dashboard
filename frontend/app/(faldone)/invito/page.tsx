@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { ApiError, request } from "../../model";
+import { t } from "../../text";
+import { LanguageChoice } from "../language-choice";
 import { useLinkSecret } from "../link-secret";
 import { Problem } from "../sheet";
 
@@ -26,22 +28,27 @@ export default function InvitationPage() {
       setBusy(false);
       setProblem(
         reason instanceof ApiError && reason.status === 403
-          ? "Questo invito è scaduto o non è più disponibile. Chiedine un altro a chi ti ha invitato."
-          : "Non riesco ad aprire l’accesso. Riprova.",
+          ? t(
+              "This invitation has expired or is no longer available. Ask the person who invited you for another one.",
+            )
+          : t("Couldn’t open the sign-in. Try again."),
       );
     }
   }
   return (
     <main className="notice-page">
-      <h1>Ti hanno invitato in un workspace</h1>
+      <h1>{t("You’ve been invited to a workspace")}</h1>
       {token === undefined ? (
-        <p role="status">Leggo l’invito…</p>
+        <p role="status">{t("Reading the invitation…")}</p>
       ) : token ? (
         <>
-          <p>Accedi con l’indirizzo email a cui è arrivato l’invito.</p>
           <p>
-            Se non hai ancora un account, segui prima le istruzioni ricevute dal
-            servizio di accesso.
+            {t("Sign in with the email address that received the invitation.")}
+          </p>
+          <p>
+            {t(
+              "If you don’t have an account yet, first follow the instructions from the sign-in service.",
+            )}
           </p>
           <button
             type="button"
@@ -49,16 +56,18 @@ export default function InvitationPage() {
             disabled={busy}
             onClick={() => void accept()}
           >
-            Accedi per accettare
+            {t("Sign in to accept")}
           </button>
         </>
       ) : (
         <p role="alert">
-          Il link non è completo. Aprilo di nuovo dal messaggio che hai
-          ricevuto.
+          {t(
+            "The link isn’t complete. Open it again from the message you received.",
+          )}
         </p>
       )}
       <Problem>{problem}</Problem>
+      <LanguageChoice secret={token} />
     </main>
   );
 }

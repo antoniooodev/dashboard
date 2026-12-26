@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { locale, lowered, t } from "../../text";
 import { saveFile } from "../download";
 import { countLabel } from "../piattaforma/parts";
 import { addDays, isDay } from "../week";
-import { useResource, useWorkspace } from "../workspace";
+import { useKept, useWorkspace } from "../workspace";
 import {
   activityCsv,
   columns,
@@ -39,7 +40,7 @@ export function ActivityReport({
   const from = custom ? scope.from : addDays(today, 1 - Number(days));
   const through = custom ? scope.through : today;
   const base = `workspaces/${workspace}`;
-  const teams = useResource<{ teams: { id: string; name: string }[] }>(
+  const teams = useKept<{ teams: { id: string; name: string }[] }>(
     base + "/teams",
     revision,
   );
@@ -50,7 +51,7 @@ export function ActivityReport({
     ...(project && { project }),
     ...(team && { team }),
   });
-  const { data, error, retry } = useResource<Report>(
+  const { data, error, retry } = useKept<Report>(
     `${base}/overview/reports?${query}`,
     revision,
   );
@@ -62,9 +63,9 @@ export function ActivityReport({
 
   return (
     <section aria-labelledby="report-title" className="activity-report">
-      <h2 id="report-title">Come procede il lavoro</h2>
+      <h2 id="report-title">{t("How the work is going")}</h2>
       <div className="filters">
-        <div className="choices track" role="group" aria-label="Periodo">
+        <div className="choices track" role="group" aria-label={t("Period")}>
           {periods.map((count) => (
             <button
               key={count}
@@ -72,7 +73,7 @@ export function ActivityReport({
               aria-pressed={!custom && days === count}
               onClick={() => change({ days: count, from: "", through: "" })}
             >
-              {count} giorni
+              {t("{count} days", { count })}
             </button>
           ))}
           <button
@@ -80,37 +81,37 @@ export function ActivityReport({
             aria-pressed={custom}
             onClick={() => change({ from, through })}
           >
-            Scegli le date
+            {t("Choose the dates")}
           </button>
         </div>
         <select
           className="filter"
-          aria-label="Progetto"
+          aria-label={t("Project")}
           value={project}
           onChange={({ target }) => change({ project: target.value })}
         >
-          <option value="">Tutti i progetti</option>
+          <option value="">{t("All projects")}</option>
           {overview.projects.map(({ id, name }) => (
             <option key={id} value={id}>
               {name}
             </option>
           ))}
         </select>
-        {(team || teams.data?.teams.length) && (
+        {(team || !!teams.data?.teams.length) && (
           <select
             className="filter"
-            aria-label="Team"
+            aria-label={t("Team")}
             value={team}
             onChange={({ target }) => change({ team: target.value })}
           >
-            <option value="">Tutti i team</option>
+            <option value="">{t("All teams")}</option>
             {teams.data?.teams.map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
               </option>
             ))}
             {team && !teams.data?.teams.some(({ id }) => id === team) && (
-              <option value={team}>Team scelto</option>
+              <option value={team}>{t("Chosen team")}</option>
             )}
           </select>
         )}
@@ -120,24 +121,24 @@ export function ActivityReport({
         <div className="activity-result" aria-busy={!data}>
           <dl className="figures">
             <Figure
-              name="Create"
+              name={t("Created::tasks")}
               value={countLabel(report.created)}
-              meaning="Aggiunte nel periodo"
+              meaning={t("Added in the period")}
             />
             <Figure
-              name="Completate"
+              name={t("Completed::tasks")}
               value={countLabel(report.completed)}
-              meaning="Finite nel periodo"
+              meaning={t("Finished in the period")}
             />
             <Figure
-              name="In scadenza"
+              name={t("Due")}
               value={countLabel(report.scheduled)}
-              meaning="Con la scadenza nel periodo, anche se già chiuse"
+              meaning={t("Due in the period, even if already closed")}
             />
             <Figure
-              name="Tempo stimato"
-              value={hoursLabel(report.estimated_minutes)}
-              meaning="Somma delle stime di quelle in scadenza"
+              name={t("Estimated time")}
+              value={hoursLabel(report.estimated_minutes, locale())}
+              meaning={t("Sum of the estimates of the due ones")}
             />
           </dl>
           {view === "table" ? (
@@ -145,7 +146,7 @@ export function ActivityReport({
           ) : report.created || report.completed ? (
             <ActivityChart key={from + through} items={items} />
           ) : (
-            <p>Nessuna attività creata o completata in questo periodo.</p>
+            <p>{t("No tasks created or completed in this period.")}</p>
           )}
           <div className="actions">
             <button
@@ -153,7 +154,7 @@ export function ActivityReport({
               className="button"
               onClick={() => change({ view: view === "table" ? "" : "table" })}
             >
-              {view === "table" ? "Mostra il grafico" : "Mostra la tabella"}
+              {view === "table" ? t("Show the chart") : t("Show the table")}
             </button>
             <button
               type="button"
@@ -161,35 +162,52 @@ export function ActivityReport({
               disabled={!data}
               onClick={() =>
                 saveFile(
-                  new Blob([activityCsv(report.daily)], {
-                    type: "text/csv;charset=utf-8",
-                  }),
-                  `attivita-${from}-${through}.csv`,
+                  new Blob(
+                    [
+                      activityCsv(report.daily, [
+                        t("day"),
+                        t("created::tasks"),
+                        t("completed::tasks"),
+                        t("due::tasks"),
+                        t("estimated minutes"),
+                      ]),
+                    ],
+                    {
+                      type: "text/csv;charset=utf-8",
+                    },
+                  ),
+                  `${lowered(t("Tasks"))}-${from}-${through}.csv`,
                 )
               }
             >
-              Scarica i giorni in CSV
+              {t("Download the days as CSV")}
             </button>
           </div>
         </div>
       ) : error === 404 ? (
         <p role="alert">
-          Il progetto o il team scelto non è più disponibile. Scegline un altro.
+          {t(
+            "The chosen project or team is no longer available. Choose another one.",
+          )}
         </p>
       ) : error === undefined ? (
-        <p role="status">Carico il report…</p>
+        <p role="status" className="loading">
+          {t("Loading the report…")}
+        </p>
       ) : (
         <div className="actions">
           <p role="alert" className="problem">
-            Non riesco a caricare il report.
+            {t("Couldn’t load the report.")}
           </p>
           <button type="button" className="button" onClick={retry}>
-            Riprova
+            {t("Try again")}
           </button>
         </div>
       )}
       <p className="quiet">
-        Conta solo le attività che puoi vedere, senza dividerle per persona.
+        {t(
+          "It counts only the tasks you can see, without splitting them by person.",
+        )}
       </p>
     </section>
   );
@@ -251,14 +269,16 @@ function Dates({
         setProblem(
           next
             ? ""
-            : "Scegli un periodo di un anno al massimo, dal primo all’ultimo giorno.",
+            : t(
+                "Choose a period of one year at most, from the first to the last day.",
+              ),
         );
         if (next) change(draft);
       }}
     >
-      {field("from", "Dal")}
-      {field("through", "Al")}
-      <button className="button">Mostra</button>
+      {field("from", t("From::day"))}
+      {field("through", t("To::day"))}
+      <button className="button">{t("Show")}</button>
       {problem && (
         <p role="alert" className="problem">
           {problem}

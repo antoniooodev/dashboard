@@ -3,6 +3,7 @@ const { createReadStream, createWriteStream } = require("node:fs");
 const { mkdir, mkdtemp, rename, rm, stat } = require("node:fs/promises");
 const { pipeline } = require("node:stream/promises");
 const path = require("node:path");
+const { say } = require("./texts.cjs");
 
 const releasePage = "https://github.com/antoniooodev/dashboard/releases";
 
@@ -83,7 +84,8 @@ function createUpdateController({
 
   async function check(manual = false) {
     if (busy) {
-      if (manual) await showMessage({ message: "Aggiornamento in corso." });
+      if (manual)
+        await showMessage({ message: say("The update is in progress.") });
       return;
     }
     busy = true;
@@ -94,8 +96,8 @@ function createUpdateController({
           if (manual)
             await showMessage({
               message: result
-                ? "Forma è già aggiornata."
-                : "Gli aggiornamenti non sono disponibili per questa installazione.",
+                ? say("Forma is up to date.")
+                : say("Updates aren’t available for this installation."),
             });
           return;
         }
@@ -108,13 +110,15 @@ function createUpdateController({
       if (manual || notifiedVersion !== downloaded) {
         notifiedVersion = downloaded;
         const { response } = await showMessage({
-          message: `Forma ${downloaded} è pronta per essere installata.`,
+          message: say("Forma {version} is ready to install.", {
+            version: downloaded,
+          }),
           detail: installer
-            ? "Apri l'immagine disco e sostituisci Forma dopo aver chiuso l'applicazione."
-            : "Salva il lavoro prima di riavviare l'applicazione.",
+            ? say("Quit Forma, then open the disk image and replace it.")
+            : say("Save your work before Forma restarts."),
           buttons: [
-            installer ? "Apri installer" : "Installa e riavvia",
-            "Più tardi",
+            installer ? say("Open the installer") : say("Install and restart"),
+            say("Later"),
           ],
           defaultId: 0,
           cancelId: 1,
@@ -128,8 +132,10 @@ function createUpdateController({
       if (manual)
         await showMessage({
           type: "warning",
-          message: "Impossibile completare l'aggiornamento.",
-          detail: "Verifica la connessione a Internet e l'accesso a GitHub.",
+          message: say("Couldn’t complete the update."),
+          detail: say(
+            "Check the Internet connection and the access to GitHub.",
+          ),
         });
     } finally {
       busy = false;

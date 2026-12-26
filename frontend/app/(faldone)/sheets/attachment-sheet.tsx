@@ -1,3 +1,4 @@
+import { t } from "../../text";
 import type { ProjectLook } from "../art";
 import type { Attachments } from "../attachments";
 import { sizeLabel } from "../documenti/files";
@@ -27,7 +28,12 @@ export function AttachmentSheet({
   );
   if (!file)
     return (
-      <Sheet title="File" kind="Allegato" project={project} object="documents">
+      <Sheet
+        title={t("Files")}
+        kind={t("Attachment")}
+        project={project}
+        object="documents"
+      >
         <SheetStatus
           error={error ?? (!known || data ? 404 : undefined)}
           retry={retry}
@@ -39,7 +45,7 @@ export function AttachmentSheet({
   return (
     <Sheet
       title={file.filename}
-      kind="Allegato"
+      kind={t("Attachment")}
       project={project}
       object="documents"
       wide
@@ -51,11 +57,11 @@ export function AttachmentSheet({
             data-opens={place}
             onClick={() => open(place)}
           >
-            {kind === "note" ? "Apri la nota" : "Apri l’attività"}
+            {kind === "note" ? t("Open the note") : t("Open the task")}
           </button>
           <a className="button primary" href={href} download={file.filename}>
             <Icon name="download" size={18} />
-            Scarica
+            {t("Download")}
           </a>
         </>
       }
@@ -63,7 +69,7 @@ export function AttachmentSheet({
       <FilePreview href={href} filename={file.filename} />
       <div>
         <dl className="facts">
-          <dt>Dimensione</dt>
+          <dt>{t("Size")}</dt>
           <dd>{sizeLabel(file.size_bytes)}</dd>
         </dl>
       </div>

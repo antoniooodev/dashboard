@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { localEventDay, request } from "../../model";
+import { msg, t } from "../../text";
 import { Confirm } from "../amministrazione/parts";
 import { IconButton } from "../form-parts";
 import { Problem, Sheet, SheetStatus, useSheetFrame } from "../sheet";
@@ -31,12 +32,12 @@ import {
 /** The words to send to the supplier. Forma does not write to anybody. */
 const orderText = ({ number, lines }: Order) =>
   [
-    "Buongiorno,",
-    `vorremmo ordinare (nostro riferimento ${number}):`,
+    t("Hello,"),
+    t("we would like to order (our reference {number}):", { number }),
     ...lines.map(
       ({ item, quantity }) => `- ${measure(quantity, item.unit)}: ${item.name}`,
     ),
-    "Grazie.",
+    t("Thank you."),
   ].join("\n");
 
 /** An order on its way: what arrived, and where it goes. */
@@ -45,7 +46,7 @@ export function OrderSheet({ id }: { id: string }) {
   const order = data?.orders.find((one) => one.id === id);
   if (!order)
     return (
-      <Sheet title="Ordine" kind="Ordine" object="truck">
+      <Sheet title={t("Order::noun")} kind={t("Order::noun")} object="truck">
         <SheetStatus error={data ? 404 : error} retry={retry} />
       </Sheet>
     );
@@ -85,11 +86,11 @@ function Arrival({ order }: { order: Order }) {
     }));
     const real = lines.filter(({ quantity }) => quantity !== 0);
     const wrong = real.some(({ quantity }) => quantity === null)
-      ? "Le quantità vogliono un numero."
+      ? t("The quantities need a number.")
       : !real.length
-        ? "Scrivi che cosa è arrivato."
+        ? t("Say what has arrived.")
         : real.some(({ place_id }) => !place_id)
-          ? "Scegli dove metti ogni articolo."
+          ? t("Choose where you put each item.")
           : "";
     setInvalid(wrong);
     if (wrong) return;
@@ -101,14 +102,14 @@ function Arrival({ order }: { order: Order }) {
           headers: receipt(body),
           body,
         }),
-      { 409: "Questo ordine è già chiuso." },
+      { 409: msg("This order is already closed.") },
     );
     if (!saved) return;
     receipt("");
     setMessage(
       saved.value.closed
-        ? "Arrivato tutto. L’ordine è chiuso."
-        : "Arrivo registrato. L’ordine resta aperto finché arriva il resto.",
+        ? t("Everything has arrived. The order is closed.")
+        : t("Arrival recorded. The order stays open until the rest arrives."),
     );
   }
   async function close() {
@@ -122,8 +123,11 @@ function Arrival({ order }: { order: Order }) {
   const open = !order.closed_at;
   return (
     <Sheet
-      title={open ? "Che cosa è arrivato?" : "Ordine chiuso"}
-      kind={`Ordine ${order.number}, ${order.supplier}`}
+      title={open ? t("What has arrived?") : t("Order closed")}
+      kind={t("Order {number}, {supplier}", {
+        number: order.number,
+        supplier: order.supplier,
+      })}
       object="truck"
       foot={
         open && (
@@ -135,11 +139,11 @@ function Arrival({ order }: { order: Order }) {
                 disabled={busy}
                 onClick={() => setClosing(true)}
               >
-                Chiudi l’ordine così
+                {t("Close the order like this")}
               </button>
             )}
             <button form={form} className="button primary" disabled={busy}>
-              Registra l’arrivo
+              {t("Record the arrival")}
             </button>
           </>
         )
@@ -165,24 +169,28 @@ function Arrival({ order }: { order: Order }) {
                 <div>
                   <strong>{item.name}</strong>
                   <span>
-                    Ordinati {amount(quantity)}
-                    {received > 0 && `, arrivati ${amount(received)}`}
+                    {t("{amount} ordered", { amount: amount(quantity) })}
+                    {received > 0 &&
+                      ", " +
+                        t("{amount} arrived", { amount: amount(received) })}
                   </span>
                 </div>
                 {waits && (
                   <>
                     <QuantityField
-                      label={"Arrivati di " + item.name}
+                      label={t("Arrived of {name}", { name: item.name })}
                       value={value.quantity}
                       change={(next) => set({ quantity: next })}
                     />
                     <select
                       className="filter"
-                      aria-label={"Dove metti " + item.name}
+                      aria-label={t("Where you put {name}", {
+                        name: item.name,
+                      })}
                       value={value.place}
                       onChange={({ target }) => set({ place: target.value })}
                     >
-                      {!value.place && <option value="">Dove?</option>}
+                      {!value.place && <option value="">{t("Where?")}</option>}
                       {places.map(({ id, code }) => (
                         <option key={id} value={id}>
                           {code}
@@ -198,10 +206,12 @@ function Arrival({ order }: { order: Order }) {
         <p role="status">{message}</p>
         {closing && (
           <Confirm
-            label="Chiudi l’ordine"
-            effect="Quello che manca non arriverà più. Se serve ancora, tornerà tra le proposte."
-            action="Chiudi l’ordine"
-            cancelLabel="Tienilo aperto"
+            label={t("Close the order")}
+            effect={t(
+              "What is missing won’t arrive. If it’s still needed, it returns among the proposals.",
+            )}
+            action={t("Close the order")}
+            cancelLabel={t("Keep it open")}
             busy={busy}
             confirm={() => void close()}
             cancel={() => setClosing(false)}
@@ -209,19 +219,19 @@ function Arrival({ order }: { order: Order }) {
         )}
         <Problem>{invalid || problem}</Problem>
         <dl className="facts">
-          <dt>Creato</dt>
+          <dt>{t("Created")}</dt>
           <dd>
             {sentence(fullDayLabel(localEventDay(order.created_at, zone)))}
           </dd>
           {order.expected_on && (
             <>
-              <dt>Atteso</dt>
+              <dt>{t("Expected")}</dt>
               <dd>{sentence(fullDayLabel(order.expected_on))}</dd>
             </>
           )}
           {total > 0 && (
             <>
-              <dt>Valore</dt>
+              <dt>{t("Value")}</dt>
               <dd>{euro(total)}</dd>
             </>
           )}
@@ -236,7 +246,7 @@ function CopyText({ text }: { text: string }) {
   const [state, setState] = useState("");
   return (
     <details className="order-text">
-      <summary>Testo da mandare al fornitore</summary>
+      <summary>{t("Text to send to the supplier")}</summary>
       <pre>{text}</pre>
       <div className="actions">
         <button
@@ -244,17 +254,19 @@ function CopyText({ text }: { text: string }) {
           className="button"
           onClick={() =>
             void navigator.clipboard.writeText(text).then(
-              () => setState("Copiato."),
-              () => setState("Seleziona il testo e copialo."),
+              () => setState(t("Copied.")),
+              () => setState(t("Select the text and copy it.")),
             )
           }
         >
-          Copia il testo
+          {t("Copy the text")}
         </button>
         <span role="status">{state}</span>
       </div>
       <p className="quiet">
-        Forma non scrive ai fornitori: lo mandi tu, come preferisci.
+        {t(
+          "Forma doesn’t write to suppliers: you send it, the way you prefer.",
+        )}
       </p>
     </details>
   );
@@ -279,9 +291,9 @@ export function NewOrderSheet({
   const receipt = useReceipt();
   async function save() {
     const wrong = !lines.length
-      ? "Aggiungi almeno un articolo."
+      ? t("Add at least one item.")
       : lines.some(({ quantity }) => !readNumber(quantity))
-        ? "Le quantità vogliono un numero maggiore di zero."
+        ? t("The quantities need a number greater than zero.")
         : "";
     setInvalid(wrong);
     if (wrong) return;
@@ -308,20 +320,20 @@ export function NewOrderSheet({
   }
   return (
     <Sheet
-      title="Nuovo ordine"
-      kind="Nuovo ordine"
+      title={t("New order")}
+      kind={t("New order")}
       object="truck"
       foot={
         <>
           <button type="button" className="button" onClick={close}>
-            Annulla
+            {t("Cancel")}
           </button>
           <button
             form={form}
             className="button primary"
             disabled={busy || !supplier.trim()}
           >
-            Crea l’ordine
+            {t("Create the order")}
           </button>
         </>
       }
@@ -333,7 +345,7 @@ export function NewOrderSheet({
           void save();
         }}
       >
-        <LineField label="Fornitore">
+        <LineField label={t("Supplier")}>
           {(id) => (
             <>
               <input
@@ -354,7 +366,7 @@ export function NewOrderSheet({
             </>
           )}
         </LineField>
-        <LineField label="Atteso il">
+        <LineField label={t("Expected on")}>
           {(id) => (
             <input
               id={id}
@@ -373,10 +385,12 @@ export function NewOrderSheet({
                 <ArticleSolid item={item} />
                 <div>
                   <strong>{item.name}</strong>
-                  <span>Ne hai {amount(item.free)}</span>
+                  <span>
+                    {t("You have {amount}", { amount: amount(item.free) })}
+                  </span>
                 </div>
                 <QuantityField
-                  label={"Quantità di " + item.name}
+                  label={t("Quantity of {name}", { name: item.name })}
                   value={quantity}
                   minimum={1}
                   change={(next) =>
@@ -391,7 +405,7 @@ export function NewOrderSheet({
                 />
                 <IconButton
                   icon="close"
-                  label={"Togli " + item.name}
+                  label={t("Remove {name}", { name: item.name })}
                   onClick={() =>
                     setLines(lines.filter((line) => line.item.id !== item.id))
                   }
@@ -401,15 +415,17 @@ export function NewOrderSheet({
           </ul>
         )}
         <ArticleFinder
-          label="Aggiungi un articolo"
+          label={t("Add an item")}
           without={lines.map(({ item }) => item.id)}
           choose={(item) => setLines([...lines, { item, quantity: "1" }])}
         />
         <p className="quiet">
           {lines.length
-            ? plural(lines.length, "articolo", "articoli") +
-              ". Senza una data, conto i giorni di consegna del fornitore."
-            : "Cerca gli articoli da ordinare."}
+            ? t(
+                "{items}. Without a date, the supplier’s delivery days are used.",
+                { items: plural(lines.length, t("item"), t("items")) },
+              )
+            : t("Search for the items to order.")}
         </p>
         <Problem>{invalid || problem}</Problem>
       </form>

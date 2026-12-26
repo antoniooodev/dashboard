@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ApiError, localEventDay, request } from "../../model";
 import { rememberReturn } from "../../sign-in";
+import { lowered, msg, t } from "../../text";
 import { AreaObject } from "../art";
 import { FreshSignIn, Problem, Sheet } from "../sheet";
 import { addDays, fullDayLabel, isDay, timeLabel } from "../week";
@@ -11,12 +12,16 @@ interface Source {
   available: boolean;
   synced_at: string | null;
 }
-const names = { google: "Google Calendar", microsoft: "Outlook" };
+const names = { google: msg("Google Calendar"), microsoft: msg("Outlook") };
 
 /** External calendars, calendar files and what others learn about free time. */
 export function CalendarsSheet({ sync }: { sync: string | null }) {
   return (
-    <Sheet title="Calendari collegati" kind="Agenda" object="calendar">
+    <Sheet
+      title={t("Connected calendars")}
+      kind={t("Calendar")}
+      object="calendar"
+    >
       <Sources sync={sync} />
       <Export />
       <Import />
@@ -46,43 +51,51 @@ function Sources({ sync }: { sync: string | null }) {
   }
   return (
     <section>
-      <h3>Google e Outlook</h3>
+      <h3>{t("Google and Outlook")}</h3>
       {sync && (
         <p role={sync === "failed" ? "alert" : "status"}>
           {sync === "success"
-            ? "Calendario aggiornato."
+            ? t("Calendar updated.")
             : sync === "cancelled"
-              ? "Collegamento annullato."
-              : "Il calendario non si è aggiornato. Riprova."}
+              ? t("Connection cancelled.")
+              : t("The calendar wasn’t updated. Try again.")}
         </p>
       )}
       {!visible ? (
         error === undefined ? (
-          <p role="status">Carico…</p>
+          <p role="status" className="loading">
+            {t("Loading…")}
+          </p>
         ) : (
           <p className="problem" role="alert">
-            Non riesco a caricare i calendari.{" "}
+            {t("Couldn’t load the calendars.")}{" "}
             <button type="button" className="link" onClick={retry}>
-              Riprova
+              {t("Try again")}
             </button>
           </p>
         )
       ) : visible.length ? (
         <>
           <p className="quiet">
-            Vedi qui gli eventi del tuo calendario principale, senza poterli
-            modificare. Si aggiornano solo quando lo chiedi.
+            {t(
+              "See the events of your main calendar here, without editing them. They update only when you ask.",
+            )}
           </p>
           <ul className="bookings">
             {visible.map((source) => (
               <li key={source.provider}>
                 <AreaObject name="calendar" />
                 <span>
-                  <strong>{names[source.provider]}</strong>
+                  <strong>{t(names[source.provider])}</strong>
                   <span className="quiet">
                     {source.synced_at
-                      ? `Aggiornato ${fullDayLabel(localEventDay(source.synced_at, zone))}, ${timeLabel(source.synced_at, zone)}`
-                      : "Non collegato"}
+                      ? t("Updated {day}, {time}", {
+                          day: fullDayLabel(
+                            localEventDay(source.synced_at, zone),
+                          ),
+                          time: timeLabel(source.synced_at, zone),
+                        })
+                      : t("Not connected")}
                   </span>
                 </span>
                 {source.available && (
@@ -91,12 +104,17 @@ function Sources({ sync }: { sync: string | null }) {
                     className="button"
                     disabled={busy}
                     aria-label={
-                      (source.synced_at ? "Aggiorna " : "Collega ") +
-                      names[source.provider]
+                      source.synced_at
+                        ? t("Update {calendar}", {
+                            calendar: t(names[source.provider]),
+                          })
+                        : t("Connect {calendar}", {
+                            calendar: t(names[source.provider]),
+                          })
                     }
                     onClick={() => void connect(source)}
                   >
-                    {source.synced_at ? "Aggiorna" : "Collega"}
+                    {source.synced_at ? t("Update") : t("Connect")}
                   </button>
                 )}
                 {source.synced_at && (
@@ -104,7 +122,9 @@ function Sources({ sync }: { sync: string | null }) {
                     type="button"
                     className="button"
                     disabled={busy}
-                    aria-label={"Scollega " + names[source.provider]}
+                    aria-label={t("Disconnect {name}", {
+                      name: t(names[source.provider]),
+                    })}
                     onClick={() =>
                       void run(() =>
                         request(`${path}/${source.provider}`, {
@@ -113,7 +133,7 @@ function Sources({ sync }: { sync: string | null }) {
                       )
                     }
                   >
-                    Scollega
+                    {t("Disconnect")}
                   </button>
                 )}
               </li>
@@ -122,7 +142,7 @@ function Sources({ sync }: { sync: string | null }) {
         </>
       ) : (
         <p className="quiet">
-          Il collegamento con Google e Outlook non è attivo qui.
+          {t("The connection to Google and Outlook isn’t active here.")}
         </p>
       )}
       <Problem>{problem}</Problem>
@@ -142,7 +162,7 @@ function PeriodFields({
   return (
     <div className="when-fields">
       <label className="field">
-        Dal
+        {t("From::day")}
         <input
           className="input"
           type="date"
@@ -152,7 +172,7 @@ function PeriodFields({
         />
       </label>
       <label className="field">
-        Al
+        {t("To::day")}
         <input
           className="input"
           type="date"
@@ -188,11 +208,11 @@ function Export() {
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = `agenda-${from}-${through}.ics`;
+      link.download = `${lowered(t("Calendar"))}-${from}-${through}.ics`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      setProblem("Non riesco a preparare il file. Riprova.");
+      setProblem(t("Couldn’t prepare the file. Try again."));
     }
   }
   return (
@@ -203,18 +223,18 @@ function Export() {
         void download();
       }}
     >
-      <h3>Scarica in un file ICS</h3>
+      <h3>{t("Download as an ICS file")}</h3>
       <PeriodFields
         {...{ from, through }}
         change={(...next) => setRange(next)}
       />
       {(days < 1 || days > 42) && (
-        <p role="status">Scegli un periodo di 42 giorni al massimo.</p>
+        <p role="status">{t("Choose a period of 42 days at most.")}</p>
       )}
       <Problem>{problem}</Problem>
       <div className="actions">
         <button className="button" disabled={days < 1 || days > 42}>
-          Scarica
+          {t("Download")}
         </button>
       </div>
     </form>
@@ -235,7 +255,8 @@ function Import() {
   async function load(file: File) {
     setDone("");
     setRefused("");
-    if (file.size > 65536) return setRefused("Il file supera 64 kB.");
+    if (file.size > 65536)
+      return setRefused(t("The file is larger than 64 kB."));
     const ics = await file.text();
     const saved = await run(
       () =>
@@ -250,22 +271,32 @@ function Import() {
           },
         ),
       {
-        400: "Il file non è valido o contiene più di 100 eventi. Se un evento si ripete senza fine, indica qui sotto il periodo.",
-        409: "Il file contiene una versione diversa di un evento già importato.",
+        400: msg(
+          "The file isn’t valid or has more than 100 events. If an event repeats without an end, set the period below.",
+        ),
+        409: msg(
+          "The file has a different version of an event you already imported.",
+        ),
       },
     );
     if (!saved) return;
     const { created, existing } = saved.value;
     setDone(
-      (created === 1 ? "1 evento aggiunto" : created + " eventi aggiunti") +
-        (existing ? `, ${existing} già presenti.` : "."),
+      [
+        created === 1
+          ? t("1 event added.")
+          : t("{count} events added.", { count: created }),
+        existing > 0 && t("Already there: {count}.", { count: existing }),
+      ]
+        .filter(Boolean)
+        .join(" "),
     );
   }
   return (
     <section className="part">
-      <h3>Importa un file ICS</h3>
+      <h3>{t("Import an ICS file")}</h3>
       <p className="quiet">
-        Gli eventi entrano nella tua agenda personale, senza inviti.
+        {t("The events go into your personal calendar, without invitations.")}
       </p>
       <label className="check">
         <input
@@ -273,7 +304,7 @@ function Import() {
           checked={endless}
           onChange={({ target }) => setEndless(target.checked)}
         />
-        <span>Contiene eventi che si ripetono senza fine</span>
+        <span>{t("It has events that repeat without an end")}</span>
       </label>
       {endless && (
         <PeriodFields
@@ -281,7 +312,9 @@ function Import() {
           change={(...next) => setRange(next)}
         />
       )}
-      {invalid && <p role="status">Scegli un periodo di un anno al massimo.</p>}
+      {invalid && (
+        <p role="status">{t("Choose a period of one year at most.")}</p>
+      )}
       <Problem>{refused || problem}</Problem>
       {done && <p role="status">{done}</p>}
       <div className="actions">
@@ -291,14 +324,14 @@ function Import() {
           disabled={busy || invalid}
           onClick={() => picker.current?.click()}
         >
-          Scegli il file
+          {t("Choose the file")}
         </button>
       </div>
       <input
         ref={picker}
         type="file"
         hidden
-        aria-label="File ICS da importare"
+        aria-label={t("ICS file to import")}
         accept=".ics,text/calendar"
         onChange={({ target }) => {
           const file = target.files?.[0];
@@ -325,7 +358,7 @@ function Sharing() {
     projects.data && [
       {
         path: "/workspace",
-        name: "Eventi di tutto il workspace",
+        name: t("Events for the whole workspace"),
         enabled: company.data.enabled,
       },
       ...projects.data.map((project) => ({
@@ -336,10 +369,11 @@ function Sharing() {
     ];
   return (
     <section>
-      <h3>Chi può sapere quando hai impegni</h3>
+      <h3>{t("Who can know when you’re busy")}</h3>
       <p className="quiet">
-        Chi organizza vede solo se in quell’orario hai già un impegno, mai
-        quale.
+        {t(
+          "Organizers see only that you’re busy at that time, never with what.",
+        )}
       </p>
       {scopes ? (
         scopes.map((scope) => (
@@ -364,13 +398,15 @@ function Sharing() {
       ) : (
         <p role="status">
           {(projects.error ?? company.error) === undefined
-            ? "Carico…"
-            : "Queste scelte non sono disponibili ora."}
+            ? t("Loading…")
+            : t("These choices aren’t available now.")}
         </p>
       )}
       {fresh && (
         <FreshSignIn
-          reason="Per cambiare questa scelta serve un accesso recente con doppia verifica. Conferma, poi ripetila."
+          reason={t(
+            "To change this, you need a recent sign-in with two-step verification. Confirm, then try again.",
+          )}
           confirmed={clear}
         />
       )}

@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { request } from "../../model";
+import { decimalMark, type Message, msg, t } from "../../text";
 import { AreaObject } from "../art";
 import { FileMark } from "../form-parts";
 import { Problem, Sheet, useSheetFrame } from "../sheet";
 import { useAction, useReceipt, useWorkspace } from "../workspace";
 import {
-  columns,
   decode,
   guessColumns,
   parseCsv,
@@ -17,20 +17,35 @@ import {
 import { plural, useWarehousePath } from "./model";
 import { LineField } from "./parts";
 
+const columnLabels: Record<Column, Message> = {
+  name: msg("Item"),
+  code: msg("Code"),
+  barcode: msg("Barcode"),
+  quantity: msg("Quantity"),
+  unit: msg("Unit"),
+  place: msg("Location"),
+  category: msg("Category"),
+  brand: msg("Brand"),
+  minimum: msg("Minimum stock"),
+  supplier: msg("Supplier"),
+  unit_cost: msg("Cost"),
+  note: msg("Note"),
+};
+
 const rowLimit = 1000;
 const sizeLimit = 1024 * 1024;
 const shown = 8;
 /** The ones that most sheets have. The others follow when somebody asks. */
 const usual: Column[] = ["name", "code", "quantity", "place"];
 
-const explanations: Record<string, string> = {
-  name: "Manca il nome",
-  code: "Codice doppio, già usato o con segni non ammessi",
-  barcode: "Codice a barre doppio, già usato o non valido",
-  quantity: "La quantità non è un numero",
-  minimum: "La scorta minima non è un numero",
-  unit_cost: "Il costo non è un numero",
-  place: "Serve un posto come A-01-1",
+const explanations: Record<string, Message> = {
+  name: msg("The name is missing"),
+  code: msg("Code repeated, already in use or with signs that aren’t allowed"),
+  barcode: msg("Barcode repeated, already in use or not valid"),
+  quantity: msg("The quantity isn’t a number"),
+  minimum: msg("The minimum stock isn’t a number"),
+  unit_cost: msg("The cost isn’t a number"),
+  place: msg("It needs a location such as A-01-1"),
 };
 
 /** Brings in the sheet that people used before. Nothing is written until the end. */
@@ -49,7 +64,7 @@ export function ImportSheet() {
   const { run, busy, problem } = useAction(refresh);
   const receipt = useReceipt();
   const read = useMemo(
-    () => (file ? readRows(file.table, chosen) : null),
+    () => (file ? readRows(file.table, chosen, decimalMark()) : null),
     [file, chosen],
   );
   const problems = [...(read?.problems ?? []), ...(checked ?? [])];
@@ -60,7 +75,11 @@ export function ImportSheet() {
     setChosen(mapping);
     setChecked(null);
     if (mapping.name === undefined) return;
-    const { rows, problems: unreadable } = readRows(table, mapping);
+    const { rows, problems: unreadable } = readRows(
+      table,
+      mapping,
+      decimalMark(),
+    );
     const bad = new Set(unreadable.map(({ row }) => row));
     const sent = rows.flatMap((row, at) => (bad.has(at) ? [] : [{ row, at }]));
     if (!sent.length) return setChecked([]);
@@ -82,15 +101,22 @@ export function ImportSheet() {
     setRefused("");
     if (!next) return;
     if (next.size > sizeLimit)
-      return setRefused("Il file supera 1 MB. Dividilo in più parti.");
+      return setRefused(
+        t("The file is larger than 1 MB. Split it into parts."),
+      );
     const table = parseCsv(decode(await next.arrayBuffer()));
     if (!table.rows.length || table.heads.length < 2)
       return setRefused(
-        "Non trovo una tabella. Dal foglio di calcolo salva come CSV, con i titoli nella prima riga.",
+        t(
+          "No table found. From your spreadsheet, save as CSV with the titles in the first row.",
+        ),
       );
     if (table.rows.length > rowLimit)
       return setRefused(
-        `Le righe sono ${table.rows.length}: se ne importano ${rowLimit} per volta.`,
+        t("There are {count} rows: {limit} can be imported at a time.", {
+          count: table.rows.length,
+          limit: rowLimit,
+        }),
       );
     setFile({ name: next.name, table });
     await check(table, guessColumns(table.heads));
@@ -100,7 +126,7 @@ export function ImportSheet() {
     const saved = await run(
       () => request(path, { method: "POST", headers: receipt(body), body }),
       {
-        422: "Nel frattempo qualche codice è stato usato. Ricontrolla il file.",
+        422: msg("Some codes have been used meanwhile. Check the file again."),
       },
     );
     if (saved) setDone(good.length);
@@ -109,30 +135,33 @@ export function ImportSheet() {
   if (done)
     return (
       <Sheet
-        title={plural(done, "articolo importato", "articoli importati")}
-        kind="Importa"
+        title={plural(done, t("item imported"), t("items imported"))}
+        kind={t("Import")}
         object="pallet"
         foot={
           <button type="button" className="button primary" onClick={close}>
-            Vai al magazzino
+            {t("Go to the warehouse")}
           </button>
         }
       >
         <p>
-          Le quantità sono entrate come movimenti, quindi la storia parte da
-          oggi. Le etichette sono pronte da stampare.
+          {t(
+            "The quantities came in as movements, so the history starts today. The labels are ready to print.",
+          )}
         </p>
       </Sheet>
     );
   const title = !file
-    ? "Porta qui il tuo elenco"
+    ? t("Bring your list here")
     : wrong.size
-      ? `${plural(file.table.rows.length, "riga letta", "righe lette")}, ${wrong.size} da sistemare`
-      : plural(file.table.rows.length, "riga letta", "righe lette");
+      ? plural(file.table.rows.length, t("row read"), t("rows read")) +
+        ", " +
+        t("{count} to fix", { count: wrong.size })
+      : plural(file.table.rows.length, t("row read"), t("rows read"));
   return (
     <Sheet
       title={title}
-      kind="Importa"
+      kind={t("Import")}
       object="pallet"
       foot={
         file && (
@@ -143,8 +172,8 @@ export function ImportSheet() {
             onClick={() => void save()}
           >
             {good.length === 1
-              ? "Importa 1 articolo"
-              : `Importa ${good.length} articoli`}
+              ? t("Import 1 item")
+              : t("Import {count} items", { count: good.length })}
           </button>
         )
       }
@@ -170,11 +199,11 @@ export function ImportSheet() {
             <AreaObject name="documents" />
           )}
           <span>
-            <strong>{file ? file.name : "Scegli un file CSV"}</strong>
+            <strong>{file ? file.name : t("Choose a CSV file")}</strong>
             <span className="quiet">
               {file
-                ? "Cambia file"
-                : "Oppure trascinalo qui. Fino a 1.000 righe."}
+                ? t("Change file")
+                : t("Or drag it here. Up to 1,000 rows.")}
             </span>
           </span>
           <input
@@ -191,8 +220,8 @@ export function ImportSheet() {
         <Problem>{refused || problem}</Problem>
         {file && (
           <>
-            <section className="import-columns" aria-label="Colonne">
-              {(Object.keys(columns) as Column[])
+            <section className="import-columns" aria-label={t("Columns")}>
+              {(Object.keys(columnLabels) as Column[])
                 .filter(
                   (column) =>
                     all ||
@@ -200,7 +229,7 @@ export function ImportSheet() {
                     chosen[column] !== undefined,
                 )
                 .map((column) => (
-                  <LineField key={column} label={columns[column]}>
+                  <LineField key={column} label={t(columnLabels[column])}>
                     {(id) => (
                       <select
                         id={id}
@@ -213,10 +242,10 @@ export function ImportSheet() {
                           void check(file.table, next);
                         }}
                       >
-                        <option value="">Nessuna colonna</option>
+                        <option value="">{t("No column")}</option>
                         {file.table.heads.map((head, at) => (
                           <option key={at} value={at}>
-                            Colonna “{head || at + 1}”
+                            {t("Column “{head}”", { head: head || at + 1 })}
                           </option>
                         ))}
                       </select>
@@ -229,30 +258,30 @@ export function ImportSheet() {
                   className="link"
                   onClick={() => setAll(true)}
                 >
-                  Altre colonne
+                  {t("Other columns")}
                 </button>
               )}
             </section>
             {chosen.name === undefined ? (
               <p className="problem" role="alert">
-                Scegli almeno la colonna con il nome dell’articolo.
+                {t("Choose at least the column with the item name.")}
               </p>
             ) : (
               problems.length > 0 && (
                 <section>
-                  <h3>Da sistemare</h3>
+                  <h3>{t("To fix")}</h3>
                   <ul className="settings-list import-problems">
                     {problems.slice(0, shown).map(({ row, field }) => (
                       <li key={row + field}>
                         <div>
                           <strong>
-                            Riga {row + 2}
+                            {t("Row {row}", { row: row + 2 })}
                             {/* The first row of the file holds the heads. */}
                             {file.table.rows[row]?.[chosen.name ?? 0] &&
                               ", " + file.table.rows[row][chosen.name ?? 0]}
                           </strong>
                           <span>
-                            {explanations[field] ?? "Dato non valido"}
+                            {t(explanations[field] ?? msg("Value not valid"))}
                           </span>
                         </div>
                       </li>
@@ -260,15 +289,18 @@ export function ImportSheet() {
                   </ul>
                   <p className="quiet">
                     {problems.length > shown &&
-                      `E altre ${problems.length - shown}. `}
-                    Queste righe restano fuori. Correggile nel file e caricalo
-                    di nuovo, oppure importa le altre.
+                      t("And {count} more.", {
+                        count: problems.length - shown,
+                      }) + " "}
+                    {t(
+                      "These rows stay out. Fix them in the file and upload it again, or import the others.",
+                    )}
                   </p>
                 </section>
               )
             )}
             {checked && !problems.length && (
-              <p role="status">Tutte le righe sono a posto.</p>
+              <p role="status">{t("All rows are fine.")}</p>
             )}
           </>
         )}

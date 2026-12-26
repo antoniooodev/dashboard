@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, request } from "../model";
-import { useResource, useScreen } from "./workspace";
+import { t } from "../text";
+import { useKept, useScreen } from "./workspace";
 
 /** First page from the server, plus the pages that the reader asked for. */
 export function usePages<P extends { next: string | null }, T>(
   path: string | null,
   list: (page: P) => T[],
   cursor: "after" | "before",
-  more = "Mostra altre",
+  more = t("Show more::others"),
 ) {
   const { revision } = useScreen();
-  const first = useResource<P>(path, revision);
+  const first = useKept<P>(path, revision);
   // Later pages belong to one first page and leave with it.
   const [later, setLater] = useState<P[]>([]);
   const [state, setState] = useState<"" | "busy" | "failed">("");
@@ -51,11 +52,11 @@ export function usePages<P extends { next: string | null }, T>(
           disabled={state === "busy"}
           onClick={() => void load()}
         >
-          {state === "busy" ? "Carico…" : more}
+          {state === "busy" ? t("Loading…") : more}
         </button>
         {state === "failed" && (
           <p className="problem" role="alert">
-            Non riesco a caricare il resto. Riprova.
+            {t("Couldn’t load the rest. Try again.")}
           </p>
         )}
       </div>

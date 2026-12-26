@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { t } from "../../text";
 import { AreaObject, ProjectSolid, type ProjectLook } from "../art";
 import { IconButton } from "../form-parts";
 import { Face } from "../person";
@@ -35,10 +36,10 @@ export function ThreadPicture({
 }
 
 function preview({ last, is_group, project_id }: ThreadSummary) {
-  if (!last) return "Nessun messaggio";
-  if (last.removed) return "Messaggio rimosso";
+  if (!last) return t("No messages");
+  if (last.removed) return t("Message removed");
   const author = last.own
-    ? "Tu: "
+    ? t("You") + ": "
     : is_group || project_id
       ? last.author!.split(" ")[0] + ": "
       : "";
@@ -87,10 +88,10 @@ export function ThreadList({
         <span className="phone-only">
           <AreaObject name="messages" />
         </span>
-        <h1>Messaggi</h1>
+        <h1>{t("Messages")}</h1>
         <IconButton
           icon="plus"
-          label="Nuova conversazione"
+          label={t("New conversation")}
           bare={false}
           data-opens="start"
           onClick={start}
@@ -99,18 +100,22 @@ export function ThreadList({
       {error !== undefined && (
         <p className="problem" role="alert">
           {error === 403
-            ? "La chat non è attiva in questo workspace. "
-            : "Le conversazioni potrebbero non essere aggiornate. "}
+            ? t("Chat isn’t active in this workspace.")
+            : t("The conversations may not be up to date.")}{" "}
           <button type="button" className="link" onClick={retry}>
-            Riprova
+            {t("Try again")}
           </button>
         </p>
       )}
-      {!page && error === undefined && <p role="status">Carico…</p>}
+      {!page && error === undefined && (
+        <p role="status" className="loading">
+          {t("Loading…")}
+        </p>
+      )}
       {page && items.length === 0 && (
         <div className="empty">
           <AreaObject name="messages" />
-          <p>Non hai ancora conversazioni. Inizia tu.</p>
+          <p>{t("You have no conversations yet. Start one.")}</p>
         </div>
       )}
       <ul>
@@ -134,7 +139,7 @@ export function ThreadList({
               {thread.unread > 0 && (
                 <span className="unread">
                   {thread.unread}
-                  <span className="visually-hidden"> da leggere</span>
+                  <span className="visually-hidden"> {t("unread")}</span>
                 </span>
               )}
             </button>
@@ -149,7 +154,7 @@ export function ThreadList({
           disabled={busy}
           onClick={() => void more()}
         >
-          Altre conversazioni
+          {t("More conversations")}
         </button>
       )}
     </div>

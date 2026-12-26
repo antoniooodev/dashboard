@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { localEventDay, statusLabels, type TaskStatus } from "../../model";
+import { t } from "../../text";
 import { SheetStatus } from "../sheet";
 import { fullDayLabel, sentence, timeLabel } from "../week";
 import { useResource, useWorkspace } from "../workspace";
@@ -15,9 +16,12 @@ interface Change {
 const describe = ({ kind, assignee, previous_status, status }: Change) =>
   kind === "assignment"
     ? assignee
-      ? "Assegnata a " + assignee
-      : "Rimasta senza assegnatario"
-    : `Da “${statusLabels[previous_status!]}” a “${statusLabels[status!]}”`;
+      ? t("Assigned to {assignee}", { assignee })
+      : t("Left without an assignee")
+    : t("From “{state}” to “{next}”", {
+        state: t(statusLabels[previous_status!]),
+        next: t(statusLabels[status!]),
+      });
 
 /** Status and assignment changes, latest first. */
 export function TaskHistory({ path }: { path: string }) {
@@ -30,7 +34,7 @@ export function TaskHistory({ path }: { path: string }) {
   }>(path + "/history" + (from ? "?before=" + from : ""), revision);
   return (
     <section>
-      <h3>Cronologia</h3>
+      <h3>{t("Timeline")}</h3>
       {!data ? (
         <SheetStatus error={error} retry={retry} />
       ) : data.entries.length ? (
@@ -46,7 +50,7 @@ export function TaskHistory({ path }: { path: string }) {
           ))}
         </ul>
       ) : (
-        <p className="quiet">Lo stato non è mai cambiato.</p>
+        <p className="quiet">{t("The state has never changed.")}</p>
       )}
       {data && (from || data.nextBefore) && (
         <div className="actions">
@@ -56,7 +60,7 @@ export function TaskHistory({ path }: { path: string }) {
               className="button"
               onClick={() => setBefore(before.slice(0, -1))}
             >
-              Più recenti
+              {t("Newer")}
             </button>
           )}
           {data.nextBefore && (
@@ -65,7 +69,7 @@ export function TaskHistory({ path }: { path: string }) {
               className="button"
               onClick={() => setBefore([...before, data.nextBefore!])}
             >
-              Più vecchie
+              {t("Older")}
             </button>
           )}
         </div>

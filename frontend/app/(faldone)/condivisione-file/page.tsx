@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { t } from "../../text";
+import { LanguageChoice } from "../language-choice";
 import { useLinkSecret } from "../link-secret";
 import { Problem } from "../sheet";
 
@@ -44,8 +46,10 @@ export default function SharedFilePage() {
       if (!response.ok) {
         setProblem(
           response.status === 404
-            ? "Questo link è scaduto o non è più disponibile. Chiedine un altro a chi te l’ha mandato."
-            : "Non riesco a scaricare il file. Riprova.",
+            ? t(
+                "This link has expired or is no longer available. Ask the person who sent it for another one.",
+              )
+            : t("Couldn’t download the file. Try again."),
         );
         return;
       }
@@ -59,21 +63,22 @@ export default function SharedFilePage() {
       window.setTimeout(() => URL.revokeObjectURL(target), 1000);
       setSaved(anchor.download);
     } catch {
-      setProblem("Non riesco a scaricare il file. Riprova.");
+      setProblem(t("Couldn’t download the file. Try again."));
     } finally {
       setBusy(false);
     }
   }
   return (
     <main className="notice-page">
-      <h1>Un file per te</h1>
+      <h1>{t("A file for you")}</h1>
       {secret === undefined ? (
-        <p role="status">Leggo il link…</p>
+        <p role="status">{t("Reading the link…")}</p>
       ) : secret ? (
         <>
           <p>
-            Chi ha questo link può scaricare il file finché non scade. Aprilo
-            solo se conosci chi te l’ha mandato.
+            {t(
+              "Anyone with this link can download the file until it expires. Open it only if you know who sent it.",
+            )}
           </p>
           <button
             type="button"
@@ -81,17 +86,21 @@ export default function SharedFilePage() {
             disabled={busy}
             onClick={() => void download()}
           >
-            {busy ? "Scarico…" : "Scarica file"}
+            {busy ? t("Downloading…") : t("Download file")}
           </button>
         </>
       ) : (
         <p role="alert">
-          Il link non è completo. Aprilo di nuovo dal messaggio che hai
-          ricevuto.
+          {t(
+            "The link isn’t complete. Open it again from the message you received.",
+          )}
         </p>
       )}
-      <div role="status">{saved && <p>Hai scaricato {saved}.</p>}</div>
+      <div role="status">
+        {saved && <p>{t("You downloaded {saved}.", { saved })}</p>}
+      </div>
       <Problem>{problem}</Problem>
+      <LanguageChoice secret={secret} />
     </main>
   );
 }

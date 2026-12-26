@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { localEventDay, request } from "../../model";
+import { msg, t } from "../../text";
 import { EmblemObject } from "../art";
 import { usePages } from "../pages";
 import { AreaSection } from "../places";
@@ -10,16 +11,16 @@ import { useAction, useWorkspace } from "../workspace";
 import { Confirm, freshReason, SectionStatus } from "./parts";
 
 const states = {
-  pending: "In attesa",
-  accepted: "Accettato",
-  expired: "Scaduto",
-  cancelled: "Annullato",
+  pending: msg("Waiting"),
+  accepted: msg("Accepted::invitation"),
+  expired: msg("Expired::invitation"),
+  cancelled: msg("Cancelled::invitation"),
 };
 const deliveries = {
-  queued: "email in coda",
-  sent: "email spedita",
-  failed: "email non spedita",
-  discarded: "email annullata",
+  queued: msg("email queued"),
+  sent: msg("email sent"),
+  failed: msg("email not sent"),
+  discarded: msg("email cancelled"),
 };
 interface Invitation {
   id: string;
@@ -57,7 +58,7 @@ export function Invitations({
     path + "?status=" + (status || "all"),
     ({ invitations }) => invitations,
     "before",
-    "Mostra altri inviti",
+    t("Show more invitations"),
   );
   const { run, busy, problem, fresh, clear } = useAction(refresh);
   const [email, setEmail] = useState("");
@@ -74,8 +75,8 @@ export function Invitations({
           body: JSON.stringify({ email }),
         }),
       {
-        400: "Questo indirizzo email non è valido.",
-        409: "Per questo indirizzo c’è già un invito in attesa.",
+        400: msg("This email address isn’t valid."),
+        409: msg("There is already a waiting invitation for this address."),
       },
     );
     if (!sent) return;
@@ -87,23 +88,23 @@ export function Invitations({
     setDone("");
     const cancelled = await run(
       () => request(`${path}/${id}`, { method: "DELETE" }),
-      { 404: "Questo invito non si può più annullare." },
+      { 404: msg("This invitation can no longer be cancelled.") },
     );
     if (!cancelled) return;
     setAsking("");
     setIssued((previous) => (previous?.id === id ? null : previous));
-    setDone(`L’invito per ${email} non vale più.`);
+    setDone(t("The invitation for {email} is no longer valid.", { email }));
   }
   return (
     <AreaSection
       object="envelope"
-      title="Inviti"
+      title={t("Invitations")}
       summary={
         data?.pending
           ? data.pending === 1
-            ? "Uno in attesa di risposta"
-            : `${data.pending} in attesa di risposta`
-          : "Per far entrare qualcuno nel workspace"
+            ? t("One waiting for an answer")
+            : t("{pending} waiting for an answer", { pending: data.pending })
+          : t("To bring someone into the workspace")
       }
     >
       {error === 428 ? (
@@ -118,50 +119,57 @@ export function Invitations({
             }}
           >
             <label className="field">
-              Indirizzo email
+              {t("Email address")}
               <input
                 className="input"
                 type="email"
                 required
                 maxLength={254}
                 autoComplete="off"
-                placeholder="nome@azienda.it"
+                placeholder={t("name@firm.com")}
                 value={email}
                 onChange={({ target }) => setEmail(target.value)}
               />
             </label>
             <button className="button primary" disabled={busy}>
-              Crea l’invito
+              {t("Create the invitation")}
             </button>
           </form>
           <p className="quiet">
-            Vale 24 ore, una volta sola e soltanto per chi accede con questo
-            indirizzo.
+            {t(
+              "It lasts 24 hours, works once, and only for a person who signs in with this address.",
+            )}
           </p>
           <div role="status">
             {done && <p>{done}</p>}
             {issued && (
               <p>
                 {issued.queued
-                  ? `L’email per ${issued.email} è in coda. Puoi anche mandare il link tu.`
-                  : `Invito pronto. Manda tu il link a ${issued.email}: se lasci questa pagina non potrai più rileggerlo.`}
+                  ? t(
+                      "The email to {email} is queued. You can also send the link yourself.",
+                      { email: issued.email },
+                    )
+                  : t(
+                      "Invitation ready. Send the link to {email} yourself: if you leave this page, you won’t be able to read it again.",
+                      { email: issued.email },
+                    )}
               </p>
             )}
           </div>
           {issued && <LinkBox key={issued.id} url={issued.url} />}
           <Problem>{problem}</Problem>
-          {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
+          {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
           <div className="filters">
             <select
               className="filter"
-              aria-label="Stato dell’invito"
+              aria-label={t("Invitation status")}
               value={status}
               onChange={({ target }) => change(target.value)}
             >
-              <option value="">Tutti gli inviti</option>
+              <option value="">{t("All invitations")}</option>
               {Object.entries(states).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {t(label)}
                   {value === "pending" && data ? ` (${data.pending})` : ""}
                 </option>
               ))}
@@ -170,7 +178,10 @@ export function Invitations({
           {!data ? (
             <SectionStatus error={error} retry={retry} />
           ) : items.length ? (
-            <ul className="settings-list" aria-label="Inviti del workspace">
+            <ul
+              className="settings-list"
+              aria-label={t("Workspace invitations")}
+            >
               {items.map((invitation) => (
                 <li key={invitation.id}>
                   <EmblemObject name="envelope" />
@@ -178,10 +189,12 @@ export function Invitations({
                   {invitation.status === "pending" &&
                     (asking === invitation.id ? (
                       <Confirm
-                        label={`Annullare l’invito per ${invitation.email}?`}
-                        effect="Il link smette di funzionare subito."
-                        action="Annulla l’invito"
-                        cancelLabel="Lascia l’invito"
+                        label={t("Cancel the invitation for {email}?", {
+                          email: invitation.email,
+                        })}
+                        effect={t("The link stops working right away.")}
+                        action={t("Cancel the invitation")}
+                        cancelLabel={t("Keep the invitation")}
                         busy={busy}
                         confirm={() => void cancel(invitation)}
                         cancel={() => setAsking("")}
@@ -192,10 +205,12 @@ export function Invitations({
                         className="button"
                         onClick={() => setAsking(invitation.id)}
                       >
-                        Annulla
+                        {t("Cancel::invitation")}
                         <span className="visually-hidden">
                           {" "}
-                          l’invito per {invitation.email}
+                          {t("the invitation for {email}", {
+                            email: invitation.email,
+                          })}
                         </span>
                       </button>
                     ))}
@@ -205,8 +220,8 @@ export function Invitations({
           ) : (
             <p role="status">
               {status
-                ? "Nessun invito in questo stato."
-                : "Nessun invito finora."}
+                ? t("No invitations in this state.")
+                : t("No invitations so far.")}
             </p>
           )}
           {data && pager}
@@ -227,13 +242,13 @@ function InvitationText({
     <div>
       <strong>{email}</strong>
       <span>
-        {states[status]}
-        {status === "pending" && `, scade ${until}`}
+        {t(states[status])}
+        {status === "pending" && t(", expires {until}", { until })}
         {/* An invitation also expires when its author loses the delegation. */}
         {status === "expired" &&
           Date.parse(expiresAt) < Date.now() &&
           ` ${until}`}
-        {delivery && `, ${deliveries[delivery]}`}
+        {delivery && `, ${t(deliveries[delivery])}`}
       </span>
     </div>
   );

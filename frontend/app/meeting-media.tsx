@@ -11,6 +11,7 @@ import {
   type Participant,
   type TrackPublication,
 } from "livekit-client";
+import { t } from "./text";
 
 export type RoomGrant = {
   status: "admitted";
@@ -119,9 +120,7 @@ export function useMeetingMedia({
 
   useEffect(() => {
     if (grant.e2ee && (!roomKey || !isE2EESupported())) {
-      setError(
-        "La crittografia end-to-end non è disponibile in questo browser.",
-      );
+      setError(t("End-to-end encryption isn’t available in this browser."));
       setPhase("disconnected");
       return;
     }
@@ -150,16 +149,17 @@ export function useMeetingMedia({
       for (const person of participants) {
         const label =
           person === local
-            ? (person.name ?? "Tu") + " (tu)"
-            : (person.name ?? "Partecipante");
-        const name = person.name ?? (person === local ? "Tu" : "Partecipante");
+            ? t("{name} (you)", { name: person.name ?? t("You") })
+            : (person.name ?? t("Participant"));
+        const name =
+          person.name ?? (person === local ? t("You") : t("Participant"));
         const screenTrack = track(
           person.getTrackPublication(Track.Source.ScreenShare),
         );
         if (screenTrack)
           video.push({
             id: person.identity + "-screen",
-            label: "Schermo di " + label,
+            label: t("Screen of {label}", { label }),
             name,
             track: screenTrack,
             local: person === local,
@@ -225,7 +225,7 @@ export function useMeetingMedia({
     navigator.mediaDevices?.addEventListener("devicechange", refreshDevices);
     room.on(RoomEvent.EncryptionError, () => {
       if (!disposed)
-        setError("Verifica che i partecipanti usino la stessa chiave.");
+        setError(t("Check that the participants use the same key."));
     });
     async function connect() {
       if (keyProvider && roomKey) {
@@ -248,12 +248,12 @@ export function useMeetingMedia({
           camera && local.setCameraEnabled(true),
         ]).then(refreshDevices, () => {
           if (!disposed)
-            setError("Verifica i permessi del dispositivo nel browser.");
+            setError(t("Check the device permissions in the browser."));
         });
       })
       .catch(() => {
         if (!disposed) {
-          setError("Connessione audio e video non riuscita.");
+          setError(t("Audio and video connection failed."));
           setPhase("disconnected");
         }
       });
@@ -312,7 +312,7 @@ export function useMeetingMedia({
       }
       setBlur(!blur);
     } catch {
-      setError("Lo sfondo sfocato non è disponibile su questo dispositivo.");
+      setError(t("The blurred background isn’t available on this device."));
     } finally {
       setChangingMedia(false);
     }
@@ -343,8 +343,8 @@ export function useMeetingMedia({
     } catch {
       setError(
         kind === "screen"
-          ? "La condivisione dello schermo non è disponibile o è stata annullata."
-          : "Verifica i permessi del dispositivo nel browser.",
+          ? t("Screen sharing isn’t available or was cancelled.")
+          : t("Check the device permissions in the browser."),
       );
     } finally {
       setChangingMedia(false);
@@ -369,16 +369,14 @@ export function useMeetingMedia({
     startAudio: () =>
       void roomRef.current
         ?.startAudio()
-        .catch(() =>
-          setError("Riproduzione audio del browser non disponibile."),
-        ),
+        .catch(() => setError(t("Browser audio playback isn’t available."))),
     activeDevice: (kind: MediaDeviceKind) =>
       roomRef.current?.getActiveDevice(kind) ?? "",
     selectDevice: (kind: MediaDeviceKind, id: string) => {
       setError("");
       void roomRef.current
         ?.switchActiveDevice(kind, id)
-        .catch(() => setError("Impossibile selezionare questo dispositivo."));
+        .catch(() => setError(t("This device can’t be selected.")));
     },
   };
 }

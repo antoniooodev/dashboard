@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { request } from "../../model";
+import { t } from "../../text";
 import { expenseScreen, meetingScreen, ScreenLink } from "../screen-link";
 import { TitleField } from "../form-parts";
 import { Problem, Sheet } from "../sheet";
@@ -23,10 +24,10 @@ export function CreateSheet({
   const project = projects.get(projectId);
   const kinds = [
     ...(project && overview.modules.tasks
-      ? ([["task", "Attività"]] as const)
+      ? ([["task", t("Tasks")]] as const)
       : []),
     ...(overview.modules.calendar && (!project || project.can_manage)
-      ? ([["event", "Evento"]] as const)
+      ? ([["event", t("Event::outside")]] as const)
       : []),
   ];
   const [choice, setChoice] = useState<"task" | "event">();
@@ -57,9 +58,12 @@ export function CreateSheet({
       );
       if (!starts || !ends)
         return setInvalid(
-          "Quest’ora non esiste o si ripete per il cambio dell’ora. Scegline un’altra.",
+          t(
+            "This time doesn’t exist or repeats because the clocks change. Choose another one.",
+          ),
         );
-      if (ends <= starts) return setInvalid("La fine deve seguire l’inizio.");
+      if (ends <= starts)
+        return setInvalid(t("The end must come after the start."));
       route = "calendar/events";
       fields = {
         title: name,
@@ -87,10 +91,10 @@ export function CreateSheet({
     return (
       <NewTaskSheet {...{ title, day, created }} project={projectId} detailed />
     );
-  const place = project?.name ?? "Senza progetto";
+  const place = project?.name ?? t("No project");
   return (
     <Sheet
-      title="Nuova voce"
+      title={t("New entry")}
       kind={place + ", " + fullDayLabel(day)}
       project={project}
       object="week"
@@ -98,7 +102,7 @@ export function CreateSheet({
         kind && (
           <TitleField
             form={form}
-            placeholder="Che cosa aggiungi?"
+            placeholder={t("What are you adding?")}
             value={title}
             change={setTitle}
           />
@@ -111,13 +115,13 @@ export function CreateSheet({
             className="button primary"
             disabled={busy || !title.trim()}
           >
-            Aggiungi
+            {t("Add")}
           </button>
         )
       }
     >
       {!kind ? (
-        <p>Qui non puoi aggiungere voci con i tuoi permessi.</p>
+        <p>{t("You can’t add entries here with your permissions.")}</p>
       ) : (
         <form
           id={form}
@@ -127,7 +131,7 @@ export function CreateSheet({
           }}
         >
           {kinds.length > 1 && (
-            <div className="choices track" role="group" aria-label="Tipo">
+            <div className="choices track" role="group" aria-label={t("Type")}>
               {kinds.map(([value, label]) => (
                 <button
                   key={value}
@@ -143,7 +147,7 @@ export function CreateSheet({
           {kind === "event" && (
             <div className="when-fields">
               <label className="field">
-                Dalle
+                {t("From::time")}
                 <input
                   className="input"
                   type="time"
@@ -153,7 +157,7 @@ export function CreateSheet({
                 />
               </label>
               <label className="field">
-                Alle
+                {t("To::time")}
                 <input
                   className="input"
                   type="time"
@@ -166,10 +170,10 @@ export function CreateSheet({
           )}
           <p className="quiet">
             {kind === "task"
-              ? "L’attività è assegnata a te."
+              ? t("The task is assigned to you.")
               : project
-                ? "Il gruppo del progetto riceve un invito."
-                : "Solo tu vedi questo evento."}
+                ? t("The project group receives an invitation.")
+                : t("Only you see this event.")}
           </p>
           <Problem>{invalid || problem}</Problem>
           {kind === "task" && (
@@ -179,7 +183,7 @@ export function CreateSheet({
                 className="link"
                 onClick={() => setDetailed(true)}
               >
-                Modello, passi, ripetizione e altri dettagli
+                {t("Template, steps, repetition and other details")}
               </button>
             </p>
           )}
@@ -196,7 +200,7 @@ export function CreateSheet({
                   })
                 }
               >
-                Ripetizioni, invitati e altri dettagli
+                {t("Repetitions, people invited and other details")}
               </ScreenLink>
             </p>
           )}
@@ -208,7 +212,7 @@ export function CreateSheet({
                   sheet: `expense-new:${projectId}/${day}`,
                 })}
               >
-                Per una spesa, vai a Spese
+                {t("For an expense, go to Expenses")}
               </ScreenLink>
             </p>
           )}
@@ -218,7 +222,7 @@ export function CreateSheet({
                 className="link"
                 href={meetingScreen(id, { sheet: `new:${projectId}/${day}` })}
               >
-                Per una riunione con audio e video, vai a Riunioni
+                {t("For a meeting with audio and video, go to Meetings")}
               </ScreenLink>
             </p>
           )}

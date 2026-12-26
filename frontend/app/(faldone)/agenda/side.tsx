@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t } from "../../text";
 import { ProjectSolid } from "../art";
 import { IconButton } from "../form-parts";
 import { Face } from "../person";
@@ -23,17 +24,17 @@ function MiniMonth({
   const month = period("month", at);
   const move = (next: string) => setShown({ of: day, at: next });
   return (
-    <section className="mini-month" aria-label="Mese">
+    <section className="mini-month" aria-label={t("Month")}>
       <header>
         <h2>{month.title}</h2>
         <IconButton
           icon="back"
-          label="Mese prima"
+          label={t("Month before")}
           onClick={() => move(month.previous)}
         />
         <IconButton
           icon="forward"
-          label="Mese dopo"
+          label={t("Month after")}
           onClick={() => move(month.next)}
         />
       </header>
@@ -84,22 +85,22 @@ function Calendars({
     })),
     {
       id: "personal",
-      name: "Solo tuoi",
+      name: t("Only yours"),
       mark: <Face person={profile} workspace={id} />,
     },
     {
       id: "workspace",
-      name: "Tutto il workspace",
+      name: t("The whole workspace"),
       mark: <ProjectSolid project={{ color: "none", shape: "stack" }} />,
     },
   ];
   return (
-    <section className="calendars" aria-label="Calendari mostrati">
+    <section className="calendars" aria-label={t("Calendars shown")}>
       <header>
-        <h2>Calendari</h2>
+        <h2>{t("Calendars")}</h2>
         {hidden.size > 0 && (
           <button type="button" className="link" onClick={() => change([])}>
-            Mostra tutti
+            {t("Show all")}
           </button>
         )}
       </header>

@@ -107,7 +107,7 @@ try {
   const chat = project.getByRole("link", { name: /messaggi di Ada Sintetica/ });
   await chat.waitFor();
   assert.equal(await chat.count(), 1);
-  await project.getByText(/^\d+ o più messaggi di Ada Sintetica$/).waitFor();
+  await project.getByText(/^\d+\+ messaggi di Ada Sintetica$/).waitFor();
   const comment = project.getByRole("button", { name: /sessione scaduta/ });
   assert.equal(await comment.count(), 0);
   await project.getByRole("button", { name: "Mostra prima" }).click();

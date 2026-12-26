@@ -1,4 +1,13 @@
 import { useState } from "react";
+import {
+  dateFormat,
+  language,
+  lowered,
+  type Message,
+  msg,
+  numberFormat,
+  t,
+} from "../../text";
 import { previousId } from "../amministrazione/members";
 import { freshReason } from "../amministrazione/parts";
 import { usePages } from "../pages";
@@ -9,19 +18,22 @@ import type { WorkspaceModule } from "../../model";
 
 export type Kind = "workspace" | "holding";
 export type State = "draft" | "active" | "suspended" | "archived";
-export const kindLabels = { workspace: "Workspace", holding: "Holding" };
-export const stateLabels: Record<Kind, Record<State, string>> = {
+export const kindLabels = {
+  workspace: msg("Workspace"),
+  holding: msg("Holding"),
+};
+export const stateLabels: Record<Kind, Record<State, Message>> = {
   workspace: {
-    draft: "Bozza",
-    active: "Attivo",
-    suspended: "Sospeso",
-    archived: "Archiviato",
+    draft: msg("Draft::noun"),
+    active: msg("Active"),
+    suspended: msg("Suspended"),
+    archived: msg("Archived::one"),
   },
   holding: {
-    draft: "Bozza",
-    active: "Attiva",
-    suspended: "Sospesa",
-    archived: "Archiviata",
+    draft: msg("Draft::noun"),
+    active: msg("Active::holding"),
+    suspended: msg("Suspended::feminine"),
+    archived: msg("Archived::holding"),
   },
 };
 export const listPaths = {
@@ -52,7 +64,7 @@ export interface PlacePage {
 
 export const StateBadge = ({ kind, state }: { kind: Kind; state: State }) => (
   <span className="access" data-state={state}>
-    {stateLabels[kind][state]}
+    {t(stateLabels[kind][state])}
   </span>
 );
 
@@ -106,12 +118,12 @@ export function usePlaceName(id: string, kind: Kind = "workspace") {
   return (
     delegated ??
     page.data?.items.find((other) => other.id === id)?.name ??
-    kindLabels[kind]
+    t(kindLabels[kind])
   );
 }
 
 /** A change with its result, its problem and the request to sign in again. */
-export function useChange(messages: Record<number, string> = {}) {
+export function useChange(messages: Record<number, Message> = {}) {
   const { refresh } = useScreen();
   const { run, busy, problem, fresh, clear } = useAction(refresh);
   const [done, setDone] = useState("");
@@ -131,7 +143,7 @@ export function useChange(messages: Record<number, string> = {}) {
       <>
         <div role="status">{done && <p>{done}</p>}</div>
         <Problem>{problem}</Problem>
-        {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
+        {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
       </>
     ),
   };
@@ -155,16 +167,16 @@ export const News = ({
   adopt: () => void;
 }) => (
   <p role="status">
-    Nel frattempo è diventato «{value}».{" "}
+    {t("It has become “{value}” meanwhile.", { value })}{" "}
     <button type="button" className="link" onClick={adopt}>
-      Usa questo valore
+      {t("Use this value")}
     </button>
   </p>
 );
 
 export function useMoment() {
   const { zone } = useScreen();
-  const format = new Intl.DateTimeFormat("it-IT", {
+  const format = dateFormat({
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: zone,
@@ -175,7 +187,7 @@ export function useMoment() {
 /** Picks one workspace or holding among all the ones on the platform. */
 export function ScopeField({
   kind,
-  label = kindLabels[kind],
+  label = t(kindLabels[kind]),
   value,
   change,
 }: {
@@ -207,12 +219,12 @@ export function ScopeField({
             change(options.find(({ id }) => id === target.value) ?? null)
           }
         >
-          <option value="">Scegli</option>
+          <option value="">{t("Choose")}</option>
           {options.map(({ id, name, state }) => (
             <option key={id} value={id}>
               {name}
               {state !== "active" &&
-                ` (${stateLabels[kind][state].toLowerCase()})`}
+                ` (${lowered(t(stateLabels[kind][state]))})`}
             </option>
           ))}
         </select>
@@ -220,7 +232,7 @@ export function ScopeField({
       {/* A short list needs no search. */}
       {(data?.next || text || query) && (
         <label className="field">
-          {label}: cerca per nome
+          {t("{label}: search by name", { label })}
           <input
             className="input"
             type="search"
@@ -232,7 +244,7 @@ export function ScopeField({
       )}
       {error !== undefined && error !== 428 && (
         <p className="problem" role="alert">
-          Non riesco a caricare l’elenco.
+          {t("Couldn’t load the list.")}
         </p>
       )}
       {pager}
@@ -281,7 +293,7 @@ export function PersonField({
       <legend className="visually-hidden">{label}</legend>
       {code !== null ? (
         <label className="field">
-          {label}: codice dell’account
+          {t("{label}: account code", { label })}
           <input
             className="input"
             required
@@ -294,7 +306,7 @@ export function PersonField({
               setCode(target.value);
               change(
                 new RegExp(`^${accountPattern}$`).test(typed)
-                  ? { id: typed, name: "l’account indicato" }
+                  ? { id: typed, name: t("the given account") }
                   : null,
               );
             }}
@@ -305,7 +317,7 @@ export function PersonField({
           {!workspace && (
             <ScopeField
               kind="workspace"
-              label="Workspace in cui lavora"
+              label={t("Workspace they work in")}
               value={scope}
               change={(next) => {
                 setScope(next);
@@ -327,7 +339,9 @@ export function PersonField({
               }
             >
               <option value="">
-                {source && !data && error === undefined ? "Carico…" : "Scegli"}
+                {source && !data && error === undefined
+                  ? t("Loading…")
+                  : t("Choose")}
               </option>
               {data?.members.map(({ id, name }) => (
                 <option key={id} value={id}>
@@ -339,8 +353,8 @@ export function PersonField({
           {error !== undefined && error !== 428 && (
             <p className="quiet">
               {error === 404
-                ? "Le persone si scelgono solo da un workspace attivo."
-                : "Non riesco a caricare le persone."}
+                ? t("People can be chosen only from an active workspace.")
+                : t("Couldn’t load the people.")}
             </p>
           )}
         </>
@@ -353,17 +367,17 @@ export function PersonField({
           change(null);
         }}
       >
-        {code === null ? "Usa il codice dell’account" : "Scegli per nome"}
+        {code === null ? t("Use the account code") : t("Choose by name")}
       </button>
     </fieldset>
   );
 }
 
 const durations = {
-  1: "24 ore",
-  7: "7 giorni",
-  30: "30 giorni",
-  60: "60 giorni",
+  1: msg("24 hours"),
+  7: msg("7 days"),
+  30: msg("30 days"),
+  60: msg("60 days"),
 };
 export type Days = keyof typeof durations;
 export const expiryIn = (days: Days) =>
@@ -378,7 +392,7 @@ export function DurationField({
 }) {
   return (
     <label className="field">
-      Durata
+      {t("Duration")}
       <select
         className="input"
         value={days}
@@ -386,7 +400,7 @@ export function DurationField({
       >
         {Object.entries(durations).map(([value, label]) => (
           <option key={value} value={value}>
-            {label}
+            {t(label)}
           </option>
         ))}
       </select>
@@ -394,16 +408,18 @@ export function DurationField({
   );
 }
 
-const units = ["B", "KB", "MB", "GB", "TB", "PB", "EB"];
-const amount = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 });
+const prefixes = ["", "K", "M", "G", "T", "P", "E"];
+
 export function sizeLabel(bytes: string) {
   let value = Number(bytes);
   let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
+  while (value >= 1024 && unit < prefixes.length - 1) {
     value /= 1024;
     unit++;
   }
-  return `${amount.format(value)} ${units[unit]}`;
+  // French counts in "octets".
+  const byte = language() === "fr" ? "o" : "B";
+  return `${numberFormat({ maximumFractionDigits: 1 }).format(value)} ${prefixes[unit]}${byte}`;
 }
 export const countLabel = (value: string | number) =>
-  new Intl.NumberFormat("it-IT").format(BigInt(value));
+  numberFormat().format(BigInt(value));

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { RoomGrant } from "../../meeting-media";
 import { localEventDay, request } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { useDevicePreview } from "../../use-device-preview";
 import { AreaObject, ProjectSolid } from "../art";
 import { Icon } from "../icons";
@@ -30,13 +31,13 @@ import {
 } from "../room/people";
 import { meetingScreen } from "../screen-link";
 import { Problem, SheetStatus } from "../sheet";
-import { nearDayLabel, timeLabel } from "../week";
-import { useAction, useResource, useWorkspace } from "../workspace";
+import { dayInSentence, timeLabel } from "../week";
+import { useAction, useKept, useWorkspace } from "../workspace";
 
-const answers: [Answer, string][] = [
-  ["accepted", "Partecipo"],
-  ["tentative", "Forse"],
-  ["declined", "Non partecipo"],
+const answers: [Answer, Message][] = [
+  ["accepted", msg("I’m going")],
+  ["tentative", msg("Maybe")],
+  ["declined", msg("I’m not going")],
 ];
 
 export function MeetingView({
@@ -55,17 +56,17 @@ export function MeetingView({
   const { projects, overview, zone, today, open } = workspace;
   const path = `workspaces/${workspace.id}/meetings/${id}`;
   const pulse = usePulse(2500) + revision;
-  const { data: meeting, error, retry } = useResource<Meeting>(path, pulse);
+  const { data: meeting, error, retry } = useKept<Meeting>(path, pulse);
   const call = useCall();
   const phase = meeting && meetingPhase(meeting);
   const live = phase === "live";
   const host = meeting?.host ?? false;
   const plain = meeting !== undefined && !meeting.e2ee;
-  const people = useResource<{ items: RoomPerson[] }>(
+  const people = useKept<{ items: RoomPerson[] }>(
     meeting && (meeting.host || admittedTo(meeting)) ? path + "/people" : null,
     meeting?.revision ?? 0,
   );
-  const guests = useResource<Guests>(
+  const guests = useKept<Guests>(
     host && plain && (live || phase === "scheduled") ? path + "/guests" : null,
     pulse,
   );
@@ -105,7 +106,7 @@ export function MeetingView({
       },
       {
         ...mediaErrors,
-        428: "Prima di entrare serve il tuo consenso alla registrazione.",
+        428: msg("Before you enter, your consent to the recording is needed."),
       },
     );
     if (!entered) return;
@@ -146,7 +147,7 @@ export function MeetingView({
     return (
       <div className="chat-wait">
         <button type="button" className="link phone-only" onClick={back}>
-          Torna alle riunioni
+          {t("Back to meetings")}
         </button>
         <SheetStatus error={error} retry={retry} />
       </div>
@@ -179,7 +180,7 @@ export function MeetingView({
             <button
               type="button"
               className="chat-back phone-only"
-              aria-label="Torna alle riunioni"
+              aria-label={t("Back to meetings")}
               onClick={back}
             >
               <Icon name="back" size={20} />
@@ -189,23 +190,26 @@ export function MeetingView({
             ) : (
               <AreaObject name="meetings" />
             )}
-            <p>{project?.name ?? "Tutto il workspace"}</p>
+            <p>{project?.name ?? t("The whole workspace")}</p>
           </div>
           <h2>{meeting.title}</h2>
           <p className="lobby-time">{meetingTime(meeting, zone, today)}</p>
           <p className="quiet">
-            {phaseLabels[phase]}.{" "}
-            {host ? "Organizzi tu." : `Organizza ${meeting.host_name}.`}
-            {meeting.e2ee && " Audio e video cifrati tra i partecipanti."}
+            {t(phaseLabels[phase])}.{" "}
+            {host
+              ? t("You organize it.")
+              : t("{name} organizes it.", { name: meeting.host_name })}
+            {meeting.e2ee &&
+              " " + t("Audio and video encrypted between the participants.")}
           </p>
           {error !== undefined && (
-            <Problem>I dati potrebbero non essere aggiornati.</Problem>
+            <Problem>{t("The data may not be up to date.")}</Problem>
           )}
           {!host && phase === "scheduled" && (
             <div
               className="choices track"
               role="group"
-              aria-label="La tua risposta"
+              aria-label={t("Your answer")}
             >
               {answers.map(([value, label]) => (
                 <button
@@ -215,25 +219,30 @@ export function MeetingView({
                   disabled={busy}
                   onClick={() => void answer(value)}
                 >
-                  {label}
+                  {t(label)}
                 </button>
               ))}
             </div>
           )}
           {!host && phase === "scheduled" && (
             <p className="quiet">
-              Potrai entrare quando {meeting.host_name} apre la sala.
+              {t("You can enter when {name} opens the room.", {
+                name: meeting.host_name,
+              })}
             </p>
           )}
           {removed ? (
-            <p role="status">Chi organizza ti ha allontanato dalla sala.</p>
+            <p role="status">{t("The organizer removed you from the room.")}</p>
           ) : (
             live &&
             !joined &&
             !host &&
             meeting.access === "waiting" && (
               <p role="status" className="lobby-wait">
-                Aspetti fuori. Entri appena {meeting.host_name} ti apre.
+                {t(
+                  "You’re waiting outside. You enter as soon as {name} lets you in.",
+                  { name: meeting.host_name },
+                )}
               </p>
             )
           )}
@@ -245,7 +254,7 @@ export function MeetingView({
                   className="button primary large"
                   onClick={call.restore}
                 >
-                  Torna nella sala
+                  {t("Back to the room")}
                 </button>
               ) : (
                 door && (
@@ -256,10 +265,10 @@ export function MeetingView({
                     onClick={() => void enter(meeting)}
                   >
                     {!live
-                      ? "Avvia ed entra"
+                      ? t("Start and enter")
                       : host || meeting.access === "admitted"
-                        ? "Entra"
-                        : "Chiedi di entrare"}
+                        ? t("Enter")
+                        : t("Ask to enter")}
                   </button>
                 )
               )}
@@ -270,18 +279,21 @@ export function MeetingView({
                   data-opens={"edit:" + id}
                   onClick={() => open("edit:" + id)}
                 >
-                  Modifica
+                  {t("Edit")}
                 </button>
               )}
             </div>
           )}
           {door && !live && early && (
             <p className="quiet">
-              Puoi aprire la sala dalle {timeLabel(doors, zone)}
-              {localEventDay(doors, zone) !== today &&
-                " di " +
-                  nearDayLabel(localEventDay(doors, zone), today).toLowerCase()}
-              .
+              {localEventDay(doors, zone) === today
+                ? t("You can open the room from {time}.", {
+                    time: timeLabel(doors, zone),
+                  })
+                : t("You can open the room {day} from {time}.", {
+                    day: dayInSentence(localEventDay(doors, zone), today),
+                    time: timeLabel(doors, zone),
+                  })}
             </p>
           )}
           <Problem>{problem || moderation.problem}</Problem>
@@ -298,7 +310,7 @@ export function MeetingView({
                   className="link"
                   onClick={() => setPreview(true)}
                 >
-                  Prova microfono e videocamera
+                  {t("Test microphone and camera")}
                 </button>
               </>
             )}
@@ -312,8 +324,13 @@ export function MeetingView({
                   onClick={() => setStart({ ...start, [kind]: !start[kind] })}
                 >
                   <Icon name={start[kind] ? kind : `${kind}Off`} size={18} />
-                  {kind === "microphone" ? "Microfono" : "Video"}
-                  {start[kind] ? " acceso" : " spento"}
+                  {kind === "microphone"
+                    ? start[kind]
+                      ? t("Microphone on")
+                      : t("Microphone off")
+                    : start[kind]
+                      ? t("Video on")
+                      : t("Video off")}
                 </button>
               ))}
             </div>
@@ -324,8 +341,8 @@ export function MeetingView({
         <div className="lobby-main">
           <Recording path={path} capture={capture} />
           {(live || phase === "ended") && (host || admittedTo(meeting)) ? (
-            <section className="lobby-minutes" aria-label="Verbale">
-              <h2>Verbale</h2>
+            <section className="lobby-minutes" aria-label={t("Minutes")}>
+              <h2>{t("Minutes")}</h2>
               <MinutesPanel
                 workspace={workspace.id}
                 meeting={id}
@@ -343,7 +360,7 @@ export function MeetingView({
         </div>
         <div className="lobby-side">
           <section className="gathered">
-            <h3>Persone</h3>
+            <h3>{t("People")}</h3>
             <PeopleList
               workspace={workspace.id}
               people={people.data?.items}
@@ -363,14 +380,15 @@ export function MeetingView({
           )}
           {host && phase !== "cancelled" && (
             <section className="gathered">
-              <h3>Sala permanente</h3>
+              <h3>{t("Permanent room")}</h3>
               <p>
-                Un indirizzo fisso per ritrovarvi: la apri quando serve, con le
-                stesse persone.
+                {t(
+                  "A fixed address to meet again: open it when you need it, with the same people.",
+                )}
               </p>
               {room ? (
                 <label className="field">
-                  Indirizzo della sala
+                  {t("Room address")}
                   <input
                     className="input"
                     readOnly
@@ -402,7 +420,7 @@ export function MeetingView({
                         );
                     }}
                   >
-                    Crea la sala permanente
+                    {t("Create the permanent room")}
                   </button>
                 </div>
               )}
@@ -411,7 +429,7 @@ export function MeetingView({
           {host && phase === "scheduled" && (
             <div className={cancelling ? "confirm" : undefined}>
               {cancelling && (
-                <p>L’annullamento avvisa le persone e non si può disfare.</p>
+                <p>{t("Cancelling tells everyone and can’t be undone.")}</p>
               )}
               <div className="actions">
                 <button
@@ -434,7 +452,9 @@ export function MeetingView({
                     );
                   }}
                 >
-                  {cancelling ? "Conferma, annulla" : "Annulla la riunione"}
+                  {cancelling
+                    ? t("Confirm, cancel it")
+                    : t("Cancel the meeting")}
                 </button>
                 {cancelling && (
                   <button
@@ -442,7 +462,7 @@ export function MeetingView({
                     className="button"
                     onClick={() => setCancelling(false)}
                   >
-                    Tieni la riunione
+                    {t("Keep the meeting")}
                   </button>
                 )}
               </div>
@@ -469,23 +489,23 @@ function Preview({ close }: { close: () => void }) {
             autoPlay
             muted
             playsInline
-            aria-label="Anteprima della videocamera"
+            aria-label={t("Camera preview")}
           />
           <div
             className="sound-level"
             role="meter"
-            aria-label="Livello del microfono"
+            aria-label={t("Microphone level")}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(level * 100)}
           >
             <span style={{ width: level * 100 + "%" }} />
           </div>
-          <p>Parla per provare. Nessun altro ti vede.</p>
+          <p>{t("Speak to test it. No one else sees you.")}</p>
         </>
       )}
       <button type="button" className="link" onClick={close}>
-        Chiudi la prova
+        {t("Close the test")}
       </button>
     </div>
   );
@@ -502,16 +522,13 @@ export function RoomView({
 }) {
   const workspace = useWorkspace();
   const path = `workspaces/${workspace.id}/meeting-rooms/${id}`;
-  const { data, error, retry } = useResource<PermanentRoom>(
-    path,
-    usePulse(4000),
-  );
+  const { data, error, retry } = useKept<PermanentRoom>(path, usePulse(4000));
   const { run, busy, problem } = useAction(retry);
   if (!data)
     return (
       <div className="chat-wait">
         <button type="button" className="link phone-only" onClick={back}>
-          Torna alle riunioni
+          {t("Back to meetings")}
         </button>
         <SheetStatus error={error} retry={retry} />
       </div>
@@ -524,16 +541,16 @@ export function RoomView({
             <button
               type="button"
               className="chat-back phone-only"
-              aria-label="Torna alle riunioni"
+              aria-label={t("Back to meetings")}
               onClick={back}
             >
               <Icon name="back" size={20} />
             </button>
-            <p>Sala permanente</p>
+            <p>{t("Permanent room")}</p>
           </div>
           <h2>{data.title}</h2>
           <p className="lobby-time">
-            {data.meeting_id ? "Aperta ora" : "Chiusa"}
+            {data.meeting_id ? t("Open now") : t("Closed::room")}
           </p>
           {data.meeting_id ? (
             <div className="actions">
@@ -542,7 +559,7 @@ export function RoomView({
                 className="button primary large"
                 onClick={() => choose(data.meeting_id!)}
               >
-                Vai alla riunione in corso
+                {t("Go to the current meeting")}
               </button>
             </div>
           ) : data.host ? (
@@ -562,11 +579,11 @@ export function RoomView({
                   if (opened) choose(opened.value.meeting_id);
                 }}
               >
-                Apri la sala
+                {t("Open the room")}
               </button>
             </div>
           ) : (
-            <p role="status">Si apre quando chi la gestisce la avvia.</p>
+            <p role="status">{t("It opens when its organizer starts it.")}</p>
           )}
           <Problem>{problem}</Problem>
         </div>

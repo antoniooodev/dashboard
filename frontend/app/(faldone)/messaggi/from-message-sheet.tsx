@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { request, type TaskDetails } from "../../model";
+import { t } from "../../text";
 import { ChoiceField, DayField, ProjectField, TitleField } from "../form-parts";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import { addDays, isDay, shortDayLabel } from "../week";
@@ -37,7 +38,7 @@ export function FromMessageSheet({
   const message = data?.messages.find((item) => item.seq === seq);
   if (!data || !message || message.removed)
     return (
-      <Sheet title="Nuova attività" kind="Da un messaggio" object="messages">
+      <Sheet title={t("New task")} kind={t("From a message")} object="messages">
         <SheetStatus error={data ? 404 : error} retry={retry} />
       </Sheet>
     );
@@ -121,14 +122,14 @@ function TaskForm({
   const days = [0, 1, 2, 7].map((count) => addDays(today, count));
   return (
     <Sheet
-      title={title.trim() || "Senza titolo"}
-      kind="Attività da un messaggio"
+      title={title.trim() || t("Untitled")}
+      kind={t("Task from a message")}
       project={project}
       object="messages"
       field={
         <TitleField
           form={form}
-          placeholder="Che cosa c’è da fare?"
+          placeholder={t("What needs doing?")}
           value={title}
           change={setTitle}
         />
@@ -139,12 +140,12 @@ function TaskForm({
           className="button primary"
           disabled={busy || !title.trim() || !project || !isDay(due)}
         >
-          Crea e collega al messaggio
+          {t("Create and link to the message")}
         </button>
       }
     >
       <blockquote className="quote">
-        <span>{message.own ? "Il tuo messaggio" : message.author}</span>
+        <span>{message.own ? t("Your message") : message.author}</span>
         <p>{message.body}</p>
       </blockquote>
       <form
@@ -163,35 +164,44 @@ function TaskForm({
         )}
         {people && people.length > 1 && (
           <ChoiceField
-            label="A chi"
+            label={t("To whom")}
             value={assignee}
             choices={people.map(
               (person) =>
                 [
                   person.id,
-                  person.id === profile.account_id ? "A me" : person.name,
+                  person.id === profile.account_id ? t("To me") : person.name,
                 ] as const,
             )}
             change={setAssignee}
           />
         )}
         <DayField
-          label="Entro"
+          label={t("By::due")}
           value={due}
           days={days.map(
             (day, index) =>
-              [day, ["Oggi", "Domani"][index] ?? shortDayLabel(day)] as const,
+              [
+                day,
+                [t("Today"), t("Tomorrow")][index] ?? shortDayLabel(day),
+              ] as const,
           )}
           change={setDue}
         />
         <p className="quiet">
           {share
-            ? "Nel messaggio il collegamento appare a chi la svolge e a chi gestisce il progetto."
-            : "L’attività è solo tua: nel messaggio il collegamento lo vedi solo tu."}
+            ? t(
+                "In the message, the link appears to the person who does the task and to the project managers.",
+              )
+            : t(
+                "The task is only yours: only you see the link in the message.",
+              )}
         </p>
         {fresh && (
           <FreshSignIn
-            reason="Per condividere o assegnare l’attività serve un accesso recente con doppia verifica. Conferma, poi creala di nuovo."
+            reason={t(
+              "To share or assign the task, you need a recent sign-in with two-step verification. Confirm, then create it again.",
+            )}
             confirmed={clear}
           />
         )}

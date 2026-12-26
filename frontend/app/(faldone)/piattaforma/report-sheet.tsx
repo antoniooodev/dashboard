@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { msg, numberFormat, t } from "../../text";
 import { SectionStatus } from "../amministrazione/parts";
 import { Outdated, useDraft } from "../draft";
 import { download } from "../download";
@@ -14,9 +15,9 @@ interface Report {
   planned_minutes: string;
 }
 const figures = {
-  workspaces: "Workspace con Progetti",
-  allocations: "Assegnazioni di ore",
-  planned_time: "Ore pianificate",
+  workspaces: msg("Workspaces with Projects"),
+  allocations: msg("Hour assignments"),
+  planned_time: msg("Planned hours"),
 };
 type Figure = keyof typeof figures;
 interface Template {
@@ -46,12 +47,12 @@ export function ReportSheet({ holding }: { holding: string }) {
       ? countLabel(data.workspace_count)
       : figure === "allocations"
         ? countLabel(data.allocation_count)
-        : new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 }).format(
+        : numberFormat({ maximumFractionDigits: 1 }).format(
             Number(data.planned_minutes) / 60,
           );
   return (
     <SubjectSheet
-      title="Ore pianificate"
+      title={t("Planned hours")}
       object="chart"
       kind="holding"
       workspace={holding}
@@ -60,12 +61,13 @@ export function ReportSheet({ holding }: { holding: string }) {
       {(layout) => (
         <>
           <p className="quiet">
-            Solo totali dei workspace collegati, senza nomi di persone o
-            progetti.
+            {t(
+              "Only totals of the linked workspaces, without names of people or projects.",
+            )}
           </p>
           <div className="period">
             <label className="field">
-              Dal
+              {t("From::day")}
               <input
                 className="input"
                 type="date"
@@ -74,7 +76,7 @@ export function ReportSheet({ holding }: { holding: string }) {
               />
             </label>
             <label className="field">
-              Al
+              {t("To::day")}
               <input
                 className="input"
                 type="date"
@@ -84,7 +86,7 @@ export function ReportSheet({ holding }: { holding: string }) {
             </label>
           </div>
           {!valid ? (
-            <p>Scegli un periodo di un anno al massimo.</p>
+            <p>{t("Choose a period of one year at most.")}</p>
           ) : report.error === 428 ? (
             <SectionStatus error={428} retry={report.retry} />
           ) : !report.data ? (
@@ -94,7 +96,7 @@ export function ReportSheet({ holding }: { holding: string }) {
               <dl className="figures">
                 {layout.sections.map((figure) => (
                   <div key={figure}>
-                    <dt>{figures[figure]}</dt>
+                    <dt>{t(figures[figure])}</dt>
                     <dd>{value(figure, report.data!)}</dd>
                   </div>
                 ))}
@@ -108,11 +110,11 @@ export function ReportSheet({ holding }: { holding: string }) {
                     setProblem("");
                     download(path, `holding-${from}-${through}.json`).catch(
                       () =>
-                        setProblem("Non riesco a scaricare il file. Riprova."),
+                        setProblem(t("Couldn’t download the file. Try again.")),
                     );
                   }}
                 >
-                  Scarica in JSON
+                  {t("Download as JSON")}
                 </button>
               </div>
             </>
@@ -132,7 +134,7 @@ function TemplateForm({
   template: Template;
 }) {
   const change = useChange({
-    409: "La scelta è cambiata nel frattempo. Controlla e riprova.",
+    409: msg("The choice has changed meanwhile. Check it and try again."),
   });
   const { draft, setDraft, base, dirty, outdated, adopt } = useDraft(template);
   return (
@@ -149,13 +151,13 @@ function TemplateForm({
                   revision: base.revision,
                 }),
               }),
-            "Scelta salvata.",
+            t("Choice saved."),
           )
           .then((saved) => saved && adopt(saved.value));
       }}
     >
       <fieldset>
-        <legend>Totali da mostrare</legend>
+        <legend>{t("Totals to show")}</legend>
         {all.map((figure) => (
           <label key={figure} className="check">
             <input
@@ -172,7 +174,7 @@ function TemplateForm({
                 })
               }
             />
-            {figures[figure]}
+            {t(figures[figure])}
           </label>
         ))}
       </fieldset>
@@ -183,7 +185,7 @@ function TemplateForm({
           className="button"
           disabled={change.busy || !dirty || !draft.sections.length}
         >
-          Salva la scelta
+          {t("Save the choice")}
         </button>
       </div>
     </form>

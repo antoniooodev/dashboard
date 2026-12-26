@@ -411,7 +411,7 @@ try {
   await vault.reload();
   assert.equal(
     await vault.getByRole("link", { name: "Cassaforte" }).getAttribute("href"),
-    address + "/en/dashboard/cassaforte",
+    address + "/en/dashboard/cassaforte?language=it",
   );
   await vault.close();
 

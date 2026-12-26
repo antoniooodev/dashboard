@@ -26,6 +26,7 @@ import * as oidc from "openid-client";
 import { currentUser, digest, pool, transaction } from "./database.js";
 import { createFixtures } from "./fixtures.js";
 import { invitationEmail } from "./invitation-email.js";
+import { isLanguage } from "./languages.js";
 import { notificationEmailConfigured } from "./notification-providers.js";
 import { providerClaim, verifyProviderLogout } from "./oidc-logout.js";
 import { limitAuthFlow } from "./auth-flow-limits.js";
@@ -608,7 +609,7 @@ export class IdentityController {
         calendar_notices: pref?.calendar_notices ?? true,
         task_assignment_notices: pref?.task_assignment_notices ?? true,
         finance_notices: pref?.finance_notices ?? true,
-        language: pref?.language ?? "it",
+        language: pref?.language ?? "en",
         avatar_color: pref?.avatar_color ?? "violet",
         version: pref?.version ?? 0,
         workspaces: result.rows,
@@ -672,9 +673,7 @@ export class IdentityController {
         typeof body.task_assignment_notices !== "boolean") ||
       (body.finance_notices !== undefined &&
         typeof body.finance_notices !== "boolean") ||
-      (body.language !== undefined &&
-        body.language !== "it" &&
-        body.language !== "en") ||
+      (body.language !== undefined && !isLanguage(body.language)) ||
       (body.avatar_color !== undefined &&
         (typeof body.avatar_color !== "string" ||
           !["violet", "blue", "teal", "amber"].includes(body.avatar_color))) ||
@@ -717,7 +716,7 @@ export class IdentityController {
               `INSERT INTO profile_preferences(user_id,display_name,timezone,event_reminders,task_deadline_notices,
                    language,avatar_color,calendar_notices,task_assignment_notices,finance_notices,
                    event_reminder_minutes,event_quiet_start,event_quiet_end)
-               VALUES($1,$2,$3,coalesce($4,true),coalesce($5,true),coalesce($6,'it'),coalesce($7,'violet'),
+               VALUES($1,$2,$3,coalesce($4,true),coalesce($5,true),coalesce($6,'en'),coalesce($7,'violet'),
                    coalesce($8,true),coalesce($9,true),coalesce($10,true),coalesce($11,15),$12,$13)
                ON CONFLICT DO NOTHING RETURNING version,event_reminders,task_deadline_notices,language,avatar_color,
                    calendar_notices,task_assignment_notices,finance_notices,event_reminder_minutes,

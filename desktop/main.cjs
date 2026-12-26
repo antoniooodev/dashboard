@@ -20,8 +20,10 @@ const {
   downloadMacInstaller,
   releasePage,
 } = require("./updates.cjs");
+const { say, setLanguage, setupTexts } = require("./texts.cjs");
 
 const setupUrl = "forma://setup/";
+const languageCookie = "forma-language";
 const locked = app.requestSingleInstanceLock();
 if (!locked) app.quit();
 protocol.registerSchemesAsPrivileged([
@@ -35,9 +37,12 @@ let window,
   backend,
   updates,
   installingUpdate = false,
+  updatesReady = false,
   settings = { mode: "local", server: "", identity: "" },
   switching = false,
   quitting = false;
+/** Sessions whose language choice is already observed. */
+const followed = new Set();
 const secured = {
   nodeIntegration: false,
   contextIsolation: true,
@@ -59,7 +64,7 @@ function originOf(value, { allowLoopback = false } = {}) {
         url.hostname === "127.0.0.1"
       ))
   )
-    throw new Error("Inserisci un indirizzo HTTPS valido.");
+    throw new Error(say("Enter a valid HTTPS address."));
   return url.origin;
 }
 function connection(value) {
@@ -69,7 +74,8 @@ function connection(value) {
       server: settings.server,
       identity: settings.identity,
     };
-  if (value?.mode !== "shared") throw new Error("Seleziona una modalità.");
+  if (value?.mode !== "shared")
+    throw new Error(say("Choose how to use Forma."));
   const server = originOf(value.server.trim(), {
     allowLoopback: !app.isPackaged,
   });
@@ -89,10 +95,38 @@ function connection(value) {
       link.origin !== server ||
       link.pathname !== "/invito"
     )
-      throw new Error("L'invito deve appartenere al server Forma selezionato.");
+      throw new Error(
+        say("The invitation must belong to the chosen Forma server."),
+      );
     invitation = link.href;
   }
   return { mode: "shared", server, identity, invitation };
+}
+async function saveSettings() {
+  await mkdir(path.dirname(settingsPath), { recursive: true });
+  await writeFile(settingsPath, JSON.stringify(settings), { mode: 0o600 });
+}
+/** The shell speaks the language that the reader chose in the application. */
+function followLanguage(ses, origin) {
+  const follow = (value) => {
+    if (!value || value === settings.language) return;
+    settings = { ...settings, language: value };
+    setLanguage(value);
+    buildMenu();
+    void saveSettings().catch(() => {});
+  };
+  const { hostname } = new URL(origin);
+  ses.cookies.on("changed", (_event, cookie, _cause, removed) => {
+    if (
+      !removed &&
+      cookie.name === languageCookie &&
+      cookie.domain === hostname
+    )
+      follow(cookie.value);
+  });
+  return ses.cookies
+    .get({ url: origin, name: languageCookie })
+    .then(([cookie]) => follow(cookie?.value));
 }
 function replaceWindow(next) {
   const previous = window;
@@ -174,9 +208,9 @@ function guardNavigation(contents, origins, partition) {
       void dialog
         .showMessageBox(window, {
           type: "question",
-          message: "Aprire il collegamento nel browser?",
+          message: say("Open the link in the browser?"),
           detail: new URL(url).origin,
-          buttons: ["Annulla", "Apri nel browser"],
+          buttons: [say("Cancel"), say("Open in the browser")],
           defaultId: 0,
           cancelId: 0,
         })
@@ -249,17 +283,17 @@ function configurePermissions(ses, origin, identityOrigins, local) {
       grant(details.requestingUrl, permission, type),
     );
     if (keys.every((key) => grants.has(key))) return callback(true);
-    const label =
+    const question =
       permission === "media"
-        ? "fotocamera e microfono"
+        ? say("Allow the use of camera and microphone?")
         : permission === "notifications"
-          ? "notifiche"
-          : "credenziali del dispositivo";
+          ? say("Allow notifications?")
+          : say("Allow the use of the credentials of this device?");
     void dialog
       .showMessageBox(window, {
         type: "question",
-        message: `Consentire l'accesso a ${label}?`,
-        buttons: ["Annulla", "Consenti"],
+        message: question,
+        buttons: [say("Cancel"), say("Allow")],
         defaultId: 0,
         cancelId: 0,
       })
@@ -288,9 +322,9 @@ function configurePermissions(ses, origin, identityOrigins, local) {
       if (!sources.length) return callback(null);
       const { response } = await dialog.showMessageBox(window, {
         type: "question",
-        message: "Scegli cosa condividere",
+        message: say("Choose what to share"),
         buttons: [
-          "Annulla",
+          say("Cancel"),
           ...sources.map((source) => source.name.slice(0, 100)),
         ],
         defaultId: 0,
@@ -330,6 +364,10 @@ async function dashboard(origin, { local = false, key, invitation } = {}) {
     );
   }
   guardNavigation(next.webContents, origins, partition);
+  if (!followed.has(partition)) {
+    followed.add(partition);
+    await followLanguage(ses, origin);
+  }
   await next.loadURL(invitation ?? origin);
   next.show();
 }
@@ -369,22 +407,22 @@ async function startBackend() {
   const lines = createInterface({ input: child.stdout });
   return new Promise((resolve, reject) => {
     const timer = setTimeout(
-      () => reject(new Error("Il servizio locale non si è avviato in tempo.")),
+      () => reject(new Error(say("The local service didn’t start in time."))),
       240_000,
     );
     child.once("error", () => {
       clearTimeout(timer);
-      reject(new Error("Impossibile avviare il servizio locale."));
+      reject(new Error(say("Couldn’t start the local service.")));
     });
     child.once("exit", () => {
       clearTimeout(timer);
       const wasCurrent = backend === child;
       if (wasCurrent) backend = undefined;
-      reject(new Error("Il servizio locale si è arrestato."));
-      if (wasCurrent && !switching && !quitting)
-        void openSetup(
-          "Il servizio locale si è arrestato. Puoi riaprire il workspace.",
-        );
+      const message = say(
+        "The local service stopped. You can open the workspace again.",
+      );
+      reject(new Error(message));
+      if (wasCurrent && !switching && !quitting) void openSetup(message);
     });
     lines.on("line", (line) => {
       if (line.startsWith("FORMA_STAGE ")) console.info(line);
@@ -417,12 +455,12 @@ async function start(value) {
   try {
     const config = connection(value);
     settings = {
+      ...settings,
       mode: config.mode,
       server: config.server,
       identity: config.identity,
     };
-    await mkdir(path.dirname(settingsPath), { recursive: true });
-    await writeFile(settingsPath, JSON.stringify(settings), { mode: 0o600 });
+    await saveSettings();
     if (config.mode === "local") {
       const { origin, key } = await startBackend();
       await dashboard(origin, { local: true, key });
@@ -450,7 +488,8 @@ async function configureUpdates() {
   if (!app.isPackaged) return;
   try {
     await readFile(path.join(resource, "app-update.yml"));
-    Menu.getApplicationMenu().getMenuItemById("desktop-updates").enabled = true;
+    updatesReady = true;
+    buildMenu();
     const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
     if (!token) return;
     const { autoUpdater } = require(
@@ -494,6 +533,66 @@ async function configureUpdates() {
     console.warn("Forma updates are unavailable for this package.");
   }
 }
+function buildMenu() {
+  const template = [
+    {
+      label: "Forma",
+      submenu: [
+        {
+          label: say("Change how to use Forma…"),
+          click: () => {
+            if (!switching) void openSetup();
+          },
+        },
+        {
+          id: "desktop-updates",
+          label: say("Check for updates…"),
+          enabled: updatesReady,
+          click: async () => {
+            if (updates) return updates.check(true);
+            const { response } = await updateMessage({
+              message: say(
+                "Sign in to GitHub to download the updates of Forma.",
+              ),
+              detail: say(
+                "Open the releases of the private repository. For automatic downloads, start Forma with a read-only GitHub credential (GH_TOKEN).",
+              ),
+              buttons: [say("Open the releases"), say("Cancel")],
+              defaultId: 0,
+              cancelId: 1,
+            });
+            if (response === 0) await shell.openExternal(releasePage);
+          },
+        },
+        { type: "separator" },
+        { role: "quit", label: say("Quit") },
+      ],
+    },
+    {
+      label: say("Edit"),
+      submenu: [
+        { role: "undo", label: say("Undo") },
+        { role: "redo", label: say("Redo") },
+        { type: "separator" },
+        { role: "cut", label: say("Cut") },
+        { role: "copy", label: say("Copy") },
+        { role: "paste", label: say("Paste") },
+        { role: "selectAll", label: say("Select all") },
+      ],
+    },
+    {
+      label: say("View"),
+      submenu: [
+        { role: "reload", label: say("Reload") },
+        { role: "resetZoom", label: say("Actual size") },
+        { role: "zoomIn", label: say("Zoom in") },
+        { role: "zoomOut", label: say("Zoom out") },
+        { role: "togglefullscreen", label: say("Full screen") },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
 app.whenReady().then(async () => {
   const assets = {
     "/": ["setup.html", "text/html"],
@@ -518,74 +617,21 @@ app.whenReady().then(async () => {
     });
   ipcMain.handle("forma:settings", (event) => {
     if (!fromSetup(event)) throw new Error("Access denied");
-    return settings;
+    return { ...settings, texts: setupTexts() };
   });
   ipcMain.handle("forma:start", async (event, value) => {
     if (!fromSetup(event)) throw new Error("Access denied");
     connection(value);
     void start(value);
   });
-  const template = [
-    {
-      label: "Forma",
-      submenu: [
-        {
-          label: "Cambia modalità…",
-          click: () => {
-            if (!switching) void openSetup();
-          },
-        },
-        {
-          id: "desktop-updates",
-          label: "Cerca aggiornamenti…",
-          enabled: false,
-          click: async () => {
-            if (updates) return updates.check(true);
-            const { response } = await updateMessage({
-              message:
-                "Accedi a GitHub per scaricare gli aggiornamenti di Forma.",
-              detail:
-                "Apri le release del repository privato. Per il download automatico, avvia Forma con una credenziale GitHub di sola lettura (GH_TOKEN).",
-              buttons: ["Apri release", "Annulla"],
-              defaultId: 0,
-              cancelId: 1,
-            });
-            if (response === 0) await shell.openExternal(releasePage);
-          },
-        },
-        { type: "separator" },
-        { role: "quit", label: "Esci" },
-      ],
-    },
-    {
-      label: "Modifica",
-      submenu: [
-        { role: "undo" },
-        { role: "redo" },
-        { type: "separator" },
-        { role: "cut" },
-        { role: "copy" },
-        { role: "paste" },
-        { role: "selectAll" },
-      ],
-    },
-    {
-      label: "Visualizza",
-      submenu: [
-        { role: "reload" },
-        { role: "resetZoom" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
-        { role: "togglefullscreen" },
-      ],
-    },
-  ];
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  buildMenu();
   try {
     settings = {
       ...settings,
       ...JSON.parse(await readFile(settingsPath, "utf8")),
     };
+    setLanguage(settings.language);
+    buildMenu();
     await start(settings);
   } catch {
     await openSetup();

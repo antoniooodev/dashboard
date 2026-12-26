@@ -1,3 +1,4 @@
+import { t } from "../../text";
 import type { Claim } from "../sheets/claim-sheet";
 import { AreaObject, ProjectSolid, type ProjectLook } from "../art";
 import { dayMonthLabel } from "../week";
@@ -29,12 +30,14 @@ function ListStatus({
   retry: () => void;
 }) {
   return error === undefined ? (
-    <p role="status">Carico le spese…</p>
+    <p role="status" className="loading">
+      {t("Loading expenses…")}
+    </p>
   ) : (
     <p className="problem" role="alert">
-      Non riesco a caricare le spese.{" "}
+      {t("Couldn’t load the expenses.")}{" "}
       <button type="button" className="link" onClick={retry}>
-        Riprova
+        {t("Try again")}
       </button>
     </p>
   );
@@ -83,7 +86,7 @@ function Row({
         <time dateTime={day}>{dayMonthLabel(day)}</time>
         <span>
           <span className="expense-state" data-state={mine ? "mine" : state}>
-            {mine ? "Tocca a te" : stateLabels[state]}
+            {mine ? t("Your turn") : t(stateLabels[state])}
           </span>
         </span>
         <span className="expense-amount">{amount}</span>
@@ -94,11 +97,11 @@ function Row({
 
 const Heads = ({ place }: { place: string }) => (
   <div className="expense-heads" aria-hidden="true">
-    <span>Spesa</span>
+    <span>{t("Expense")}</span>
     <span>{place}</span>
-    <span>Data</span>
-    <span>Stato</span>
-    <span>Importo</span>
+    <span>{t("Date")}</span>
+    <span>{t("Status")}</span>
+    <span>{t("Amount")}</span>
   </div>
 );
 
@@ -128,7 +131,7 @@ export function OwnExpenses({
   return (
     <>
       {totals.length > 0 && (
-        <dl className="expense-totals" aria-label="Totali">
+        <dl className="expense-totals" aria-label={t("Totals")}>
           {totals.map(({ currency, amount }) => (
             <div key={currency}>
               <dt className="visually-hidden">{currency}</dt>
@@ -136,13 +139,13 @@ export function OwnExpenses({
             </div>
           ))}
           <div>
-            <dt className="visually-hidden">Che cosa contano</dt>
+            <dt className="visually-hidden">{t("What they count")}</dt>
             <dd className="quiet">
               {state
-                ? groupLabels[state]
+                ? t(groupLabels[state])
                 : filtered
-                  ? "Totale delle spese filtrate"
-                  : "Totale, anche con bozze, rifiutate e annullate"}
+                  ? t("Total of the filtered expenses")
+                  : t("Total, including drafts, refused and cancelled ones")}
             </dd>
           </div>
         </dl>
@@ -155,13 +158,13 @@ export function OwnExpenses({
           <AreaObject name="expenses" />
           <p>
             {filtered || state
-              ? "Nessuna spesa con questi filtri."
-              : "Nessuna spesa in questo periodo."}
+              ? t("No expenses with these filters.")
+              : t("No expenses in this period.")}
           </p>
         </div>
       ) : (
         <div>
-          <Heads place="Progetto" />
+          <Heads place={t("Project")} />
           <ul className="expenses">
             {items.map((expense) => {
               const status = expense.claim?.status ?? "draft";
@@ -199,13 +202,13 @@ export function AssignedClaims() {
     return (
       <div className="empty">
         <AreaObject name="expenses" />
-        <p>Nessuna richiesta è assegnata a te.</p>
+        <p>{t("No request is assigned to you.")}</p>
       </div>
     );
   return (
     <>
       <div>
-        <Heads place="Di" />
+        <Heads place={t("By::author")} />
         <ul className="expenses">
           {items.map((claim) => (
             <Row
@@ -213,7 +216,7 @@ export function AssignedClaims() {
               sheet={"claim:" + claim.id}
               title={claim.description}
               detail={claim.category}
-              place={claim.owner_name ?? "Ex membro"}
+              place={claim.owner_name ?? t("Former member")}
               day={claim.spent_on}
               state={claim.status}
               mine={claim.status === "submitted"}

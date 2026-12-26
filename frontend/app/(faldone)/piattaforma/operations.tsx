@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { Confirm } from "../amministrazione/parts";
 import { useReceipt, useResource, useScreen } from "../workspace";
 import { useChange, useMoment, usePlace, type State } from "./parts";
@@ -9,43 +10,47 @@ export type OperationKind = "export" | "restore" | "decommission";
 const kinds: Record<
   OperationKind,
   {
-    name: string;
-    ask: string;
-    effect: string;
+    name: Message;
+    ask: Message;
+    effect: Message;
     states: State[];
-    needs: string;
+    needs: Message;
   }
 > = {
   export: {
-    name: "Esportazione",
-    ask: "Chiedi l’esportazione",
-    effect:
-      "Prepara un file con i contenuti condivisi del workspace. Quelli privati restano fuori.",
+    name: msg("Export::operation"),
+    ask: msg("Request the export"),
+    effect: msg(
+      "Prepares a file with the shared content of the workspace. Private content stays out.",
+    ),
     states: ["active", "suspended", "archived"],
-    needs: "Prima attiva il workspace.",
+    needs: msg("Activate the workspace first."),
   },
   restore: {
-    name: "Ripristino",
-    ask: "Chiedi il ripristino",
-    effect: "Riporta i dati a una copia che ha già superato la verifica.",
+    name: msg("Restore::operation"),
+    ask: msg("Request the restore"),
+    effect: msg(
+      "Takes the data back to a copy that has already passed the check.",
+    ),
     states: ["suspended", "archived"],
-    needs: "Prima sospendi il workspace.",
+    needs: msg("Suspend the workspace first."),
   },
   decommission: {
-    name: "Dismissione",
-    ask: "Chiedi la dismissione",
-    effect:
-      "Archivia il workspace: nessuno potrà più entrare. I dati restano e il workspace si può riattivare.",
+    name: msg("Retirement"),
+    ask: msg("Request the retirement"),
+    effect: msg(
+      "Archives the workspace: no one can enter any more. The data stays and the workspace can be activated again.",
+    ),
     states: ["suspended"],
-    needs: "Prima sospendi il workspace.",
+    needs: msg("Suspend the workspace first."),
   },
 };
 const outcomes = {
-  requested: "aspetta una firma",
-  approved: "approvata, aspetta di essere eseguita",
-  rejected: "rifiutata",
-  completed: "completata",
-  failed: "non riuscita",
+  requested: msg("waiting for a signature"),
+  approved: msg("approved, waiting to be carried out"),
+  rejected: msg("refused"),
+  completed: msg("completed::request"),
+  failed: msg("failed"),
 };
 
 interface Operation {
@@ -67,7 +72,7 @@ export function OperationsSheet({ workspace }: { workspace: string }) {
   const moment = useMoment();
   return (
     <SubjectSheet
-      title="Esporta, ripristina o dismetti"
+      title={t("Export, restore or retire")}
       object="box"
       workspace={workspace}
       resource={resource}
@@ -78,22 +83,22 @@ export function OperationsSheet({ workspace }: { workspace: string }) {
             <Request path={path} workspace={workspace} data={data} />
           )}
           <section>
-            <h3>Richieste</h3>
+            <h3>{t("Requests")}</h3>
             {data.items.length ? (
               <ul className="settings-list">
                 {data.items.map((item) => (
                   <li key={item.operation_id}>
                     <div>
-                      <strong>{kinds[item.kind].name}</strong>
+                      <strong>{t(kinds[item.kind].name)}</strong>
                       <span>
-                        {moment(item.occurred_at)}: {outcomes[item.state]}
+                        {moment(item.occurred_at)}: {t(outcomes[item.state])}
                       </span>
                     </div>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p>Nessuna richiesta finora.</p>
+              <p>{t("No requests so far.")}</p>
             )}
           </section>
         </>
@@ -115,8 +120,12 @@ function Request({
   const moment = useMoment();
   const receipt = useReceipt();
   const change = useChange({
-    409: "C’è già una richiesta in corso per questo workspace. Aspetta che si chiuda o che passino 24 ore.",
-    422: "Lo stato del workspace è cambiato, oppure la verifica del ripristino non vale più.",
+    409: msg(
+      "There is already a request in progress for this workspace. Wait until it closes or 24 hours pass.",
+    ),
+    422: msg(
+      "The state of the workspace has changed, or the restore check is no longer valid.",
+    ),
   });
   const [kind, setKind] = useState<OperationKind>("export");
   const { effect, states, needs, ask } = kinds[kind];
@@ -126,11 +135,13 @@ function Request({
       state === "requested" && Date.now() - Date.parse(occurred_at) < 86400000,
   );
   const blocked = pending
-    ? "Una richiesta aspetta già una firma. Potrai farne un’altra quando si chiude o dopo 24 ore."
+    ? t(
+        "A request is already waiting for a signature. You can make another one when it closes or after 24 hours.",
+      )
     : place && !states.includes(place.state)
-      ? needs
+      ? t(needs)
       : kind === "restore" && !evidence
-        ? "Serve una verifica di ripristino completa e superata nelle ultime 24 ore."
+        ? t("It needs a complete restore check, passed in the last 24 hours.")
         : "";
   async function send() {
     const body = JSON.stringify({
@@ -144,7 +155,7 @@ function Request({
           method: "POST",
           body,
         }),
-      "Richiesta inviata. Ora serve la firma di un’altra persona.",
+      t("Request sent. Now another person has to sign it."),
     );
   }
   return (
@@ -154,7 +165,7 @@ function Request({
         void send();
       }}
     >
-      <div className="choices" role="group" aria-label="Operazione">
+      <div className="choices" role="group" aria-label={t("Operation")}>
         {(Object.keys(kinds) as OperationKind[]).map((option) => (
           <button
             key={option}
@@ -165,17 +176,22 @@ function Request({
               setKind(option);
             }}
           >
-            {kinds[option].name}
+            {t(kinds[option].name)}
           </button>
         ))}
       </div>
-      <p>{effect}</p>
+      <p>{t(effect)}</p>
       {kind === "restore" && evidence && (
-        <p>Verifica superata il {moment(evidence.occurred_at)}.</p>
+        <p>
+          {t("Check passed on {moment}.", {
+            moment: moment(evidence.occurred_at),
+          })}
+        </p>
       )}
       <p className="quiet">
-        Un’altra persona la approva entro 24 ore. Poi la esegue chi gestisce il
-        servizio.
+        {t(
+          "Another person approves it within 24 hours. Then the people who run the service carry it out.",
+        )}
       </p>
       {blocked && <p>{blocked}</p>}
       {change.feedback}
@@ -184,7 +200,7 @@ function Request({
           className="button primary"
           disabled={change.busy || !place || Boolean(blocked)}
         >
-          {ask}
+          {t(ask)}
         </button>
       </div>
     </form>
@@ -200,9 +216,9 @@ export interface AwaitingOperation {
   requested_by_name: string;
 }
 const verbs = {
-  export: "Esportare",
-  restore: "Ripristinare",
-  decommission: "Dismettere",
+  export: msg("Export::question"),
+  restore: msg("Restore::question"),
+  decommission: msg("Retire"),
 };
 
 /** Yellow, because the reader has a decision to make. */
@@ -218,10 +234,12 @@ export function Signatures({
   const count = items.length + (offer ? 1 : 0);
   if (!count && !done) return null;
   return (
-    <aside className="signatures" aria-label="Aspetta la tua firma">
+    <aside className="signatures" aria-label={t("Waiting for your signature")}>
       <div className="queue-card">
         <div className="queue-head">
-          <h2>{count ? "Serve la tua firma" : "Tutto firmato"}</h2>
+          <h2>
+            {count ? t("Your signature is needed") : t("Everything signed")}
+          </h2>
           <span className="queue-count" aria-hidden="true">
             {count}
           </span>
@@ -231,12 +249,12 @@ export function Signatures({
           {offer && (
             <li>
               <p>
-                <strong>Diventare titolare della piattaforma</strong>
+                <strong>{t("Become the platform owner")}</strong>
               </p>
-              <p>Ti hanno proposto di subentrare.</p>
+              <p>{t("You’ve been proposed as the new owner.")}</p>
               <div className="actions">
                 <button type="button" className="button" onClick={offer}>
-                  Guarda e decidi
+                  {t("Look and decide")}
                 </button>
               </div>
             </li>
@@ -247,8 +265,9 @@ export function Signatures({
         </ul>
         {items.length > 0 && (
           <p className="signatures-note">
-            Ogni firma chiede un accesso recente con doppia verifica e resta nel
-            registro.
+            {t(
+              "Each signature needs a recent sign-in with two-step verification and stays in the log.",
+            )}
           </p>
         )}
       </div>
@@ -265,10 +284,12 @@ function Signature({
 }) {
   const moment = useMoment();
   const change = useChange({
-    409: "La richiesta non si può più firmare: è scaduta, è già stata decisa o il workspace è cambiato.",
+    409: msg(
+      "The request can no longer be signed: it has expired, it has already been decided or the workspace has changed.",
+    ),
   });
   const [approved, setApproved] = useState<boolean | null>(null);
-  const title = `${verbs[item.kind]} ${item.workspace_name}`;
+  const title = `${t(verbs[item.kind])} ${item.workspace_name}`;
   async function decide(value: boolean) {
     done("");
     const saved = await change.save(
@@ -279,7 +300,8 @@ function Signature({
         ),
       "",
     );
-    if (saved) done(`${title}: ${value ? "hai approvato" : "hai rifiutato"}.`);
+    if (saved)
+      done(`${title}: ${value ? t("you approved") : t("you refused")}.`);
   }
   return (
     <li>
@@ -287,7 +309,10 @@ function Signature({
         <strong>{title}</strong>
       </p>
       <p>
-        Richiesta da {item.requested_by_name}, {moment(item.occurred_at)}.
+        {t("Requested by {name}, {moment}.", {
+          name: item.requested_by_name,
+          moment: moment(item.occurred_at),
+        })}
       </p>
       {change.feedback}
       {approved === null ? (
@@ -297,25 +322,27 @@ function Signature({
             className="button primary"
             onClick={() => setApproved(true)}
           >
-            Approva<span className="visually-hidden"> {title}</span>
+            {t("Approve")}
+            <span className="visually-hidden"> {title}</span>
           </button>
           <button
             type="button"
             className="button"
             onClick={() => setApproved(false)}
           >
-            Rifiuta<span className="visually-hidden"> {title}</span>
+            {t("Refuse")}
+            <span className="visually-hidden"> {title}</span>
           </button>
         </div>
       ) : (
         <Confirm
-          label={`${approved ? "Approva" : "Rifiuta"} ${title}?`}
+          label={`${approved ? t("Approve") : t("Refuse")} ${title}?`}
           effect={
             approved
-              ? kinds[item.kind].effect
-              : "La richiesta si chiude. Per riprovare ne servirà una nuova."
+              ? t(kinds[item.kind].effect)
+              : t("The request closes. To try again, a new one is needed.")
           }
-          action={approved ? "Firma e approva" : "Firma e rifiuta"}
+          action={approved ? t("Sign and approve") : t("Sign and refuse")}
           busy={change.busy}
           confirm={() => void decide(approved)}
           cancel={() => {

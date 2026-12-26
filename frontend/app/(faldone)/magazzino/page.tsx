@@ -1,13 +1,14 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { localEventDay } from "../../model";
+import { lowered, msg, t } from "../../text";
 import { useAttention } from "../attention";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
 import { Stale } from "../progetti/stale";
-import { Areas, Rail } from "../rail";
+import { Areas, Rail, useAreas } from "../rail";
 import { AreaPanel, ScreenHead } from "../screen-head";
 import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
@@ -45,11 +46,11 @@ import { OrdersSection } from "./orders";
 import { Shelves } from "./shelves";
 
 const sections = {
-  "": "Articoli",
-  posti: "Posti",
-  movimenti: "Movimenti",
-  ordini: "Ordini",
-  conte: "Conte",
+  "": msg("Items"),
+  posti: msg("Locations"),
+  movimenti: msg("Movements"),
+  ordini: msg("Orders"),
+  conte: msg("Counts"),
 } as const;
 type Section = keyof typeof sections;
 
@@ -113,7 +114,11 @@ export default function WarehousePage() {
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject="il magazzino">
+    <WorkspaceSession
+      wanted={wanted}
+      choose={choose}
+      subject={t("the warehouse")}
+    >
       {(session) => (
         <Warehouse key={session.workspace} {...session} address={address} />
       )}
@@ -132,7 +137,7 @@ function Warehouse({
 }: Session & { address: Address }) {
   const { sheets, go } = address;
   const wide = useWide();
-  const [areas, setAreas] = useState(false);
+  const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const projects = useMemo(
@@ -176,13 +181,13 @@ function Warehouse({
   return (
     <ScreenProvider value={context}>
       <div className="shell">
-        <Rail {...{ profile, workspace, overview }} current="Magazzino" />
+        <Rail {...{ profile, workspace, overview }} current="warehouse" />
         {areas ? (
-          <Areas {...{ profile, workspace, overview }} current="Magazzino" />
+          <Areas {...{ profile, workspace, overview }} current="warehouse" />
         ) : (
           <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
             <AreaPanel
-              label="Magazzino"
+              label={t("Warehouse")}
               object="warehouse"
               spine={spine}
               reopen={() => keep(0)}
@@ -192,8 +197,8 @@ function Warehouse({
               ) : (
                 <ScreenHead
                   object="warehouse"
-                  title="Magazzino"
-                  summary="Il magazzino non è attivo in questo workspace."
+                  title={t("Warehouse")}
+                  summary={t("The warehouse isn’t active in this workspace.")}
                 />
               )}
             </AreaPanel>
@@ -217,7 +222,7 @@ function Section({ address, stale }: { address: Address; stale: boolean }) {
   const { refresh, open } = useWorkspace();
   const { go, query, filters, sheets } = address;
   const { moves, manages } = useRights();
-  const { data } = useStock<WarehouseOverview>("");
+  const { data } = useStock<WarehouseOverview>("", true);
   const [text, setText] = useTypedQuery(query, (next) =>
     go({ query: next }, true),
   );
@@ -253,40 +258,44 @@ function Section({ address, stale }: { address: Address; stale: boolean }) {
     { title: string; summary?: string; actions?: React.ReactNode }
   > = {
     "": {
-      title: "Magazzino",
+      title: t("Warehouse"),
       summary:
         data &&
-        `${plural(data.articles, "articolo", "articoli")}, ${plural(data.occupied, "posto occupato", "posti occupati")}`,
-      actions: manages && action("Nuovo articolo", "article-new:"),
+        `${plural(data.articles, t("item"), t("items"))}, ${plural(data.occupied, t("location in use"), t("locations in use"))}`,
+      actions: manages && action(t("New item"), "article-new:"),
     },
     posti: {
-      title: "Posti",
+      title: t("Locations"),
       summary:
         data &&
-        `${plural(data.places, "posto", "posti")}, ${plural(data.places - data.occupied, "libero", "liberi")}`,
-      actions: manages && action("Nuovo posto", "stock-place-new:"),
+        `${plural(data.places, t("location"), t("locations"))}, ${plural(data.places - data.occupied, t("free"), t("free::locations"))}`,
+      actions: manages && action(t("New location"), "stock-place-new:"),
     },
     movimenti: {
-      title: "Movimenti",
-      summary: "Chi ha mosso che cosa, e perché",
+      title: t("Movements"),
+      summary: t("Who moved what, and why"),
       actions: (
         <>
-          <a className="button" href={file} download="movimenti.csv">
+          <a
+            className="button"
+            href={file}
+            download={lowered(t("Movements")) + ".csv"}
+          >
             <Icon name="download" size={18} />
-            Scarica CSV
+            {t("Download CSV")}
           </a>
-          {moves && action("Registra", stockSheet("out"))}
+          {moves && action(t("Record"), stockSheet("out"))}
         </>
       ),
     },
     ordini: {
-      title: "Ordini",
-      summary: "Che cosa sta per finire e che cosa arriva",
-      actions: manages && action("Nuovo ordine", "stock-order-new:"),
+      title: t("Orders"),
+      summary: t("What is running out and what is arriving"),
+      actions: manages && action(t("New order"), "stock-order-new:"),
     },
     conte: {
-      title: "Conte",
-      summary: "Uno scaffale alla volta, senza chiudere il magazzino",
+      title: t("Counts"),
+      summary: t("One shelf at a time, without closing the warehouse"),
     },
   };
   const { title, summary, actions } = heads[section];
@@ -300,7 +309,7 @@ function Section({ address, stale }: { address: Address; stale: boolean }) {
         <nav
           ref={bar}
           className="choices track"
-          aria-label="Sezioni del magazzino"
+          aria-label={t("Warehouse sections")}
         >
           {(Object.keys(sections) as Section[])
             .filter((name) => moves || (name !== "ordini" && name !== "conte"))
@@ -317,11 +326,11 @@ function Section({ address, stale }: { address: Address; stale: boolean }) {
                   })
                 }
               >
-                {sections[name]}
+                {t(sections[name])}
                 {name === "conte" && data && data.reviews > 0 && (
                   <span className="ledger-count">
                     {data.reviews}
-                    <span className="visually-hidden"> da decidere</span>
+                    <span className="visually-hidden"> {t("to decide")}</span>
                   </span>
                 )}
               </button>

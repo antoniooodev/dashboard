@@ -5,11 +5,12 @@ import {
   type ProjectDetails,
   type TaskStatus,
 } from "../../model";
+import { lowered, msg, t } from "../../text";
 import { TurningSolid } from "../art";
 import { Icon } from "../icons";
 import { ScreenLink } from "../screen-link";
 import { fullDayLabel } from "../week";
-import { useResource, useWorkspace } from "../workspace";
+import { useKept, useWorkspace } from "../workspace";
 import { Contents, type ProjectOverview } from "./contents";
 import { projectCode } from "./project-list";
 import { Schedule } from "./schedule";
@@ -18,9 +19,9 @@ import { States } from "./states";
 import { Story } from "./story";
 
 const views = {
-  story: "Tutto in ordine",
-  time: "Nel tempo",
-  state: "Per stato",
+  story: msg("All in order"),
+  time: msg("Over time"),
+  state: msg("By state"),
 } as const;
 export type View = keyof typeof views;
 export const isView = (value: string | null): value is View =>
@@ -41,9 +42,13 @@ export interface ProjectTask {
 }
 
 function period({ starts_on: from, ends_on: to }: ProjectDetails) {
-  if (from && to) return `dal ${fullDayLabel(from)} al ${fullDayLabel(to)}`;
-  if (from) return "dal " + fullDayLabel(from);
-  return to ? "fino al " + fullDayLabel(to) : "";
+  if (from && to)
+    return t("from {from} to {to}", {
+      from: fullDayLabel(from),
+      to: fullDayLabel(to),
+    });
+  if (from) return t("from {day} on", { day: fullDayLabel(from) });
+  return to ? t("until {day}", { day: fullDayLabel(to) }) : "";
 }
 
 function SheetButton({
@@ -89,12 +94,12 @@ export function ProjectView({
   } = useWorkspace();
   const stage = useRef<HTMLElement>(null);
   const base = `workspaces/${workspace}/projects/${project.id}`;
-  const details = useResource<ProjectDetails>(base + "/details", revision);
-  const contents = useResource<ProjectOverview>(base + "/overview", revision);
+  const details = useKept<ProjectDetails>(base + "/details", revision);
+  const contents = useKept<ProjectOverview>(base + "/overview", revision);
   const hasTasks = overview.modules.tasks;
   // Only the story makes sense without the tasks module.
   const view = hasTasks ? wanted : "story";
-  const tasks = useResource<{ total: number; items: ProjectTask[] }>(
+  const tasks = useKept<{ total: number; items: ProjectTask[] }>(
     view === "story" ? null : base + "/tasks",
     revision,
   );
@@ -108,13 +113,13 @@ export function ProjectView({
       <header ref={stage} className="project-head">
         <button type="button" className="button project-back" onClick={back}>
           <Icon name="back" size={16} />
-          Tutti i progetti
+          {t("All projects")}
         </button>
         <h1>{project.name}</h1>
         <p>
           {[
             projectCode(project),
-            projectStatusLabels[project.status].toLowerCase(),
+            lowered(t(projectStatusLabels[project.status])),
             facts && period(facts),
           ]
             .filter(Boolean)
@@ -124,9 +129,10 @@ export function ProjectView({
         {facts && (
           <p>
             {facts.lead_name
-              ? `Responsabile ${facts.lead_name}.`
-              : "Senza responsabile."}
-            {facts.workspace_team && ` Team ${facts.workspace_team.name}.`}
+              ? t("Led by {name}.", { name: facts.lead_name })
+              : t("No lead.")}
+            {facts.workspace_team &&
+              " " + t("Team {name}.", { name: facts.workspace_team.name })}
           </p>
         )}
         <TurningSolid project={project} stage={stage} />
@@ -136,7 +142,9 @@ export function ProjectView({
           <div className="total">
             <p>
               <strong>{progress.completed}</strong>{" "}
-              <span>attività fatte su {progress.total}</span>
+              <span>
+                {t("of {total} tasks done", { total: progress.total })}
+              </span>
             </p>
             <span className="bar" aria-hidden="true">
               <span
@@ -149,12 +157,12 @@ export function ProjectView({
         )}
         <div className="actions">
           {facts?.can_edit && (
-            <SheetButton sheet="project-edit:">Modifica</SheetButton>
+            <SheetButton sheet="project-edit:">{t("Edit")}</SheetButton>
           )}
           {project.can_manage && (
-            <SheetButton sheet="project-people:">Persone</SheetButton>
+            <SheetButton sheet="project-people:">{t("People")}</SheetButton>
           )}
-          <SheetButton sheet="project-plan:">Piano</SheetButton>
+          <SheetButton sheet="project-plan:">{t("Plan")}</SheetButton>
           {hasTasks && (
             <ScreenLink
               className="button"
@@ -163,7 +171,7 @@ export function ProjectView({
                 new URLSearchParams({ w: workspace, project: project.id })
               }
             >
-              Numeri
+              {t("Numbers")}
             </ScreenLink>
           )}
           {hasTasks && (
@@ -174,7 +182,7 @@ export function ProjectView({
               onClick={() => open(sheet)}
             >
               <Icon name="plus" size={18} />
-              Aggiungi
+              {t("Add")}
             </button>
           )}
         </div>
@@ -183,9 +191,13 @@ export function ProjectView({
         <p className="project-description">{facts.description}</p>
       )}
       <div className="project-body">
-        <section aria-label={views[view]}>
+        <section aria-label={t(views[view])}>
           {hasTasks && (
-            <div className="choices track" role="group" aria-label="Vista">
+            <div
+              className="choices track"
+              role="group"
+              aria-label={t("View::noun")}
+            >
               {Object.entries(views).map(([key, label]) => (
                 <button
                   key={key}
@@ -193,7 +205,7 @@ export function ProjectView({
                   aria-pressed={view === key}
                   onClick={() => choose(key as View)}
                 >
-                  {label}
+                  {t(label)}
                 </button>
               ))}
             </div>
@@ -206,8 +218,10 @@ export function ProjectView({
               {tasks.error !== undefined && <Stale retry={tasks.retry} />}
               {tasks.data.total > tasks.data.items.length && (
                 <p className="quiet">
-                  Vedi {tasks.data.items.length} attività su {tasks.data.total}:
-                  mancano le più vecchie fra quelle fatte.
+                  {t(
+                    "You see {count} of {total} tasks: the oldest done ones are missing.",
+                    { count: tasks.data.items.length, total: tasks.data.total },
+                  )}
                 </p>
               )}
               {view === "time" ? (
@@ -217,12 +231,14 @@ export function ProjectView({
               )}
             </>
           ) : tasks.error === undefined ? (
-            <p role="status">Carico le attività…</p>
+            <p role="status" className="loading">
+              {t("Loading tasks…")}
+            </p>
           ) : (
             <p className="problem" role="alert">
-              Non riesco a caricare le attività.{" "}
+              {t("Couldn’t load the tasks.")}{" "}
               <button type="button" className="link" onClick={tasks.retry}>
-                Riprova
+                {t("Try again")}
               </button>
             </p>
           )}

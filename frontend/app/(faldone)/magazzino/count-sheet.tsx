@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { request } from "../../model";
+import { t } from "../../text";
 import { Confirm } from "../amministrazione/parts";
 import { Problem, Sheet, SheetStatus } from "../sheet";
 import { useAction, useWorkspace } from "../workspace";
@@ -43,29 +44,30 @@ export function CountSheet({ id }: { id: string }) {
   ).data?.reviews.find((one) => one.id === id);
   if (!data)
     return (
-      <Sheet title="Conta" kind="Conta" object="shelf">
+      <Sheet title={t("Count")} kind={t("Count")} object="shelf">
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
   const title = shelfName(data.shelf, data.rack);
   if (data.status === "open") return <Counting count={data} title={title} />;
   return (
-    <Sheet title={title} kind="Conta" object="shelf">
+    <Sheet title={title} kind={t("Count")} object="shelf">
       <div>
         {data.status === "review" ? (
           review ? (
             <ReviewCard review={review} />
           ) : (
             <p>
-              La conta è finita. Le differenze aspettano la decisione di chi
-              gestisce il magazzino.
+              {t(
+                "The count is finished. The differences wait for a decision by the warehouse managers.",
+              )}
             </p>
           )
         ) : (
           <p>
             {data.status === "applied"
-              ? "Conta chiusa: il magazzino corrisponde agli scaffali."
-              : "Questa conta è stata annullata."}
+              ? t("Count closed: the warehouse matches the shelves.")
+              : t("This count was cancelled.")}
           </p>
         )}
       </div>
@@ -114,7 +116,7 @@ function Counting({ count, title }: { count: Count; title: string }) {
   return (
     <Sheet
       title={title}
-      kind="Conta"
+      kind={t("Count")}
       object="shelf"
       foot={
         line ? (
@@ -123,7 +125,7 @@ function Counting({ count, title }: { count: Count; title: string }) {
             className="button primary"
             disabled={busy || number === null}
           >
-            {missing.length > 1 ? "Salva e vai avanti" : "Salva"}
+            {missing.length > 1 ? t("Save and continue") : t("Save")}
           </button>
         ) : (
           <button
@@ -132,7 +134,7 @@ function Counting({ count, title }: { count: Count; title: string }) {
             disabled={busy}
             onClick={() => void submit()}
           >
-            Chiudi la conta
+            {t("Close the count")}
           </button>
         )
       }
@@ -148,10 +150,10 @@ function Counting({ count, title }: { count: Count; title: string }) {
           </span>
           <p role="status">
             {missing.length
-              ? `${done} di ${lines.length} contati`
+              ? t("{done} of {count} counted", { done, count: lines.length })
               : lines.length
-                ? "Hai contato tutto"
-                : "Qui non dovrebbe esserci niente"}
+                ? t("You’ve counted everything")
+                : t("There should be nothing here")}
           </p>
         </div>
         {line ? (
@@ -168,13 +170,15 @@ function Counting({ count, title }: { count: Count; title: string }) {
               <ArticleSolid item={line.item} />
               <span>
                 <strong>{line.item.name}</strong>
-                <span className="quiet">Quanti ne vedi?</span>
+                <span className="quiet">{t("How many do you see?")}</span>
               </span>
             </div>
             <QuantityField
               key={key}
               large
-              label={"Quanti ne vedi di " + line.item.name}
+              label={t("How many of {name} do you see", {
+                name: line.item.name,
+              })}
               value={value}
               change={setValue}
             />
@@ -185,20 +189,21 @@ function Counting({ count, title }: { count: Count; title: string }) {
                 disabled={busy}
                 onClick={() => void save(0)}
               >
-                Non ce n’è
+                {t("There are none")}
               </button>
             </div>
           </form>
         ) : (
           <p>
-            Chiudi la conta per confrontarla con il registro. Se c’è una
-            differenza, decide chi gestisce il magazzino.
+            {t(
+              "Close the count to compare it with the register. If there is a difference, the warehouse managers decide.",
+            )}
           </p>
         )}
         <Problem>{problem}</Problem>
         {done > 0 && (
           <section>
-            <h3>{plural(done, "riga contata", "righe contate")}</h3>
+            <h3>{plural(done, t("line counted"), t("lines counted"))}</h3>
             <ul className="settings-list">
               {lines
                 .filter(({ counted }) => counted !== null)
@@ -214,13 +219,16 @@ function Counting({ count, title }: { count: Count; title: string }) {
                     <button
                       type="button"
                       className="button"
-                      aria-label={`Riconta ${one.item.name} in ${one.place}`}
+                      aria-label={t("Recount {name} in {place}", {
+                        name: one.item.name,
+                        place: one.place,
+                      })}
                       onClick={() => {
                         setExtra(null);
                         setChosen(keyOf(one));
                       }}
                     >
-                      Riconta
+                      {t("Recount")}
                     </button>
                   </li>
                 ))}
@@ -238,17 +246,19 @@ function Counting({ count, title }: { count: Count; title: string }) {
         )}
         {asked ? (
           <Confirm
-            label="Annulla la conta"
-            effect="Quello che hai contato si perde. Il magazzino resta com’è."
-            action="Annulla la conta"
-            cancelLabel="Continua a contare"
+            label={t("Cancel the count")}
+            effect={t(
+              "What you counted is lost. The warehouse stays as it is.",
+            )}
+            action={t("Cancel the count")}
+            cancelLabel={t("Keep counting")}
             busy={busy}
             confirm={() => void cancel()}
             cancel={() => setAsked(false)}
           />
         ) : (
           <button type="button" className="link" onClick={() => setAsked(true)}>
-            Annulla la conta
+            {t("Cancel the count")}
           </button>
         )}
       </div>
@@ -266,9 +276,9 @@ function Unexpected({
   const [place, setPlace] = useState(places[0].id);
   return (
     <details className="order-text">
-      <summary>Ho trovato altro</summary>
+      <summary>{t("I found something else")}</summary>
       <label className="line-field">
-        <span>Dove</span>
+        <span>{t("Where")}</span>
         <select
           className="filter"
           value={place}
@@ -282,7 +292,7 @@ function Unexpected({
         </select>
       </label>
       <ArticleFinder
-        label="Che cosa hai trovato"
+        label={t("What you found")}
         choose={(item) =>
           add({
             item,

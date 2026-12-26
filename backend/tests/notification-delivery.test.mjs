@@ -262,7 +262,7 @@ test("SRS §5.10 P1 · deliver authorized workspace email, digest and push with 
   ]);
   assert.equal(sink.messages.length, 1);
   assert.equal(pushed.length, 1);
-  assert.match(sink.messages[0].data, /Subject: Notifiche Forma/);
+  assert.match(sink.messages[0].data, /Subject: Forma alerts/);
   assert.match(sink.messages[0].data, /notifications=1/);
   assert.ok(!sink.messages[0].data.includes(sensitive));
   assert.ok(!sink.messages[0].data.includes(first));
@@ -281,12 +281,26 @@ test("SRS §5.10 P1 · deliver authorized workspace email, digest and push with 
     "UPDATE notification_delivery_preferences SET email_since=now()-interval '2 days' WHERE user_id=$1",
     [owner.id],
   );
+  // The next message follows the language that the person has just chosen.
+  const { name, version } = await (await api("me", owner)).json();
+  assert.equal(
+    (
+      await api("me/profile", owner, "PUT", {
+        name,
+        timezone: "UTC",
+        version,
+        language: "es",
+      })
+    ).status,
+    200,
+  );
   await createTask("Second sensitive record");
   await createTask("Third sensitive record");
   await due();
   await deliverNotificationBatch(transport);
   assert.equal(sink.messages.length, 2);
-  assert.match(sink.messages[1].data, /2 nuove notifiche/);
+  assert.match(sink.messages[1].data, /Subject: Avisos de Forma/);
+  assert.match(sink.messages[1].data, /2 avisos nuevos/);
   await createTask("Wait for the next digest");
   await due();
   await deliverNotificationBatch(transport);

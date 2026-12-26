@@ -1,3 +1,4 @@
+import { msg } from "../../text";
 export interface Note {
   id: string;
   parent_id: string | null;
@@ -46,4 +47,4 @@ export function readTags(text: string) {
     ? tags
     : null;
 }
-export const tagsProblem = "Usa al massimo 12 etichette di 40 caratteri.";
+export const tagsProblem = msg("Use at most 12 tags of 40 characters.");

@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { request } from "../../model";
+import { msg, t } from "../../text";
 import { ChoiceField, TitleField } from "../form-parts";
 import { Icon } from "../icons";
 import { Problem, Sheet, SheetStatus, useSheetFrame } from "../sheet";
@@ -31,7 +32,7 @@ export function PlaceSheet({ id }: { id: string }) {
   const receipt = useReceipt();
   if (!place)
     return (
-      <Sheet title="Posto" kind="Posto" object="shelf">
+      <Sheet title={t("Location")} kind={t("Location")} object="shelf">
         <SheetStatus error={data ? 404 : error} retry={retry} />
       </Sheet>
     );
@@ -53,7 +54,9 @@ export function PlaceSheet({ id }: { id: string }) {
     const saved = await run(
       () => request(`${path}/places/${id}`, { method: "DELETE" }),
       {
-        422: "Non si può togliere: qualcosa è passato di qui e la storia lo ricorda.",
+        422: msg(
+          "It can’t be removed: something passed through here and the history remembers it.",
+        ),
       },
     );
     if (saved) close();
@@ -61,7 +64,7 @@ export function PlaceSheet({ id }: { id: string }) {
   return (
     <Sheet
       title={place.code}
-      kind="Posto"
+      kind={t("Location")}
       object="shelf"
       foot={
         moves && (
@@ -72,7 +75,7 @@ export function PlaceSheet({ id }: { id: string }) {
               disabled={busy}
               onClick={() => void count()}
             >
-              {running ? "Apri la conta" : "Conta lo scaffale"}
+              {running ? t("Open the count") : t("Count the shelf")}
             </button>
             <button
               type="button"
@@ -80,7 +83,7 @@ export function PlaceSheet({ id }: { id: string }) {
               onClick={() => open(stockSheet("in", "", id))}
             >
               <Icon name="plus" size={18} />
-              Metti qui
+              {t("Put here")}
             </button>
           </>
         )
@@ -105,17 +108,17 @@ export function PlaceSheet({ id }: { id: string }) {
                   <button
                     type="button"
                     className="button"
-                    aria-label={"Sposta " + item.name}
+                    aria-label={t("Move {name}", { name: item.name })}
                     onClick={() => open(stockSheet("move", item.id, id))}
                   >
-                    Sposta
+                    {t("Move")}
                   </button>
                 )}
               </li>
             ))}
           </ul>
         ) : (
-          <p>Questo posto è libero.</p>
+          <p>{t("This location is free.")}</p>
         )}
         <Problem>{problem}</Problem>
         {moves && (
@@ -125,7 +128,7 @@ export function PlaceSheet({ id }: { id: string }) {
               className="link"
               onClick={() => open("stock-labels:place/" + id)}
             >
-              Stampa l’etichetta
+              {t("Print the label")}
             </button>
             {manages && !place.items.length && (
               <button
@@ -134,7 +137,7 @@ export function PlaceSheet({ id }: { id: string }) {
                 disabled={busy}
                 onClick={() => void remove()}
               >
-                Togli il posto
+                {t("Remove the location")}
               </button>
             )}
           </div>
@@ -145,8 +148,8 @@ export function PlaceSheet({ id }: { id: string }) {
 }
 
 const types = [
-  ["rack", "Scaffale"],
-  ["single", "Armadio, stanza o furgone"],
+  ["rack", msg("Shelf")],
+  ["single", msg("Cabinet, room or van")],
 ] as const;
 
 /** A whole shelf at once, or one place without positions. */
@@ -181,20 +184,20 @@ export function NewPlacesSheet() {
     });
     const saved = await run(
       () => request(path, { method: "POST", headers: receipt(body), body }),
-      { 409: "Questi posti ci sono già. Scegli un altro nome." },
+      { 409: msg("These locations already exist. Choose another name.") },
     );
     if (saved) close();
   }
   return (
     <Sheet
-      title="Nuovo posto"
-      kind="Nuovo posto"
+      title={t("New location")}
+      kind={t("New location")}
       object="shelf"
       field={
         <TitleField
           form={form}
-          label="Nome"
-          placeholder="A, B, FURGONE1"
+          label={t("Name")}
+          placeholder={t("A, B, VAN1")}
           value={name}
           maxLength={12}
           problem={name && !named ? "place-name" : undefined}
@@ -207,7 +210,9 @@ export function NewPlacesSheet() {
           className="button primary"
           disabled={busy || !named || !right}
         >
-          {type === "rack" ? "Crea i posti" : "Crea il posto"}
+          {type === "rack"
+            ? t("Create the locations")
+            : t("Create the location")}
         </button>
       }
     >
@@ -219,22 +224,22 @@ export function NewPlacesSheet() {
         }}
       >
         <ChoiceField
-          label="Tipo"
+          label={t("Type")}
           value={type}
-          choices={types}
+          choices={types.map(([id, name]) => [id, t(name)] as const)}
           change={setType}
         />
         {type === "rack" && (
           <>
             <QuantityLine
-              label="Colonne"
+              label={t("Columns")}
               value={columns}
               minimum={1}
               maximum={40}
               change={setColumns}
             />
             <QuantityLine
-              label="Ripiani"
+              label={t("Levels")}
               value={levels}
               minimum={1}
               maximum={20}
@@ -244,12 +249,17 @@ export function NewPlacesSheet() {
         )}
         <p id="place-name" className="stock-hint">
           {!named
-            ? "Il nome è breve, solo lettere e numeri: finisce sulle etichette."
+            ? t(
+                "The name is short, letters and numbers only: it goes on the labels.",
+              )
             : type === "single"
-              ? `Nasce un posto solo, ${shelf}.`
+              ? t("One location is created, {shelf}.", { shelf })
               : right
-                ? `Nascono ${across * up} posti, da ${shelf}-01-1 a ${last}. Le etichette sono già pronte da stampare.`
-                : "Fino a 40 colonne e 20 ripiani."}
+                ? t(
+                    "{count} locations are created, from {shelf}-01-1 to {last}. The labels are ready to print.",
+                    { count: across * up, shelf, last },
+                  )
+                : t("Up to 40 columns and 20 levels.")}
         </p>
         <Problem>{problem}</Problem>
       </form>

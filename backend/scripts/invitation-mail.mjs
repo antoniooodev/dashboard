@@ -97,12 +97,12 @@ async function send(transport, settings, candidate, job) {
       envelope: { from: settings.from, to: [recipient] },
       messageId:
         "<invitation-" + candidate.id + "@" + settings.from.split("@")[1] + ">",
-      subject: "Invito a Forma",
+      subject: "Invitation to Forma",
       text:
-        "Sei stato invitato a un workspace su Forma. Apri il link e accedi con questo indirizzo email.\n\n" +
+        "You’ve been invited to a workspace in Forma. Open the link and sign in with this email address.\n\n" +
         url.href +
-        "\n\nIl link è valido per 24 ore dalla creazione dell’invito. " +
-        "Se devi ancora configurare il tuo account, segui prima le istruzioni ricevute dal servizio di accesso.",
+        "\n\nThe link works for 24 hours after the invitation was created. " +
+        "If you still have to set up your account, first follow the instructions from the sign-in service.",
       textEncoding: "base64",
       signal: AbortSignal.timeout(10_000),
     });

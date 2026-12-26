@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { decimalMark, msg, t } from "../../text";
 import { FreshSignIn, Problem, Sheet } from "../sheet";
 import { useAction, useResource, useWorkspace } from "../workspace";
 import { parseAmount } from "./amount";
@@ -14,14 +15,19 @@ import {
   type Categories,
 } from "./model";
 
-const freshReason =
-  "Per le regole di spesa serve un accesso recente con doppia verifica.";
+const freshReason = msg(
+  "For the expense rules, you need a recent sign-in with two-step verification.",
+);
 
 /** Categories, budgets and second approvals, for those who hold a delegation. */
 export function RulesSheet({ reads }: { reads: boolean }) {
   const categories = useCategories();
   return (
-    <Sheet title="Regole e budget" kind="Spese" object="expenses">
+    <Sheet
+      title={t("Rules and budgets")}
+      kind={t("Expenses")}
+      object="expenses"
+    >
       {categories.data?.can_manage && (
         <CategoryRules policy={categories.data} />
       )}
@@ -32,7 +38,7 @@ export function RulesSheet({ reads }: { reads: boolean }) {
         </>
       )}
       {!reads && categories.data && !categories.data.can_manage && (
-        <p>Qui serve una delega che ora non hai.</p>
+        <p>{t("This needs a delegation that you don’t have now.")}</p>
       )}
     </Sheet>
   );
@@ -64,8 +70,12 @@ function CategoryRules({ policy }: { policy: Categories }) {
           }),
         }),
       {
-        400: "Scrivi fino a 40 categorie diverse, di 120 caratteri al massimo.",
-        409: "Qualcun altro ha cambiato le categorie. Copia il tuo elenco e ricarica quello attuale.",
+        400: msg(
+          "Write up to 40 different categories, of 120 characters at most.",
+        ),
+        409: msg(
+          "Someone else has changed the categories. Copy your list and load the current one again.",
+        ),
       },
     );
     if (!saved) return;
@@ -79,9 +89,9 @@ function CategoryRules({ policy }: { policy: Categories }) {
         void save();
       }}
     >
-      <h3>Categorie ammesse</h3>
+      <h3>{t("Allowed categories")}</h3>
       <label className="field">
-        Una per riga
+        {t("One per line")}
         <textarea
           className="input"
           rows={6}
@@ -96,20 +106,22 @@ function CategoryRules({ policy }: { policy: Categories }) {
           }}
         />
       </label>
-      <p className="quiet">Se l’elenco è vuoto, ognuno scrive la sua.</p>
-      {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
+      <p className="quiet">
+        {t("If the list is empty, everyone writes their own.")}
+      </p>
+      {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
       <Problem>{problem}</Problem>
       {draft && draft.revision !== policy.revision && (
         <p>
           <button type="button" className="link" onClick={() => setDraft(null)}>
-            Ricarica le categorie attuali
+            {t("Load the current categories again")}
           </button>
         </p>
       )}
-      {done && <p role="status">Categorie salvate.</p>}
+      {done && <p role="status">{t("Categories saved.")}</p>}
       <div className="actions">
         <button className="button" disabled={busy || text === original}>
-          Salva le categorie
+          {t("Save the categories")}
         </button>
       </div>
     </form>
@@ -124,14 +136,19 @@ function RuleStatus({
   error: number | undefined;
   retry: () => void;
 }) {
-  if (error === undefined) return <p role="status">Carico…</p>;
+  if (error === undefined)
+    return (
+      <p role="status" className="loading">
+        {t("Loading…")}
+      </p>
+    );
   if (error === 428)
-    return <FreshSignIn reason={freshReason} confirmed={retry} />;
+    return <FreshSignIn reason={t(freshReason)} confirmed={retry} />;
   return (
     <p className="problem" role="alert">
-      Queste regole non sono disponibili ora.{" "}
+      {t("These rules aren’t available now.")}{" "}
       <button type="button" className="link" onClick={retry}>
-        Riprova
+        {t("Try again")}
       </button>
     </p>
   );
@@ -165,8 +182,10 @@ function BudgetRules() {
   async function save(next: string | null) {
     setDone("");
     const value =
-      next === null ? null : parseAmount(next, fractionDigits(money));
-    setInvalid(next !== null && !value ? invalidAmount : "");
+      next === null
+        ? null
+        : parseAmount(next, fractionDigits(money), decimalMark());
+    setInvalid(next !== null && !value ? t(invalidAmount) : "");
     if (next !== null && !value) return;
     const saved = await run(
       () =>
@@ -180,22 +199,28 @@ function BudgetRules() {
             amount: value,
           }),
         }),
-      { 422: "Questo mese ha già 100 budget." },
+      { 422: msg("This month already has 100 budgets.") },
     );
     if (!saved) return;
     setAmount("");
-    setDone(value ? "Budget salvato." : "Budget tolto.");
+    setDone(value ? t("Budget saved.") : t("Budget removed."));
   }
   const block = enforcement.data;
   return (
     <section>
-      <h3>Budget del mese</h3>
+      <h3>{t("Budgets of the month")}</h3>
       {!data ? (
         <RuleStatus error={budgets.error} retry={budgets.retry} />
       ) : !data.can_manage ? (
-        <p className="quiet">Puoi leggere i budget, ma non cambiarli.</p>
+        <p className="quiet">
+          {t("You can read the budgets, but not change them.")}
+        </p>
       ) : !data.centers.length || !data.currencies.length ? (
-        <p>Prima servono almeno un centro di costo e una valuta ammessa.</p>
+        <p>
+          {t(
+            "At least one cost center and one allowed currency are needed first.",
+          )}
+        </p>
       ) : (
         <form
           onSubmit={(event) => {
@@ -204,7 +229,7 @@ function BudgetRules() {
           }}
         >
           <label className="field">
-            Mese
+            {t("Month")}
             <input
               className="input"
               type="month"
@@ -216,7 +241,7 @@ function BudgetRules() {
             />
           </label>
           <label className="field">
-            Centro di costo
+            {t("Cost center")}
             <select
               className="input"
               value={code}
@@ -231,21 +256,23 @@ function BudgetRules() {
           </label>
           <div className="when-fields">
             <label className="field">
-              Budget
+              {t("Budget")}
               <input
                 className="input"
                 inputMode="decimal"
                 required
                 maxLength={26}
                 placeholder={
-                  current?.cap ? typedAmount(current.cap, money) : "0,00"
+                  current?.cap
+                    ? typedAmount(current.cap, money)
+                    : typedAmount("0", money)
                 }
                 value={amount}
                 onChange={({ target }) => setAmount(target.value)}
               />
             </label>
             <label className="field">
-              Valuta
+              {t("Currency")}
               <select
                 className="input"
                 value={money}
@@ -259,12 +286,14 @@ function BudgetRules() {
           </div>
           <p className="quiet">
             {current?.cap
-              ? `Ora è ${formatAmount(current.cap, money)}.`
-              : "Ora non c’è un budget."}
+              ? t("It’s now {amount}.", {
+                  amount: formatAmount(current.cap, money),
+                })
+              : t("There is no budget now.")}
           </p>
           <div className="actions">
             <button className="button" disabled={busy}>
-              Salva il budget
+              {t("Save the budget")}
             </button>
             {current?.cap && (
               <button
@@ -273,7 +302,7 @@ function BudgetRules() {
                 disabled={busy}
                 onClick={() => void save(null)}
               >
-                Togli il budget
+                {t("Remove the budget")}
               </button>
             )}
           </div>
@@ -299,10 +328,10 @@ function BudgetRules() {
               );
             }}
           />
-          <span>Blocca le richieste che superano il budget</span>
+          <span>{t("Block requests that exceed the budget")}</span>
         </label>
       )}
-      {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
+      {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
       <Problem>{invalid || problem}</Problem>
       {done && <p role="status">{done}</p>}
     </section>
@@ -332,11 +361,11 @@ function ApprovalRules() {
     data?.rules.find((entry) => entry.currency === currency) ?? data?.rules[0];
   return (
     <section>
-      <h3>Seconda approvazione</h3>
+      <h3>{t("Second approval")}</h3>
       {!data ? (
         <RuleStatus error={error} retry={retry} />
       ) : !rule ? (
-        <p>Prima serve almeno una valuta ammessa.</p>
+        <p>{t("At least one allowed currency is needed first.")}</p>
       ) : (
         <>
           <ul className="settings-list">
@@ -346,8 +375,10 @@ function ApprovalRules() {
                   <strong>{code}</strong>
                   <span>
                     {minimum
-                      ? "Due approvazioni da " + formatAmount(minimum, code)
-                      : "Basta un’approvazione"}
+                      ? t("Two approvals from {amount}", {
+                          amount: formatAmount(minimum, code),
+                        })
+                      : t("One approval is enough")}
                   </span>
                 </div>
               </li>
@@ -357,7 +388,7 @@ function ApprovalRules() {
             <>
               {data.rules.length > 1 && (
                 <label className="field">
-                  Valuta della soglia
+                  {t("Threshold currency")}
                   <select
                     className="input"
                     value={rule.currency}
@@ -400,8 +431,8 @@ function ApprovalForm({
   async function save(remove: boolean) {
     const value = remove
       ? null
-      : parseAmount(minimum, fractionDigits(rule.currency));
-    setInvalid(!remove && !value ? invalidAmount : "");
+      : parseAmount(minimum, fractionDigits(rule.currency), decimalMark());
+    setInvalid(!remove && !value ? t(invalidAmount) : "");
     if (!remove && !value) return;
     await run(
       () =>
@@ -414,7 +445,11 @@ function ApprovalForm({
             reviewers: remove ? [] : reviewers,
           }),
         }),
-      { 400: "Controlla l’importo e le deleghe di chi approva." },
+      {
+        400: msg(
+          "Check the amount and the delegations of the people who approve.",
+        ),
+      },
     );
   }
   return (
@@ -425,7 +460,7 @@ function ApprovalForm({
       }}
     >
       <label className="field">
-        Serve una seconda approvazione da
+        {t("A second approval is needed from")}
         <input
           className="input"
           inputMode="decimal"
@@ -436,7 +471,7 @@ function ApprovalForm({
         />
       </label>
       <fieldset className="plain">
-        <legend>Chi può darla</legend>
+        <legend>{t("Who can give it")}</legend>
         {approvers.length ? (
           approvers.map(({ id, name }) => (
             <label key={id} className="check">
@@ -456,18 +491,19 @@ function ApprovalForm({
             </label>
           ))
         ) : (
-          <p>Nessuno ha una delega per approvare.</p>
+          <p>{t("No one has a delegation to approve.")}</p>
         )}
       </fieldset>
       <p className="quiet">
-        Vale per le nuove richieste. Chi dà la seconda approvazione è diverso da
-        chi ha speso e da chi ha dato la prima.
+        {t(
+          "It applies to new requests. The person who gives the second approval is neither the one who spent nor the one who gave the first.",
+        )}
       </p>
-      {fresh && <FreshSignIn reason={freshReason} confirmed={clear} />}
+      {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
       <Problem>{invalid || problem}</Problem>
       <div className="actions">
         <button className="button" disabled={busy || !reviewers.length}>
-          Salva la soglia
+          {t("Save the threshold")}
         </button>
         {rule.minimum && (
           <button
@@ -476,7 +512,7 @@ function ApprovalForm({
             disabled={busy}
             onClick={() => void save(true)}
           >
-            Torna a una sola approvazione
+            {t("Go back to one approval")}
           </button>
         )}
       </div>

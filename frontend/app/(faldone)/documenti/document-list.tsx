@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { localEventDay, request } from "../../model";
+import { t } from "../../text";
 import { AreaObject, ProjectSolid } from "../art";
 import type { Note } from "../note/model";
 import { nearDayLabel, sentence, timeLabel } from "../week";
-import { useResource, useWorkspace } from "../workspace";
+import { useKept, useWorkspace } from "../workspace";
 import { sizeLabel } from "./files";
 
 interface NoteDetail {
@@ -35,12 +36,12 @@ interface Page {
 function noteFacts({ own, detail }: { own: boolean; detail: NoteDetail }) {
   return [
     !own
-      ? "di un’altra persona"
+      ? t("someone else’s")
       : detail.scope === "private"
-        ? "solo tu"
-        : "condivisa",
-    detail.favorite && "preferita",
-    detail.parent && "in " + detail.parent,
+        ? t("only you")
+        : t("shared"),
+    detail.favorite && t("favorite"),
+    detail.parent && t("in {parent}", { parent: detail.parent }),
     ...detail.tags.slice(0, 3),
   ]
     .filter(Boolean)
@@ -78,7 +79,7 @@ function Card({ entry }: { entry: Entry }) {
           )}
         </span>
         <span className="visually-hidden">
-          {kind === "note" ? "Nota" : format}
+          {kind === "note" ? t("Note") : format}
         </span>
         <strong>{title}</strong>
         <span className="quiet">
@@ -108,7 +109,7 @@ export function DocumentList({
   const base = `workspaces/${workspace}/documents`;
   const query = new URLSearchParams(filters).toString();
   const path = base + (query && "?" + query);
-  const first = useResource<Page>(path, revision);
+  const first = useKept<Page>(path, revision);
   // Later pages belong to one first page and leave with it.
   const [more, setMore] = useState<Page | null>(null);
   const [state, setState] = useState<"" | "busy" | "failed">("");
@@ -118,12 +119,14 @@ export function DocumentList({
   }, [first.data]);
   if (!first.data)
     return first.error === undefined ? (
-      <p role="status">Carico i documenti…</p>
+      <p role="status" className="loading">
+        {t("Loading documents…")}
+      </p>
     ) : (
       <p className="problem" role="alert">
-        Non riesco a caricare i documenti.{" "}
+        {t("Couldn’t load the documents.")}{" "}
         <button type="button" className="link" onClick={first.retry}>
-          Riprova
+          {t("Try again")}
         </button>
       </p>
     );
@@ -168,13 +171,13 @@ export function DocumentList({
             disabled={state === "busy"}
             onClick={() => void load()}
           >
-            {state === "busy" ? "Carico…" : "Mostra altri"}
+            {state === "busy" ? t("Loading…") : t("Show more")}
           </button>
         </div>
       )}
       {state === "failed" && (
         <p className="problem" role="alert">
-          Non riesco a caricare gli altri. Riprova.
+          {t("Couldn’t load the others. Try again.")}
         </p>
       )}
     </>
@@ -183,19 +186,21 @@ export function DocumentList({
 
 export function NoteArchive({ query }: { query: string }) {
   const { id: workspace, revision } = useWorkspace();
-  const { data, error, retry } = useResource<Note[]>(
+  const { data, error, retry } = useKept<Note[]>(
     `workspaces/${workspace}/notes?` +
       new URLSearchParams({ archived: "true", ...(query && { q: query }) }),
     revision,
   );
   if (!data)
     return error === undefined ? (
-      <p role="status">Carico le note archiviate…</p>
+      <p role="status" className="loading">
+        {t("Loading archived notes…")}
+      </p>
     ) : (
       <p className="problem" role="alert">
-        Non riesco a caricare le note archiviate.{" "}
+        {t("Couldn’t load the archived notes.")}{" "}
         <button type="button" className="link" onClick={retry}>
-          Riprova
+          {t("Try again")}
         </button>
       </p>
     );
@@ -203,8 +208,8 @@ export function NoteArchive({ query }: { query: string }) {
     return (
       <p className="quiet">
         {query
-          ? "Nessuna nota archiviata corrisponde alla ricerca."
-          : "Non hai note archiviate."}
+          ? t("No archived notes match the search.")
+          : t("You have no archived notes.")}
       </p>
     );
   return (
@@ -221,7 +226,7 @@ export function NoteArchive({ query }: { query: string }) {
             own: true,
             detail: {
               favorite: note.favorite,
-              tags: ["Archiviata", ...note.tags],
+              tags: [t("Archived::note"), ...note.tags],
               parent: null,
               scope: "private",
               excerpt: "",

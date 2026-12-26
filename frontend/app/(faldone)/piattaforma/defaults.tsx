@@ -4,6 +4,7 @@ import {
   workspaceModuleLabels,
   type WorkspaceModule,
 } from "../../model";
+import { msg, t } from "../../text";
 import { moduleObjects, SectionStatus } from "../amministrazione/parts";
 import { EmblemObject } from "../art";
 import { Outdated, useDraft } from "../draft";
@@ -35,8 +36,10 @@ export function WorkspaceDefaults() {
   return (
     <AreaSection
       object="gear"
-      title="Valori iniziali"
-      summary="Ogni nuovo workspace parte così. Quelli esistenti non cambiano."
+      title={t("Starting values")}
+      summary={t(
+        "Every new workspace starts like this. Existing ones don’t change.",
+      )}
     >
       {!data || error === 428 ? (
         <SectionStatus error={error} retry={retry} />
@@ -49,8 +52,8 @@ export function WorkspaceDefaults() {
 
 function DefaultsForm({ defaults }: { defaults: Defaults }) {
   const change = useChange({
-    409: "I valori sono cambiati nel frattempo. Controlla e riprova.",
-    422: "Controlla moduli, spazio e giorni di conservazione.",
+    409: msg("The values have changed meanwhile. Check and try again."),
+    422: msg("Check modules, space and retention days."),
   });
   const receipt = useReceipt();
   const { draft, setDraft, base, dirty, outdated, adopt } = useDraft(defaults);
@@ -82,7 +85,7 @@ function DefaultsForm({ defaults }: { defaults: Defaults }) {
           headers: receipt(body),
           body,
         }),
-      "Valori iniziali salvati.",
+      t("Starting values saved."),
     );
     if (!saved) return;
     adopt(saved.value);
@@ -96,18 +99,18 @@ function DefaultsForm({ defaults }: { defaults: Defaults }) {
       }}
     >
       <fieldset>
-        <legend>Moduli attivi</legend>
+        <legend>{t("Active modules")}</legend>
         <ul className="module-cards">
           {offered.map((module) => (
             <li key={module}>
               <EmblemObject name={moduleObjects[module]} large />
               <div>
-                <strong>{workspaceModuleLabels[module]}</strong>
+                <strong>{t(workspaceModuleLabels[module])}</strong>
               </div>
               <input
                 type="checkbox"
                 role="switch"
-                aria-label={workspaceModuleLabels[module]}
+                aria-label={t(workspaceModuleLabels[module])}
                 checked={modules.includes(module)}
                 onChange={({ target }) => toggle(module, target.checked)}
               />
@@ -115,7 +118,9 @@ function DefaultsForm({ defaults }: { defaults: Defaults }) {
           ))}
         </ul>
       </fieldset>
-      <p className="quiet">Riunioni e Chat si attivano in ogni workspace.</p>
+      <p className="quiet">
+        {t("Meetings and Chat are turned on in each workspace.")}
+      </p>
       <label className="check">
         <input
           type="checkbox"
@@ -134,12 +139,12 @@ function DefaultsForm({ defaults }: { defaults: Defaults }) {
             });
           }}
         />
-        Assegna uno spazio per i file
+        {t("Assign space for files")}
       </label>
       {storage && (
         <>
           <label className="field">
-            Spazio in GB
+            {t("Space in GB")}
             <input
               className="input"
               type="number"
@@ -160,7 +165,7 @@ function DefaultsForm({ defaults }: { defaults: Defaults }) {
             />
           </label>
           <label className="field">
-            Giorni nel cestino prima dell’eliminazione
+            {t("Days in the trash before deletion")}
             <input
               className="input"
               type="number"
@@ -181,10 +186,8 @@ function DefaultsForm({ defaults }: { defaults: Defaults }) {
           </label>
         </>
       )}
-      {missingProjects && (
-        <p>Attività e Calendario hanno bisogno di Progetti.</p>
-      )}
-      {missingStorage && <p>Il modulo File ha bisogno di uno spazio.</p>}
+      {missingProjects && <p>{t("Tasks and Calendar need Projects.")}</p>}
+      {missingStorage && <p>{t("The Files module needs space.")}</p>}
       {change.feedback}
       {outdated && (
         <Outdated
@@ -205,7 +208,7 @@ function DefaultsForm({ defaults }: { defaults: Defaults }) {
             invalidSize
           }
         >
-          Salva
+          {t("Save")}
         </button>
       </div>
     </form>

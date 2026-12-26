@@ -60,13 +60,15 @@ test("the scale has a whole middle and holds the highest value", () => {
 });
 
 test("minutes read as hours and the file keeps every day", () => {
-  assert.deepEqual(["0", "45", "60", "150"].map(hoursLabel), [
-    "0 min",
-    "45 min",
-    "1 h",
-    "2 h 30 min",
-  ]);
-  const lines = activityCsv(days("2026-01-14", 2)).split("\r\n");
+  assert.deepEqual(
+    ["0", "45", "60", "150"].map((minutes) => hoursLabel(minutes)),
+    ["0 min", "45 min", "1 h", "2 h 30 min"],
+  );
+  assert.equal(hoursLabel("7500000", "en-GB"), "125,000 h");
+  assert.equal(hoursLabel("7500000", "de-DE"), "125.000 h");
+  const heads = ["day", "created", "completed", "due", "estimated minutes"];
+  const lines = activityCsv(days("2026-01-14", 2), heads).split("\r\n");
+  assert.equal(lines[0], heads.join(","));
   assert.equal(lines[1], "2026-01-14,1,0,2,30");
   assert.equal(lines.length, 4);
 });

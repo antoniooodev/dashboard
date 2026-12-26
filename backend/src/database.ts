@@ -6,6 +6,7 @@ import {
   HttpException,
 } from "@nestjs/common";
 import { createHash } from "node:crypto";
+import type { Language } from "./languages.js";
 
 export const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
@@ -65,6 +66,15 @@ export async function currentUser(
   if (!rows[0]) throw new UnauthorizedException();
   await db.query("SELECT set_config('app.user_id',$1,true)", [rows[0].id]);
   return rows[0] as { id: string; name: string };
+}
+
+/** The language that this person chose for the interface. */
+export async function readLanguage(db: PoolClient, user: string) {
+  const { rows } = await db.query<{ language: Language }>(
+    "SELECT language FROM profile_preferences WHERE user_id=$1",
+    [user],
+  );
+  return rows[0]?.language ?? "en";
 }
 
 export async function inWorkspace<T>(

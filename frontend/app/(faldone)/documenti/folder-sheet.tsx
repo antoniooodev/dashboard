@@ -1,27 +1,34 @@
 import { useId, useState } from "react";
 import { request } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { ChoiceField, ProjectField, TitleField } from "../form-parts";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import { useAction, useWorkspace } from "../workspace";
 import type { Directory, Folder } from "./files";
 
-const scopes: [Folder["scope"], string][] = [
-  ["personal", "Solo tu"],
-  ["project", "Un progetto"],
-  ["workspace", "Tutto il workspace"],
+const scopes: [Folder["scope"], Message][] = [
+  ["personal", msg("Only you")],
+  ["project", msg("A project")],
+  ["workspace", msg("The whole workspace")],
 ];
 
-const levels: [Folder["classification"], string, string][] = [
-  ["internal", "Interno", "I file si possono cercare anche nel testo."],
+const levels: [Folder["classification"], Message, Message][] = [
+  [
+    "internal",
+    msg("Internal"),
+    msg("Search also reads the text of the files."),
+  ],
   [
     "confidential",
-    "Riservato",
-    "Nessun link per persone esterne al workspace.",
+    msg("Confidential"),
+    msg("No links for people outside the workspace."),
   ],
   [
     "restricted",
-    "Ristretto",
-    "Nessun link per esterni, e la ricerca non legge il testo dei file.",
+    msg("Restricted"),
+    msg(
+      "No links for outsiders, and search doesn’t read the text of the files.",
+    ),
   ],
 ];
 
@@ -41,7 +48,7 @@ export function FolderSheet({
   const folder = directory?.folders.find((item) => item.id === id);
   if (!directory || (id !== "new" && !folder?.owned))
     return (
-      <Sheet title="Cartella" kind="Cartella" object="documents">
+      <Sheet title={t("Folder")} kind={t("Folder")} object="documents">
         <SheetStatus
           error={directory ? 404 : undefined}
           retry={() => undefined}
@@ -104,15 +111,15 @@ function FolderForm({
       : undefined;
   return (
     <Sheet
-      title={folder?.name ?? "Nuova cartella"}
-      kind={folder ? "Cartella" : "Nuova cartella"}
+      title={folder?.name ?? t("New folder")}
+      kind={folder ? t("Folder") : t("New folder")}
       project={chosen}
       object="documents"
       field={
         <TitleField
           form={form}
-          label="Nome"
-          placeholder="Come si chiama?"
+          label={t("Name")}
+          placeholder={t("What is it called?")}
           value={draft.name}
           maxLength={100}
           change={(name) => change({ name })}
@@ -128,7 +135,7 @@ function FolderForm({
             (draft.scope === "project" && !draft.project_id)
           }
         >
-          {folder ? "Salva" : "Crea cartella"}
+          {folder ? t("Save") : t("Create folder")}
         </button>
       }
     >
@@ -140,11 +147,11 @@ function FolderForm({
         }}
       >
         <ChoiceField
-          label="La vede"
+          label={t("Who sees it")}
           value={draft.scope}
-          choices={scopes.filter(
-            ([scope]) => scope !== "project" || options.length > 0,
-          )}
+          choices={scopes
+            .filter(([scope]) => scope !== "project" || options.length > 0)
+            .map(([scope, name]) => [scope, t(name)] as const)}
           change={(scope) =>
             change({
               scope,
@@ -168,27 +175,27 @@ function FolderForm({
         )}
         {draft.scope !== "personal" && (
           <ChoiceField
-            label="Gli altri"
+            label={t("Others")}
             value={draft.access_mode}
             choices={[
-              ["read", "Leggono"],
-              ["edit", "Leggono e caricano"],
+              ["read", t("Can read")],
+              ["edit", t("Can read and upload")],
             ]}
             change={(access_mode) => change({ access_mode })}
           />
         )}
         <ChoiceField
-          label="Livello"
+          label={t("Level")}
           value={draft.classification}
-          choices={levels.map(([level, label]) => [level, label] as const)}
+          choices={levels.map(([level, label]) => [level, t(label)] as const)}
           change={(classification) => change({ classification })}
         />
         <p className="quiet">
-          {levels.find(([level]) => level === draft.classification)![2]}
+          {t(levels.find(([level]) => level === draft.classification)![2])}
         </p>
         <Problem>{problem}</Problem>
         {fresh && <FreshSignIn confirmed={clear} />}
-        {done && <p role="status">Salvata.</p>}
+        {done && <p role="status">{t("Saved.::folder")}</p>}
       </form>
     </Sheet>
   );

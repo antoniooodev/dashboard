@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { request } from "../../model";
+import { t } from "../../text";
 import { AreaObject } from "../art";
 import { Problem } from "../sheet";
-import { nearDayLabel } from "../week";
+import { dayInSentence } from "../week";
 import { useAction, useReceipt, useWorkspace } from "../workspace";
 import {
   amount,
@@ -39,16 +40,16 @@ interface Choice {
 
 /** What is about to run out, by supplier, and what is already on its way. */
 export function OrdersSection() {
-  const { data, error, retry } = useStock<Orders>("/orders");
+  const { data, error, retry } = useStock<Orders>("/orders", true);
   const { manages } = useRights();
   if (!data)
     return error === undefined ? (
-      <p role="status">Preparo le proposte…</p>
+      <p role="status">{t("Preparing the proposals…")}</p>
     ) : (
       <p className="problem" role="alert">
-        Non riesco a leggere gli ordini.{" "}
+        {t("Couldn’t read the orders.")}{" "}
         <button type="button" className="link" onClick={retry}>
-          Riprova
+          {t("Try again")}
         </button>
       </p>
     );
@@ -60,16 +61,17 @@ export function OrdersSection() {
         <Proposals proposals={data.proposals} />
       ) : (
         <p className="quiet">
-          Le proposte di riordino le vede chi gestisce il magazzino. Qui trovi
-          gli ordini in arrivo.
+          {t(
+            "Only the warehouse managers see the reorder proposals. Here you find the orders on their way.",
+          )}
         </p>
       )}
-      <section className="stock-aside" aria-label="In arrivo">
-        <h2>In arrivo</h2>
-        <OrderList orders={open} none="Nessun ordine in viaggio." />
+      <section className="stock-aside" aria-label={t("Arriving")}>
+        <h2>{t("Arriving")}</h2>
+        <OrderList orders={open} none={t("No orders on their way.")} />
         {closed.length > 0 && (
           <>
-            <h2>Chiusi di recente</h2>
+            <h2>{t("Closed recently")}</h2>
             <OrderList orders={closed} />
           </>
         )}
@@ -96,28 +98,34 @@ function OrderList({ orders, none }: { orders: Order[]; none?: string }) {
               onClick={() => open(orderSheet(order.id))}
             >
               <span>
-                <strong>{order.supplier || "Senza fornitore"}</strong>
+                <strong>{order.supplier || t("No supplier")}</strong>
                 <span>
                   {order.closed_at
-                    ? "Ordine " + order.number
+                    ? t("Order {number}", { number: order.number })
                     : received > 0
-                      ? "arrivato in parte"
+                      ? t("partly arrived")
                       : order.expected_on
-                        ? (late ? "atteso " : "") +
-                          nearDayLabel(order.expected_on, today).toLowerCase()
-                        : "senza data"}
+                        ? late
+                          ? t("expected {day}", {
+                              day: dayInSentence(order.expected_on, today),
+                            })
+                          : dayInSentence(order.expected_on, today)
+                        : t("no date")}
                 </span>
               </span>
               <span>
                 {amount(first.quantity)} {first.item.name}
                 {others.length > 0 &&
-                  " e " + plural(others.length, "altro", "altri")}
+                  " + " + plural(others.length, t("other"), t("others"))}
               </span>
               <span className="bar" aria-hidden="true">
                 <span style={{ width: `${share * 100}%` }} />
               </span>
               <span className="visually-hidden">
-                Arrivati {amount(received)} su {amount(ordered)}
+                {t("{amount} of {total} arrived", {
+                  amount: amount(received),
+                  total: amount(ordered),
+                })}
               </span>
             </button>
           </li>
@@ -181,8 +189,11 @@ function Proposals({ proposals }: { proposals: Proposal[] }) {
     receipt("");
     setCreated(
       orders.length === 1
-        ? "Ordine creato. Aprilo per copiarne il testo e mandarlo."
-        : `${orders.length} ordini creati. Aprili per copiarne il testo e mandarli.`,
+        ? t("Order created. Open it to copy its text and send it.")
+        : t(
+            "{count} orders created. Open them to copy their text and send them.",
+            { count: orders.length },
+          ),
     );
   }
 
@@ -192,10 +203,11 @@ function Proposals({ proposals }: { proposals: Proposal[] }) {
         {proposals.length === 0 && (
           <div className="empty">
             <AreaObject name="warehouse" />
-            <h2>Non manca niente</h2>
+            <h2>{t("Nothing is missing")}</h2>
             <p>
-              Quando un articolo scende sotto la scorta minima, qui trovi la
-              proposta pronta per il suo fornitore.
+              {t(
+                "When an item falls below its minimum stock, the proposal for its supplier appears here, ready.",
+              )}
             </p>
           </div>
         )}
@@ -212,7 +224,7 @@ function Proposals({ proposals }: { proposals: Proposal[] }) {
                   <li key={line.item.id} data-off={!on || undefined}>
                     <input
                       type="checkbox"
-                      aria-label={"Ordina " + line.item.name}
+                      aria-label={t("Order {name}", { name: line.item.name })}
                       checked={on}
                       onChange={({ target }) =>
                         set(line, { on: target.checked })
@@ -231,14 +243,14 @@ function Proposals({ proposals }: { proposals: Proposal[] }) {
                       <p className="quiet">{outlook(line)}</p>
                     </div>
                     <QuantityField
-                      label={"Quantità di " + line.item.name}
+                      label={t("Quantity of {name}", { name: line.item.name })}
                       value={quantity}
                       minimum={1}
                       step={line.item.minimum > 40 ? 10 : 1}
                       change={(value) => set(line, { quantity: value })}
                     />
                     <span className="proposal-cost">
-                      {cost || <span className="quiet">senza costo</span>}
+                      {cost || <span className="quiet">{t("no cost")}</span>}
                     </span>
                   </li>
                 );
@@ -247,11 +259,12 @@ function Proposals({ proposals }: { proposals: Proposal[] }) {
           </section>
         ))}
         {unnamed && (
-          <section aria-label="Senza fornitore">
-            <h2>Senza fornitore</h2>
+          <section aria-label={t("No supplier")}>
+            <h2>{t("No supplier")}</h2>
             <p className="quiet">
-              Per ordinarli serve sapere a chi. Apri l’articolo e aggiungi un
-              fornitore.
+              {t(
+                "To order them, you need to say from whom. Open the item and add a supplier.",
+              )}
             </p>
             <ul className="settings-list">
               {unnamed.lines.map(({ item }) => (
@@ -259,15 +272,19 @@ function Proposals({ proposals }: { proposals: Proposal[] }) {
                   <ArticleSolid item={item} />
                   <div>
                     <strong>{item.name}</strong>
-                    <span>Ne hai {amount(item.free)}</span>
+                    <span>
+                      {t("You have {amount}", { amount: amount(item.free) })}
+                    </span>
                   </div>
                   <button
                     type="button"
                     className="button"
-                    aria-label={"Scegli il fornitore di " + item.name}
-                    onClick={() => open(articleSheet(item.id, "fornitori"))}
+                    aria-label={t("Choose the supplier of {name}", {
+                      name: item.name,
+                    })}
+                    onClick={() => open(articleSheet(item.id, t("suppliers")))}
                   >
-                    Scegli
+                    {t("Choose")}
                   </button>
                 </li>
               ))}
@@ -276,15 +293,18 @@ function Proposals({ proposals }: { proposals: Proposal[] }) {
         )}
       </div>
       {(named.length > 0 || created) && (
-        <section className="stock-aside ask" aria-label="Ordini da creare">
+        <section className="stock-aside ask" aria-label={t("Orders to create")}>
           {named.length > 0 && (
             <div className="decision">
-              <h2>Creo questi ordini?</h2>
+              <h2>{t("Create these orders?")}</h2>
               <p className="amount">{euro(total)}</p>
               <p>
-                {plural(chosen.length, "articolo", "articoli")}, un ordine per
-                fornitore.
-                {unpriced > 0 && ` ${amount(unpriced)} senza costo.`}
+                {t("{articles}, one order per supplier.", {
+                  articles: plural(chosen.length, t("item"), t("items")),
+                })}
+                {unpriced > 0 &&
+                  " " +
+                    t("{count} without a cost.", { count: amount(unpriced) })}
               </p>
               <div className="actions">
                 <button
@@ -293,11 +313,13 @@ function Proposals({ proposals }: { proposals: Proposal[] }) {
                   disabled={busy || !chosen.length || invalid}
                   onClick={() => void create()}
                 >
-                  Crea gli ordini
+                  {t("Create the orders")}
                 </button>
               </div>
               <Problem>
-                {invalid ? "Controlla le quantità: serve un numero." : problem}
+                {invalid
+                  ? t("Check the quantities: they need a number.")
+                  : problem}
               </Problem>
             </div>
           )}
@@ -309,10 +331,16 @@ function Proposals({ proposals }: { proposals: Proposal[] }) {
 }
 
 function outlook({ item, days, lead }: Line) {
-  const left =
+  return [
     days !== null && item.free > 0
-      ? `, bastano per ${plural(days, "giorno", "giorni")}`
-      : "";
-  const arriving = item.coming ? ` ${amount(item.coming)} in arrivo.` : "";
-  return `Ne hai ${amount(item.free)}${left}.${arriving} Arriva in ${plural(lead, "giorno", "giorni")}.`;
+      ? t("You have {amount}, enough for {days}.", {
+          amount: amount(item.free),
+          days: plural(days, t("day"), t("days")),
+        })
+      : t("You have {amount}.", { amount: amount(item.free) }),
+    item.coming > 0 && t("{amount} arriving.", { amount: amount(item.coming) }),
+    t("Arrives in {days}.", { days: plural(lead, t("day"), t("days")) }),
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

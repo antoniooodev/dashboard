@@ -97,14 +97,64 @@ try {
   await page.goto(`${origin}/agenda?w=${workspace}&view=month`);
   await page.getByRole("link", { name: "Agenda", exact: true }).waitFor();
   await page.getByRole("heading", { level: 1 }).waitFor();
+  const finder = page.getByRole("dialog", { name: "Cerca", exact: true });
+  const calendar = page.url();
   await page.keyboard.press("ControlOrMeta+k");
-  await page.waitForURL(/\/cerca\?/);
   await field.waitFor();
   assert.ok(await field.evaluate((input) => input === document.activeElement));
-  await group("Vai a un progetto")
+  await finder
+    .getByRole("region", { name: "Vai a un progetto" })
     .getByRole("link", { name: /^Portale clienti/ })
     .waitFor();
+  await check(page, "finder-empty");
+
+  // It answers while the reader types and opens a result beside the screen.
+  await page.keyboard.type("quarzo");
+  const found = finder.getByRole("region", { name: "Attività", exact: true });
+  await found.getByRole("button", { name: /^Verificare il quarzo/ }).waitFor();
+  await finder
+    .getByRole("region", { name: "Note", exact: true })
+    .getByRole("button", { name: /^Appunti di laboratorio/ })
+    .waitFor();
+  assert.equal(page.url(), calendar, "Typing must leave the screen as it is.");
+  await check(page, "finder");
+  await page.keyboard.press("Escape");
+  await finder.waitFor({ state: "hidden" });
+  await page.getByRole("link", { name: "Cerca", exact: true }).click();
+  assert.equal(await field.inputValue(), "", "Each search must start empty.");
+  await field.fill("quarzo");
+  await found.getByRole("button", { name: /^Verificare il quarzo/ }).waitFor();
+  await page.keyboard.press("Enter");
+  await finder.waitFor({ state: "hidden" });
+  await sheet("Quarzo da ordinare").getByLabel("Scadenza").waitFor();
+  assert.match(page.url(), /\/agenda\?.*view=month/);
+  await page.keyboard.press("Escape");
+  await sheet("Quarzo da ordinare").waitFor({ state: "detached" });
+
+  // Its text becomes a title, or stays on a page of its own.
+  await page.keyboard.press("ControlOrMeta+k");
+  await field.fill("Ordinare il feldspato");
+  await finder
+    .getByRole("region", { name: "Crea" })
+    .getByRole("button", { name: "Attività" })
+    .click();
+  assert.equal(
+    await sheet("Nuova attività").getByLabel("Titolo").inputValue(),
+    "Ordinare il feldspato",
+  );
+  await page.keyboard.press("Escape");
+  await sheet("Nuova attività").waitFor({ state: "detached" });
+  await page.keyboard.press("ControlOrMeta+k");
+  await field.fill("quarzo");
+  await finder
+    .getByRole("link", { name: "Tieni questi risultati su una pagina" })
+    .click();
+  await page.waitForURL(/\/cerca\?.*q=quarzo/);
+  await group("Attività").waitFor();
+  await field.fill("");
+  await group("Vai a un progetto").waitFor();
   await check(page, "search-empty");
+  await field.focus();
 
   // One text finds every module, and each kind has its own group.
   await page.keyboard.type("QUARZO");
@@ -161,8 +211,11 @@ try {
   // A kind can show alone. Text without results offers to create it.
   await filters.getByRole("button", { name: /^Note 1/ }).click();
   await group("Attività").waitFor({ state: "detached" });
-  await filters.getByRole("button", { name: /^Progetti 0/ }).click();
-  await results.getByText("Nessun risultato di questo tipo.").waitFor();
+  assert.equal(
+    await filters.getByRole("button", { name: /^Progetti/ }).count(),
+    0,
+    "A kind without results must not take up room.",
+  );
   await filters.getByRole("button", { name: "Tutto" }).click();
   await group("Messaggi").getByRole("link").click();
   await page.waitForURL(
@@ -215,15 +268,9 @@ try {
   await page.keyboard.press("Escape");
   await sheet("Lucidare <il> basalto 50%").waitFor({ state: "detached" });
   await field.fill("Diario del basalto");
-  await create.getByRole("button", { name: "Nota" }).click();
-  await sheet("Diario del basalto").waitFor();
-  await group("Note")
-    .getByRole("button", { name: /^Diario del basalto/ })
-    .waitFor();
-  await page.keyboard.press("Escape");
-  await sheet("Diario del basalto").waitFor({ state: "detached" });
   for (const [button, name, label] of [
     ["Appuntamento", "Nuovo appuntamento", "Titolo"],
+    ["Nota", "Nuova nota", "Titolo"],
     ["Spesa", "Nuova spesa", "Per cosa"],
     ...(meeting ? [["Riunione", "Nuova riunione", "Titolo"]] : []),
   ]) {
@@ -238,10 +285,6 @@ try {
 
   // Closing returns to the screen that the search covered.
   await page.keyboard.press("Escape");
-  await page.waitForURL(/\/agenda\?.*view=month/);
-  await page.getByRole("link", { name: "Cerca" }).click();
-  await field.waitFor();
-  await page.getByRole("button", { name: "Chiudi" }).click();
   await page.waitForURL(/\/agenda\?.*view=month/);
 
   // Another workspace answers with its own content only.

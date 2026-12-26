@@ -1,4 +1,5 @@
 import { request } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { Face } from "../person";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import { dayMonthLabel } from "../week";
@@ -6,10 +7,10 @@ import { localEventDay } from "../../model";
 import { useAction, useWorkspace } from "../workspace";
 import { useStock, useWarehousePath, type Level } from "./model";
 
-const levels: Record<Level, string> = {
-  read: "Guarda",
-  move: "Muove la merce",
-  manage: "Gestisce tutto",
+const levels: Record<Level, Message> = {
+  read: msg("Views::role"),
+  move: msg("Moves the goods"),
+  manage: msg("Manages everything"),
 };
 interface Person {
   id: string;
@@ -35,7 +36,7 @@ export function RolesSheet() {
       }),
     );
   return (
-    <Sheet title="Chi può fare che cosa" kind="Magazzino" object="key">
+    <Sheet title={t("Who can do what")} kind={t("Warehouse")} object="key">
       {!data ? (
         <SheetStatus error={error} retry={retry} />
       ) : (
@@ -47,7 +48,7 @@ export function RolesSheet() {
                 <div>
                   <strong>
                     {person.name}
-                    {person.own && ", tu"}
+                    {person.own && ", " + t("you")}
                   </strong>
                   {person.changed_at && (
                     <span>
@@ -58,7 +59,7 @@ export function RolesSheet() {
                 </div>
                 <select
                   className="filter"
-                  aria-label={"Permesso di " + person.name}
+                  aria-label={t("Permission of {name}", { name: person.name })}
                   value={person.level}
                   disabled={busy}
                   onChange={({ target }) =>
@@ -67,7 +68,7 @@ export function RolesSheet() {
                 >
                   {(Object.keys(levels) as Level[]).map((level) => (
                     <option key={level} value={level}>
-                      {levels[level]}
+                      {t(levels[level])}
                     </option>
                   ))}
                 </select>
@@ -77,17 +78,21 @@ export function RolesSheet() {
           <Problem>{problem}</Problem>
           {fresh && <FreshSignIn confirmed={clear} />}
           <dl className="facts role-notes">
-            <dt>Guarda</dt>
-            <dd>Cerca e vede quantità e posti. I costi no.</dd>
-            <dt>Muove</dt>
+            <dt>{t("Views::role")}</dt>
             <dd>
-              Registra entrate, uscite, prestiti e conte. Vede i costi e i nomi
-              dei colleghi.
+              {t("Searches and sees quantities and locations. Not the costs.")}
             </dd>
-            <dt>Gestisce</dt>
+            <dt>{t("Moves::role")}</dt>
             <dd>
-              In più cambia articoli e posti, crea gli ordini, corregge e decide
-              sulle conte.
+              {t(
+                "Records goods in, goods out, loans and counts. Sees the costs and the names of colleagues.",
+              )}
+            </dd>
+            <dt>{t("Manages")}</dt>
+            <dd>
+              {t(
+                "Also changes items and locations, creates orders, corrects and decides on counts.",
+              )}
             </dd>
           </dl>
         </div>

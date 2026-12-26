@@ -1,10 +1,12 @@
-import { priorities, type Project } from "./model";
+import { priorities, priorityLabel, type Project } from "./model";
+import { dateFormat, language, t } from "./text";
 
 /**
  * Reads the shorthand of the quick task bar, entirely on the client:
- * "#progetto" picks a project by name prefix, "!alta" a priority, and a
- * date word ("oggi", "domani", "venerdì", "fra 3 giorni", "18/12") the due
- * date. Whatever is left is the title. Unknown tokens stay in the title.
+ * "#project" picks a project by name prefix, "!high" a priority, and a date
+ * word ("today", "tomorrow", "friday", "in 3 days", "18/12") the due date.
+ * Whatever is left is the title. Unknown tokens stay in the title. Words are
+ * those of the reader's language, without regard to case and accents.
  */
 export interface QuickTask {
   title: string;
@@ -13,28 +15,73 @@ export interface QuickTask {
   due?: string;
 }
 
-const weekdays = [
-  ["domenica"],
-  ["lunedì", "lunedi"],
-  ["martedì", "martedi"],
-  ["mercoledì", "mercoledi"],
-  ["giovedì", "giovedi"],
-  ["venerdì", "venerdi"],
-  ["sabato"],
-];
-
 function shift(today: string, days: number) {
   const date = new Date(today + "T12:00:00Z");
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
 
-function plainName(value: string) {
-  return value
+const plain = (value: string) =>
+  value
     .toLowerCase()
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
-    .replace(/\s+/g, "");
+    .replace(/’/g, "'");
+const plainName = (value: string) => plain(value).replace(/\s+/g, "");
+
+/** Sunday comes first, as in `getUTCDay`. */
+const weekdays = () =>
+  Array.from({ length: 7 }, (_, index) =>
+    plain(
+      dateFormat({ weekday: "long", timeZone: "UTC" }).format(
+        new Date(Date.UTC(2023, 0, 1 + index)),
+      ),
+    ),
+  );
+
+/** Finds the due date that some words name, and how many words they are. */
+function readDay(words: string[], today: string) {
+  const text = words.join(" ");
+  const starts = (phrase: string) => {
+    const wanted = plain(phrase);
+    return text === wanted || text.startsWith(wanted + " ")
+      ? wanted.split(" ").length
+      : 0;
+  };
+  for (const [phrase, days] of [
+    [t("the day after tomorrow"), 2],
+    [t("tomorrow"), 1],
+    [t("today"), 0],
+  ] as const) {
+    const taken = starts(phrase);
+    if (taken) return { taken, due: shift(today, days) };
+  }
+  const count = words.find((word) => /^\d{1,3}$/.test(word));
+  if (count)
+    for (const phrase of [
+      t("in {count} days", { count }),
+      t("in {count} day", { count }),
+    ]) {
+      const taken = starts(phrase);
+      if (taken) return { taken, due: shift(today, Number(count)) };
+    }
+  const index = weekdays().indexOf(words[0]);
+  if (index >= 0) {
+    const current = new Date(today + "T12:00:00Z").getUTCDay();
+    return { taken: 1, due: shift(today, (index - current + 7) % 7 || 7) };
+  }
+  const date =
+    /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(words[0]) ??
+    // A final dot tells a German date from a number such as 1.2.
+    (language() === "de"
+      ? /^(\d{1,2})\.(\d{1,2})\.(\d{4})?$/.exec(words[0])
+      : null);
+  if (!date) return null;
+  const [year] = today.split("-").map(Number);
+  const rest = `-${date[2].padStart(2, "0")}-${date[1].padStart(2, "0")}`;
+  const due = (date[3] ?? year) + rest;
+  if (Number.isNaN(Date.parse(due + "T00:00:00Z"))) return null;
+  return { taken: 1, due: !date[3] && due < today ? year + 1 + rest : due };
 }
 
 export function parseQuickTask(
@@ -43,66 +90,39 @@ export function parseQuickTask(
   today: string,
 ): QuickTask {
   const result: QuickTask = { title: "" };
-  let rest = " " + text + " ";
-  const take = (
-    pattern: RegExp,
-    apply: (match: RegExpExecArray) => boolean,
-  ) => {
-    const match = pattern.exec(rest);
-    if (match && apply(match)) rest = rest.replace(match[0], " ");
-  };
-  take(/\s#(\S+)/u, (match) => {
-    const wanted = plainName(match[1]);
-    const project = projects.find((p) => plainName(p.name).startsWith(wanted));
-    if (project) result.projectId = project.id;
-    return Boolean(project);
-  });
-  take(/\s!(\S+)/u, (match) => {
-    const wanted = match[1].toLowerCase();
-    const priority = priorities.find((p) => p.toLowerCase().startsWith(wanted));
-    if (priority) result.priority = priority;
-    return Boolean(priority);
-  });
-  take(/\sfra\s+(\d{1,3})\s+giorn[oi]\s/iu, (match) => {
-    result.due = shift(today, Number(match[1]));
-    return true;
-  });
-  if (!result.due)
-    take(/\s(oggi|domani|dopodomani)\s/iu, (match) => {
-      const word = match[1].toLowerCase();
-      result.due = shift(
-        today,
-        word === "oggi" ? 0 : word === "domani" ? 1 : 2,
+  const words = text.trim().split(/\s+/);
+  const title: string[] = [];
+  for (let index = 0; index < words.length; index++) {
+    const word = words[index];
+    const wanted = plainName(word.slice(1));
+    if (word[0] === "#" && wanted && !result.projectId) {
+      const project = projects.find((entry) =>
+        plainName(entry.name).startsWith(wanted),
       );
-      return true;
-    });
-  if (!result.due)
-    take(/\s(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\s/u, (match) => {
-      const [year] = today.split("-").map(Number);
-      let candidate =
-        (match[3] ?? String(year)) +
-        "-" +
-        match[2].padStart(2, "0") +
-        "-" +
-        match[1].padStart(2, "0");
-      if (Number.isNaN(Date.parse(candidate + "T00:00:00Z"))) return false;
-      if (!match[3] && candidate < today)
-        candidate = String(year + 1) + candidate.slice(4);
-      result.due = candidate;
-      return true;
-    });
-  if (!result.due) {
-    for (const word of rest.trim().split(/\s+/)) {
-      const index = weekdays.findIndex((names) =>
-        names.includes(word.toLowerCase()),
-      );
-      if (index < 0) continue;
-      const current = new Date(today + "T12:00:00Z").getUTCDay();
-      result.due = shift(today, (index - current + 7) % 7 || 7);
-      rest = rest.replace(new RegExp("\\s" + word + "(?=\\s)"), " ");
-      break;
+      if (project) {
+        result.projectId = project.id;
+        continue;
+      }
     }
+    if (word[0] === "!" && wanted && !result.priority) {
+      const priority = priorities.find((entry) =>
+        plainName(priorityLabel(entry)).startsWith(wanted),
+      );
+      if (priority) {
+        result.priority = priority;
+        continue;
+      }
+    }
+    if (!result.due) {
+      const day = readDay(words.slice(index).map(plain), today);
+      if (day) {
+        result.due = day.due;
+        index += day.taken - 1;
+        continue;
+      }
+    }
+    title.push(word);
   }
-  result.title = rest.replace(/\s+/g, " ").trim();
+  result.title = title.join(" ");
   return result;
 }

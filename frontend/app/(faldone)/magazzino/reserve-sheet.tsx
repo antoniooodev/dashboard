@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { request } from "../../model";
+import { msg, t } from "../../text";
 import { DayField, IconButton, likelyDays, ProjectField } from "../form-parts";
 import { Problem, Sheet, useSheetFrame } from "../sheet";
 import { addDays } from "../week";
@@ -45,9 +46,12 @@ export function ReserveSheet({ id }: { id: string }) {
     });
     setInvalid(
       !lines.length
-        ? "Aggiungi almeno un articolo."
+        ? t("Add at least one item.")
         : wrong
-          ? `${wrong.item.name}: puoi impegnarne al massimo ${amount(wrong.item.free)}.`
+          ? t("{name}: you can reserve {amount} at most.", {
+              name: wrong.item.name,
+              amount: amount(wrong.item.free),
+            })
           : "",
     );
     if (!lines.length || wrong) return;
@@ -62,16 +66,16 @@ export function ReserveSheet({ id }: { id: string }) {
     const saved = await run(
       () => request(path, { method: "POST", headers: receipt(body), body }),
       {
-        400: "Scegli un progetto e un giorno da oggi in poi.",
-        422: "Nel frattempo ne sono rimasti meno. Controlla le quantità.",
+        400: msg("Choose a project and a day from today on."),
+        422: msg("Fewer are left now. Check the quantities."),
       },
     );
     if (saved) close();
   }
   return (
     <Sheet
-      title="Tieni da parte per un progetto"
-      kind="Impegna"
+      title={t("Set aside for a project")}
+      kind={t("Reserve")}
       project={projects.get(project)}
       object="projects"
       foot={
@@ -80,7 +84,7 @@ export function ReserveSheet({ id }: { id: string }) {
           className="button primary"
           disabled={busy || !project}
         >
-          Impegna
+          {t("Reserve")}
         </button>
       }
     >
@@ -98,10 +102,10 @@ export function ReserveSheet({ id }: { id: string }) {
             change={setProject}
           />
         ) : (
-          <p>Per impegnare qualcosa serve un progetto che puoi vedere.</p>
+          <p>{t("To reserve something, you need a project you can see.")}</p>
         )}
         <DayField
-          label="Fino al"
+          label={t("Until::day")}
           value={until}
           min={today}
           days={likelyDays(today).slice(1)}
@@ -109,13 +113,14 @@ export function ReserveSheet({ id }: { id: string }) {
         />
         <Lines lines={lines} setLines={setLines} />
         <ArticleFinder
-          label="Aggiungi un articolo"
+          label={t("Add an item")}
           without={lines.map(({ item }) => item.id)}
           choose={(item) => setLines([...lines, { item, quantity: "1" }])}
         />
         <p className="quiet">
-          Restano sullo scaffale, ma nessun altro può contarci. Il giorno dopo
-          tornano liberi da soli.
+          {t(
+            "They stay on the shelf, but no one else can count on them. The day after, they become free by themselves.",
+          )}
         </p>
         <Problem>{invalid || problem}</Problem>
       </form>
@@ -139,11 +144,14 @@ function Lines({
           <div>
             <strong>{item.name}</strong>
             <span>
-              {amount(item.free)} liberi su {amount(item.hand)}
+              {t("{amount} free of {total}", {
+                amount: amount(item.free),
+                total: amount(item.hand),
+              })}
             </span>
           </div>
           <QuantityField
-            label={"Quantità di " + item.name}
+            label={t("Quantity of {name}", { name: item.name })}
             value={quantity}
             minimum={1}
             maximum={item.free}
@@ -157,7 +165,7 @@ function Lines({
           />
           <IconButton
             icon="close"
-            label={"Togli " + item.name}
+            label={t("Remove {name}", { name: item.name })}
             onClick={() =>
               setLines(lines.filter((line) => line.item.id !== item.id))
             }

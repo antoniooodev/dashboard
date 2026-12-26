@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { t } from "../../text";
 import { FileMark, IconButton } from "../form-parts";
 import { Problem } from "../sheet";
 import { useAction } from "../workspace";
@@ -44,27 +45,27 @@ export function NoteExport({
   }
   return (
     <section>
-      <h3>Porta fuori</h3>
+      <h3>{t("Export")}</h3>
       <ul className="settings-list">
         {(
           [
             [
               "print",
               ".pdf",
-              "Stampa o salva in PDF",
-              "Come la vedi, con il titolo",
+              t("Print or save as PDF"),
+              t("As you see it, with the title"),
             ],
             [
               "markdown",
               ".md",
-              "Scarica in Markdown",
-              "Per un altro editor di testo",
+              t("Download as Markdown"),
+              t("For another text editor"),
             ],
-            ["html", ".html", "Scarica in HTML", "Per una pagina web"],
+            ["html", ".html", t("Download as HTML"), t("For a web page")],
           ] as const
         ).map(([format, extension, label, use]) => (
           <li key={format}>
-            <FileMark name={"nota" + extension} />
+            <FileMark name={t("note") + extension} />
             <div>
               <strong>{label}</strong>
               <span>{use}</span>
@@ -82,7 +83,7 @@ export function NoteExport({
       {printed && (
         <iframe
           key={printed.key}
-          title="Copia da stampare"
+          title={t("Copy to print")}
           hidden
           // The copy cannot run scripts.
           sandbox="allow-same-origin allow-modals"

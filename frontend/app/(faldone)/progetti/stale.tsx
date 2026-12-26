@@ -1,9 +1,10 @@
+import { t } from "../../text";
 export function Stale({ retry }: { retry: () => void }) {
   return (
     <p className="problem" role="alert">
-      I dati potrebbero non essere aggiornati.{" "}
+      {t("The data may not be up to date.")}{" "}
       <button type="button" className="link" onClick={retry}>
-        Riprova
+        {t("Try again")}
       </button>
     </p>
   );

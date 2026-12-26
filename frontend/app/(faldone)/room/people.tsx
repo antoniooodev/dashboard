@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { localEventDay, request } from "../../model";
+import { type Message, msg, t } from "../../text";
 import { PersonRow } from "../person";
 import { FreshSignIn, Problem } from "../sheet";
-import { nearDayLabel, timeLabel } from "../week";
+import { dayInSentence, timeLabel } from "../week";
 import { useAction, useResource } from "../workspace";
 import {
   mediaErrors,
@@ -13,11 +14,11 @@ import {
   type RoomPerson,
 } from "./meeting";
 
-const accessLabels: Record<Access, string> = {
-  invited: "Non è ancora in sala",
-  waiting: "Aspetta fuori",
-  admitted: "Può entrare",
-  removed: "Non può entrare",
+const accessLabels: Record<Access, Message> = {
+  invited: msg("Not in the room yet"),
+  waiting: msg("Waiting outside"),
+  admitted: msg("Can enter"),
+  removed: msg("Can’t enter"),
 };
 export interface Guest {
   id: string;
@@ -29,12 +30,12 @@ export interface Guests {
   enabled: boolean;
   items: Guest[];
 }
-const guestLabels: Record<Guest["access"], string> = {
-  invited: "Invito inviato",
-  waiting: "Aspetta fuori",
-  admitted: "Può entrare",
-  revoked: "Invito revocato",
-  expired: "Invito scaduto",
+const guestLabels: Record<Guest["access"], Message> = {
+  invited: msg("Invitation sent"),
+  waiting: msg("Waiting outside"),
+  admitted: msg("Can enter"),
+  revoked: msg("Invitation revoked"),
+  expired: msg("Invitation expired"),
 };
 
 /** Host commands on the people of one meeting. */
@@ -100,14 +101,14 @@ export function PeopleList({
         {people.map((person) => (
           <li key={person.id}>
             <PersonRow {...{ person, workspace, open }}>
-              {person.host ? <span>Organizza</span> : undefined}
+              {person.host ? <span>{t("Organizer")}</span> : undefined}
             </PersonRow>
           </li>
         ))}
         {others.map((name) => (
           <li key={name}>
             <strong>{name}</strong>
-            {name === meeting.host_name && <span>Organizza</span>}
+            {name === meeting.host_name && <span>{t("Organizer")}</span>}
           </li>
         ))}
       </ul>
@@ -118,12 +119,12 @@ export function PeopleList({
       <li>
         {organizer ? (
           <PersonRow person={organizer} {...{ workspace, open }}>
-            <span>Organizzi tu</span>
+            <span>{t("You organize")}</span>
           </PersonRow>
         ) : (
           <>
             <strong>{meeting.host_name}</strong>
-            <span>Organizzi tu</span>
+            <span>{t("You organize")}</span>
           </>
         )}
       </li>
@@ -133,7 +134,7 @@ export function PeopleList({
             person={people.find((person) => person.id === id) ?? { id, name }}
             {...{ workspace, open }}
           >
-            {live ? <span>{accessLabels[access]}</span> : undefined}
+            {live ? <span>{t(accessLabels[access])}</span> : undefined}
           </PersonRow>
           {live && (access === "waiting" || access === "admitted") && (
             <div className="actions">
@@ -142,20 +143,20 @@ export function PeopleList({
                   type="button"
                   className="button primary"
                   disabled={moderation.busy}
-                  aria-label={"Fai entrare " + name}
+                  aria-label={t("Let {name} in", { name })}
                   onClick={() => void moderation.person(id, "admit")}
                 >
-                  Fai entrare
+                  {t("Let in")}
                 </button>
               )}
               <button
                 type="button"
                 className="button"
                 disabled={moderation.busy}
-                aria-label={"Allontana " + name}
+                aria-label={t("Remove {name}::room", { name })}
                 onClick={() => void moderation.person(id, "remove")}
               >
-                Allontana
+                {t("Remove::room")}
               </button>
             </div>
           )}
@@ -166,9 +167,9 @@ export function PeopleList({
 }
 
 const lifetimes = [
-  [60, "1 ora"],
-  [1440, "1 giorno"],
-  [10080, "7 giorni"],
+  [60, msg("1 hour")],
+  [1440, msg("1 day")],
+  [10080, msg("7 days")],
 ] as const;
 
 export function GuestList({
@@ -208,15 +209,19 @@ export function GuestList({
   }
   return (
     <section className="gathered">
-      <h3>Ospiti esterni</h3>
+      <h3>{t("External guests")}</h3>
       <ul className="roster">
         {guests.items.map(({ id, label, access, expires_at }) => (
           <li key={id}>
             <strong>{label}</strong>
             <span>
-              {guestLabels[access]}
+              {t(guestLabels[access])}
               {!["revoked", "expired"].includes(access) &&
-                `, vale fino a ${nearDayLabel(localEventDay(expires_at, zone), today).toLowerCase()} alle ${timeLabel(expires_at, zone)}`}
+                ", " +
+                  t("valid until {day} at {time}", {
+                    day: dayInSentence(localEventDay(expires_at, zone), today),
+                    time: timeLabel(expires_at, zone),
+                  })}
             </span>
             {!["revoked", "expired"].includes(access) && (
               <div className="actions">
@@ -225,23 +230,23 @@ export function GuestList({
                     type="button"
                     className="button primary"
                     disabled={moderation.busy}
-                    aria-label={"Fai entrare " + label}
+                    aria-label={t("Let {label} in", { label })}
                     onClick={() => void moderation.guest(id, "admit")}
                   >
-                    Fai entrare
+                    {t("Let in")}
                   </button>
                 )}
                 <button
                   type="button"
                   className="button"
                   disabled={moderation.busy}
-                  aria-label={"Revoca l’invito di " + label}
+                  aria-label={t("Revoke the invitation for {label}", { label })}
                   onClick={() => {
                     setLink("");
                     void moderation.guest(id, "revoke");
                   }}
                 >
-                  Revoca
+                  {t("Revoke")}
                 </button>
               </div>
             )}
@@ -257,7 +262,7 @@ export function GuestList({
           }}
         >
           <label className="field">
-            Nome dell’ospite
+            {t("Guest name")}
             <input
               className="input"
               value={name}
@@ -266,7 +271,11 @@ export function GuestList({
               onChange={(event) => setName(event.target.value)}
             />
           </label>
-          <div className="choices" role="group" aria-label="Durata dell’invito">
+          <div
+            className="choices"
+            role="group"
+            aria-label={t("Invitation duration")}
+          >
             {lifetimes.map(([value, label]) => (
               <button
                 key={value}
@@ -274,18 +283,18 @@ export function GuestList({
                 aria-pressed={minutes === value}
                 onClick={() => setMinutes(value)}
               >
-                {label}
+                {t(label)}
               </button>
             ))}
           </div>
           <div className="actions">
             <button className="button" disabled={busy || !name.trim()}>
-              Crea il link
+              {t("Create the link")}
             </button>
           </div>
           {link && (
             <label className="field">
-              Link da mandare all’ospite
+              {t("Link to send to the guest")}
               <input
                 className="input"
                 readOnly
@@ -314,12 +323,12 @@ interface Capture {
   transcript: string | null;
 }
 const captureLabels = {
-  queued: "La registrazione sta per iniziare",
-  recording: "La riunione viene registrata",
-  stopping: "La registrazione si sta chiudendo",
-  ready: "La registrazione è pronta",
-  failed: "La registrazione non è riuscita",
-  expired: "La registrazione è scaduta",
+  queued: msg("The recording is about to start"),
+  recording: msg("The meeting is being recorded"),
+  stopping: msg("The recording is closing"),
+  ready: msg("The recording is ready"),
+  failed: msg("The recording failed"),
+  expired: msg("The recording has expired"),
 };
 
 export function useCapture(path: string | null, revision: number) {
@@ -360,15 +369,15 @@ export function Recording({
           }),
         }),
       {
-        409: "Lo stato della registrazione è cambiato. Riprova.",
-        428: "Serve il consenso di tutte le persone in sala.",
+        409: msg("The state of the recording has changed. Try again."),
+        428: msg("Everyone in the room must give consent."),
       },
     );
   return (
     <section className="gathered">
-      <h3>Registrazione</h3>
+      <h3>{t("Recording")}</h3>
       {data.notice && <p className="prose">{data.notice}</p>}
-      {data.state && <p role="status">{captureLabels[data.state]}.</p>}
+      {data.state && <p role="status">{t(captureLabels[data.state])}.</p>}
       {data.recording_available && !data.consented && (
         <div className="actions">
           <button
@@ -382,8 +391,8 @@ export function Recording({
             }
           >
             {data.transcription_allowed
-              ? "Acconsento a registrazione e trascrizione"
-              : "Acconsento alla registrazione"}
+              ? t("I consent to recording and transcription")
+              : t("I consent to the recording")}
           </button>
         </div>
       )}
@@ -396,7 +405,7 @@ export function Recording({
                 checked={transcribe}
                 onChange={(event) => setTranscribe(event.target.checked)}
               />
-              <span>Trascrivi dopo la riunione</span>
+              <span>{t("Transcribe after the meeting")}</span>
             </label>
           )}
           <div className="actions">
@@ -406,7 +415,7 @@ export function Recording({
               disabled={busy || !data.consented}
               onClick={() => void change("start")}
             >
-              Registra
+              {t("Record::meeting")}
             </button>
           </div>
         </>
@@ -419,7 +428,7 @@ export function Recording({
             disabled={busy}
             onClick={() => void change("stop")}
           >
-            Ferma la registrazione
+            {t("Stop the recording")}
           </button>
         </div>
       )}
@@ -430,19 +439,19 @@ export function Recording({
             href={`/api/v1/${path}/recording/download`}
             download
           >
-            Scarica la registrazione
+            {t("Download the recording")}
           </a>
         </p>
       )}
       {data.transcription_state === "queued" && (
-        <p role="status">La trascrizione è in preparazione.</p>
+        <p role="status">{t("The transcript is being prepared.")}</p>
       )}
       {data.transcription_state === "failed" && (
-        <p>La trascrizione non è disponibile.</p>
+        <p>{t("The transcript isn’t available.")}</p>
       )}
       {data.transcript && (
         <details>
-          <summary>Trascrizione</summary>
+          <summary>{t("Transcript")}</summary>
           <p className="prose">{data.transcript}</p>
         </details>
       )}

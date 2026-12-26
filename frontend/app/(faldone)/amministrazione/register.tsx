@@ -4,6 +4,7 @@ import {
   type MembershipStatus,
   type WorkspaceModule,
 } from "../../model";
+import { numberFormat, t } from "../../text";
 import { EmblemObject, type Emblem } from "../art";
 import { usePages } from "../pages";
 import { AreaSection } from "../places";
@@ -83,14 +84,14 @@ function Register<T>({
     `${path}?${filter}=${chosen}`,
     ({ events }) => events,
     "before",
-    "Mostra le voci precedenti",
+    t("Show earlier entries"),
   );
   return (
     <AreaSection object={object} title={title} summary={summary}>
       <div className="filters">
         <select
           className="filter"
-          aria-label="Tipo di voce"
+          aria-label={t("Kind of entry")}
           value={chosen}
           onChange={({ target }) =>
             change(target.value === "all" ? "" : target.value)
@@ -111,7 +112,7 @@ function Register<T>({
           {pager}
         </>
       ) : (
-        <p role="status">Nessuna voce di questo tipo.</p>
+        <p role="status">{t("No entries of this kind.")}</p>
       )}
     </AreaSection>
   );
@@ -124,11 +125,11 @@ interface AccessEvent {
   occurred_at: string;
   offboarding?: HandoverCounts;
 }
-const accessVerbs = {
-  active: "ha riattivato",
-  suspended: "ha sospeso",
-  revoked: "ha revocato l’accesso di",
-};
+const accessTexts = {
+  active: "{who} restored the access of {whom}",
+  suspended: "{who} suspended {whom}",
+  revoked: "{who} revoked the access of {whom}",
+} as const;
 interface Choice {
   value: string;
   change: (value: string) => void;
@@ -139,25 +140,31 @@ export function AccessRegister(choice: Choice) {
   return (
     <Register<AccessEvent>
       object="key"
-      title="Registro degli accessi"
-      summary="Sospensioni, riattivazioni e revoche, con chi le ha decise"
+      title={t("Access log")}
+      summary={t(
+        "Suspensions, restorations and revocations, with who decided them",
+      )}
       path={`workspaces/${id}/admin/audit`}
       filter="status"
       choices={{
-        all: "Tutte le voci",
-        suspended: "Sospensioni",
-        active: "Riattivazioni",
-        revoked: "Revoche",
+        all: t("All entries"),
+        suspended: t("Suspensions"),
+        active: t("Restorations"),
+        revoked: t("Revocations"),
       }}
       {...choice}
       describe={(event) => ({
         at: event.occurred_at,
         object: "profile",
-        text: `${event.actor_name ?? nobody} ${accessVerbs[event.status]} ${event.member_name ?? "una persona non più disponibile"}`,
+        text: t(accessTexts[event.status], {
+          who: event.actor_name ?? t(nobody),
+          whom: event.member_name ?? t("someone no longer available"),
+        }),
         detail:
           event.offboarding &&
-          "Consegne passate: " +
-            (handoverList(event.offboarding).join(", ") || "nessuna"),
+          t("Handed over: {names}", {
+            names: handoverList(event.offboarding).join(", ") || t("nothing"),
+          }),
       })}
     />
   );
@@ -192,9 +199,13 @@ type SettingsEvent = {
       };
     }
 );
-const size = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 });
+
 const megabytes = (bytes: string) =>
-  size.format(Number(bytes) / 1048576) + " MB";
+  t("{size} MB", {
+    size: numberFormat({ maximumFractionDigits: 1 }).format(
+      Number(bytes) / 1048576,
+    ),
+  });
 const settingObjects: Record<SettingsEvent["source"], Emblem> = {
   module: "administration",
   calendar_publisher: "calendar",
@@ -204,44 +215,65 @@ const settingObjects: Record<SettingsEvent["source"], Emblem> = {
   team: "rings",
 };
 const people = (count: number) =>
-  count + (count === 1 ? " persona" : " persone");
+  count === 1 ? t("1 person") : t("{count} people", { count });
 
 function describeSetting(event: SettingsEvent): Omit<Entry, "object"> {
-  const who = event.actor_name ?? nobody;
+  const who = event.actor_name ?? t(nobody);
   const at = event.occurred_at;
   switch (event.source) {
     case "module":
       return {
         at,
-        text: `${who} ha ${event.change.enabled ? "attivato" : "disattivato"} ${workspaceModuleLabels[event.change.module]}`,
+        text: event.change.enabled
+          ? t("{who} turned on {module}", {
+              who,
+              module: t(workspaceModuleLabels[event.change.module]),
+            })
+          : t("{who} turned off {module}", {
+              who,
+              module: t(workspaceModuleLabels[event.change.module]),
+            }),
       };
     case "calendar_publisher": {
-      const whom = event.target_name ?? "una persona non più disponibile";
+      const whom = event.target_name ?? t("someone no longer available");
       return {
         at,
         text: event.change.enabled
-          ? `${who} ha permesso a ${whom} di pubblicare eventi per tutti`
-          : `${who} ha tolto a ${whom} il permesso di pubblicare eventi per tutti`,
+          ? t("{who} allowed {whom} to publish events for everyone", {
+              who,
+              whom,
+            })
+          : t(
+              "{who} removed {whom}’s permission to publish events for everyone",
+              { who, whom },
+            ),
       };
     }
     case "storage_quota":
       return {
         at,
-        text: `${who} ha cambiato lo spazio per i file`,
-        detail: `Da ${megabytes(event.change.previousQuotaBytes)} a ${megabytes(event.change.quotaBytes)}`,
+        text: t("{who} changed the space for files", { who }),
+        detail: t("From {before} to {after}::size", {
+          before: megabytes(event.change.previousQuotaBytes),
+          after: megabytes(event.change.quotaBytes),
+        }),
       };
     case "timezone":
       return {
         at,
-        text: `${who} ha cambiato il fuso orario`,
-        detail: `Da ${event.change.previousTimezone} a ${event.change.timezone}`,
+        text: t("{who} changed the time zone", { who }),
+        detail: t("From {before} to {timezone}", {
+          before: event.change.previousTimezone,
+          timezone: event.change.timezone,
+        }),
       };
     case "invitation_security":
       return {
         at,
-        text: "Un invito è stato rifiutato",
-        detail:
-          "Chi l’ha aperto aveva un indirizzo diverso da quello invitato.",
+        text: t("An invitation was refused"),
+        detail: t(
+          "The person who opened it had a different address from the invited one.",
+        ),
       };
     case "team": {
       const { change } = event;
@@ -249,18 +281,28 @@ function describeSetting(event: SettingsEvent): Omit<Entry, "object"> {
         change.previousTeamName && change.previousTeamName !== change.teamName;
       return {
         at,
-        text: `${who} ha ${change.created ? "creato" : "cambiato"} il team ${change.teamName}`,
+        text: change.created
+          ? t("{who} created the team {team}", { who, team: change.teamName })
+          : t("{who} changed the team {team}", { who, team: change.teamName }),
         detail: [
-          renamed && `Prima si chiamava ${change.previousTeamName}`,
+          renamed &&
+            t("It was called {name} before", {
+              name: change.previousTeamName!,
+            }),
           change.created && people(change.memberCount),
           !change.created &&
             change.addedMemberCount &&
-            `${people(change.addedMemberCount)} in più`,
+            t("{people} added", { people: people(change.addedMemberCount) }),
           !change.created &&
             change.removedMemberCount &&
-            `${people(change.removedMemberCount)} in meno`,
+            t("{people} removed", {
+              people: people(change.removedMemberCount),
+            }),
           change.departmentChange &&
-            `Reparto: da ${change.departmentChange.previousName ?? "nessuno"} a ${change.departmentChange.name ?? "nessuno"}`,
+            t("Department: from {previous} to {name}", {
+              previous: change.departmentChange.previousName ?? t("none"),
+              name: change.departmentChange.name ?? t("none"),
+            }),
         ]
           .filter(Boolean)
           .join(". "),
@@ -274,18 +316,18 @@ export function SettingsRegister(choice: Choice) {
   return (
     <Register<SettingsEvent>
       object="administration"
-      title="Registro delle impostazioni"
-      summary="Ogni modifica, con chi l’ha fatta"
+      title={t("Settings log")}
+      summary={t("Every change, with who made it")}
       path={`workspaces/${id}/admin/settings-audit`}
       filter="source"
       choices={{
-        all: "Tutte le voci",
-        module: "Moduli",
-        team: "Team",
-        calendar_publisher: "Eventi per tutti",
-        timezone: "Fuso orario",
-        storage_quota: "Spazio per i file",
-        invitation_security: "Sicurezza degli inviti",
+        all: t("All entries"),
+        module: t("Modules"),
+        team: t("Team"),
+        calendar_publisher: t("Events for everyone"),
+        timezone: t("Time zone"),
+        storage_quota: t("Space for files"),
+        invitation_security: t("Invitation security"),
       }}
       {...choice}
       describe={(event) => ({

@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { request } from "../../model";
 import { squarePhoto } from "../../photo-receipt";
+import { msg, t } from "../../text";
 import { drawSolid } from "../art";
 import { ShapeField } from "../shape-picker";
 import type { Shape } from "../shapes";
@@ -29,16 +30,18 @@ export function FigureSheet() {
         });
       },
       {
-        409: "Nel frattempo il profilo è cambiato da un’altra parte. Riprova.",
-        503: "Il controllo antivirus non è attivo, quindi per ora la foto non si può cambiare.",
+        409: msg("The profile has changed elsewhere meanwhile. Try again."),
+        503: msg(
+          "The antivirus check isn’t active, so the photo can’t be changed for now.",
+        ),
       },
     );
     if (saved) setDone(true);
   }
   return (
     <Sheet
-      title="La tua figura"
-      kind="Profilo"
+      title={t("Your figure")}
+      kind={t("Profile")}
       object={shape ?? "profile"}
       foot={
         <button
@@ -46,7 +49,7 @@ export function FigureSheet() {
           className="button primary"
           disabled={busy || !shape}
         >
-          Usa questa figura
+          {t("Use this figure")}
         </button>
       }
     >
@@ -58,10 +61,11 @@ export function FigureSheet() {
         }}
       >
         <p className="quiet">
-          Prende il posto della foto. Resta chiara, perché il colore indica i
-          progetti.
+          {t(
+            "It takes the place of the photo. It stays light, because color marks the projects.",
+          )}
         </p>
-        <section className="look" aria-label="Forma">
+        <section className="look" aria-label={t("Shape")}>
           <ShapeField
             value={shape}
             change={(next) => {
@@ -71,7 +75,7 @@ export function FigureSheet() {
           />
         </section>
         <Problem>{problem}</Problem>
-        <div role="status">{done && <p>Ora è la tua figura.</p>}</div>
+        <div role="status">{done && <p>{t("It’s now your figure.")}</p>}</div>
       </form>
     </Sheet>
   );

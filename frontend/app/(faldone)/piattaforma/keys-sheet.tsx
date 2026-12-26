@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { request } from "../../model";
+import { msg, t } from "../../text";
 import { Confirm } from "../amministrazione/parts";
 import { useReceipt, useResource, useScreen } from "../workspace";
 import { useChange, useMoment } from "./parts";
@@ -11,10 +12,10 @@ interface Credential {
   expires_at: string;
 }
 const lifetimes = {
-  15: "15 minuti",
-  60: "1 ora",
-  480: "8 ore",
-  1440: "24 ore",
+  15: msg("15 minutes"),
+  60: msg("1 hour"),
+  480: msg("8 hours"),
+  1440: msg("24 hours"),
 };
 
 /** The token appears once, stays in memory and leaves with the sheet. */
@@ -24,7 +25,7 @@ export function KeysSheet({ workspace }: { workspace: string }) {
   const resource = useResource<{ items: Credential[] }>(path, revision);
   return (
     <SubjectSheet
-      title="Credenziali di servizio"
+      title={t("Service credentials")}
       object="key"
       workspace={workspace}
       resource={resource}
@@ -58,7 +59,7 @@ function Credentials({ path, items }: { path: string; items: Credential[] }) {
           `${path}/${receipt(body)["Idempotency-Key"]}`,
           { method: "PUT", body },
         ),
-      "Credenziale creata.",
+      t("Credential created."),
     );
     if (!saved) return;
     setToken(saved.value.token ?? "");
@@ -68,23 +69,24 @@ function Credentials({ path, items }: { path: string; items: Credential[] }) {
   async function revoke({ id }: Credential) {
     const saved = await change.save(
       () => request(`${path}/${id}`, { method: "DELETE" }),
-      "Credenziale revocata.",
+      t("Credential revoked."),
     );
     if (saved) setAsking(null);
   }
   return (
     <>
       <p>
-        Permettono a un altro programma di leggere lo stato del workspace e i
-        suoi moduli attivi. Non danno accesso ai contenuti.
+        {t(
+          "They let another program read the state of the workspace and its active modules. They don’t give access to content.",
+        )}
       </p>
       {change.feedback}
       {token && (
         <section>
-          <h3>Copia il codice adesso</h3>
-          <p>Non si potrà più rivedere dopo aver chiuso questo foglio.</p>
+          <h3>{t("Copy the code now")}</h3>
+          <p>{t("You can’t see it again after you close this sheet.")}</p>
           <label className="field">
-            Codice
+            {t("Code")}
             <input
               className="input"
               readOnly
@@ -100,22 +102,22 @@ function Credentials({ path, items }: { path: string; items: Credential[] }) {
               className="button primary"
               onClick={() =>
                 void navigator.clipboard.writeText(token).then(
-                  () => setCopied("Copiato."),
+                  () => setCopied(t("Copied.")),
                   () => {
                     setShown(true);
-                    setCopied("Non riesco a copiarlo. Selezionalo a mano.");
+                    setCopied(t("Couldn’t copy it. Select it by hand."));
                   },
                 )
               }
             >
-              Copia
+              {t("Copy")}
             </button>
             <button
               type="button"
               className="button"
               onClick={() => setShown(!shown)}
             >
-              {shown ? "Nascondi" : "Mostra"}
+              {shown ? t("Hide") : t("Show")}
             </button>
           </div>
         </section>
@@ -127,7 +129,7 @@ function Credentials({ path, items }: { path: string; items: Credential[] }) {
         }}
       >
         <label className="field">
-          A cosa serve
+          {t("What it’s for")}
           <input
             className="input"
             required
@@ -137,7 +139,7 @@ function Credentials({ path, items }: { path: string; items: Credential[] }) {
           />
         </label>
         <label className="field">
-          Durata
+          {t("Duration")}
           <select
             className="input"
             value={minutes}
@@ -145,36 +147,44 @@ function Credentials({ path, items }: { path: string; items: Credential[] }) {
           >
             {Object.entries(lifetimes).map(([value, name]) => (
               <option key={value} value={value}>
-                {name}
+                {t(name)}
               </option>
             ))}
           </select>
         </label>
         <div className="actions">
           <button className="button" disabled={change.busy || !label.trim()}>
-            Crea la credenziale
+            {t("Create the credential")}
           </button>
         </div>
       </form>
       {items.length > 0 && (
         <section>
-          <h3>Attive</h3>
+          <h3>{t("Active::credentials")}</h3>
           <ul className="settings-list">
             {items.map((item) => (
               <li key={item.id}>
                 <div>
                   <strong>{item.label}</strong>
-                  <span>Scade il {moment(item.expires_at)}</span>
+                  <span>
+                    {t("Expires on {moment}", {
+                      moment: moment(item.expires_at),
+                    })}
+                  </span>
                 </div>
                 {asking?.id === item.id ? (
                   <Confirm
-                    label={`${asking.replace ? "Sostituisci" : "Revoca"} ${item.label}?`}
+                    label={`${asking.replace ? t("Replace") : t("Revoke")} ${item.label}?`}
                     effect={
                       asking.replace
-                        ? "Il codice attuale smette di funzionare e ne ricevi uno nuovo, con la durata scelta qui sopra."
-                        : "Il programma che la usa smette subito di leggere."
+                        ? t(
+                            "The current code stops working and you get a new one, with the duration chosen above.",
+                          )
+                        : t(
+                            "The program that uses it stops reading right away.",
+                          )
                     }
-                    action={asking.replace ? "Sostituisci" : "Revoca"}
+                    action={asking.replace ? t("Replace") : t("Revoke")}
                     busy={change.busy}
                     confirm={() =>
                       void (asking.replace
@@ -190,7 +200,7 @@ function Credentials({ path, items }: { path: string; items: Credential[] }) {
                       className="button"
                       onClick={() => setAsking({ id: item.id, replace: true })}
                     >
-                      Sostituisci
+                      {t("Replace")}
                       <span className="visually-hidden"> {item.label}</span>
                     </button>
                     <button
@@ -198,7 +208,7 @@ function Credentials({ path, items }: { path: string; items: Credential[] }) {
                       className="button"
                       onClick={() => setAsking({ id: item.id, replace: false })}
                     >
-                      Revoca
+                      {t("Revoke")}
                       <span className="visually-hidden"> {item.label}</span>
                     </button>
                   </div>

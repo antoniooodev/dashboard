@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t } from "../text";
 
 /** Typed text is never replaced without asking when the server has news. */
 export function useDraft<T extends { revision: number }>(latest: T) {
@@ -19,7 +20,7 @@ export function useDraft<T extends { revision: number }>(latest: T) {
 export const Outdated = ({ adopt }: { adopt: () => void }) => (
   <p>
     <button type="button" className="link" onClick={adopt}>
-      Carica la versione aggiornata e lascia le mie modifiche
+      {t("Load the updated version and drop my changes")}
     </button>
   </p>
 );
