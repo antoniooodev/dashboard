@@ -19,6 +19,7 @@ import {
   type ClaimOptions,
   type Expense,
 } from "../spese/model";
+import { SavedLines } from "../spese/expense-lines";
 import { Receipts, useReceipts } from "../spese/receipts";
 import { isDay } from "../week";
 import { useAction, useReceipt, useKept, useWorkspace } from "../workspace";
@@ -231,6 +232,7 @@ function Draft({
           </p>
         )}
       </form>
+      <SavedLines path={path} amount={base.amount} currency={base.currency} />
       <Receipts path={path} receipts={receipts} locked={false} />
       {options.data ? (
         <Submission

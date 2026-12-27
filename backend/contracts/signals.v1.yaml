@@ -1,0 +1,64 @@
+openapi: 3.1.0
+info:
+  title: Forma day signals
+  version: 1.0.0
+  description: What the menu says about the day of the caller, under TASK-01, CAL-01 and MEET-01.
+servers: [{ url: /api/v1 }]
+security: [{ session: [] }]
+paths:
+  /workspaces/{workspace}/signals:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      operationId: readSignals
+      description: The first call sets the moment after which a task counts as new.
+      responses:
+        "200":
+          description: Counts of the caller's tasks and the next meeting of today.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tasks, meeting]
+                properties:
+                  tasks:
+                    description: Null when the module is disabled.
+                    oneOf:
+                      - type: "null"
+                      - type: object
+                        required: [waiting, started, done, new]
+                        properties:
+                          waiting: { type: integer, minimum: 0 }
+                          started: { type: integer, minimum: 0 }
+                          done: { type: integer, minimum: 0 }
+                          new: { type: integer, minimum: 0 }
+                  meeting:
+                    description: Null when no meeting is left today.
+                    oneOf:
+                      - type: "null"
+                      - type: object
+                        required: [id, title, starts_at, ends_at]
+                        properties:
+                          id: { type: string, format: uuid }
+                          title: { type: string }
+                          starts_at: { type: string, format: date-time }
+                          ends_at: { type: string, format: date-time }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace unavailable. }
+  /workspaces/{workspace}/signals/tasks:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    put:
+      operationId: markTasksSeen
+      description: The caller has looked at the tasks, so none is new.
+      responses:
+        "204": { description: The moment is saved. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace unavailable. }
+components:
+  parameters:
+    workspace:
+      name: workspace
+      in: path
+      required: true
+      schema: { type: string, format: uuid }

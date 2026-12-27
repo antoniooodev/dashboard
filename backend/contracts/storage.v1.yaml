@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace storage
-  version: 1.13.0
+  version: 1.14.0
   description: Workspace folders, scoped files, classification, quota and retention under FILE-01 through FILE-07, WS-05 and ADM-05/06.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
@@ -77,6 +77,83 @@ paths:
             schema: { $ref: "#/components/schemas/Folder" }
       responses:
         "200": { description: "Created or updated folder and revision." }
+        "422": { description: The folder would lie inside itself or too deep. }
+        default: { $ref: "#/components/responses/denied" }
+    delete:
+      operationId: trashFolder
+      description: Moves a folder, its subfolders, their files and the notes of the caller to the trash. Notes of other people return to their own desks.
+      responses:
+        "200": { description: The deleted folder. }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folder-trash:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: listTrashedFolders
+      responses:
+        "200":
+          description: Folders that the caller deleted, with the time and the number of files that went with each.
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}/restore:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      operationId: restoreFolder
+      description: Brings back a deleted folder with everything that was deleted with it. When its parent no longer exists, it returns to the desk.
+      responses:
+        "200": { description: The restored folder. }
+        default: { $ref: "#/components/responses/denied" }
+  /workspaces/{workspace}/storage/folders/{folder}/files/{file}/place:
+    parameters:
+      - {
+          in: path,
+          name: workspace,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: folder,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          in: path,
+          name: file,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      operationId: placeFile
+      description: Moves a file to another folder, renames it, or both. Requires write access to both folders. Earlier versions follow the file, and its type cannot change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                folder_id: { type: string, format: uuid }
+                filename: { type: string, maxLength: 120 }
+      responses:
+        "200": { description: The folder and the name that the file has now. }
+        "409": { description: A new version of the file is being saved. }
         default: { $ref: "#/components/responses/denied" }
   /workspaces/{workspace}/storage/folders/{folder}/files:
     parameters:
@@ -682,6 +759,13 @@ components:
           }
         revision:
           { type: integer, minimum: 0, description: Use zero for a new folder. }
+        parent_id:
+          type: [string, "null"]
+          format: uuid
+          description: The folder around this one, which then decides its audience, access and classification. Omitting the field on an update keeps the place.
+        desk:
+          const: true
+          description: Marks the hidden personal folder that holds the files lying on the desk of the caller. Only for a new personal folder.
     Upload:
       type: object
       required: [filename, data]
@@ -691,7 +775,7 @@ components:
           {
             type: string,
             contentEncoding: base64,
-            description: "UTF-8 text (.txt or .md), PNG (.png), or PDF (.pdf) up to 2 MiB before encoding. TXT and Markdown are indexed as plain text. PDFs with extractable text are indexed from up to 20 pages. Restricted folders exclude file content from the index.",
+            description: "UTF-8 text (.txt or .md), PNG (.png), JPEG (.jpg or .jpeg) or PDF (.pdf) up to 10 MiB before encoding. TXT and Markdown are indexed as plain text. PDFs with extractable text are indexed from up to 20 pages. Restricted folders exclude file content from the index.",
           }
     Replacement:
       allOf:

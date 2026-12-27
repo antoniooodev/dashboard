@@ -1,0 +1,366 @@
+// Local demonstration: a simulated colleague who writes and answers, and a desk
+// that is not empty. It uses the same API as the interface. The database
+// connection only finds the local accounts in use and opens their sessions.
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { setTimeout as wait } from "node:timers/promises";
+import pg from "pg";
+import readXlsxFile from "../../frontend/node_modules/read-excel-file/universal-single-thread/index.js";
+import { notePdf } from "../../frontend/app/(faldone)/pdf/note-pdf.ts";
+import { readWorkbook } from "../../frontend/app/(faldone)/spese/workbook.ts";
+import { workbook } from "./workbook.mjs";
+import { answerTo, orderRows, words } from "./words.mjs";
+
+const { DEMO_ORIGIN, DEMO_API, DEMO_CHAT, DEMO_DATABASE_PORT } = process.env;
+if (process.env.NODE_ENV === "production")
+  throw new Error("The demonstration runs on local development data only.");
+const keys = JSON.parse(await readFile(".local/database.json", "utf8"));
+const pool = new pg.Pool({
+  host: "127.0.0.1",
+  port: Number(DEMO_DATABASE_PORT),
+  user: "local_owner",
+  password: keys.admin,
+  database: "postgres",
+  max: 2,
+});
+pool.on("error", () => undefined);
+const memory = ".local/demo.json";
+/** What each workspace has received, so that nothing comes twice. */
+const given = await readFile(memory, "utf8").then(JSON.parse, () => ({}));
+const remember = () =>
+  writeFile(memory, JSON.stringify(given), { mode: 0o600 });
+const name = "Giulia Rinaldi (demo)";
+const quietLimit = 5;
+const triesLimit = 6;
+
+/** A person of the demonstration, with a session of their own. */
+async function person(id, hours) {
+  const token = randomBytes(32).toString("hex");
+  const digest = createHash("sha256").update(token).digest("hex");
+  await pool.query(
+    `INSERT INTO sessions(digest,user_id,expires_at,browser_family,authenticated_at,membership_mfa)
+     VALUES($1,$2,now()+make_interval(hours => $3),'Other',now(),true)`,
+    [digest, id, hours],
+  );
+  const send = async (base, method, path, body, headers = {}) => {
+    const response = await fetch(base + path, {
+      method,
+      headers: {
+        Origin: DEMO_ORIGIN,
+        Cookie: "forma_session=" + token,
+        ...(body && { "Content-Type": "application/json" }),
+        ...headers,
+      },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const text = await response.text();
+    if (!response.ok)
+      throw new Error(
+        `${method} ${path.replace(/[0-9a-f-]{36}/g, "…")} ${response.status}`,
+      );
+    return text ? JSON.parse(text) : null;
+  };
+  return {
+    id,
+    call: (method, path, body) =>
+      send(DEMO_API + "/api/v1/", method, path, body),
+    create: (path, body) =>
+      send(DEMO_API + "/api/v1/", "POST", path, body, {
+        "Idempotency-Key": randomUUID(),
+      }),
+    chat: (method, path, body) =>
+      send(DEMO_CHAT + "/api/chat/v1/", method, path, body),
+    leave: () => pool.query("DELETE FROM sessions WHERE digest=$1", [digest]),
+  };
+}
+
+/** The local accounts that have a browser open, with their simulated colleague. */
+async function accounts() {
+  const { rows } = await pool.query(
+    `SELECT g.workspace_id AS workspace,g.operator_id AS owner,g.member_id AS peer
+     FROM workspace_membership_lifecycle_grants g
+     JOIN workspaces w ON w.id=g.workspace_id AND w.name='Studio Atlas'
+     JOIN identities o ON o.id=g.operator_id AND o.issuer='local-development'
+     JOIN identities p ON p.id=g.member_id AND p.issuer='local-development'
+     JOIN memberships m ON (m.workspace_id,m.user_id)=(g.workspace_id,p.id) AND m.active
+     JOIN LATERAL (SELECT max(created_at) AS at FROM sessions s
+       WHERE s.user_id=g.operator_id AND s.expires_at>now()) s ON s.at IS NOT NULL
+     ORDER BY s.at DESC LIMIT 6`,
+  );
+  return rows;
+}
+
+const folder = (person, base, title, parent = null) => {
+  const id = randomUUID();
+  return person
+    .call("PUT", `${base}/storage/folders/${id}`, {
+      name: title,
+      scope: "personal",
+      access_mode: "read",
+      revision: 0,
+      ...(parent && { parent_id: parent }),
+    })
+    .then(() => id);
+};
+const upload = (person, base, where, filename, bytes) =>
+  person.call("PUT", `${base}/storage/folders/${where}/files/${randomUUID()}`, {
+    filename,
+    data: Buffer.from(bytes).toString("base64"),
+  });
+const instant = (time) => new Date(time).toISOString().replace(/\.\d+/, "");
+
+/** Each step runs once for a workspace. */
+const steps = {
+  async colleague({ peer, base, owner }) {
+    // Outside the demonstration the name of an account comes from its provider.
+    await pool.query("UPDATE identities SET name=$2 WHERE id=$1", [
+      peer.id,
+      name,
+    ]);
+    const { projects } = await owner.call("GET", base + "/overview");
+    const portal = projects.find(
+      (project) => project.name === "Portale clienti",
+    );
+    if (portal)
+      await owner.call(
+        "PUT",
+        `${base}/projects/${portal.id}/members/${peer.id}`,
+        { role: "member", version: 0 },
+      );
+  },
+  async desk({ owner, base, own, kept }) {
+    const [clients, contracts, orders, ideas] = own.folders;
+    const root = await folder(owner, base, clients);
+    kept.contracts = await folder(owner, base, contracts, root);
+    await folder(owner, base, orders, root);
+    await folder(owner, base, ideas);
+    const note = await owner.call("POST", base + "/notes/import", {
+      title: own.note[0],
+      markdown: own.note[1],
+    });
+    await owner.call("PUT", `${base}/desk/notes/${note.id}`, {
+      folder_id: root,
+    });
+  },
+  async files({ owner, base, own, kept }) {
+    if (!kept.contracts) throw new Error("The folders are missing.");
+    const { bytes } = await notePdf(...own.contract);
+    await upload(owner, base, kept.contracts, own.contract[0] + ".pdf", bytes);
+  },
+  async order({ owner, base, own, language, today }) {
+    const sheets = await readXlsxFile(
+      new Uint8Array(workbook({ [own.order[0]]: orderRows(language, today) }))
+        .buffer,
+    );
+    const { order } = readWorkbook(
+      sheets.map(({ sheet, data }) => ({ name: sheet, rows: data })),
+    );
+    const phrases =
+      language === "en"
+        ? {}
+        : JSON.parse(
+            await readFile(`frontend/app/languages/${language}.json`, "utf8"),
+          );
+    const category = (key) => phrases[key] ?? key;
+    await owner.create(base + "/finance/expenses", {
+      description: `${order.title}, ${order.supplier}`,
+      spent_on: order.day,
+      amount: order.amount,
+      currency: order.currency,
+      category: category("Hardware"),
+      project_id: null,
+      lines: order.lines.map((line) => ({
+        ...line,
+        category: category(line.category),
+      })),
+    });
+  },
+  async calendar({ owner, base, own, today }) {
+    const at = (days, time) =>
+      new Date(
+        Date.parse(`${today}T${time}:00Z`) + days * 86400000,
+      ).toISOString();
+    const [lunch, review, focus] = own.events;
+    for (const [title, start, end] of [
+      [lunch, at(0, "12:00"), at(0, "13:00")],
+      [focus, at(1, "08:00"), at(1, "10:00")],
+      [review, at(2, "14:00"), at(2, "15:30")],
+      [lunch, at(7, "12:00"), at(7, "13:00")],
+    ])
+      await owner.create(base + "/calendar/events", {
+        title,
+        kind: "timed",
+        starts_at: instant(start),
+        ends_at: instant(end),
+        time_zone: "Europe/Rome",
+        visibility: "personal",
+      });
+  },
+  async meeting({ owner, peer, base, own }) {
+    // The next half hour that leaves some time to look around.
+    const half = 1800000;
+    const start = Math.ceil((Date.now() + half) / half) * half;
+    await owner.create(base + "/meetings", {
+      title: own.meeting,
+      agenda: "",
+      project_id: null,
+      starts_at: new Date(start).toISOString(),
+      ends_at: new Date(start + half).toISOString(),
+      time_zone: "Europe/Rome",
+      participant_ids: [peer.id],
+      e2ee: false,
+    });
+  },
+  async tasks({ owner, base, own, today }) {
+    // The first look sets the moment after which a task is new.
+    await owner.call("GET", base + "/signals");
+    const { projects } = await owner.call("GET", base + "/overview");
+    const project = (
+      projects.find((one) => one.name === "Portale clienti") ?? projects[0]
+    )?.id;
+    if (!project) return;
+    for (const [at, title] of own.tasks.entries())
+      await owner.create(base + "/tasks", {
+        title,
+        project_id: project,
+        due: new Date(Date.parse(today) + (at + 1) * 86400000)
+          .toISOString()
+          .slice(0, 10),
+        priority: "Alta",
+      });
+  },
+};
+
+/** Prepares a workspace, then writes and answers until the account goes away. */
+async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
+  const base = "workspaces/" + workspace;
+  const kept = (given[workspace] ??= { steps: [] });
+  const speech = async () => {
+    const { rows } = await pool.query(
+      "SELECT language FROM profile_preferences WHERE user_id=$1",
+      [ownerId],
+    );
+    return rows[0] && (words[rows[0].language] ? rows[0].language : "en");
+  };
+  // A new account chooses its language first. Then the texts can follow it.
+  for (let tries = 0; tries < 20 && alive() && !(await speech()); tries++)
+    await wait(1000);
+  const peer = await person(peerId, 24);
+  const missing = () =>
+    Object.entries(steps).filter(([step]) => !kept.steps.includes(step));
+  // The storage of files takes a minute to start, so what fails is tried again.
+  let tries = 0;
+  let again = 0;
+  const prepare = async () => {
+    const owner = await person(ownerId, 1);
+    const language = (await speech()) ?? "en";
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      for (const [step, run] of missing())
+        try {
+          const own = words[language];
+          await run({ owner, peer, base, own, kept, language, today });
+          kept.steps.push(step);
+        } catch (error) {
+          if (tries === triesLimit - 1)
+            console.warn(
+              `Demonstration: "${step}" was left out. ${error.message}`,
+            );
+        }
+    } finally {
+      await owner.leave();
+    }
+    await remember();
+    tries++;
+    again = Date.now() + 30_000;
+  };
+  await prepare();
+  if (!kept.thread) {
+    kept.thread = (
+      await peer.chat("POST", base + "/threads", {
+        id: randomUUID(),
+        members: [ownerId],
+      })
+    ).id;
+    await remember();
+  }
+  const say = (thread, body) =>
+    peer.chat("POST", `${base}/threads/${thread}/messages`, {
+      id: randomUUID(),
+      body,
+    });
+  /** Messages in a row that got no answer. Somebody busy is left alone. */
+  let unanswered = 0;
+  let turn = kept.said ?? 0;
+  let next = Date.now() + (turn ? 60_000 : 6_000);
+  while (alive()) {
+    if (missing().length && tries < triesLimit && Date.now() >= again)
+      await prepare();
+    const { items } = await peer.chat("GET", base + "/threads");
+    for (const thread of items) {
+      const direct = thread.id === kept.thread;
+      if (
+        !thread.last ||
+        thread.last.own ||
+        thread.last_seq <= (kept[thread.id] ?? 0)
+      )
+        continue;
+      kept[thread.id] = thread.last_seq;
+      await peer.chat("PUT", `${base}/threads/${thread.id}/read`, {
+        seq: thread.last_seq,
+      });
+      await remember();
+      if (!direct && !/giulia/i.test(thread.last.body ?? "")) continue;
+      await wait(1500 + Math.random() * 2000);
+      await say(
+        thread.id,
+        answerTo(
+          thread.last.body ?? "",
+          (await speech()) ?? "en",
+          thread.last_seq,
+        ),
+      );
+      unanswered = 0;
+      next = Math.max(next, Date.now() + 60_000);
+    }
+    if (Date.now() >= next && unanswered < quietLimit) {
+      const own = words[(await speech()) ?? "en"];
+      const room = items.find(({ project_id }) => project_id)?.id;
+      const first = own.first[turn];
+      if (first) await say(kept.thread, first);
+      else if (turn === own.first.length && room) await say(room, own.project);
+      else await say(kept.thread, own.idle[turn % own.idle.length]);
+      turn++;
+      unanswered++;
+      kept.said = turn;
+      await remember();
+      next = Date.now() + (turn < 3 ? 25_000 : 240_000);
+    }
+    await wait(1500);
+  }
+}
+
+const present = new Map();
+for (;;) {
+  try {
+    const active = new Set();
+    for (const account of await accounts()) {
+      active.add(account.workspace);
+      if (present.has(account.workspace)) continue;
+      const state = { on: true };
+      present.set(account.workspace, state);
+      void accompany(account, () => state.on)
+        .catch((error) => console.warn("Demonstration: " + error.message))
+        .finally(() => {
+          // A service that restarts gets another try a little later.
+          setTimeout(() => present.delete(account.workspace), 15_000);
+        });
+    }
+    for (const [workspace, state] of present)
+      if (!active.has(workspace)) state.on = false;
+  } catch {
+    // The database closes before this process when the application stops.
+  }
+  await wait(4000);
+}

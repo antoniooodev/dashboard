@@ -49,6 +49,8 @@
   color-scheme: dark;
 }
 :root {
+  /* Something waits. The objects of the menu use the same red. */
+  --red: #cf2318;
   --yellow: #ffcc14;
   --yellow-2: #f0bb00;
   --yellow-3: #dba900;

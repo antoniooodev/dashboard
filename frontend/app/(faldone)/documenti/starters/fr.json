@@ -1,0 +1,32 @@
+[
+  {
+    "id": "letter",
+    "name": "Lettre",
+    "markdown": "[Votre nom]\n[Rue et numéro]\n[Ville]\n\n[Destinataire]\n[Rue et numéro]\n[Ville]\n\n[Ville], le [date]\n\n## Objet : [de quoi il s’agit]\n\nBonjour [nom],\n\n[Dites en une phrase pourquoi vous écrivez.]\n\n[Ajoutez ce qu’il faut savoir, dans l’ordre des faits.]\n\n[Terminez par votre demande et son échéance.]\n\nCordialement,\n\n[Votre nom]"
+  },
+  {
+    "id": "minutes",
+    "name": "Compte rendu de réunion",
+    "markdown": "**Quand :** [date et heure]\n\n**Présents :** [noms]\n\n## Sujets abordés\n\n1. [Premier point]\n2. [Deuxième point]\n\n## Décisions\n\n- [Ce qui a été décidé, et pourquoi]\n\n## Prochaines étapes\n\n| Quoi | Qui | Pour quand |\n| --- | --- | --- |\n| [Tâche] | [Nom] | [Date] |\n| [Tâche] | [Nom] | [Date] |\n\n## Questions ouvertes\n\n- [Ce qui n’a pas encore de réponse]"
+  },
+  {
+    "id": "contract",
+    "name": "Contrat de prestation",
+    "markdown": "Entre **[client]**, situé à [adresse], et **[prestataire]**, situé à [adresse].\n\n## 1. Objet\n\n[Prestataire] fournit à [client] la prestation suivante : [description].\n\n## 2. Durée\n\nLe contrat commence le [date] et se termine le [date]. Chaque partie peut y mettre fin avec un préavis écrit de [30] jours.\n\n## 3. Prix et paiement\n\nLe prix est de [montant] hors TVA, à régler dans les [30] jours suivant la facture.\n\n## 4. Confidentialité\n\nLes parties gardent confidentiel ce qu’elles apprennent l’une de l’autre, même après la fin du contrat.\n\n## 5. Loi et tribunal\n\nLe contrat suit la loi de [pays]. Le tribunal de [ville] tranche les litiges.\n\n[Lieu], le [date]\n\n| Pour le client | Pour le prestataire |\n| --- | --- |\n| Signature | Signature |"
+  },
+  {
+    "id": "quote",
+    "name": "Devis",
+    "markdown": "**Pour :** [client]\n\n**Date :** [date]. **Valable jusqu’au :** [date]\n\n## Ce qui est compris\n\n| Désignation | Quantité | Prix | Total |\n| --- | --- | --- | --- |\n| [Désignation] | 1 | 0,00 | 0,00 |\n| [Désignation] | 1 | 0,00 | 0,00 |\n\n**Total hors TVA :** [montant]\n\n**TVA :** [montant]\n\n**Total :** [montant]\n\n## Conditions\n\n- Livraison : [quand et où]\n- Paiement : [comment et pour quand]\n- Non compris : [ce qui reste en dehors]"
+  },
+  {
+    "id": "brief",
+    "name": "Fiche de projet",
+    "markdown": "## En une phrase\n\n[Ce que nous faisons, pour qui et pourquoi maintenant.]\n\n## Ce qui doit changer\n\n- [Ce qui sera différent à la fin]\n- [Comment nous saurons que cela a marché]\n\n## Compris et non compris\n\n| Compris | Non compris |\n| --- | --- |\n| [Dedans] | [Dehors] |\n\n## Étapes\n\n1. [Première étape], pour le [date]\n2. [Deuxième étape], pour le [date]\n\n## Personnes\n\n- [Nom] : [son rôle]\n\n## Risques\n\n- [Ce qui peut mal tourner, et ce que nous ferions]"
+  },
+  {
+    "id": "checklist",
+    "name": "Liste de contrôle",
+    "markdown": "[À quoi sert cette liste]\n\n## Avant\n\n- [ ] [Première chose]\n- [ ] [Deuxième chose]\n\n## Pendant\n\n- [ ] [Troisième chose]\n- [ ] [Quatrième chose]\n\n## Après\n\n- [ ] [Dernière chose]"
+  }
+]

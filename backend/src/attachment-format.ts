@@ -29,12 +29,47 @@ function validPng(bytes: Buffer) {
   return false;
 }
 
+/** Walks the segments of a JPEG up to its picture data, then checks the end. */
+function validJpeg(bytes: Buffer) {
+  if (bytes.length < 4 || bytes.readUInt16BE(0) !== 0xffd8) return false;
+  let offset = 2,
+    sized = false;
+  while (offset + 4 <= bytes.length) {
+    if (bytes[offset] !== 0xff) return false;
+    const marker = bytes[offset + 1];
+    if (marker === 0xff) {
+      offset++;
+      continue;
+    }
+    const size = bytes.readUInt16BE(offset + 2);
+    if (size < 2 || offset + 2 + size > bytes.length) return false;
+    // Frame headers, without the tables that share their range of markers.
+    if (
+      marker >= 0xc0 &&
+      marker <= 0xcf &&
+      ![0xc4, 0xc8, 0xcc].includes(marker)
+    ) {
+      if (size < 8) return false;
+      const height = bytes.readUInt16BE(offset + 5),
+        width = bytes.readUInt16BE(offset + 7);
+      if (!width || !height || width * height > 67108864) return false;
+      sized = true;
+    }
+    if (marker === 0xda)
+      return (
+        sized && bytes.lastIndexOf("\xff\xd9", undefined, "latin1") > offset
+      );
+    offset += 2 + size;
+  }
+  return false;
+}
+
 function validPdf(bytes: Buffer) {
   if (!/^%PDF-(?:1\.[0-7]|2\.0)[\r\n]/.test(bytes.toString("latin1", 0, 9)))
     return false;
   const tailStart = Math.max(0, bytes.length - 1024);
   const trailer =
-    /(?:^|[\r\n])startxref[ \t]*[\r\n]+(\d{1,7})[ \t]*[\r\n]+%%EOF[ \t\f\r\n]*$/.exec(
+    /(?:^|[\r\n])startxref[ \t]*[\r\n]+(\d{1,8})[ \t]*[\r\n]+%%EOF[ \t\f\r\n]*$/.exec(
       bytes.toString("latin1", tailStart),
     );
   if (!trailer) return false;
@@ -59,6 +94,10 @@ export function attachmentContentType(
   if (name.endsWith(".png")) {
     if (validPng(bytes)) return "image/png";
     throw new BadRequestException("Invalid PNG file");
+  }
+  if (library && /\.jpe?g$/.test(name)) {
+    if (validJpeg(bytes)) return "image/jpeg";
+    throw new BadRequestException("Invalid JPEG file");
   }
   if (
     (name.endsWith(".txt") || (library && isLibraryText(name))) &&

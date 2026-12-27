@@ -68,7 +68,7 @@ function Card({ entry }: { entry: Entry }) {
         data-opens={sheet}
         onClick={() => open(sheet)}
       >
-        <span className="page" aria-hidden="true">
+        <span className="page-paper" aria-hidden="true">
           {kind === "note" ? (
             <span>{detail.excerpt || title}</span>
           ) : (

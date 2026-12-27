@@ -3,7 +3,9 @@ import { request } from "../../model";
 import { t } from "../../text";
 import { FileMark, IconButton } from "../form-parts";
 import { Problem } from "../sheet";
-import { useAction } from "../workspace";
+import { makeNotePdf, useDesk } from "../documenti/desk";
+import { uploadMessages } from "../documenti/files";
+import { useAction, useWorkspace } from "../workspace";
 
 type Exported = { filename: string } & (
   { markdown: string } | { html: string }
@@ -11,16 +13,32 @@ type Exported = { filename: string } & (
 
 /** Saves the note as a file, or prints it, which can also make a PDF. */
 export function NoteExport({
+  note,
   path,
   settle,
 }: {
+  note: { id: string; title: string };
   path: string;
   settle: () => Promise<void>;
 }) {
   const [printed, setPrinted] = useState<{ html: string; key: number } | null>(
     null,
   );
+  const { id: workspace, open, refresh } = useWorkspace();
+  const desk = useDesk(workspace, 0).data;
   const { run, busy, problem } = useAction(() => undefined);
+  async function make() {
+    await settle();
+    const folder =
+      desk?.notes.find(({ id }) => id === note.id)?.folder_id ?? null;
+    const made = await run(
+      () => makeNotePdf(workspace, note, folder),
+      uploadMessages,
+    );
+    if (!made) return;
+    refresh();
+    open(made.value.sheet);
+  }
   async function take(format: "markdown" | "html" | "print") {
     await settle();
     const taken = await run(() =>
@@ -47,6 +65,19 @@ export function NoteExport({
     <section>
       <h3>{t("Export")}</h3>
       <ul className="settings-list">
+        <li>
+          <FileMark name={t("note") + ".pdf"} />
+          <div>
+            <strong>{t("Make a PDF to sign")}</strong>
+            <span>{t("It stays beside the note, in the same folder")}</span>
+          </div>
+          <IconButton
+            icon="sign"
+            label={t("Make a PDF to sign")}
+            disabled={busy}
+            onClick={() => void make()}
+          />
+        </li>
         {(
           [
             [

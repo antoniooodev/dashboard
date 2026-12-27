@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma workspace documents
-  version: 1.0.0
+  version: 1.1.0
   description: One list of notes and library files under NOTE-05 and FILE-01, FILE-02 and FILE-07. Changes use the operations of Notes and Storage.
 servers: [{ url: /api/v1 }]
 security: [{ session: [] }]
@@ -54,8 +54,95 @@ paths:
         "400": { description: Invalid filter or position. }
         "401": { description: Invalid session. }
         "403": { description: Workspace unavailable, or both modules disabled. }
+  /workspaces/{workspace}/desk:
+    get:
+      operationId: readDesk
+      description: Everything the caller can open in Documents, with the folder it lies in and the places the caller gave to the icons.
+      parameters:
+        - $ref: "#/components/parameters/workspace"
+      responses:
+        "200":
+          description: Folders, up to 2,000 files and 2,000 notes. The value of partial tells that some are missing.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [folders, files, notes, positions, partial]
+                properties:
+                  folders: { type: array, items: { type: object } }
+                  files: { type: array, items: { type: object } }
+                  notes: { type: array, items: { type: object } }
+                  positions:
+                    type: object
+                    additionalProperties:
+                      { $ref: "#/components/schemas/Positions" }
+                  partial: { type: boolean }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace unavailable, or both modules disabled. }
+  /workspaces/{workspace}/desk/positions/{place}:
+    put:
+      operationId: arrangeDesk
+      description: Replaces the places of the icons in one folder, or on the desk when the place is the workspace. Only the caller sees them.
+      parameters:
+        - $ref: "#/components/parameters/workspace"
+        - name: place
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [positions]
+              properties:
+                positions: { $ref: "#/components/schemas/Positions" }
+      responses:
+        "204": { description: The places are saved. }
+        "400": { description: Invalid places. }
+        "401": { description: Invalid session. }
+        "403": { description: Workspace unavailable. }
+  /workspaces/{workspace}/desk/notes/{id}:
+    put:
+      operationId: placeNote
+      description: Puts a note of the caller into a folder that the caller can change, or back on the desk. The audience of the note stays the same.
+      parameters:
+        - $ref: "#/components/parameters/workspace"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [folder_id]
+              properties:
+                folder_id: { type: [string, "null"], format: uuid }
+      responses:
+        "204": { description: The note has its new place. }
+        "400": { description: Invalid folder. }
+        "401": { description: Invalid session. }
+        "404": { description: Note or folder unavailable. }
 components:
+  parameters:
+    workspace:
+      name: workspace
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
   schemas:
+    Positions:
+      type: object
+      description: The column and the row of each icon, by the ID of what it stands for.
+      additionalProperties:
+        type: array
+        minItems: 2
+        maxItems: 2
+        items: { type: integer, minimum: 0, maximum: 399 }
     Entry:
       type: object
       required: [kind, id, title, at, project_id, own, detail]

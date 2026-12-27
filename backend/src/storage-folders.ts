@@ -14,6 +14,7 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 import { uuid } from "./creation.js";
+import { folderError } from "./desk.js";
 import { inWorkspace } from "./database.js";
 import { membershipAdminEnabled, session } from "./identity.js";
 
@@ -29,7 +30,7 @@ export class StorageFoldersController {
     return inWorkspace(session(req), w, "storage", async (db, user) => {
       const folders = (
         await db.query(
-          "SELECT id,name,scope,access_mode,project_id,revision,classification,owner_id=$2 AS owned,owner_id=$2 OR access_mode='edit' AS writable FROM storage_folders WHERE workspace_id=$1 ORDER BY lower(name),id",
+          "SELECT id,name,parent_id,desk,scope,access_mode,project_id,revision,classification,owner_id=$2 AS owned,owner_id=$2 OR access_mode='edit' AS writable FROM storage_folders WHERE workspace_id=$1 ORDER BY lower(name),id",
           [w, user],
         )
       ).rows;
@@ -61,6 +62,8 @@ export class StorageFoldersController {
       access_mode: string;
       revision: number;
       classification?: string;
+      parent_id?: string | null;
+      desk?: boolean;
     },
   ) {
     if (
@@ -73,7 +76,12 @@ export class StorageFoldersController {
         !folderClassifications.includes(body.classification)) ||
       (body.scope === "personal" && body.access_mode !== "read") ||
       !Number.isSafeInteger(body.revision) ||
-      body.revision < 0
+      body.revision < 0 ||
+      (body.desk !== undefined &&
+        (body.desk !== true || body.scope !== "personal" || body.revision)) ||
+      (body.parent_id !== undefined &&
+        body.parent_id !== null &&
+        (typeof body.parent_id !== "string" || !uuid.test(body.parent_id)))
     )
       throw new BadRequestException();
     const name = body.name.trim(),
@@ -108,51 +116,67 @@ export class StorageFoldersController {
           throw new ForbiddenException();
         const classification =
           body.classification ?? current?.classification ?? "internal";
+        const parent =
+          (body.parent_id === undefined
+            ? current?.parent_id
+            : body.parent_id?.toLowerCase()) ?? null;
+        // The folder around it decides who opens this one.
+        const same = current?.parent_id && current.parent_id === parent;
         if (
           current?.name === name &&
-          current.scope === body.scope &&
-          current.access_mode === body.access_mode &&
-          current.project_id === (project?.toLowerCase() ?? null) &&
-          current.classification === classification
+          (same ||
+            (current.scope === body.scope &&
+              current.access_mode === body.access_mode &&
+              current.project_id === (project?.toLowerCase() ?? null) &&
+              current.classification === classification &&
+              current.parent_id === parent))
         )
           return { id, revision: current.revision };
         if ((current?.revision ?? 0) !== body.revision)
           throw new ConflictException();
         const revision = body.revision + 1;
         if (current)
-          await db.query(
-            "UPDATE storage_folders SET name=$3,scope=$4,access_mode=$5,project_id=$6,revision=$7,classification=$8 WHERE workspace_id=$1 AND id=$2",
-            [
-              w,
-              id,
-              name,
-              body.scope,
-              body.access_mode,
-              project,
-              revision,
-              classification,
-            ],
-          );
+          await db
+            .query(
+              "UPDATE storage_folders SET name=$3,scope=$4,access_mode=$5,project_id=$6,revision=$7,classification=$8,parent_id=$9 WHERE workspace_id=$1 AND id=$2",
+              [
+                w,
+                id,
+                name,
+                body.scope,
+                body.access_mode,
+                project,
+                revision,
+                classification,
+                parent,
+              ],
+            )
+            .catch(folderError);
         else {
-          const result = await db.query(
-            "INSERT INTO storage_folders(workspace_id,id,owner_id,name,scope,access_mode,project_id,revision,classification) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING",
-            [
-              w,
-              id,
-              user,
-              name,
-              body.scope,
-              body.access_mode,
-              project,
-              revision,
-              classification,
-            ],
-          );
+          const result = await db
+            .query(
+              "INSERT INTO storage_folders(workspace_id,id,owner_id,name,scope,access_mode,project_id,revision,classification,parent_id,desk) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING",
+              [
+                w,
+                id,
+                user,
+                name,
+                body.scope,
+                body.access_mode,
+                project,
+                revision,
+                classification,
+                parent,
+                body.desk ?? false,
+              ],
+            )
+            .catch(folderError);
           if (!result.rowCount) throw new ConflictException();
         }
         await db.query(
-          "INSERT INTO storage_folder_events(workspace_id,folder_id,revision,actor_id,scope,access_mode,project_id) VALUES($1,$2,$3,$4,$5,$6,$7)",
-          [w, id, revision, user, body.scope, body.access_mode, project],
+          `INSERT INTO storage_folder_events(workspace_id,folder_id,revision,actor_id,scope,access_mode,project_id)
+           SELECT workspace_id,id,revision,$3,scope,access_mode,project_id FROM storage_folders WHERE workspace_id=$1 AND id=$2`,
+          [w, id, user],
         );
         return { id, revision };
       },

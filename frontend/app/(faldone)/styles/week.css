@@ -1,4 +1,4 @@
-/* Settimana: past days keep marks, today stands on its own ground. */
+/* Settimana: past days keep marks, and a disc of ink names today. */
 .week-grid {
   --names: 196px;
   --past: 58px;
@@ -26,26 +26,44 @@
   white-space: nowrap;
 }
 .week-days > * {
-  padding: 8px 10px 12px;
+  padding: 4px 10px 10px;
   display: flex;
-  align-items: flex-end;
+  gap: 22px;
+}
+.week-days > * > span {
+  display: grid;
+  justify-items: center;
+}
+.week-days small {
+  font-size: 13.5px;
+  font-weight: 520;
+}
+.week-days b {
+  min-width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 .week-days [data-past] {
   padding-inline: 2px;
   justify-content: center;
-  text-align: center;
 }
-.week-days [data-today] {
-  border-radius: 18px 18px 0 0;
-  background: var(--sunk);
+.week-days [data-past] b {
+  color: var(--muted);
 }
-.week-days b {
-  margin: 0 0 -4px -4px;
-  padding: 6px 13px;
-  border-radius: 15px;
+.week-days [data-today] small {
+  color: var(--ink);
+  font-weight: 640;
+}
+.week-days [data-today] b {
+  border-radius: 50%;
   background: var(--ink);
   color: var(--paper);
-  font-weight: 620;
+  font-size: 17px;
 }
 .week-row {
   flex: none;
@@ -91,13 +109,6 @@ a.week-project:focus-visible {
 .week-cell[data-past] {
   padding-inline: 2px;
   align-items: center;
-}
-.week-cell[data-today] {
-  margin-top: -1px;
-  background: var(--sunk);
-}
-.week-row:last-child .week-cell[data-today] {
-  border-radius: 0 0 18px 18px;
 }
 .week-weekend {
   display: flex;
@@ -147,6 +158,10 @@ a.week-project:focus-visible {
 .entry[data-kind="event"] {
   background: var(--color);
   color: var(--on);
+}
+[data-color="none"] > * .entry[data-kind="event"] {
+  background: color-mix(in srgb, var(--ink) 12%, var(--paper));
+  color: var(--ink);
 }
 .entry[data-late] {
   background: var(--ink);
@@ -250,8 +265,13 @@ a.week-project:focus-visible {
     font-size: 13px;
     font-weight: 440;
   }
-  .phone-day button[data-today] {
-    background: var(--sunk);
+  .phone-day button[data-today]:not([aria-pressed="true"]) {
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 7px;
+  }
+  .phone-day button[data-today] span {
+    display: inline-block;
   }
   .phone-day button[aria-pressed="true"] {
     background: var(--ink);

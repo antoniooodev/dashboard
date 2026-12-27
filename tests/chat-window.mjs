@@ -44,13 +44,18 @@ try {
   const button = (name) => page.getByRole("button", { name, exact: true });
 
   await page.goto(`${origin}/settimana?w=${workspace}`);
-  await bubble.waitFor();
+  await page.locator(".rail").first().waitFor();
   assert.equal(await news.count(), 0);
+  assert.equal(await bubble.count(), 0);
   // The signals must be on before the first message.
   await page.waitForTimeout(1_500);
 
   await say("La lampada del corridoio è pronta.");
   await news.getByText("La lampada del corridoio").waitFor();
+  // The button stands in the lower right corner and counts conversations.
+  await bubble.locator(".unread", { hasText: "1" }).waitFor();
+  const place = await bubble.boundingBox();
+  assert.ok(place.x > 1200 && place.y > 700, JSON.stringify(place));
   await check(page, "chat-window-news");
   await news.getByRole("button").first().click();
   await chat.getByText("La lampada del corridoio").first().waitFor();
@@ -84,6 +89,20 @@ try {
   await bubble.locator(".unread").waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
   await chat.waitFor({ state: "hidden" });
+
+  // Two messages of one conversation count once. Put away, the count moves to
+  // the menu, whose picture turns red, until another message arrives.
+  await say("Porto anche la lampadina.");
+  await say("Arrivo alle quattro.");
+  await bubble.locator(".unread", { hasText: "1" }).waitFor();
+  await button("Nascondi fino al prossimo messaggio").click();
+  await bubble.waitFor({ state: "detached" });
+  const messages = area("/messaggi");
+  await messages.locator(".area-note", { hasText: "1" }).waitFor();
+  await messages.locator('.object[style*="messages-red"]').waitFor();
+  await check(page, "chat-window-away");
+  await say("Sono qui sotto.");
+  await bubble.waitFor();
 
   // The whole conversation is one step away, and there the window steps aside.
   await bubble.click();

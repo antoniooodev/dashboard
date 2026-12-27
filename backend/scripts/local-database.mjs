@@ -39,6 +39,10 @@ export async function startLocalDatabase(
     keys.chat = randomBytes(32).toString("hex");
     await writeFile(credentials, JSON.stringify(keys), { mode: 0o600 });
   }
+  if (keys.calendarFeeds === undefined) {
+    keys.calendarFeeds = randomBytes(32).toString("hex");
+    await writeFile(credentials, JSON.stringify(keys), { mode: 0o600 });
+  }
   const data = path.resolve(directory, "postgres");
   let startupDetails = [];
   const cluster = new EmbeddedPostgres({
@@ -573,6 +577,7 @@ export async function startLocalDatabase(
     chatUrl: enableChat
       ? `postgresql://local_chat_service:${keys.chat}@127.0.0.1:${port}/postgres`
       : undefined,
+    calendarFeedKey: keys.calendarFeeds,
     stop: () => cluster.stop(),
   };
 }

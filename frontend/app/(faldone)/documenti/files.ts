@@ -2,6 +2,9 @@ import { msg, numberFormat, t } from "../../text";
 export interface Folder {
   id: string;
   name: string;
+  parent_id: string | null;
+  /** The folder of the files that lie on the desk itself. */
+  desk: boolean;
   scope: "personal" | "project" | "workspace";
   project_id: string | null;
   access_mode: "read" | "edit";
@@ -64,7 +67,7 @@ export function fileSheet(downloadPath = "") {
   return attached ? `attachment:${attached.slice(1).join("/")}` : "";
 }
 
-export const acceptedFiles = ".txt,.md,.png,.pdf";
+export const acceptedFiles = ".txt,.md,.png,.jpg,.jpeg,.pdf";
 /** Notes and tasks do not accept Markdown files. */
 export const acceptedAttachments = ".txt,.png,.pdf";
 export const uploadMessages = {
@@ -74,16 +77,18 @@ export const uploadMessages = {
   413: msg("The workspace has no space left."),
   503: msg("The antivirus check isn’t answering. Try again shortly."),
 };
-const sizeLimit = 2 * 1024 * 1024;
+const megabyte = 1024 * 1024;
 
 /** Says why the service would refuse a file, or returns nothing. */
 export function fileProblem(file: File, attachment = false) {
-  if (!/\.(txt|md|png|pdf)$/i.test(file.name))
-    return t("You can upload only TXT, MD, PNG and PDF files.");
-  if (attachment && /\.md$/i.test(file.name))
+  if (attachment && !/\.(txt|png|pdf)$/i.test(file.name))
     return t("Here you can upload only TXT, PNG and PDF files.");
+  if (!/\.(txt|md|png|jpe?g|pdf)$/i.test(file.name))
+    return t("You can upload only TXT, MD, PNG, JPG and PDF files.");
   if (!file.size) return t("The file is empty.");
-  if (file.size > sizeLimit) return t("The file is larger than 2 MB.");
+  const size = attachment ? 2 : 10;
+  if (file.size > size * megabyte)
+    return t("The file is larger than {size} MB.", { size });
   if (file.name.length > 120)
     return t("The name is longer than 120 characters.");
   return "";

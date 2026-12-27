@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAccountLanguage } from "../language";
 import type { Overview, Profile } from "../model";
 import { t } from "../text";
+import { useFeedRefresh } from "./agenda/feeds";
 import { ScreenLink } from "./screen-link";
 import { SignOut } from "./sign-out";
 import { useKept } from "./workspace";
@@ -52,6 +53,8 @@ export function WorkspaceSession({
     workspace ? `workspaces/${workspace}/overview` : null,
     revision,
   );
+
+  useFeedRefresh(workspace, overview.data?.modules.calendar, refresh);
 
   if (profile.data && !workspace)
     return (

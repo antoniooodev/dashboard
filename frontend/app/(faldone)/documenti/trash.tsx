@@ -2,10 +2,12 @@ import { useState } from "react";
 import { localEventDay, request } from "../../model";
 import { msg, t } from "../../text";
 import { Confirm } from "../amministrazione/parts";
+import { FolderSolid } from "../art";
 import { FileMark } from "../form-parts";
 import { FreshSignIn, Problem } from "../sheet";
 import { fullDayLabel } from "../week";
 import { useAction, useResource, useWorkspace } from "../workspace";
+import { itemCount } from "./desk";
 import { sizeLabel } from "./files";
 
 interface TrashedFile {
@@ -20,6 +22,58 @@ interface TrashedFile {
   can_purge: boolean;
   /** Set when a newer content replaced this one. */
   version_number: number | null;
+}
+
+interface TrashedFolder {
+  id: string;
+  name: string;
+  trashed_at: string;
+  files: number;
+  notes: number;
+}
+
+/** Folders come back whole, with the documents that left with them. */
+export function TrashedFolders() {
+  const { id: workspace, zone, revision, refresh } = useWorkspace();
+  const base = `workspaces/${workspace}/storage`;
+  const { data } = useResource<TrashedFolder[]>(
+    base + "/folder-trash",
+    revision,
+  );
+  const { run, busy, problem } = useAction(refresh);
+  if (!data?.length) return null;
+  return (
+    <>
+      <ul className="settings-list" aria-label={t("Deleted folders")}>
+        {data.map(({ id, name, trashed_at, files, notes }) => (
+          <li key={id}>
+            <FolderSolid full={files + notes > 0} />
+            <div>
+              <strong>{name}</strong>
+              <span>
+                {itemCount(files + notes)}. {t("In the trash since")}{" "}
+                {fullDayLabel(localEventDay(trashed_at, zone))}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="button"
+              disabled={busy}
+              aria-label={t("Restore {filename}", { filename: name })}
+              onClick={() =>
+                void run(() =>
+                  request(`${base}/folders/${id}/restore`, { method: "POST" }),
+                )
+              }
+            >
+              {t("Restore")}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Problem>{problem}</Problem>
+    </>
+  );
 }
 
 const trashedName = ({ filename, version_number }: TrashedFile) =>
@@ -169,7 +223,7 @@ export function Trash({ query }: { query: string }) {
         <p className="quiet">
           {query
             ? t("No files in the trash match the search.")
-            : t("The trash is empty.")}
+            : t("There are no single files in the trash.")}
         </p>
       )}
       {data.next && (

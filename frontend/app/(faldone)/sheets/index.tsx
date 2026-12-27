@@ -45,8 +45,10 @@ export function ResourceSheet({
   if (kind === "expense") return <ExpenseSheet id={id} />;
   if (kind === "person") return <PersonSheet id={id} />;
   if (kind === "file") {
-    const [folder, file] = id.split("/");
-    return <FileSheet folder={folder} id={file ?? ""} />;
+    const [folder, file, step] = id.split("/");
+    return (
+      <FileSheet folder={folder} id={file ?? ""} editing={step === "edit"} />
+    );
   }
   return null;
 }

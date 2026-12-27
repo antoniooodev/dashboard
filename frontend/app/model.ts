@@ -129,7 +129,10 @@ export function localEventDay(instant: string, zone: string) {
   }).format(new Date(instant));
 }
 export interface CalendarEvent extends EventTiming {
-  external_provider?: "google" | "microsoft";
+  external_provider?: "google" | "apple" | "microsoft" | "other";
+  /** The connection that brings the event, and the name that the reader gave it. */
+  feed_id?: string;
+  feed_name?: string;
   meeting_id?: string;
   series_id?: string;
   series_ordinal?: number;
@@ -288,7 +291,11 @@ export interface Profile {
   platform_ownership_role?: "owner" | "nominee";
 }
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    /** What the service says about the refusal, when it says something. */
+    readonly answer?: unknown,
+  ) {
     super(String(status));
   }
 }
@@ -307,7 +314,11 @@ export async function request<T>(
     // What was read while the change was on its way may miss it.
     if (!reads) noteChange();
   });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok)
+    throw new ApiError(
+      response.status,
+      await response.json().catch(() => undefined),
+    );
   return response.status === 204 ||
     !response.headers.get("content-type")?.includes("application/json")
     ? (undefined as T)

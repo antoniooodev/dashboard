@@ -1,7 +1,7 @@
 // Renders the pictures in `frontend/public/art` with a small path tracer in a
 // headless browser. The application only ever loads the finished pictures.
 //
-//   node scripts/art/render.mjs [shapes|areas|scenes|turns] [name]
+//   node scripts/art/render.mjs [shapes|areas|signals|desk|scenes|turns] [name]
 //
 // It needs a GPU and `cwebp`. A full run takes about ten minutes.
 import { execFile } from "node:child_process";
@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { chromium } from "playwright";
-import { areas, scenes } from "./objects.mjs";
+import { areas, desk, scenes, signals } from "./objects.mjs";
 import { helpers, shapes, turning } from "./shapes.mjs";
 
 const art = fileURLToPath(
@@ -28,6 +28,13 @@ const dark = {
 };
 // Pure red marks the part to color. The filters in `art.tsx` replace it.
 const tinted = { ...light, c3: "#cc0000" };
+
+/** The body takes the color, and the parts in ink turn to paper. */
+const toned = {
+  red: { c1: "#d8281c", c2: "#fdfdfc" },
+  orange: { c1: "#ef8a00", c2: "#fdfdfc" },
+  green: { c1: "#1f9d4d", c2: "#fdfdfc" },
+};
 
 /** One rendering and the files made from it: [path, width, quality]. */
 const sets = {
@@ -60,6 +67,32 @@ const sets = {
       files: [["areas/" + name + "-dark", 320, 84]],
     },
   ]),
+  signals: Object.entries(signals).flatMap(([area, tones]) =>
+    tones.flatMap((tone) =>
+      [light, dark].map((theme) => ({
+        name: `${area}-${tone}`,
+        map: areas[area],
+        ...theme,
+        ...toned[tone],
+        w: 320,
+        h: 320,
+        files: [
+          [`areas/${area}-${tone}${theme === dark ? "-dark" : ""}`, 320, 84],
+        ],
+      })),
+    ),
+  ),
+  desk: Object.entries(desk).map(([name, map]) => ({
+    name,
+    map,
+    ...tinted,
+    yaw: 0.2,
+    pitch: 0.2,
+    zoom: 1.24,
+    w: 400,
+    h: 400,
+    files: [["desk/" + name, 280, 86]],
+  })),
   scenes: Object.entries(scenes).map(([name, scene]) => ({
     name,
     ...light,

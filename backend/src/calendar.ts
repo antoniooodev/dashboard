@@ -24,6 +24,7 @@ import { field, reserveCreation, uuid } from "./creation.js";
 import { expandCalendarSeries, recurrenceRule } from "./calendar-recurrence.js";
 import { exportCalendar } from "./calendar-export.js";
 import { importCalendar } from "./calendar-import.js";
+import { visibleFeedEvents } from "./calendar-feeds.js";
 import { visibleProviderEvents } from "./calendar-provider-sync.js";
 import { session } from "./identity.js";
 
@@ -299,7 +300,10 @@ export class CalendarController {
           [workspace, start, end],
         )
       ).rows.map(calendarEventPayload);
-      const imported = await visibleProviderEvents(db, workspace, start, end);
+      const imported = [
+        ...(await visibleProviderEvents(db, workspace, start, end)),
+        ...(await visibleFeedEvents(db, workspace, start, end)),
+      ];
       if (!imported.length) return events;
       return [...events, ...imported].sort(
         (left, right) =>

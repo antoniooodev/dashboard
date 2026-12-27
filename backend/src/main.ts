@@ -44,6 +44,10 @@ import { WarehouseCountsController } from "./warehouse-counts.js";
 import { WarehouseMovementsController } from "./warehouse-movements.js";
 import { WarehouseOrdersController } from "./warehouse-orders.js";
 import { CalendarController } from "./calendar.js";
+import {
+  CalendarFeedsController,
+  CalendarSubscriptionController,
+} from "./calendar-feeds.js";
 import { CalendarProviderSyncController } from "./calendar-provider-sync.js";
 import { CalendarResourcesController } from "./calendar-resources.js";
 import { CalendarPublisherAdministrationController } from "./calendar-publisher-administration.js";
@@ -57,6 +61,8 @@ import { TaskWorkflowController } from "./task-workflows.js";
 import { NotificationDeliverySettingsController } from "./notification-delivery-settings.js";
 import { NotificationsController } from "./notifications.js";
 import { SearchController } from "./search.js";
+import { DeskController } from "./desk.js";
+import { SignalsController } from "./signals.js";
 import { OperationalHealthController } from "./operational-health.js";
 import {
   VaultIdentityContextController,
@@ -142,6 +148,9 @@ import { pool } from "./database.js";
     CollaborationController,
     CalendarController,
     CalendarProviderSyncController,
+    CalendarFeedsController,
+    SignalsController,
+    CalendarSubscriptionController,
     CalendarResourcesController,
     MeetingsController,
     MeetingRecordingsController,
@@ -162,6 +171,7 @@ import { pool } from "./database.js";
     ChatFileDownloadController,
     SharedFileDownloadController,
     StorageFoldersController,
+    DeskController,
     StorageUsageController,
     StorageQuotaController,
     MemberDirectoryController,
@@ -246,11 +256,16 @@ app.use(
   [
     "/api/v1/workspaces/:workspace/notes/:page/attachments/:id",
     "/api/v1/workspaces/:workspace/tasks/:page/attachments/:id",
-    "/api/v1/workspaces/:workspace/storage/folders/:page/files/:id",
     "/api/v1/workspaces/:workspace/finance/expenses/:page/receipts/:id",
   ],
   (req: Request, res: Response, next: NextFunction) =>
     parseAttachmentBody(req, res, next),
+);
+const parseLibraryBody = json({ limit: "15mb" });
+app.use(
+  "/api/v1/workspaces/:workspace/storage/folders/:page/files/:id",
+  (req: Request, res: Response, next: NextFunction) =>
+    parseLibraryBody(req, res, next),
 );
 const parseNoteBody = json({ limit: "512kb" });
 app.use(

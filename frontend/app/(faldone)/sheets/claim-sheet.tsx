@@ -10,6 +10,7 @@ import {
   useExpensePath,
   type ClaimState,
 } from "../spese/model";
+import { SavedLines } from "../spese/expense-lines";
 import { Receipts, useReceipts } from "../spese/receipts";
 import { dayInSentence, fullDayLabel, nearDayLabel, timeLabel } from "../week";
 import { useAction, useReceipt, useKept, useWorkspace } from "../workspace";
@@ -184,6 +185,11 @@ export function ClaimSheet({ id }: { id: string }) {
               <p role="status">{t(outcome[claim.status]!)}</p>
             )}
           </div>
+          <SavedLines
+            path={path}
+            amount={claim.amount}
+            currency={claim.currency}
+          />
           <Receipts path={path} receipts={receipts} locked />
           {can("approve") && <Decision busy={busy} decide={decide} />}
           {can("reimburse") && (

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "letter",
+    "name": "Brief",
+    "markdown": "[Dein Name]\n[Straße und Nummer]\n[Ort]\n\n[Empfänger]\n[Straße und Nummer]\n[Ort]\n\n[Ort], [Datum]\n\n## Betreff: [worum es geht]\n\nGuten Tag [Name],\n\n[Sag in einem Satz, warum du schreibst.]\n\n[Ergänze, was man wissen muss, in der Reihenfolge der Ereignisse.]\n\n[Schließ mit deiner Bitte und dem Termin.]\n\nMit freundlichen Grüßen\n\n[Dein Name]"
+  },
+  {
+    "id": "minutes",
+    "name": "Protokoll",
+    "markdown": "**Wann:** [Datum und Uhrzeit]\n\n**Dabei:** [Namen]\n\n## Worüber wir gesprochen haben\n\n1. [Erster Punkt]\n2. [Zweiter Punkt]\n\n## Entscheidungen\n\n- [Was entschieden wurde, und warum]\n\n## Nächste Schritte\n\n| Was | Wer | Bis wann |\n| --- | --- | --- |\n| [Aufgabe] | [Name] | [Datum] |\n| [Aufgabe] | [Name] | [Datum] |\n\n## Offene Fragen\n\n- [Was noch keine Antwort hat]"
+  },
+  {
+    "id": "contract",
+    "name": "Dienstleistungsvertrag",
+    "markdown": "Zwischen **[Kunde]**, [Adresse], und **[Anbieter]**, [Adresse].\n\n## 1. Gegenstand\n\n[Anbieter] erbringt für [Kunde] folgende Leistung: [Beschreibung].\n\n## 2. Laufzeit\n\nDer Vertrag beginnt am [Datum] und endet am [Datum]. Jede Seite kann ihn mit einer Frist von [30] Tagen schriftlich kündigen.\n\n## 3. Preis und Zahlung\n\nDer Preis beträgt [Betrag] zuzüglich Mehrwertsteuer, zahlbar innerhalb von [30] Tagen nach Rechnung.\n\n## 4. Vertraulichkeit\n\nBeide Seiten behandeln vertraulich, was sie voneinander erfahren, auch nach dem Ende des Vertrags.\n\n## 5. Recht und Gericht\n\nEs gilt das Recht von [Land]. Über Streitigkeiten entscheidet das Gericht in [Ort].\n\n[Ort], [Datum]\n\n| Für den Kunden | Für den Anbieter |\n| --- | --- |\n| Unterschrift | Unterschrift |"
+  },
+  {
+    "id": "quote",
+    "name": "Angebot",
+    "markdown": "**Für:** [Kunde]\n\n**Datum:** [Datum]. **Gültig bis:** [Datum]\n\n## Was enthalten ist\n\n| Position | Menge | Preis | Summe |\n| --- | --- | --- | --- |\n| [Position] | 1 | 0,00 | 0,00 |\n| [Position] | 1 | 0,00 | 0,00 |\n\n**Summe ohne Mehrwertsteuer:** [Betrag]\n\n**Mehrwertsteuer:** [Betrag]\n\n**Gesamt:** [Betrag]\n\n## Bedingungen\n\n- Lieferung: [wann und wo]\n- Zahlung: [wie und bis wann]\n- Nicht enthalten: [was fehlt]"
+  },
+  {
+    "id": "brief",
+    "name": "Projektsteckbrief",
+    "markdown": "## In einem Satz\n\n[Was wir machen, für wen und warum jetzt.]\n\n## Was sich ändern soll\n\n- [Was am Ende anders ist]\n- [Woran wir den Erfolg erkennen]\n\n## Drin und draußen\n\n| Drin | Draußen |\n| --- | --- |\n| [Enthalten] | [Nicht enthalten] |\n\n## Schritte\n\n1. [Erster Schritt], bis [Datum]\n2. [Zweiter Schritt], bis [Datum]\n\n## Menschen\n\n- [Name]: [Aufgabe]\n\n## Risiken\n\n- [Was schiefgehen kann, und was wir dann tun]"
+  },
+  {
+    "id": "checklist",
+    "name": "Checkliste",
+    "markdown": "[Wofür diese Liste ist]\n\n## Vorher\n\n- [ ] [Erstes]\n- [ ] [Zweites]\n\n## Währenddessen\n\n- [ ] [Drittes]\n- [ ] [Viertes]\n\n## Nachher\n\n- [ ] [Letztes]"
+  }
+]

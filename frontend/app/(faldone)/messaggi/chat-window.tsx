@@ -26,7 +26,6 @@ import {
   preview,
   ThreadPicture,
   ThreadRow,
-  UnreadCount,
   type ThreadPage,
 } from "./thread-list";
 
@@ -40,7 +39,8 @@ interface Place {
 interface ChatWindows {
   /** The menu of each screen says where the reader is. */
   arrive: (place: Place | null) => void;
-  unread: number;
+  /** Conversations to read that no button on the screen counts. */
+  waiting: number;
 }
 const Context = createContext<ChatWindows | null>(null);
 
@@ -50,8 +50,7 @@ function useWindows() {
   return value;
 }
 
-/** Unread messages of the workspace. */
-export const useUnreadMessages = () => useWindows().unread;
+export const useWaitingChats = () => useWindows().waiting;
 
 /** Lets the messages follow the reader on this screen. */
 export function useChatWindow({
@@ -68,9 +67,11 @@ export function useChatWindow({
 }
 
 /**
- * Keeps the messages above the screens: a button with the unread count, the
- * preview of what arrives and a small window to answer from. They stay as they
- * are when another area opens, and leave the area of the messages to itself.
+ * Keeps the messages above the screens. A button appears when something
+ * arrives, with the number of conversations to read. It opens a small window
+ * to answer from, and goes away until the next message when it is dismissed.
+ * They stay as they are when another area opens, and leave the area of the
+ * messages to itself.
  */
 export function ChatWindowProvider({
   children,
@@ -79,13 +80,13 @@ export function ChatWindowProvider({
 }) {
   const [place, setPlace] = useState<Place | null>(null);
   const [present, setPresent] = useState(false);
-  const [unread, setUnread] = useState(0);
+  const [waiting, setWaiting] = useState(0);
   const arrive = useCallback((next: Place | null) => {
     // Between two screens nobody is anywhere for a moment.
     if (next) setPlace(next);
     setPresent(next !== null);
   }, []);
-  const value = useMemo(() => ({ arrive, unread }), [arrive, unread]);
+  const value = useMemo(() => ({ arrive, waiting }), [arrive, waiting]);
   return (
     <Context.Provider value={value}>
       {children}
@@ -94,7 +95,7 @@ export function ChatWindowProvider({
           key={place.workspace}
           place={place}
           present={present}
-          count={setUnread}
+          count={setWaiting}
         />
       )}
     </Context.Provider>
@@ -105,6 +106,35 @@ const nothing = () => undefined;
 const previewTime = 8_000;
 /** On touch screens the focus would raise the keyboard over the messages. */
 const hasPointer = () => matchMedia("(hover: hover)").matches;
+
+/**
+ * The last message of each conversation when the reader dismissed the button.
+ * Only something newer brings it back, also after the page loads again.
+ */
+function useDismissed(workspace: string) {
+  const key = "forma-chats-dismissed:" + workspace;
+  const [seen, setSeen] = useState<Record<string, number>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? "{}");
+    } catch {
+      return {};
+    }
+  });
+  return [
+    seen,
+    (items: ThreadSummary[]) => {
+      const next = Object.fromEntries(
+        items.map(({ id, last_seq }) => [id, last_seq]),
+      );
+      setSeen(next);
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        // Without storage it lasts until the page loads again.
+      }
+    },
+  ] as const;
+}
 
 /** The newest message by somebody else since the last answer of the service. */
 function useArrival(page: ThreadPage | undefined, elsewhere: boolean) {
@@ -148,27 +178,37 @@ function ChatWindow({
 }: {
   place: Place;
   present: boolean;
-  count: (unread: number) => void;
+  count: (chats: number) => void;
 }) {
   const router = useRouter();
   const elsewhere = current !== "messages";
   const [open, setOpen] = useState(false);
   const [thread, setThread] = useState<string | null>(null);
   const [held, setHeld] = useState(false);
+  /** A window that was minimized leaves its button to come back to it. */
+  const [kept, setKept] = useState(false);
+  const [seen, dismissAll] = useDismissed(workspace);
   const panel = useRef<HTMLElement>(null);
   const bubble = useRef<HTMLButtonElement>(null);
   const signals = useChatSignals(workspace);
-  // The area of the messages reads the same list for itself.
   const list = useChat<ThreadPage>(
-    elsewhere ? `workspaces/${workspace}/threads` : null,
+    `workspaces/${workspace}/threads`,
     signals.revision,
   );
   const [arrival, dismiss] = useArrival(list.data, elsewhere);
   const items = list.data?.items ?? [];
-  const unread = items.reduce((sum, item) => sum + item.unread, 0);
-  useEffect(() => count(unread), [count, unread]);
+  const toRead = items.filter(({ unread }) => unread > 0);
+  const raised =
+    elsewhere &&
+    (open ||
+      kept ||
+      toRead.some(({ id, last_seq }) => last_seq > (seen[id] ?? 0)));
+  const waiting = raised ? 0 : toRead.length;
+  useEffect(() => count(waiting), [count, waiting]);
   useEffect(() => {
-    if (!elsewhere) setOpen(false);
+    if (elsewhere) return;
+    setOpen(false);
+    setKept(false);
   }, [elsewhere]);
 
   const news = open ? null : arrival;
@@ -219,11 +259,24 @@ function ChatWindow({
     dismiss();
     setHeld(false);
     setThread(next);
+    setKept(true);
     setOpen(true);
   }
+  const returning = useRef(false);
   function minimize() {
+    returning.current = true;
     setOpen(false);
+  }
+  useEffect(() => {
+    if (open || !returning.current) return;
+    returning.current = false;
     bubble.current?.focus();
+  }, [open]);
+  function putAway() {
+    dismiss();
+    dismissAll(items);
+    setThread(null);
+    setKept(false);
   }
   // The keyboard goes where the reader can write.
   useEffect(() => {
@@ -257,7 +310,7 @@ function ChatWindow({
         className="chat-float"
         hidden={!present}
         data-open={open || undefined}
-        data-engaged={thread !== null || unread > 0 || undefined}
+        data-raised={raised || undefined}
       >
         <div
           className="chat-news"
@@ -289,19 +342,43 @@ function ChatWindow({
             </div>
           )}
         </div>
-        <button
-          ref={bubble}
-          type="button"
-          className="chat-bubble"
-          aria-expanded={open}
-          onClick={() => (open ? minimize() : show(thread))}
-        >
-          {open ? <Icon name="chevronDown" /> : <AreaObject name="messages" />}
-          <span className="visually-hidden">
-            {open ? t("Minimize") : t("Messages")}{" "}
-          </span>
-          {!open && <UnreadCount count={unread} />}
-        </button>
+        {raised && (
+          <div className="chat-bubble" inert={open}>
+            <button
+              ref={bubble}
+              type="button"
+              aria-expanded={open}
+              // One conversation to read opens by itself.
+              onClick={() =>
+                show(thread ?? (toRead.length === 1 ? toRead[0].id : null))
+              }
+            >
+              {/* A new message makes it jump. */}
+              <span key={news?.last_seq}>
+                <AreaObject name="chats" />
+              </span>
+              <span className="visually-hidden">{t("Messages")} </span>
+              {toRead.length > 0 && (
+                <span className="unread">
+                  {toRead.length}
+                  <span className="visually-hidden">
+                    {" "}
+                    {t("conversations to read")}
+                  </span>
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="bubble-close"
+              aria-label={t("Hide until the next message")}
+              title={t("Hide until the next message")}
+              onClick={putAway}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+        )}
         <section
           ref={panel}
           className="chat-window"

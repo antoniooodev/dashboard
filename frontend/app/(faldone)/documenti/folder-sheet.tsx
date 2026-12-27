@@ -4,7 +4,7 @@ import { type Message, msg, t } from "../../text";
 import { ChoiceField, ProjectField, TitleField } from "../form-parts";
 import { FreshSignIn, Problem, Sheet, SheetStatus } from "../sheet";
 import { useAction, useWorkspace } from "../workspace";
-import type { Directory, Folder } from "./files";
+import { folderFacts, type Directory, type Folder } from "./files";
 
 const scopes: [Folder["scope"], Message][] = [
   ["personal", msg("Only you")],
@@ -32,21 +32,41 @@ const levels: [Folder["classification"], Message, Message][] = [
   ],
 ];
 
-/** Creates a folder, or changes one that the reader owns. */
+/** The name of a folder and who sees it. The desk creates new ones in place. */
 export function FolderSheet({
   id,
-  project,
   directory,
-  created,
 }: {
   id: string;
-  /** The project on screen, proposed for a new folder. */
-  project: string;
   directory?: Directory;
-  created: (folder: string) => void;
 }) {
   const folder = directory?.folders.find((item) => item.id === id);
-  if (!directory || (id !== "new" && !folder?.owned))
+  const around = directory?.folders.find(
+    (item) => item.id === folder?.parent_id,
+  );
+  const project = useWorkspace().projects.get(folder?.project_id ?? "");
+  if (directory && folder && (!folder.owned || around))
+    return (
+      <Sheet
+        title={folder.name}
+        kind={t("Folder")}
+        project={project}
+        object="documents"
+      >
+        <div>
+          <p>{folderFacts(folder, project?.name)}.</p>
+          {around && (
+            <p className="quiet">
+              {t(
+                "It’s inside “{folder}”, so the same people see it. To change that, move it to the desk.",
+                { folder: around.name },
+              )}
+            </p>
+          )}
+        </div>
+      </Sheet>
+    );
+  if (!directory || !folder)
     return (
       <Sheet title={t("Folder")} kind={t("Folder")} object="documents">
         <SheetStatus
@@ -57,53 +77,41 @@ export function FolderSheet({
     );
   return (
     <FolderForm
-      key={folder?.revision ?? 0}
+      key={folder.revision}
       folder={folder}
-      project={project}
       options={directory.projects}
-      created={created}
     />
   );
 }
 
 function FolderForm({
   folder,
-  project,
   options,
-  created,
 }: {
-  folder?: Folder;
-  project: string;
+  folder: Folder;
   options: Directory["projects"];
-  created: (folder: string) => void;
 }) {
   const { id: workspace, projects, refresh } = useWorkspace();
   const form = useId();
-  const proposed = options.some(({ id }) => id === project) ? project : "";
-  // A repeated request must not create a second folder.
-  const [newId] = useState(() => crypto.randomUUID());
   const [draft, setDraft] = useState({
-    name: folder?.name ?? "",
-    scope: folder?.scope ?? (proposed ? "project" : "personal"),
-    project_id: folder?.project_id ?? (proposed || null),
-    access_mode: folder?.access_mode ?? "read",
-    classification: folder?.classification ?? "internal",
+    name: folder.name,
+    scope: folder.scope,
+    project_id: folder.project_id,
+    access_mode: folder.access_mode,
+    classification: folder.classification,
   });
   const [done, setDone] = useState(false);
   const { run, busy, problem, fresh, clear } = useAction(refresh);
   const change = (next: Partial<typeof draft>) =>
     setDraft({ ...draft, ...next });
   async function save() {
-    const target = folder?.id ?? newId;
     const saved = await run(() =>
-      request(`workspaces/${workspace}/storage/folders/${target}`, {
+      request(`workspaces/${workspace}/storage/folders/${folder.id}`, {
         method: "PUT",
-        body: JSON.stringify({ ...draft, revision: folder?.revision ?? 0 }),
+        body: JSON.stringify({ ...draft, revision: folder.revision }),
       }),
     );
-    if (!saved) return;
-    if (folder) setDone(true);
-    else created(target);
+    if (saved) setDone(true);
   }
   const chosen =
     draft.scope === "project"
@@ -111,8 +119,8 @@ function FolderForm({
       : undefined;
   return (
     <Sheet
-      title={folder?.name ?? t("New folder")}
-      kind={folder ? t("Folder") : t("New folder")}
+      title={folder.name}
+      kind={t("Folder")}
       project={chosen}
       object="documents"
       field={
@@ -135,7 +143,7 @@ function FolderForm({
             (draft.scope === "project" && !draft.project_id)
           }
         >
-          {folder ? t("Save") : t("Create folder")}
+          {t("Save")}
         </button>
       }
     >
@@ -155,8 +163,7 @@ function FolderForm({
           change={(scope) =>
             change({
               scope,
-              project_id:
-                scope === "project" ? proposed || options[0].id : null,
+              project_id: scope === "project" ? options[0].id : null,
               ...(scope === "personal" && { access_mode: "read" }),
             })
           }

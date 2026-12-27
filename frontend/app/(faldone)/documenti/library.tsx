@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { type Message, msg, t } from "../../text";
-import { AreaObject, ProjectSolid } from "../art";
 import { Icon } from "../icons";
 import { Stale } from "../progetti/stale";
 import { ScreenHead } from "../screen-head";
 import { splitSheet } from "../shelf";
 import { useWorkspace } from "../workspace";
+import { itemCount, itemsIn, pathTo, useDesk } from "./desk";
+import { DeskView } from "./desk-view";
 import { DocumentList, NoteArchive } from "./document-list";
 import { folderFacts, type Directory, type Folder } from "./files";
 import type { Address, Kind } from "./page";
 import { Space } from "./space";
-import { Trash } from "./trash";
+import { Trash, TrashedFolders } from "./trash";
 
 const kinds: [Kind, Message][] = [
   ["", msg("Everything")],
@@ -32,11 +33,13 @@ export function Library({
   folder?: Folder;
   stale: boolean;
 }) {
-  const { overview, projects, refresh, open } = useWorkspace();
+  const { id, overview, projects, revision, refresh, open } = useWorkspace();
   const { place, kind, query } = address;
   const { notes, storage } = overview.modules;
   const [placeKind, placeId] = splitSheet(place);
-  const folders = directory.data?.folders ?? [];
+  const desk = useDesk(id, revision);
+  const folders = desk.data?.folders.filter((entry) => !entry.desk) ?? [];
+  const onDesk = !query && (place === "desk" || placeKind === "folder");
   const [text, setText] = useState(query);
   const typed = useRef(query);
   useEffect(() => {
@@ -56,6 +59,7 @@ export function Library({
     [
       "",
       [
+        ["desk", t("Desk")],
         ["all", t("All documents")],
         ...(notes ? ([["favorites", t("Favorites")]] as Place[]) : []),
       ],
@@ -66,7 +70,12 @@ export function Library({
     ],
     [
       t("Folders"),
-      folders.map(({ id, name }): Place => ["folder:" + id, name]),
+      folders.map(({ id }): Place => [
+        "folder:" + id,
+        pathTo(folders, id)
+          .map(({ name }) => name)
+          .join(" › "),
+      ]),
     ],
     [
       t("Set aside"),
@@ -92,22 +101,80 @@ export function Library({
   const aside = ["archive", "trash", "space"].includes(place);
   const project = placeKind === "project" ? placeId : "";
   const upload = "upload:" + (folder?.writable ? folder.id : "");
-  const create = "note-new:" + project;
-  const shownFolders =
-    place === "all" || project
-      ? folders.filter((entry) => !project || entry.project_id === project)
-      : [];
+  const create = `note-new:${project || (folder?.project_id ?? "")}/${folder?.writable ? folder.id : ""}`;
+  const filters = (
+    <>
+      {notes && storage && !aside && place !== "favorites" && !onDesk && (
+        <div className="choices track" role="group" aria-label={t("Type")}>
+          {kinds.map(([value, label]) => (
+            <button
+              key={t(label)}
+              type="button"
+              aria-pressed={kind === value}
+              onClick={() => go({ kind: value }, true)}
+            >
+              {t(label)}
+            </button>
+          ))}
+        </div>
+      )}
+      {place !== "space" && (
+        <label className="find">
+          <Icon name="search" size={16} />
+          <input
+            type="search"
+            aria-label={t("Search documents")}
+            placeholder={
+              place === "trash"
+                ? t("Search the trash")
+                : t("Search titles and text")
+            }
+            maxLength={160}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </label>
+      )}
+      <select
+        className="filter push"
+        aria-label={t("Where to search")}
+        value={name ? place : "all"}
+        onChange={(event) => go({ place: event.target.value })}
+      >
+        {groups.map(([title, places]) => {
+          const options = places.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ));
+          return title
+            ? places.length > 0 && (
+                <optgroup key={title} label={title}>
+                  {options}
+                </optgroup>
+              )
+            : options;
+        })}
+      </select>
+    </>
+  );
   return (
     <>
       <ScreenHead
         object="documents"
-        title={place === "all" ? t("Documents") : (name ?? t("Documents"))}
+        title={
+          place === "desk"
+            ? t("Documents")
+            : (folder?.name ?? name ?? t("Documents"))
+        }
         summary={
           folder
             ? folderFacts(folder, projects.get(folder.project_id ?? "")?.name)
-            : place === "all"
-              ? t("Notes and files, newest first")
-              : undefined
+            : place === "desk"
+              ? desk.data && itemCount(itemsIn(desk.data, null).length)
+              : place === "all"
+                ? t("Notes and files, newest first")
+                : undefined
         }
       >
         {storage && (
@@ -129,75 +196,14 @@ export function Library({
             onClick={() => open(create)}
           >
             <Icon name="plus" size={18} />
-            {t("New note")}
+            {t("New document")}
           </button>
         )}
       </ScreenHead>
       <div className="screen-body library">
-        <div className="filters">
-          {notes && storage && !aside && place !== "favorites" && !folder && (
-            <div className="choices track" role="group" aria-label={t("Type")}>
-              {kinds.map(([value, label]) => (
-                <button
-                  key={t(label)}
-                  type="button"
-                  aria-pressed={kind === value}
-                  onClick={() => go({ kind: value }, true)}
-                >
-                  {t(label)}
-                </button>
-              ))}
-            </div>
-          )}
-          {place !== "space" && (
-            <label className="find">
-              <Icon name="search" size={16} />
-              <input
-                type="search"
-                aria-label={t("Search documents")}
-                placeholder={
-                  place === "trash"
-                    ? t("Search the trash")
-                    : t("Search titles and text")
-                }
-                maxLength={160}
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-              />
-            </label>
-          )}
-          <select
-            className="filter push"
-            aria-label={t("Where to search")}
-            value={name ? place : "all"}
-            onChange={(event) => go({ place: event.target.value })}
-          >
-            {groups.map(([title, places]) => {
-              const options = places.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ));
-              return title
-                ? places.length > 0 && (
-                    <optgroup key={title} label={title}>
-                      {options}
-                    </optgroup>
-                  )
-                : options;
-            })}
-          </select>
-          {folder?.owned && (
-            <button
-              type="button"
-              className="button"
-              data-opens={"folder:" + folder.id}
-              onClick={() => open("folder:" + folder.id)}
-            >
-              {t("Edit folder")}
-            </button>
-          )}
-        </div>
+        {!(onDesk && desk.data && !missing) && (
+          <div className="filters">{filters}</div>
+        )}
         {stale && <Stale retry={refresh} />}
         {directory.error !== undefined && (
           <p className="problem" role="alert">
@@ -207,45 +213,6 @@ export function Library({
             </button>
           </p>
         )}
-        {storage &&
-          directory.data &&
-          !query &&
-          kind !== "note" &&
-          (place === "all" || project) && (
-            <nav aria-label={t("Folders")}>
-              <ul className="folders">
-                {shownFolders.map((entry) => {
-                  const owner = projects.get(entry.project_id ?? "");
-                  return (
-                    <li key={entry.id} data-color={owner?.color ?? "none"}>
-                      <button
-                        type="button"
-                        onClick={() => go({ place: "folder:" + entry.id })}
-                      >
-                        {owner ? (
-                          <ProjectSolid project={owner} />
-                        ) : (
-                          <AreaObject name="documents" />
-                        )}
-                        {entry.name}
-                      </button>
-                    </li>
-                  );
-                })}
-                <li>
-                  <button
-                    type="button"
-                    className="folder-new"
-                    data-opens="folder:new"
-                    onClick={() => open("folder:new")}
-                  >
-                    <Icon name="plus" size={16} />
-                    {t("New folder")}
-                  </button>
-                </li>
-              </ul>
-            </nav>
-          )}
         {missing ? (
           <p className="problem" role="alert">
             {t(
@@ -255,9 +222,30 @@ export function Library({
         ) : place === "archive" ? (
           <NoteArchive query={query} />
         ) : place === "trash" ? (
-          <Trash query={query} />
+          <>
+            {!query && <TrashedFolders />}
+            <Trash query={query} />
+          </>
         ) : place === "space" ? (
           directory.data && <Space directory={directory.data} />
+        ) : onDesk ? (
+          desk.data ? (
+            <DeskView
+              key={place}
+              desk={desk.data}
+              place={folder?.id ?? null}
+              enter={(next) => go({ place: next ? "folder:" + next : "desk" })}
+              openTrash={() => go({ place: "trash" })}
+            >
+              {filters}
+            </DeskView>
+          ) : (
+            <p role="status" className="loading">
+              {desk.error === undefined
+                ? t("Loading documents…")
+                : t("Couldn’t load the documents.")}
+            </p>
+          )
         ) : (
           <DocumentList
             filters={{
@@ -274,13 +262,11 @@ export function Library({
                 ? t("No documents match the search.")
                 : place === "favorites"
                   ? t("Mark a note as a favorite to find it here.")
-                  : folder
-                    ? t("The folder is empty.")
-                    : project
-                      ? t(
-                          "Notes shared with the project and the files of its folders appear here.",
-                        )
-                      : t("There are no documents yet.")
+                  : project
+                    ? t(
+                        "Notes shared with the project and the files of its folders appear here.",
+                      )
+                    : t("There are no documents yet.")
             }
           />
         )}

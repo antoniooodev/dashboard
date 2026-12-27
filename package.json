@@ -23,6 +23,8 @@
     "test:meetings": "node tests/meetings.mjs",
     "test:project": "node tests/project.mjs",
     "test:documents": "node tests/documents.mjs",
+    "test:desk": "node tests/desk.mjs",
+    "test:expense-import": "node tests/expense-import.mjs",
     "test:tasks": "node tests/tasks.mjs",
     "test:task-list": "node tests/task-list.mjs",
     "test:guests": "node tests/guests.mjs",

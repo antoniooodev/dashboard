@@ -4,8 +4,9 @@ import type {
   PDFDocumentProxy,
   RenderTask,
 } from "pdfjs-dist";
+import { openPdf } from "./(faldone)/pdf/engine";
 
-/** Loads a stored PDF for a preview without annotations or scripts. */
+/** Loads a stored PDF for a preview without scripts. */
 export function usePdfDocument(href: string) {
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
   const [failed, setFailed] = useState(false);
@@ -15,19 +16,8 @@ export function usePdfDocument(href: string) {
     let loading: PDFDocumentLoadingTask | undefined;
     void (async () => {
       try {
-        const pdf = await import("pdfjs-dist");
-        if (!active) return;
-        pdf.GlobalWorkerOptions.workerSrc = new URL(
-          "pdfjs-dist/build/pdf.worker.min.mjs",
-          import.meta.url,
-        ).href;
-        // Storage verifies the whole object and serves it as an attachment.
-        loading = pdf.getDocument({
-          url: href,
-          disableRange: true,
-          maxImageSize: 16_000_000,
-          enableXfa: false,
-        });
+        loading = await openPdf({ url: href });
+        if (!active) return void loading.destroy();
         const result = await loading.promise;
         if (active) setDocument(result);
       } catch {
@@ -67,8 +57,9 @@ export function usePdfPages(document: PDFDocumentProxy) {
         rendering = source.render({
           canvas: output,
           viewport,
-          // Render the page without document annotations or form widgets.
-          annotationMode: 0,
+          // Signatures and notes are annotations. They are drawn as a picture,
+          // so their links and scripts do nothing here.
+          annotationMode: 1,
         });
         await rendering.promise;
         if (active) setRendered(page);

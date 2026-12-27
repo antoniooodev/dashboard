@@ -1,0 +1,32 @@
+[
+  {
+    "id": "letter",
+    "name": "Letter",
+    "markdown": "[Your name]\n[Street and number]\n[City]\n\n[Recipient]\n[Street and number]\n[City]\n\n[City], [date]\n\n## Subject: [what it is about]\n\nDear [name],\n\n[Say in one sentence why you are writing.]\n\n[Add what the reader needs to know, in the order in which it happened.]\n\n[Close with what you ask, and by when.]\n\nKind regards,\n\n[Your name]"
+  },
+  {
+    "id": "minutes",
+    "name": "Meeting minutes",
+    "markdown": "**When:** [date and time]\n\n**Who was there:** [names]\n\n## What we talked about\n\n1. [First point]\n2. [Second point]\n\n## Decisions\n\n- [What was decided, and why]\n\n## Next steps\n\n| What | Who | By when |\n| --- | --- | --- |\n| [Task] | [Name] | [Date] |\n| [Task] | [Name] | [Date] |\n\n## Open questions\n\n- [What still has no answer]"
+  },
+  {
+    "id": "contract",
+    "name": "Service agreement",
+    "markdown": "Between **[client]**, based in [address], and **[supplier]**, based in [address].\n\n## 1. What is agreed\n\n[Supplier] provides [client] with the following service: [description].\n\n## 2. Duration\n\nThe agreement starts on [date] and ends on [date]. Each party can end it with [30] days’ written notice.\n\n## 3. Price and payment\n\nThe price is [amount] plus VAT, paid within [30] days of the invoice.\n\n## 4. Confidentiality\n\nBoth parties keep confidential what they learn about each other, also after the agreement ends.\n\n## 5. Law and court\n\nThe agreement follows the law of [country]. The court of [city] decides on disputes.\n\n[Place], [date]\n\n| For the client | For the supplier |\n| --- | --- |\n| Signature | Signature |"
+  },
+  {
+    "id": "quote",
+    "name": "Quote",
+    "markdown": "**For:** [client]\n\n**Date:** [date]. **Valid until:** [date]\n\n## What it includes\n\n| Item | Quantity | Price | Total |\n| --- | --- | --- | --- |\n| [Item] | 1 | 0.00 | 0.00 |\n| [Item] | 1 | 0.00 | 0.00 |\n\n**Total without VAT:** [amount]\n\n**VAT:** [amount]\n\n**Total:** [amount]\n\n## Conditions\n\n- Delivery: [when and where]\n- Payment: [how and by when]\n- Not included: [what is not part of it]"
+  },
+  {
+    "id": "brief",
+    "name": "Project brief",
+    "markdown": "## In one sentence\n\n[What we are making, for whom and why now.]\n\n## What must change\n\n- [What will be different at the end]\n- [How we will know that it worked]\n\n## What is in and what is out\n\n| In | Out |\n| --- | --- |\n| [Included] | [Not included] |\n\n## Steps\n\n1. [First step], by [date]\n2. [Second step], by [date]\n\n## People\n\n- [Name]: [what they do]\n\n## Risks\n\n- [What could go wrong, and what we would do]"
+  },
+  {
+    "id": "checklist",
+    "name": "Checklist",
+    "markdown": "[What this list is for]\n\n## Before\n\n- [ ] [First thing]\n- [ ] [Second thing]\n\n## During\n\n- [ ] [Third thing]\n- [ ] [Fourth thing]\n\n## After\n\n- [ ] [Last thing]"
+  }
+]

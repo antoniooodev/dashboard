@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Forma calendar events
-  version: 1.15.0
+  version: 1.16.0
   description: Personal, project and company calendar events and read-only provider synchronization under CAL-01/02/03/06 and SRS §5.10.
 servers:
   - url: /api/v1
@@ -80,6 +80,88 @@ paths:
         "400": { description: The authorization state is invalid or expired. }
         "401": { description: The initiating session is required. }
         "404": { description: The external provider is unavailable. }
+  /workspaces/{workspace}/calendar/feeds:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      operationId: listCalendarFeeds
+      responses:
+        "200":
+          description: The private calendars that the caller connected by address, without the address, and the state of the caller's own subscription address.
+  /workspaces/{workspace}/calendar/feeds/{feed}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - in: path
+        name: feed
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: connectCalendarFeed
+      description: Reads the calendar at a public HTTPS or webcal address and keeps it when it holds one. The address is encrypted at rest and never returned. Addresses on private networks are refused, also after a redirect.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, name, address]
+              properties:
+                provider: { enum: [google, apple, microsoft, other] }
+                name: { type: string, minLength: 1, maxLength: 80 }
+                address: { type: string, maxLength: 2000 }
+      responses:
+        "200": { description: The connected calendar and its first reading. }
+        "400": { description: The value of failure tells why it was refused. }
+        "409": { description: The caller reached the limit of calendars. }
+        "503": { description: The deployment has no key for the addresses. }
+    delete:
+      operationId: disconnectCalendarFeed
+      responses:
+        "204": { description: The address and its events are erased. }
+  /workspaces/{workspace}/calendar/feeds/refresh:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    post:
+      operationId: refreshCalendarFeeds
+      description: Reads again the caller's calendars that are due. Open screens call it by themselves. The value now shortens the wait to thirty seconds.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                now: { type: boolean }
+      responses:
+        "200": { description: Tells whether something changed. }
+  /workspaces/{workspace}/calendar/feeds/subscription/address:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    put:
+      operationId: createCalendarSubscription
+      description: Creates the private address from which other services read the caller's Agenda. It is shown once and replaces the previous one.
+      responses:
+        "200": { description: The new address. }
+    delete:
+      operationId: removeCalendarSubscription
+      responses:
+        "204": { description: The address stopped working. }
+  /calendar/subscribed/{file}:
+    parameters:
+      - in: path
+        name: file
+        required: true
+        description: The secret of a subscription, followed by .ics.
+        schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}\.ics$' }
+    get:
+      operationId: readCalendarSubscription
+      security: []
+      responses:
+        "200":
+          description: The events that the owner of the address can read now.
+          content:
+            text/calendar:
+              schema: { type: string }
+        "404": { description: The address is unknown or no longer valid. }
   /workspaces/{workspace}/calendar/events:
     parameters:
       - $ref: "#/components/parameters/workspace"

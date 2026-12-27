@@ -83,6 +83,17 @@ export function placeSegments(segments: Segment[]): Placed[] {
   return placed;
 }
 
+/** Gives each range of days the first lane where it covers no other. */
+export function placeLanes(ranges: { from: number; to: number }[]) {
+  const ends: number[] = [];
+  return ranges.map(({ from, to }) => {
+    const free = ends.findIndex((until) => until < from);
+    const lane = free < 0 ? ends.length : free;
+    ends[lane] = to;
+    return lane;
+  });
+}
+
 /** Rounds a pointer position down to a half hour that leaves room for one hour. */
 export function pickedTime(fraction: number) {
   const minute = Math.min(

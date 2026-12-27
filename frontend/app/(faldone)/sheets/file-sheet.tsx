@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, localEventDay, request } from "../../model";
 import { t } from "../../text";
 import {
@@ -14,11 +15,76 @@ import {
 } from "../documenti/files";
 import { IconButton } from "../form-parts";
 import { Icon } from "../icons";
-import { Problem, Sheet, SheetStatus } from "../sheet";
+import { Problem, Sheet, SheetStatus, useSheetFrame } from "../sheet";
 import { fullDayLabel } from "../week";
 import { useAction, useResource, useWorkspace } from "../workspace";
 import { FileLinks, useFileLinks } from "./file-links";
 import { FilePreview } from "./file-preview";
+
+/** The editor brings its own engine, which most people never need. */
+const PdfEditor = dynamic(() => import("../pdf/editor"), { ssr: false });
+
+/** Writes in a text file. Every save keeps the earlier text as a version. */
+function TextEditor({
+  href,
+  busy,
+  save,
+  close,
+}: {
+  href: string;
+  busy: boolean;
+  save: (text: string) => Promise<string>;
+  close: () => void;
+}) {
+  const [text, setText] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const abort = new AbortController();
+    fetch(href, { cache: "no-store", signal: abort.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new ApiError(response.status);
+        setText(await response.text());
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setFailed(true);
+      });
+    return () => abort.abort();
+  }, [href]);
+  return (
+    <div>
+      {text === undefined ? (
+        <p role="status">
+          {failed ? t("This file can’t be read.") : t("Opening the file…")}
+        </p>
+      ) : (
+        <textarea
+          className="input text-file"
+          autoFocus
+          spellCheck
+          rows={22}
+          aria-label={t("Text of the file")}
+          value={text}
+          onChange={({ target }) => setText(target.value)}
+        />
+      )}
+      <div className="actions">
+        <button
+          type="button"
+          className="button primary"
+          disabled={busy || !text}
+          onClick={async () => {
+            if (text && !(await save(text))) close();
+          }}
+        >
+          {t("Save")}
+        </button>
+        <button type="button" className="button" onClick={close}>
+          {t("Cancel")}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function Versions({
   path,
@@ -124,10 +190,19 @@ function Versions({
 export function FileSheet({
   folder: folderId,
   id,
+  editing = false,
 }: {
   folder: string;
   id: string;
+  /** Opens the editor at once. */
+  editing?: boolean;
 }) {
+  const [edited, setEdited] = useState(editing);
+  const shelf = useSheetFrame();
+  function finish() {
+    setEdited(false);
+    if (editing) shelf.replace(`file:${folderId}/${id}`);
+  }
   const { id: workspace, projects, revision, refresh } = useWorkspace();
   const base = `workspaces/${workspace}/storage/folders`;
   const directory = useResource<{ folders: Folder[] }>(base, revision);
@@ -149,16 +224,20 @@ export function FileSheet({
   const project = projects.get(folder?.project_id ?? "");
   const missing = listing.data && !file ? 404 : undefined;
 
+  /** Keeps new content as a version, and says why it is refused. */
   async function replace(next: File) {
     setRefused("");
-    if (!file) return;
+    if (!file) return "";
     const reason = fileProblem(next);
-    if (reason) return setRefused(reason);
+    if (reason) {
+      setRefused(reason);
+      return reason;
+    }
     const data = await readFile(next);
     const key = file.file_revision + data;
     if (attempt.current.key !== key)
       attempt.current = { key, id: crypto.randomUUID() };
-    await run(
+    const done = await run(
       () =>
         request(path + "/content", {
           method: "PATCH",
@@ -171,6 +250,7 @@ export function FileSheet({
         }),
       uploadMessages,
     );
+    return done ? "" : t("Couldn’t save the file. Try again.");
   }
   async function index() {
     setIndexing("");
@@ -242,6 +322,8 @@ export function FileSheet({
         <p>{t("The upload isn’t finished.")}</p>
       </Sheet>
     );
+  const pdf = /\.pdf$/i.test(file.filename);
+  const editable = folder.writable && /\.(pdf|txt|md)$/i.test(file.filename);
   const tabs = [
     ["facts", t("Details")],
     ...(folder.writable ? ([["versions", t("Versions")]] as const) : []),
@@ -267,6 +349,17 @@ export function FileSheet({
                   }
                 />
               </span>
+              {editable && (
+                <button
+                  type="button"
+                  className="button"
+                  disabled={busy || edited}
+                  onClick={() => setEdited(true)}
+                >
+                  <Icon name={pdf ? "sign" : "edit"} size={18} />
+                  {pdf ? t("Edit and sign") : t("Edit")}
+                </button>
+              )}
               <button
                 type="button"
                 className="button"
@@ -297,11 +390,28 @@ export function FileSheet({
         </>
       }
     >
-      <FilePreview
-        key={file.file_revision}
-        href={href}
-        filename={file.filename}
-      />
+      {edited && pdf && (
+        <PdfEditor
+          href={href}
+          filename={file.filename}
+          save={folder.writable ? replace : undefined}
+          close={finish}
+        />
+      )}
+      {edited && editable && !pdf ? (
+        <TextEditor
+          href={href}
+          busy={busy}
+          save={(text) => replace(new File([text], file.filename))}
+          close={finish}
+        />
+      ) : (
+        <FilePreview
+          key={file.file_revision}
+          href={href}
+          filename={file.filename}
+        />
+      )}
       <div>
         {tabs.length > 1 && (
           <div

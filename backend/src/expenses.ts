@@ -246,6 +246,51 @@ function draftFields(body: unknown) {
   return [spentOn, amount, currency, category, description];
 }
 
+const lineKinds = new Set(["item", "charge", "discount", "tax"]);
+const lineLimit = 500;
+
+/** Products, charges and taxes of one expense. Together they make its amount. */
+function lineFields(body: unknown): unknown[] | null {
+  const lines =
+    body && typeof body === "object" ? Reflect.get(body, "lines") : undefined;
+  if (lines === undefined || lines === null) return null;
+  if (!Array.isArray(lines) || !lines.length || lines.length > lineLimit)
+    throw new BadRequestException("Invalid expense lines");
+  const decimal = (value: unknown, format: RegExp) => {
+    if (value === undefined || value === null) return null;
+    if (typeof value !== "string" || !format.test(value))
+      throw new BadRequestException("Invalid expense line");
+    return value;
+  };
+  return lines.map((line: unknown) => {
+    const kind = field(line, "kind", 10);
+    const description = field(line, "description", 300);
+    const category = field(line, "category", 120);
+    const code = Reflect.get(line as object, "code");
+    if (
+      !lineKinds.has(kind) ||
+      [description, category, ...(code ? [field(line, "code", 60)] : [])].some(
+        (value) => /\0|\p{Surrogate}/u.test(value),
+      )
+    )
+      throw new BadRequestException("Invalid expense line");
+    const read = (key: string, format: RegExp) =>
+      decimal(Reflect.get(line as object, key), format);
+    const amount = read("amount", /^-?\d{1,18}(?:\.\d{1,4})?$/);
+    if (amount === null) throw new BadRequestException("Invalid expense line");
+    return {
+      kind,
+      description,
+      category,
+      code: code ? field(line, "code", 60) : null,
+      quantity: read("quantity", /^\d{1,12}(?:\.\d{1,4})?$/),
+      unit_price: read("unit_price", /^-?\d{1,18}(?:\.\d{1,6})?$/),
+      tax_rate: read("tax_rate", /^\d{1,3}(?:\.\d{1,2})?$/),
+      amount,
+    };
+  });
+}
+
 @Controller("workspaces/:workspace/finance/expenses")
 export class ExpensesController {
   @Get() list(
@@ -930,6 +975,7 @@ export class ExpensesController {
         ? Reflect.get(body, "project_id")
         : undefined,
     );
+    const lines = lineFields(body);
     const key = req.get("idempotency-key");
     if (!key) throw new BadRequestException();
     return inWorkspace(session(req), workspace, "finance", async (db, user) => {
@@ -940,7 +986,11 @@ export class ExpensesController {
         user,
         "expense",
         key,
-        project ? [...fields, project] : fields,
+        [
+          ...fields,
+          ...(project ? [project] : []),
+          ...(lines ? ["lines", JSON.stringify(lines)] : []),
+        ],
       );
       if (!replay)
         await db
@@ -949,8 +999,55 @@ export class ExpensesController {
             [workspace, id, user, ...fields, project ?? null],
           )
           .catch(expenseWriteError);
+      if (!replay && lines) {
+        const { rows } = await db
+          .query<{ complete: boolean }>(
+            `WITH saved AS (
+               INSERT INTO expense_lines(workspace_id,expense_id,position,kind,description,category,code,quantity,unit_price,tax_rate,amount)
+               SELECT $1,$2,ordinality-1,kind,description,category,code,quantity,unit_price,tax_rate,amount
+               FROM ROWS FROM (jsonb_to_recordset($3::jsonb) AS (kind text,description text,category text,code text,
+                 quantity numeric,unit_price numeric,tax_rate numeric,amount numeric)) WITH ORDINALITY
+               RETURNING amount
+             ) SELECT sum(amount)=$4::numeric AS complete FROM saved`,
+            [workspace, id, JSON.stringify(lines), fields[1]],
+          )
+          .catch((error: unknown) => {
+            if (
+              error instanceof Error &&
+              "code" in error &&
+              error.code === "23514"
+            )
+              throw new BadRequestException("Invalid expense line");
+            throw error;
+          });
+        if (!rows[0].complete)
+          throw new UnprocessableEntityException(
+            "The lines do not add up to the amount",
+          );
+      }
       return { id };
     });
+  }
+
+  @Get(":id/lines") lines(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return inWorkspace(
+      session(req),
+      workspace,
+      "finance",
+      async (db) =>
+        (
+          await db.query(
+            `SELECT kind,description,category,code,trim_scale(quantity)::text AS quantity,trim_scale(unit_price)::text AS unit_price,
+               trim_scale(tax_rate)::text AS tax_rate,trim_scale(amount)::text AS amount
+             FROM expense_lines WHERE workspace_id=$1 AND expense_id=$2 ORDER BY position`,
+            [workspace, id],
+          )
+        ).rows,
+    );
   }
 
   @Get(":id") detail(
