@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { t } from "../text";
 import { useResource } from "./workspace";
 
-interface Person {
+export interface MentionedPerson {
   id: string;
   name: string;
 }
@@ -27,19 +27,22 @@ export function useMentions({
   prefix,
   value,
   change,
+  known,
 }: {
   path: string | null;
   prefix?: string;
   value: string;
   change: (value: string) => void;
+  /** People already named in a text that comes back. */
+  known?: MentionedPerson[];
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const list = useId();
-  const [people, setPeople] = useState<Person[]>([]);
+  const [people, setPeople] = useState<MentionedPerson[]>(known ?? []);
   const [mention, setMention] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const name = useSettled(mention ?? "");
-  const matches = useResource<{ items: Person[] }>(
+  const matches = useResource<{ items: MentionedPerson[] }>(
     path && mention && name
       ? path + "?q=" + encodeURIComponent(name.trim())
       : null,
@@ -48,14 +51,14 @@ export function useMentions({
   );
   const suggestions = mention ? (matches.data?.items ?? []).slice(0, 6) : [];
 
-  function add(person: Person) {
+  function add(person: MentionedPerson) {
     const { selectionStart } = field.current!;
     const before = value
       .slice(0, selectionStart)
       .replace(/@[^@]*$/, "@" + person.name + " ");
     change(before + value.slice(selectionStart));
-    setPeople((known) => [
-      ...known.filter(({ id }) => id !== person.id),
+    setPeople((others) => [
+      ...others.filter(({ id }) => id !== person.id),
       person,
     ]);
     setMention(null);
@@ -93,6 +96,7 @@ export function useMentions({
       onBlur: () => setMention(null),
     },
     keyDown,
+    people,
     /** Names are matched in the text, so deleting one removes the mention. */
     mentioned: (text: string) =>
       people

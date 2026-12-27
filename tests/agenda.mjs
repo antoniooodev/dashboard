@@ -5,6 +5,7 @@ import {
   addDays,
   check,
   finish,
+  loaded,
   origin,
   owner,
   problems,
@@ -363,7 +364,7 @@ try {
   });
   await page.reload();
   await sheet("Prova luci").waitFor();
-  await page.waitForLoadState("networkidle");
+  await loaded(page);
   assert.equal(await reminder.count(), 0);
 
   // The start page brings the answer of an external calendar back here.

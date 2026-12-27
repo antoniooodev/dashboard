@@ -113,6 +113,8 @@ export async function check(page, name) {
   );
 }
 
+const lastRead = new WeakMap();
+
 /** Opens a page whose errors fail the check at the end. */
 export async function watch(context) {
   const page = await context.newPage();
@@ -128,7 +130,20 @@ export async function watch(context) {
     if (message.type() === "error" && !cut(message.text()))
       problems.push(message.text() + " " + message.location().url);
   });
+  const note = (request) => {
+    // The live channel of the messages never ends.
+    if (!/\/api\/chat\/.*\/events$/.test(request.url()))
+      lastRead.set(page, Date.now());
+  };
+  for (const event of ["request", "requestfinished", "requestfailed"])
+    page.on(event, note);
   return page;
+}
+
+/** Waits until a watched page shows no wait and has read nothing for a while. */
+export async function loaded(page) {
+  await page.waitForFunction(() => !document.querySelector(".loading"));
+  while (Date.now() - lastRead.get(page) < 500) await page.waitForTimeout(50);
 }
 
 export async function finish() {

@@ -24,7 +24,7 @@ import {
   type MessagePage,
   type ReactionCode,
 } from "./chat";
-import { ThreadPicture } from "./thread-list";
+import { ThreadPicture, UnreadCount } from "./thread-list";
 import { Composer } from "./composer";
 import { FileCard, LinkCard } from "./resources";
 
@@ -38,6 +38,8 @@ export function Conversation({
   refresh,
   back,
   latest: showLatest,
+  frame,
+  reading = true,
 }: {
   thread: string;
   /** Message to show first, when a link points to one. */
@@ -47,6 +49,10 @@ export function Conversation({
   refresh: () => void;
   back: () => void;
   latest: () => void;
+  /** The window over another area has its own controls and always goes back. */
+  frame?: { controls: React.ReactNode; waiting: number; write: boolean };
+  /** Out of sight, new messages arrive but stay unread. */
+  reading?: boolean;
 }) {
   const {
     id: workspace,
@@ -129,6 +135,7 @@ export function Conversation({
   }, [newest, anchor]);
   useEffect(() => {
     if (
+      !reading ||
       anchor ||
       !following ||
       !newest ||
@@ -150,7 +157,7 @@ export function Conversation({
       () => {},
     );
     return () => abort.abort();
-  }, [path, newest, following, anchor, revision, refresh]);
+  }, [path, newest, following, anchor, revision, refresh, reading]);
 
   async function more() {
     const node = timeline.current!;
@@ -195,7 +202,11 @@ export function Conversation({
   if (!page || !thread)
     return (
       <div className="chat-wait">
-        <button type="button" className="link phone-only" onClick={back}>
+        <button
+          type="button"
+          className={frame ? "link" : "link phone-only"}
+          onClick={back}
+        >
           {t("Back to conversations")}
         </button>
         <SheetStatus error={error} retry={retry} />
@@ -214,11 +225,12 @@ export function Conversation({
       <header className="chat-head" data-color={color}>
         <button
           type="button"
-          className="chat-back phone-only"
+          className={frame ? "chat-back" : "chat-back phone-only"}
           aria-label={t("Back to conversations")}
           onClick={back}
         >
           <Icon name="back" size={20} />
+          {frame && <UnreadCount count={frame.waiting} />}
         </button>
         <ThreadPicture title={thread.title} person={peer} project={project} />
         <div>
@@ -244,40 +256,44 @@ export function Conversation({
                 : (peer?.title ?? t("Direct message"))}
           </p>
         </div>
-        <div className="actions">
-          {thread.presence_available && canExchange && (
+        {frame ? (
+          frame.controls
+        ) : (
+          <div className="actions">
+            {thread.presence_available && canExchange && (
+              <button
+                type="button"
+                className="button"
+                aria-label={t("Show that I’m here")}
+                aria-pressed={presence.sharing}
+                disabled={presence.starting}
+                title={t("Show that I’m here")}
+                onClick={() => void presence.toggle()}
+              >
+                <span className="presence-dot" aria-hidden="true" />
+                <span className="phone-hidden">{t("I’m here")}</span>
+              </button>
+            )}
+            {overview.canScheduleMeeting && (
+              <ScreenLink
+                className="button desktop-only"
+                href={meetingScreen(workspace, {
+                  sheet: "new:" + (thread.project_id ?? ""),
+                })}
+              >
+                {t("Meeting")}
+              </ScreenLink>
+            )}
             <button
               type="button"
               className="button"
-              aria-label={t("Show that I’m here")}
-              aria-pressed={presence.sharing}
-              disabled={presence.starting}
-              title={t("Show that I’m here")}
-              onClick={() => void presence.toggle()}
+              data-opens="about"
+              onClick={() => open("about")}
             >
-              <span className="presence-dot" aria-hidden="true" />
-              <span className="phone-hidden">{t("I’m here")}</span>
+              {t("Details")}
             </button>
-          )}
-          {overview.canScheduleMeeting && (
-            <ScreenLink
-              className="button desktop-only"
-              href={meetingScreen(workspace, {
-                sheet: "new:" + (thread.project_id ?? ""),
-              })}
-            >
-              {t("Meeting")}
-            </ScreenLink>
-          )}
-          <button
-            type="button"
-            className="button"
-            data-opens="about"
-            onClick={() => open("about")}
-          >
-            {t("Details")}
-          </button>
-        </div>
+          </div>
+        )}
       </header>
       {!live && (
         <p className="chat-notice" role="status">
@@ -531,6 +547,7 @@ export function Conversation({
         <Composer
           key={id}
           thread={thread}
+          eager={frame?.write}
           sent={() => {
             setFollowing(true);
             if (anchor) showLatest();

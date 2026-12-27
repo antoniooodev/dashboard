@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { type Message as Phrase, msg, t } from "../../text";
 import type { Area } from "../art";
 import { request, statusLabels, type TaskStatus } from "../../model";
@@ -89,40 +88,6 @@ export const chatRequest = <T>(path: string, options?: RequestInit) =>
   request<T>(path, options, chatPrefix);
 export const useChat = <T>(path: string | null, revision: number) =>
   useKept<T>(path, revision, chatPrefix);
-
-/** Counts server signals, so that open data is read again after a change. */
-export function useChatSignals(workspace: string) {
-  const [state, setState] = useState({ revision: 0, live: true });
-  useEffect(() => {
-    let stream: EventSource;
-    let timer: ReturnType<typeof setTimeout>;
-    const update = () =>
-      setState(({ revision, live }) => ({ revision: revision + 1, live }));
-    function listen() {
-      stream = new EventSource(`${chatPrefix}workspaces/${workspace}/events`);
-      stream.addEventListener("update", update);
-      // A confirmed sign-in replaces the session and ends its stream. The new
-      // session opens another one, which the service refuses without access.
-      stream.addEventListener("revoked", () => {
-        stream.close();
-        timer = setTimeout(() => {
-          update();
-          listen();
-        }, 1500);
-      });
-      stream.onopen = () => setState((state) => ({ ...state, live: true }));
-      stream.onerror = () => setState((state) => ({ ...state, live: false }));
-    }
-    listen();
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      clearTimeout(timer);
-      stream.close();
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [workspace]);
-  return state;
-}
 
 export const linkLabels: Record<LinkKind, Phrase> = {
   task: msg("Tasks"),
