@@ -85,7 +85,8 @@ try {
   await page.waitForURL(/\/attivita/);
   await group("In ritardo").getByText("Rivedere il contratto").waitFor();
   await group("Oggi").getByText("Chiamare il fornitore").waitFor();
-  await group("Più avanti").getByText("Preparare il piano").waitFor();
+  // Beyond the next week the days gather in their month.
+  await list.getByText(`Preparare il piano ${mark}`).waitFor();
   assert.equal(await list.getByText("Lavoro di Ada").count(), 0);
   await check(page, "work-list");
 
@@ -111,15 +112,16 @@ try {
   await list.getByText("Un’attività spostata in “In corso”.").waitFor();
   await row("Preparare il piano").getByRole("button").click();
   await page
-    .getByRole("region", { name: `Preparare il piano ${mark}` })
+    .getByRole("dialog", { name: `Preparare il piano ${mark}` })
     .waitFor();
   await check(page, "work-sheet");
   await page.keyboard.press("Escape");
 
   // A task changed elsewhere stops alone and stays chosen.
+  await list.getByRole("button", { name: "Seleziona", exact: true }).click();
   await pick("Preparare il piano");
   await pick("Rivedere il contratto");
-  await choice.getByText("2 scelte").waitFor();
+  await choice.getByText("2 selezionate").waitFor();
   await check(page, "work-choice");
   assert.ok((await status(lia, plan.id, "in_review", 1)).ok());
   await choice.getByRole("combobox").selectOption("done");
@@ -129,17 +131,17 @@ try {
     .filter({ hasText: "Preparare il piano" })
     .getByText(/nel frattempo è cambiata/)
     .waitFor();
-  await choice.getByText("Una scelta").waitFor();
+  await choice.getByText("Una selezionata").waitFor();
   await row("Preparare il piano")
     .locator("option:checked", { hasText: "In revisione" })
     .waitFor({ state: "attached" });
   await check(page, "work-conflict");
   await choice.getByRole("combobox").selectOption("done");
   await choice.waitFor({ state: "detached" });
-  await list.getByRole("button", { name: "Chiuse" }).click();
+  await list.getByLabel("Quali attività").selectOption({ label: "Chiuse" });
   await row("Preparare il piano").waitFor();
   await counts(2);
-  await list.getByRole("button", { name: "Aperte" }).click();
+  await list.getByLabel("Quali attività").selectOption({ label: "Aperte" });
 
   // The workflow of the workspace limits single and joint changes.
   const { taskWorkflow } = await lia.call("GET", base + "/overview");
@@ -156,6 +158,7 @@ try {
     await row("Ordinare le schede").waitFor();
     assert.equal(await blocked(state("Ordinare le schede")), true);
     assert.equal(await blocked(state("Chiamare il fornitore")), false);
+    await list.getByRole("button", { name: "Seleziona", exact: true }).click();
     await pick("Ordinare le schede");
     await pick("Chiamare il fornitore");
     assert.equal(await blocked(choice.getByRole("combobox")), true);
@@ -171,14 +174,14 @@ try {
     .fill("Stampare le locandine #portale !alta domani");
   await list.getByText(/^Portale clienti, priorità alta, entro/).waitFor();
   await list.getByRole("button", { name: "Continua" }).click();
-  const form = page.getByRole("region", { name: "Nuova attività" });
+  const form = page.getByRole("dialog", { name: "Nuova attività" });
   assert.equal(
     await form.getByLabel("Titolo").inputValue(),
     "Stampare le locandine",
   );
   assert.ok(!page.url().includes("locandine"));
   await form.getByRole("button", { name: "Aggiungi", exact: true }).click();
-  await page.getByRole("region", { name: "Stampare le locandine" }).waitFor();
+  await page.getByRole("dialog", { name: "Stampare le locandine" }).waitFor();
   const { tasks } = await lia.call("GET", base + "/overview");
   const printed = tasks.find(({ title }) => title === "Stampare le locandine");
   assert.equal(printed.priority, "Alta");

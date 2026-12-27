@@ -49,7 +49,12 @@ export function PlanSheet({ project }: { project: Project }) {
   const { id } = useWorkspace();
   const path = `workspaces/${id}/projects/${project.id}`;
   return (
-    <Sheet title={t("Plan")} kind={project.name} project={project}>
+    <Sheet
+      place="center"
+      title={t("Plan")}
+      kind={project.name}
+      project={project}
+    >
       {project.can_manage && <Planning path={path} project={project} />}
       <Prerequisites path={path} />
       <Exports path={path} project={project} />

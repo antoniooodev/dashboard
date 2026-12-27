@@ -95,7 +95,7 @@ try {
 
   // A template becomes a document inside the open folder.
   await library.getByRole("button", { name: "Nuovo documento" }).click();
-  const gallery = page.getByRole("region", {
+  const gallery = page.getByRole("dialog", {
     name: "Nuovo documento",
     exact: true,
   });

@@ -1,6 +1,7 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { packagePath } from "../../packages";
 
 /**
  * Serves the text recognition engine and its language data from the app's own
@@ -11,31 +12,15 @@ export const runtime = "nodejs";
 
 const languages = ["deu", "eng", "fra", "ita", "spa"];
 
-/** Built by hand so the bundler does not resolve the packages at build time. */
-function moduleDirectory(name: string) {
-  for (let dir = process.cwd(), i = 0; i < 4; i += 1, dir = dirname(dir))
-    for (const base of [dir, join(dir, "frontend")]) {
-      const path = join(base, "node_modules", name);
-      if (existsSync(path)) return realpathSync(path);
-    }
-  throw new Error(`${name} is not installed`);
-}
-
 function locate(file: string): [path: string, type: string] | null {
   if (file === "worker.min.js")
-    return [
-      join(moduleDirectory("tesseract.js"), "dist", file),
-      "text/javascript",
-    ];
+    return [join(packagePath("tesseract.js"), "dist", file), "text/javascript"];
   // pnpm keeps a package's dependencies beside it.
   if (/^tesseract-core(-relaxedsimd|-simd)?-lstm\.wasm\.js$/.test(file)) {
-    const beside = join(moduleDirectory("tesseract.js"), "..");
+    const beside = join(packagePath("tesseract.js"), "..");
     const core = join(beside, "tesseract.js-core");
     return [
-      join(
-        existsSync(core) ? core : moduleDirectory("tesseract.js-core"),
-        file,
-      ),
+      join(existsSync(core) ? core : packagePath("tesseract.js-core"), file),
       "text/javascript",
     ];
   }
@@ -43,7 +28,7 @@ function locate(file: string): [path: string, type: string] | null {
   if (language && languages.includes(language))
     return [
       join(
-        moduleDirectory(`@tesseract.js-data/${language}`),
+        packagePath(`@tesseract.js-data/${language}`),
         "4.0.0_best_int",
         file,
       ),

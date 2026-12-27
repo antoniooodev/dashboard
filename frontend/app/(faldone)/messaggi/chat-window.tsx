@@ -334,7 +334,13 @@ function ChatWindow({
                 />
                 <span className="thread-text">
                   <span className="visually-hidden">{t("New message")} </span>
-                  <strong>{news.title}</strong>
+                  <strong>
+                    {news.mentions
+                      ? t("{name} mentioned you", {
+                          name: news.last?.author ?? news.title,
+                        })
+                      : news.title}
+                  </strong>
                   <span>{preview(news)}</span>
                 </span>
               </button>
@@ -402,6 +408,10 @@ function ChatWindow({
                 refresh={refresh}
                 back={() => setThread(null)}
                 latest={nothing}
+                reach={(message) =>
+                  router.push(messages({ thread, message: String(message) }))
+                }
+                unread={items.find(({ id }) => id === thread)?.unread}
                 frame={{
                   controls,
                   waiting: others,

@@ -132,6 +132,58 @@ test("FIN-01 and FIN-04 · personal expense drafts honor ownership, workspace sc
     json(api(path(tenant) + query, actor));
   const update = (id, body, actor = alice) =>
     api(path() + "/" + id, { ...actor, method: "PUT", body });
+  await t.test(
+    "FIN-01 · the summary adds recent own expenses, currency by currency",
+    async () => {
+      const summary = (actor = alice, tenant = workspace) =>
+        json(api(path(tenant) + "/summary", actor));
+      const {
+        rows: [{ month, first, before, old }],
+      } = await owner.query(
+        `SELECT to_char(current_date,'YYYY-MM') AS month,
+           to_char(date_trunc('month',current_date),'YYYY-MM-DD') AS first,
+           to_char(date_trunc('month',current_date)-interval '1 month','YYYY-MM-DD') AS before,
+           to_char(date_trunc('month',current_date)-interval '6 months','YYYY-MM-DD') AS old`,
+      );
+      assert.deepEqual(await summary(), { month, months: [], categories: [] });
+      const made = [];
+      for (const [spent_on, amount, currency, category] of [
+        [first, "10.10", "EUR", "Viaggi"],
+        [first, "0.20", "EUR", "Vitto"],
+        [first, "7.00", "CHF", "Viaggi"],
+        [before, "5.00", "EUR", "Viaggi"],
+        [old, "900.00", "EUR", "Viaggi"],
+      ])
+        made.push(
+          await json(
+            create({ ...fields, spent_on, amount, currency, category }),
+            201,
+          ),
+        );
+      await json(create({ ...fields, spent_on: first }, { actor: bob }), 201);
+      const { months, categories } = await summary();
+      assert.deepEqual(months, [
+        { month: before.slice(0, 7), currency: "EUR", amount: "5", count: 1 },
+        { month, currency: "CHF", amount: "7", count: 1 },
+        { month, currency: "EUR", amount: "10.3", count: 2 },
+      ]);
+      assert.deepEqual(
+        categories.map((entry) => Object.values(entry).join(" ")),
+        ["Viaggi EUR 15.1", "Viaggi CHF 7", "Vitto EUR 0.2"],
+      );
+      // A colleague reads only the own one, and another workspace has none.
+      assert.deepEqual(
+        (await summary(bob)).months.map(({ count }) => count),
+        [1],
+      );
+      assert.deepEqual((await summary(alice, secondTenant)).months, []);
+      assert.equal((await api(path() + "/summary")).status, 401);
+      assert.equal((await api(path(disabled) + "/summary", alice)).status, 403);
+      await owner.query("DELETE FROM expense_drafts WHERE workspace_id=$1", [
+        workspace,
+      ]);
+    },
+  );
   const key = randomUUID();
   assert.equal(
     (await api(path(), { ...alice, method: "POST", body: fields })).status,

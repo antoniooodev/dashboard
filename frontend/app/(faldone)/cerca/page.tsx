@@ -15,12 +15,10 @@ import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
-  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { useTypedQuery } from "../typed-query";
 import { ScreenProvider, type WorkspaceContext } from "../workspace";
@@ -104,7 +102,6 @@ function Search({
 }: Session & { address: Address; choose: (workspace: string) => void }) {
   const { query, kind, sheets, go } = address;
   const router = useRouter();
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
@@ -168,7 +165,6 @@ function Search({
     );
   }
 
-  const spine = beside(sheets) > (wide ? 1 : 0);
   return (
     <ScreenProvider value={context}>
       <div
@@ -182,11 +178,7 @@ function Search({
           <main className="shelf">
             <AreaPanel
               label={t("Results")}
-              title={t("Search")}
-              object="search"
               aria-busy={found.query !== "" && !found.complete}
-              spine={spine}
-              reopen={() => keep(0)}
             >
               <header className="screen-head search-head">
                 <AreaObject name="search" />
@@ -236,7 +228,7 @@ function Search({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || beside(sheets) === 0) && (
+        {
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}
@@ -244,7 +236,7 @@ function Search({
             areas={() => setAreas(!areas)}
             search={() => setAreas(false)}
           />
-        )}
+        }
       </div>
     </ScreenProvider>
   );

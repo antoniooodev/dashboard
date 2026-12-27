@@ -376,6 +376,7 @@ export function NewArticleSheet({
   const project = projects.get(text.project);
   return (
     <Sheet
+      place="center"
       title={t("New item")}
       kind={t("New item")}
       project={project && { color: project.color, shape: looked(text) }}
@@ -451,7 +452,12 @@ export function EditArticleSheet({ id }: { id: string }) {
   const { data, error, retry } = useStock<ArticleDetail>("/articles/" + id);
   if (!data)
     return (
-      <Sheet title={t("Edit item")} kind={t("Edit")} object="warehouse">
+      <Sheet
+        place="center"
+        title={t("Edit item")}
+        kind={t("Edit")}
+        object="warehouse"
+      >
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
@@ -507,6 +513,7 @@ function EditForm({ article }: { article: ArticleDetail }) {
   ).flatMap(([name, value]) => (value ? [name] : []));
   return (
     <Sheet
+      place="center"
       title={t("Edit {name}", { name: article.name })}
       kind={t("Edit, {code}", { code: article.code })}
       project={project && { color: project.color, shape: looked(text) }}

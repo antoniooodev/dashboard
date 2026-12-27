@@ -933,9 +933,6 @@
     display: inline-flex;
   }
 }
-.with-sheet .agenda-more {
-  display: inline-flex;
-}
 @media (max-width: 820px) {
   .agenda-tools {
     padding: 0 18px 12px;

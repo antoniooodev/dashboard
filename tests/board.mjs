@@ -156,52 +156,202 @@ try {
   });
 
   const page = await watch(reader.context);
-  const board = page.getByRole("region", { name: "Lavagna" });
   const queue = page.getByRole("complementary", { name: "Tocca a te" });
-  const sheet = (name) => page.getByRole("region", { name, exact: true });
-  const card = (id) => board.locator(`[data-card="${id}"]`);
-  const entry = (name) =>
-    board.getByRole("button", { name, exact: true }).first();
+  const sheet = (name) => page.getByRole("dialog", { name, exact: true });
+  // ToDoTree runs in its own frame, without the session of the reader.
+  const frame = page.locator(".board-frame iframe");
+  const tree = frame.contentFrame();
+  const node = (text) => tree.locator(".node", { hasText: text }).first();
+  const state = () => reader.call("GET", base + "/board");
+  const named = async (title) =>
+    (await state()).tasks.find((entry) => entry.title === title);
+  /** The board waits a moment before it sends, and then reads again. */
+  const settle = () => page.waitForTimeout(900);
+  const press = async (text) => {
+    // New branches can stand outside the view.
+    await tree
+      .getByRole("button", { name: /^Adatta l/ })
+      .last()
+      .click();
+    await page.waitForTimeout(600);
+    await node(text).click();
+    await page.waitForTimeout(80);
+  };
 
   await page.goto(origin + "/settimana");
   await queue.getByText("4 in attesa").waitFor();
-  const late = card("project:" + portal)
-    .locator("xpath=..")
-    .locator(".board-card", { hasText: "Raccogliere i pareri" });
-  await late.getByText(/^in ritardo da/).waitFor();
-  await card("task:" + after.id)
-    .getByText("aspetta 1 attività")
-    .waitFor();
-  await card("task:" + task.id)
-    .getByText("0 su 1 fatte")
-    .waitFor();
-  await card("task:" + task.id)
-    .getByText("Decisioni sul login")
-    .waitFor();
-  await entry("Impegno personale").waitFor();
-  await entry("Prova dei componenti").waitFor();
-  assert.equal(await board.locator(".board-lines .arrow.wait").count(), 1);
+  for (const title of [
+    "Portale clienti",
+    "Design system",
+    "Raccogliere i pareri",
+    "Preparare la revisione accessi",
+    "Scrivere le regole",
+    "Pubblicare le regole",
+  ])
+    await node(title).waitFor();
+  assert.doesNotMatch(await frame.getAttribute("sandbox"), /same-origin/);
   await check(page, "board");
 
-  // No card covers another one.
-  const boxes = await board
-    .locator(".board-card")
-    .evaluateAll((cards) =>
-      cards.map((element) => element.getBoundingClientRect().toJSON()),
-    );
-  boxes.forEach((one, index) => {
-    for (const other of boxes.slice(index + 1))
-      assert.ok(
-        one.right <= other.left ||
-          other.right <= one.left ||
-          one.bottom <= other.top ||
-          other.bottom <= one.top,
-        "Two cards overlap.",
-      );
-  });
+  // The queue goes away to leave its room to the board, also after a visit.
+  const width = async () => (await frame.boundingBox()).width;
+  const narrow = await width();
+  await queue.getByRole("button", { name: "Riduci “Tocca a te”" }).click();
+  await queue.waitFor({ state: "detached" });
+  await until(async () => (await width()) > narrow + 200);
+  await check(page, "board-alone");
+  await page.reload();
+  await node("Portale clienti").waitFor();
+  assert.equal(await queue.count(), 0);
+  await page.getByRole("button", { name: /^Tocca a te/ }).click();
+  await queue.getByText("4 in attesa").waitFor();
 
-  // A task opens beside the board, and its note opens beside the task.
-  await entry("Preparare la revisione accessi").click();
+  // The board opens large enough to read, and Fit shows every tree.
+  const size = () =>
+    node("Design system").evaluate(
+      (element) =>
+        element.getBoundingClientRect().height / element.offsetHeight,
+    );
+  assert.ok((await size()) >= 0.7, "The first tree must be readable.");
+  await tree
+    .getByRole("button", { name: /^Adatta l/ })
+    .last()
+    .click();
+  await page.waitForTimeout(600);
+  assert.ok((await size()) < 0.7, "Fit must show all the trees.");
+
+  // A branch drawn on the board is a task, and its own branch a part of it.
+  await press("Portale clienti");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Rivedere le icone");
+  await page.keyboard.press("Enter");
+  await until(() => named("Rivedere le icone"));
+  const drawn = await named("Rivedere le icone");
+  assert.equal(drawn.project_id, portal);
+  await settle();
+  await press("Rivedere le icone");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Icone del menu");
+  await page.keyboard.press("Enter");
+  const parentOf = async (id) =>
+    (await reader.call("GET", `${base}/tasks/${id}/relationships`)).parent
+      ?.task_id ?? null;
+  await until(async () => {
+    const part = await named("Icone del menu");
+    return part && (await parentOf(part.id)) === drawn.id;
+  });
+  const menu = await named("Icone del menu");
+  await settle();
+
+  // The card of ToDoTree changes the same task.
+  await node("Icone del menu").dblclick();
+  await tree.locator("#c-title").fill("Icone della barra");
+  await tree.locator("#c-prio [data-p='3']").click();
+  await tree.locator("#c-add").fill("Raccogliere gli esempi");
+  await page.keyboard.press("Enter");
+  await tree.locator("#c-ok").click();
+  await until(async () => {
+    const saved = (await state()).tasks.find(({ id }) => id === menu.id);
+    return (
+      saved.title === "Icone della barra" &&
+      saved.priority === "Alta" &&
+      saved.steps[0]?.text === "Raccogliere gli esempi"
+    );
+  });
+  await settle();
+
+  // Done, undone, deleted and brought back.
+  const statusOf = async (id) =>
+    (await state()).tasks.find((entry) => entry.id === id)?.status;
+  await node("Icone della barra").locator(".chk").click();
+  await until(async () => (await statusOf(drawn.id)) === "done");
+  await settle();
+  await tree.locator("#undo").click();
+  await until(async () => (await statusOf(menu.id)) !== "done");
+  await settle();
+  await press("Rivedere le icone");
+  await page.keyboard.press("Delete");
+  await until(async () => (await statusOf(menu.id)) === "cancelled");
+  await settle();
+  await page.keyboard.press("Control+z");
+  await until(async () => ["todo", "active"].includes(await statusOf(menu.id)));
+  await settle();
+
+  // A project is not deleted from here, and the board says so.
+  await press("Design system");
+  await page.keyboard.press("Delete");
+  await tree
+    .locator("#toast")
+    .getByText(/progett/i)
+    .waitFor();
+  await node("Design system").waitFor();
+
+  // A tree that is no project belongs to the reader alone.
+  await tree.locator("#newTree").click();
+  await page.keyboard.type("Idee mie");
+  await page.keyboard.press("Enter");
+  await until(async () =>
+    (await reader.call("GET", base + "/board/layout")).content.own?.some(
+      ({ root }) => root.text === "Idee mie",
+    ),
+  );
+  assert.ok(!(await named("Idee mie")));
+  assert.ok(
+    !JSON.stringify(await peer.call("GET", base + "/board/layout")).includes(
+      "Idee mie",
+    ),
+  );
+
+  // Another window saved meanwhile. No tree of either is lost, and the board
+  // is the same after a visit to another area.
+  const arrangement = () => reader.call("GET", base + "/board/layout");
+  const other = await arrangement();
+  await reader.call("PUT", base + "/board/layout", {
+    revision: other.revision,
+    content: {
+      ...other.content,
+      own: [
+        ...other.content.own,
+        {
+          ...other.content.own[0],
+          id: "elsewhere",
+          root: {
+            ...other.content.own[0].root,
+            id: "elsewhere",
+            text: "Da un’altra finestra",
+            children: [],
+          },
+        },
+      ],
+    },
+  });
+  await tree.locator("#newTree").click();
+  await page.keyboard.type("Terzo albero");
+  await page.keyboard.press("Enter");
+  const all = ["Idee mie", "Da un’altra finestra", "Terzo albero"];
+  await until(async () => {
+    const own = (await arrangement()).content.own.map(({ root }) => root.text);
+    return all.every((name) => own.includes(name));
+  });
+  await page.getByRole("link", { name: "Attività" }).first().click();
+  await page.waitForURL(/\/attivita/);
+  await page.getByRole("link", { name: "Lavagna" }).first().click();
+  for (const name of all) await node(name).waitFor();
+
+  // What changes elsewhere shows without a reload.
+  await reader.create(base + "/tasks", {
+    title: "Arrivata da fuori",
+    project_id: portal,
+    due: today,
+    priority: "Media",
+  });
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await node("Arrivata da fuori").waitFor();
+
+  // A task opens in a window over the board, and its note over the task.
+  await press("Preparare la revisione accessi");
+  await tree.locator(".forma-open").click();
   const taskSheet = sheet("Preparare la revisione accessi");
   await taskSheet.getByLabel(steps[0]).check();
   await taskSheet.getByRole("button", { name: "In corso" }).click();
@@ -211,7 +361,6 @@ try {
   await check(page, "task");
   await taskSheet.getByRole("button", { name: /^Decisioni sul login/ }).click();
   await sheet("Decisioni sul login").getByText("Una sola pagina").waitFor();
-  await page.getByRole("button", { name: "Torna a Lavagna" }).waitFor();
   await check(page, "note");
   await page.goBack();
   await sheet("Decisioni sul login").waitFor({ state: "detached" });
@@ -222,141 +371,6 @@ try {
   );
   await page.keyboard.press("Escape");
   await taskSheet.waitFor({ state: "detached" });
-  await page.waitForFunction(
-    (opens) => document.activeElement?.dataset.opens === opens,
-    "task:" + task.id,
-  );
-
-  // A finished task leaves the board, and can come back.
-  const finish = page.getByRole("button", {
-    name: "Scrivere le regole: completata",
-  });
-  await finish.click();
-  await card("task:" + part.id).waitFor({ state: "detached" });
-  await card("task:" + task.id)
-    .getByText("1 su 1 fatte")
-    .waitFor();
-  await board.getByText("“Scrivere le regole” è completata.").waitFor();
-  await board.getByRole("button", { name: "Annulla" }).click();
-  await card("task:" + part.id).waitFor();
-  await board.getByRole("button", { name: "Anche completate" }).click();
-  await finish.click();
-  await board
-    .getByRole("button", {
-      name: "Scrivere le regole: completata",
-      pressed: true,
-    })
-    .waitFor();
-  assert.equal(await board.locator(".board-lines .arrow.ready").count(), 1);
-  await finish.click();
-  await board
-    .getByRole("button", {
-      name: "Scrivere le regole: completata",
-      pressed: false,
-    })
-    .waitFor();
-  await board.getByRole("button", { name: "Anche completate" }).click();
-
-  // A card dropped on another one becomes a part of it, with its branch.
-  const parentOf = async (id) =>
-    (await reader.call("GET", `${base}/tasks/${id}/relationships`)).parent
-      ?.task_id ?? null;
-  const settle = () =>
-    page.waitForFunction(() => !document.querySelector(".board[data-gliding]"));
-  async function drag(from, to) {
-    await settle();
-    const [start, end] = [
-      await card(from).locator(".board-facts").boundingBox(),
-      await card(to).boundingBox(),
-    ];
-    await page.mouse.move(start.x + start.width - 4, start.y + 4);
-    await page.mouse.down();
-    await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, {
-      steps: 8,
-    });
-    await card(to).and(page.locator("[data-target]")).waitFor();
-    await page.mouse.up();
-  }
-  await board
-    .getByRole("combobox", { name: "Progetto" })
-    .selectOption({ label: "Portale clienti" });
-  await card("project:" + design).waitFor({ state: "detached" });
-  await drag("task:" + after.id, "task:" + task.id);
-  await board
-    .getByText(
-      "“Pubblicare le regole” ora fa parte di “Preparare la revisione accessi”.",
-    )
-    .waitFor();
-  assert.equal(await parentOf(after.id), task.id);
-  await board.getByRole("button", { name: "Annulla" }).click();
-  await until(async () => (await parentOf(after.id)) === null);
-
-  // A folded branch says how many cards it holds, also after a new visit.
-  await card("task:" + task.id).hover();
-  await board
-    .getByRole("button", {
-      name: "Chiudi il ramo di Preparare la revisione accessi",
-    })
-    .click();
-  await card("task:" + part.id).waitFor({ state: "detached" });
-  await page.reload();
-  const unfold = board.getByRole("button", {
-    name: "Apri il ramo di Preparare la revisione accessi",
-  });
-  assert.equal(await unfold.textContent(), "1");
-  await unfold.click();
-  await card("task:" + part.id).waitFor();
-
-  // What is added elsewhere shows without a reload.
-  const arrived = await reader.create(base + "/tasks", {
-    title: "Rivedere le icone",
-    project_id: portal,
-    due: today,
-    priority: "Media",
-  });
-  await page.evaluate(() =>
-    document.dispatchEvent(new Event("visibilitychange")),
-  );
-  await card("task:" + arrived.id).waitFor();
-
-  // The view moves, changes size and comes back.
-  const size = board.locator(".board-tools [role=status]");
-  await board.getByRole("button", { name: "Più grande" }).click();
-  const larger = await size.textContent();
-  const place = await card("project:" + portal).boundingBox();
-  const surface = await board.locator(".board").boundingBox();
-  await page.mouse.move(surface.x + 30, surface.y + surface.height - 60);
-  await page.mouse.wheel(0, 120);
-  await until(
-    async () =>
-      Math.abs((await card("project:" + portal).boundingBox()).y - place.y) >
-      60,
-  );
-  await board.getByRole("button", { name: "Vedi tutto" }).click();
-  await until(async () => (await size.textContent()) !== larger);
-
-  // A new task already knows its project, or the task it belongs to.
-  const form = sheet("Nuova voce");
-  await settle();
-  await card("task:" + task.id).hover();
-  await board
-    .getByRole("button", {
-      name: "Aggiungi un’attività a Preparare la revisione accessi",
-    })
-    .click();
-  await form.getByText(/^Diventa una parte di/).waitFor();
-  await form.getByLabel("Titolo").fill("Scrivere le risposte");
-  await check(page, "create");
-  await form.getByRole("button", { name: "Aggiungi", exact: true }).click();
-  await sheet("Scrivere le risposte").waitFor();
-  const { tasks } = await reader.call("GET", base + "/overview");
-  const added = tasks.find(({ title }) => title === "Scrivere le risposte");
-  assert.equal(added.project_id, portal);
-  assert.equal(await parentOf(added.id), task.id);
-  await page.keyboard.press("Escape");
-  await board
-    .getByRole("combobox", { name: "Progetto" })
-    .selectOption({ label: "Tutti i progetti" });
 
   // Decisions leave the queue as soon as they are saved.
   await queue
@@ -410,22 +424,16 @@ try {
 
   // The dark theme keeps the same cards.
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
+  await node("Portale clienti").waitFor();
   await check(page, "board-dark");
-  await entry("Preparare la revisione accessi").click();
-  await taskSheet.getByRole("button", { name: "Commenti" }).waitFor();
-  await page.keyboard.press("Escape");
   await queue.getByText("1 in attesa").waitFor();
 
-  // Phones show the trees as a list, one sheet or the queue at a time.
+  // Phones show the board or the queue.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(origin + "/settimana?w=" + workspace);
-  await entry("Impegno personale").waitFor();
+  await node("Portale clienti").waitFor();
   await check(page, "phone-board");
-  await entry("Impegno personale").click();
-  await sheet("Impegno personale").getByText("Solo tu").waitFor();
-  await check(page, "phone-sheet");
-  await page.goBack();
-  await page.getByRole("button", { name: "Tocca a te" }).click();
+  await page.getByRole("button", { name: /Tocca a te$/ }).click();
   await queue.getByRole("heading", { name: "Tocca a te" }).waitFor();
   await check(page, "phone-queue");
   await page.getByRole("button", { name: "Aree" }).click();
@@ -438,9 +446,13 @@ try {
   await visitor.waitForURL(/\/settimana\?.*w=/);
   await visitor.getByText("Tocca a te").first().waitFor();
 
-  assert.deepEqual(problems, []);
+  // The refused save of the older window answers with 409 on purpose.
+  assert.deepEqual(
+    problems.filter((problem) => !/status of 409.*board\/layout/.test(problem)),
+    [],
+  );
   console.log(
-    "PASS trees, dependencies, moved and finished cards, folded branches, view, stacked sheets, invitations, hours and expense approval, sign-in return, phone layout and accessibility.",
+    "PASS trees of the projects, tasks drawn, changed, finished and deleted on ToDoTree, trees of the reader alone, a queue that goes away, stacked windows, invitations, hours and expense approval, sign-in return, phone layout and accessibility.",
   );
 } finally {
   await finish();

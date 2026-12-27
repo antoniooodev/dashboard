@@ -349,6 +349,7 @@ export function NewTaskSheet({
   }
   return (
     <Sheet
+      place="center"
       title={t("New task")}
       kind={t("New task")}
       project={project}
@@ -411,7 +412,6 @@ export function NewTaskSheet({
             kind="task"
             apply={(template) => {
               const change = {
-                title: value.title.trim() ? value.title : template.title,
                 priority: template.priority,
                 description: template.description,
                 tags: template.tags.join(", "),
@@ -419,7 +419,12 @@ export function NewTaskSheet({
                 milestone: template.milestone,
                 estimate: template.estimated_minutes,
               };
-              set(change);
+              // A shared template arrives later, and the reader goes on typing.
+              setValue((now) => ({
+                ...now,
+                ...change,
+                title: now.title.trim() ? now.title : template.title,
+              }));
               setOpen(filledDetails({ ...value, ...change }));
             }}
           />
@@ -503,7 +508,12 @@ export function TaskEditSheet({ id }: { id: string }) {
   const task = edition ?? data;
   if (!task || !own)
     return (
-      <Sheet title={t("Edit task")} kind={t("Task")} object="tasks">
+      <Sheet
+        place="center"
+        title={t("Edit task")}
+        kind={t("Task")}
+        object="tasks"
+      >
         <SheetStatus error={error ?? (own ? undefined : 403)} retry={retry} />
       </Sheet>
     );
@@ -572,6 +582,7 @@ function TaskForm({
   }
   return (
     <Sheet
+      place="center"
       title={t("Edit {title}", { title: task.title })}
       kind={t("{project}, editing", { project: project?.name ?? t("Tasks") })}
       project={project}

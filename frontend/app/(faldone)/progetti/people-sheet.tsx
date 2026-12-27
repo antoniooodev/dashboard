@@ -91,6 +91,7 @@ export function PeopleSheet({ id }: { id: string }) {
     .toSorted((a, b) => Number(b.role === "lead") - Number(a.role === "lead"));
   return (
     <Sheet
+      place="center"
       title={t("People in the project")}
       kind={project?.name ?? t("Project")}
       project={project}

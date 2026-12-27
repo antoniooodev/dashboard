@@ -15,6 +15,7 @@ const protectedWorkspaceTables = [
   "chat_messages",
   "chat_message_mentions",
   "chat_participants",
+  "chat_pins",
   "chat_reactions",
   "chat_threads",
   "finance_allowed_currencies",

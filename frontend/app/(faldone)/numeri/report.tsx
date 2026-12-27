@@ -23,6 +23,8 @@ export interface Scope {
   through: string;
   days: string;
   view: string;
+  /** Whose tasks the cards count. */
+  who: string;
 }
 export const periods = ["7", "30", "90"];
 
@@ -62,8 +64,7 @@ export function ActivityReport({
   const items = report ? columns(report.daily) : [];
 
   return (
-    <section aria-labelledby="report-title" className="activity-report">
-      <h2 id="report-title">{t("How the work is going")}</h2>
+    <div className="activity-report">
       <div className="filters">
         <div className="choices track" role="group" aria-label={t("Period")}>
           {periods.map((count) => (
@@ -209,7 +210,7 @@ export function ActivityReport({
           "It counts only the tasks you can see, without splitting them by person.",
         )}
       </p>
-    </section>
+    </div>
   );
 }
 

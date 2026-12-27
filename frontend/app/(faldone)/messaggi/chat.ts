@@ -18,6 +18,8 @@ export interface Thread {
 export interface ThreadSummary extends Thread {
   last_seq: number;
   unread: number;
+  /** Unread messages that name the reader. */
+  mentions?: number;
   last?: { author?: string; own?: boolean; body?: string; removed?: true };
   /** The other person in a direct conversation. */
   person?: Person;
@@ -28,6 +30,9 @@ export interface ThreadDetail extends Thread {
   people?: Person[];
   can_manage_channel?: boolean;
   moderation_revision?: number;
+  /** Grows when somebody edits or takes back a message. */
+  content_revision?: number;
+  pins?: Excerpt[];
   contact?: { blocked: boolean; revision: number; can_exchange: boolean };
   presence_available?: true;
 }
@@ -55,13 +60,37 @@ export const reactions = {
   like: ["👍", msg("Agree")],
   heart: ["❤️", msg("Heart")],
   celebrate: ["🎉", msg("Celebrate")],
+  laugh: ["😄", msg("Funny")],
+  wow: ["😮", msg("Surprised")],
+  sad: ["😢", msg("Sorry to hear")],
+  thanks: ["🙏", msg("Thank you")],
+  eyes: ["👀", msg("Looking into it")],
+  done: ["✅", msg("Done::reaction")],
 } as const;
 export type ReactionCode = keyof typeof reactions;
+/** Beside a message. Its menu has them all. */
+export const quickReactions = [
+  "like",
+  "heart",
+  "done",
+] as const satisfies ReactionCode[];
 export interface Reaction {
   code: ReactionCode;
   count: number;
   mine: boolean;
+  /** The others who chose it. */
+  people?: string[];
 }
+/** The beginning of a message shown away from its place. */
+export interface Excerpt {
+  seq: number;
+  author: string;
+  own?: boolean;
+  body?: string;
+  removed?: true;
+}
+export const excerptWords = ({ removed, body }: Excerpt) =>
+  removed ? t("Message removed") : body;
 export interface Message {
   seq: number;
   author: string;
@@ -70,6 +99,9 @@ export interface Message {
   body: string;
   sent_at: string;
   removed?: true;
+  edited?: true;
+  reply?: Excerpt;
+  mentions?: { id: string; name: string }[];
   reactions?: Reaction[];
   files?: FileItem[];
   links?: LinkedItem[];

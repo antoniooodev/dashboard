@@ -114,7 +114,12 @@ export function ExpenseSheet({ id }: { id: string }) {
   if (data?.claim) return <ClaimSheet id={id} />;
   if (!data)
     return (
-      <Sheet title={t("Expense")} kind={t("Expense")} object="expenses">
+      <Sheet
+        place="center"
+        title={t("Expense")}
+        kind={t("Expense")}
+        object="expenses"
+      >
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
@@ -178,6 +183,7 @@ function Draft({
   }
   return (
     <Sheet
+      place="center"
       title={latest.description}
       kind={
         latest.project

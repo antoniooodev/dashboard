@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import "@fontsource-variable/archivo/standard.css";
 import "./faldone.css";
 import "./styles/parts.css";
+import "./styles/windows.css";
 import "./styles/board.css";
 import "./styles/tasks.css";
 import "./styles/projects.css";

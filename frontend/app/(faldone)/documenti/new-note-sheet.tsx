@@ -210,6 +210,7 @@ export function NewNoteSheet({
   if (unshared)
     return (
       <Sheet
+        place="center"
         title={t("The note is ready")}
         kind={t("New document")}
         object="documents"
@@ -234,7 +235,7 @@ export function NewNoteSheet({
     );
   return (
     <Sheet
-      wide
+      place="center"
       title={t("New document")}
       kind={t("New document")}
       project={project}

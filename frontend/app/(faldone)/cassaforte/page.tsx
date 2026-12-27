@@ -12,13 +12,11 @@ import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
-  beside,
   maximumSheets,
   showSheets,
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { ScreenProvider, type WorkspaceContext } from "../workspace";
 import { VaultSlot } from "./frame";
@@ -54,7 +52,6 @@ function VaultScreen({
   refresh,
   sheets,
 }: Session & { sheets: string[] }) {
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
@@ -92,13 +89,10 @@ function VaultScreen({
         {areas ? (
           <Areas {...rail} />
         ) : (
-          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
+          <main className="shelf">
             <AreaPanel
               label={t("Vault")}
-              object="vault"
               className={origin ? "vault-panel" : ""}
-              spine={beside(sheets) > (wide ? 1 : 0)}
-              reopen={() => keep(0)}
             >
               {origin ? (
                 <VaultSlot origin={origin} />
@@ -114,14 +108,14 @@ function VaultScreen({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || beside(sheets) === 0) && (
+        {
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />
-        )}
+        }
       </div>
     </ScreenProvider>
   );

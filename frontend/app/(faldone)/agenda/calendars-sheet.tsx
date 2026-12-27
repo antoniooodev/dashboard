@@ -19,6 +19,7 @@ const names = { google: msg("Google Calendar"), microsoft: msg("Outlook") };
 export function CalendarsSheet({ sync }: { sync: string | null }) {
   return (
     <Sheet
+      place="center"
       title={t("Connected calendars")}
       kind={t("Calendar")}
       object="calendar"

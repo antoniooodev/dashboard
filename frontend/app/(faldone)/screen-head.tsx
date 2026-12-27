@@ -1,58 +1,25 @@
-import { t } from "../text";
-import {
-  AreaObject,
-  EmblemObject,
-  ProjectSolid,
-  type Area,
-  type Emblem,
-  type ProjectLook,
-} from "./art";
+import { EmblemObject, type Emblem, type ProjectLook } from "./art";
 
-/**
- * The main panel of a screen. When the open sheets need its room it becomes a
- * spine, which keeps the way back.
- */
+/** The main panel of a screen. */
 export function AreaPanel({
   label,
-  title = label,
-  object,
   project,
-  spine,
-  reopen,
   className = "",
   children,
   ...rest
 }: {
   label: string;
-  /** What the spine says, when it differs from the name of the region. */
-  title?: React.ReactNode;
-  object: Area;
-  /** A project replaces the object of the area with its solid and color. */
+  /** The project gives the panel its color. */
   project?: ProjectLook;
-  spine: boolean;
-  reopen: () => void;
-} & Omit<React.ComponentProps<"section">, "title">) {
+} & React.ComponentProps<"section">) {
   return (
     <section
       className={("panel " + className).trim()}
       aria-label={label}
       data-color={project?.color}
-      data-spine={spine || undefined}
       {...rest}
     >
-      {spine ? (
-        <button type="button" className="spine" onClick={reopen}>
-          {project ? (
-            <ProjectSolid project={project} />
-          ) : (
-            <AreaObject name={object} />
-          )}
-          <span className="visually-hidden">{t("Back to")} </span>
-          <span className="spine-title">{title}</span>
-        </button>
-      ) : (
-        children
-      )}
+      {children}
     </section>
   );
 }

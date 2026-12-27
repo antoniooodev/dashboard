@@ -67,7 +67,7 @@ try {
 
   const page = await watch(reader.context);
   const library = page.getByRole("region", { name: "Documenti", exact: true });
-  const sheet = (name) => page.getByRole("region", { name, exact: true });
+  const sheet = (name) => page.getByRole("dialog", { name, exact: true });
   const editor = page.locator(".ProseMirror");
   const row = (name) => library.getByRole("button", { name });
   /** On the desk a click selects, and two open. In a list one click opens. */
@@ -122,6 +122,67 @@ try {
     .waitFor();
   await row(/^Nota Decisioni sul login/).waitFor();
   await check(page, "documents-note");
+
+  // Signs of Markdown become formats, and the toolbar and the keys do too.
+  const { id: format } = await reader.create(base + "/notes", {
+    title: "Prove di forma",
+    content: "Prima riga.",
+    parent_id: null,
+    tags: [],
+  });
+  await page.goto(address("sheet=note:" + format));
+  await editor.getByText("Prima riga.").click();
+  await page.waitForTimeout(80);
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("## Accordi");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Una **forte** e ==utile== parola.");
+  await editor.locator("h2", { hasText: "Accordi" }).waitFor();
+  await editor.locator("strong", { hasText: /^forte$/ }).waitFor();
+  await editor.locator("mark", { hasText: /^utile$/ }).waitFor();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("- Primo punto");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Secondo punto");
+  assert.equal(await editor.locator("ul li").count(), 2);
+  const tools = sheet("Prove di forma").getByRole("toolbar", {
+    name: "Formato",
+  });
+  await editor.getByText("Prima riga.").dblclick({ position: { x: 12, y: 8 } });
+  await page.waitForTimeout(80);
+  await tools.getByRole("button", { name: "Grassetto" }).click();
+  await editor.locator("strong", { hasText: "Prima" }).waitFor();
+  // A link needs a safe address.
+  await page.keyboard.press("ControlOrMeta+k");
+  const linked = page.getByLabel("Indirizzo del link");
+  await linked.fill("javascript:alert(1)");
+  await page.keyboard.press("Enter");
+  assert.equal(await editor.locator("a").count(), 0);
+  await linked.fill("https://example.org/accordi");
+  await page.keyboard.press("Enter");
+  await editor.locator('a[href="https://example.org/accordi"]').waitFor();
+  // The block with the cursor moves with the keys.
+  await page.keyboard.press("Alt+ArrowDown");
+  await page.waitForFunction(
+    () => document.querySelector(".ProseMirror > *").tagName === "H2",
+  );
+  await until(async () => {
+    const { content } = await note(format);
+    return ["Accordi", "forte", "utile", "Secondo punto"].every((word) =>
+      content.includes(word),
+    );
+  }, "The formats must be saved.");
+  await check(page, "documents-format");
+  await page.reload();
+  await editor.locator("mark", { hasText: "utile" }).waitFor();
+  assert.equal(await editor.locator("ul li").count(), 2);
+  assert.equal(
+    await editor.locator("a").getAttribute("href"),
+    "https://example.org/accordi",
+  );
+  await page.goto(address("sheet=note:" + login));
+  await editor.getByText("Provare gli errori").waitFor();
 
   // Closing at once keeps the last words.
   await editor.locator("p").first().click();
@@ -212,13 +273,15 @@ try {
   await attached.getByRole("button", { name: "Dettagli" }).click();
   await attached.getByRole("button", { name: "Apri la nota" }).waitFor();
   await page.goBack();
-  await panel("File").click();
   await view.getByRole("button", { name: "Togli schizzo.txt" }).click();
   await view
     .getByRole("button", { name: "Elimina per sempre schizzo.txt" })
     .click();
   await view.getByText("Il file non si potrà più recuperare.").waitFor();
-  await view.getByRole("button", { name: "Annulla" }).click();
+  await view
+    .locator(".note-panels")
+    .getByRole("button", { name: "Annulla" })
+    .click();
   await view.getByRole("button", { name: "Ripristina schizzo.txt" }).click();
   // The box changes only when the service confirms who can see the file.
   const visible = view.getByLabel(/Lo vede anche chi legge la nota/);
@@ -505,7 +568,7 @@ try {
   await file.getByText("Prima stesura").waitFor();
   await tab("File").click();
   await file.getByRole("button", { name: "Sposta nel cestino" }).click();
-  await file.getByText("Questo file è nel cestino.").waitFor();
+  await file.waitFor({ state: "detached" });
   await page.goto(address("place=trash"));
   await library
     .getByRole("button", { name: "Ripristina requisiti.txt" })

@@ -13,12 +13,10 @@ import { FreshSignIn } from "../sheet";
 import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import {
-  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { ScreenProvider, useResource, type ScreenContext } from "../workspace";
 import { CopySheet } from "./copy-sheet";
@@ -182,7 +180,6 @@ function Console({
   refresh: () => void;
 }) {
   const { section: wanted, sheets, go } = useConsoleAddress();
-  const wide = useWide();
   const available = groups
     .map(
       ([title, list]) =>
@@ -254,7 +251,6 @@ function Console({
   }
 
   const Section = section && sections[section[0]];
-  const spine = beside(sheets) > (wide ? 1 : 0);
   const reviewing = profile.can_review_platform_operations;
   const nominee = profile.platform_ownership_role === "nominee";
   const tabs = group && group[1].length > 1 && (
@@ -298,17 +294,10 @@ function Console({
             {t("Leave the console")}
           </ScreenLink>
         </header>
-        <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
+        <main className="shelf">
           {/* Somebody who only signs sees nothing else. */}
           {(Section || !reviewing) && (
-            <AreaPanel
-              label={t("Platform")}
-              title={group && t(group[0])}
-              object="platform"
-              spine={spine}
-              reopen={() => keep(0)}
-              key={section?.[0]}
-            >
+            <AreaPanel label={t("Platform")} key={section?.[0]}>
               {stale && <Stale retry={refresh} />}
               {Section ? (
                 <SectionTabs value={tabs}>

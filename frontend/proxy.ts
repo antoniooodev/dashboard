@@ -113,7 +113,7 @@ export const config = {
     "/",
     {
       source:
-        "/((?!api/|internal/|mediapipe/|ocr/|art/|examples/|_next/static|_next/image|favicon.ico).*)",
+        "/((?!api/|internal/|mediapipe/|ocr/|todotree|art/|examples/|_next/static|_next/image|favicon.ico).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

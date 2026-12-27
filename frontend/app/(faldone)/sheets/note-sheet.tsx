@@ -21,7 +21,7 @@ import {
 import { NoteAudience } from "../note/note-audience";
 import { NoteBody } from "../note/note-body";
 import { NoteExport } from "../note/note-export";
-import { Icon } from "../icons";
+import { Icon, type IconName } from "../icons";
 import { IconButton } from "../form-parts";
 import { NotePlace } from "../note/note-place";
 import { NoteVersions } from "../note/note-versions";
@@ -62,7 +62,7 @@ function TitleField({
   return (
     <textarea
       ref={field}
-      className="title-input"
+      className="title-input note-title"
       aria-label={t("Title of the note")}
       rows={1}
       maxLength={noteTitleLimit}
@@ -110,15 +110,99 @@ function TagField({
 }
 
 const panels = {
-  comments: msg("Comments"),
-  files: msg("Files"),
-  audience: msg("Who sees it::note"),
-  versions: msg("Versions"),
-  more: msg("More"),
-} as const;
+  comments: [msg("Comments"), "comment"],
+  files: [msg("Files"), "clip"],
+  audience: [msg("Who sees it::note"), "people"],
+  versions: [msg("Versions"), "clock"],
+  more: [msg("More"), "options"],
+} as const satisfies Record<string, [Message, IconName]>;
 type Panel = keyof typeof panels;
 
+/** The head of the page: what happens to it and what can stand beside it. */
+function NoteTools({
+  note,
+  panel,
+  show,
+  children,
+}: {
+  note: Note;
+  panel: Panel | null;
+  show: (panel: Panel | null) => void;
+  children?: React.ReactNode;
+}) {
+  const { overview } = useWorkspace();
+  const shown = (Object.keys(panels) as Panel[]).filter((name) =>
+    name === "files"
+      ? overview.modules.storage
+      : note.owned || name === "comments" || name === "more",
+  );
+  return (
+    <>
+      {children}
+      {!note.archived && (
+        <div
+          className="note-shelf"
+          role="group"
+          aria-label={t("About the note")}
+        >
+          {shown.map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-label={t(panels[name][0])}
+              aria-pressed={panel === name}
+              title={t(panels[name][0])}
+              onClick={() => show(panel === name ? null : name)}
+            >
+              <Icon name={panels[name][1]} />
+              <span aria-hidden="true">{t(panels[name][0])}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The page in the middle, with one panel beside it when the reader asks. */
+function NotePage({
+  tags,
+  about,
+  children,
+  panel,
+}: {
+  tags: string[];
+  /** Opens where the labels can be changed. */
+  about?: () => void;
+  children: React.ReactNode;
+  panel: React.ReactNode;
+}) {
+  return (
+    <div className="note-desk" data-panel={panel ? true : undefined}>
+      <div className="note-paper">
+        {(tags.length > 0 || about) && (
+          <p className="note-tags">
+            {tags.map((tag) => (
+              <span key={tag}>{tag}</span>
+            ))}
+            {about && (
+              <button type="button" onClick={about}>
+                <Icon name="plus" size={14} />
+                {tags.length ? t("Tags::add") : t("Add tags")}
+              </button>
+            )}
+          </p>
+        )}
+        {children}
+      </div>
+      {panel}
+    </div>
+  );
+}
+
 function Panels({
+  panel,
+  close,
   note,
   path,
   current,
@@ -128,6 +212,8 @@ function Panels({
   tags,
   setTags,
 }: {
+  panel: Panel;
+  close: () => void;
   note: Note;
   path: string;
   current: number;
@@ -138,17 +224,16 @@ function Panels({
   tags: string[];
   setTags: (tags: string[]) => void;
 }) {
-  const { id: workspace, overview, refresh, open } = useWorkspace();
-  const [panel, setPanel] = useState<Panel>("comments");
+  const { id: workspace, refresh, open } = useWorkspace();
+  const place = useRef<HTMLElement>(null);
+  // On a phone the panel stands above the text, which may have scrolled.
+  useEffect(() => {
+    if (matchMedia("(max-width: 820px)").matches)
+      place.current?.scrollIntoView({ block: "start" });
+  }, [panel]);
   const { run, busy, problem } = useAction(refresh);
   const receipt = useReceipt();
   const notes = `workspaces/${workspace}/notes`;
-  const shown = (Object.keys(panels) as Panel[]).filter((name) =>
-    name === "files"
-      ? overview.modules.storage
-      : note.owned || name === "comments" || name === "more",
-  );
-
   async function create(body: object) {
     const text = JSON.stringify(body);
     const created = await run(() =>
@@ -176,24 +261,12 @@ function Panels({
     });
   }
   return (
-    <div className="note-panels">
-      <div
-        className="choices track"
-        role="group"
-        aria-label={t("About the note")}
-      >
-        {shown.map((name) => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={panel === name}
-            onClick={() => setPanel(name)}
-          >
-            {t(panels[name])}
-          </button>
-        ))}
-      </div>
-      <section aria-label={t(panels[panel])}>
+    <aside className="note-panels" ref={place} aria-label={t(panels[panel][0])}>
+      <header>
+        <h3>{t(panels[panel][0])}</h3>
+        <IconButton icon="close" label={t("Close the panel")} onClick={close} />
+      </header>
+      <section>
         {panel === "comments" && <Comments path={path} mention />}
         {panel === "files" && (
           <AttachedFiles
@@ -267,7 +340,7 @@ function Panels({
           </>
         )}
       </section>
-    </div>
+    </aside>
   );
 }
 
@@ -310,23 +383,18 @@ function OwnNote({
   const work = useNoteDraft(path, note, refresh);
   const { draft, state, edition, edit } = work;
   const { run, busy, problem } = useAction(refresh);
+  const [panel, setPanel] = useState<Panel | null>(null);
   const title = draft.title.trim() || t("Untitled");
   return (
     <Sheet
-      wide
+      saves
+      place="wide"
       title={title}
       kind={t("Note")}
       project={project}
       object="documents"
-      field={
-        <TitleField
-          value={draft.title}
-          change={(next) => edit({ title: next })}
-        />
-      }
-    >
-      <div>
-        <div className="note-state">
+      tools={
+        <NoteTools note={note} panel={panel} show={setPanel}>
           <p role="status">
             {state === "waiting" && !draft.title.trim()
               ? t("Type a title to save it")
@@ -336,7 +404,33 @@ function OwnNote({
             active={draft.favorite}
             change={(favorite) => edit({ favorite })}
           />
-        </div>
+        </NoteTools>
+      }
+    >
+      <NotePage
+        tags={draft.tags}
+        about={() => setPanel("more")}
+        panel={
+          panel && (
+            <Panels
+              panel={panel}
+              close={() => setPanel(null)}
+              note={note}
+              path={path}
+              current={work.version()}
+              now={() => draft}
+              restore={work.restore}
+              settle={work.settle}
+              tags={draft.tags}
+              setTags={(tags) => edit({ tags })}
+            />
+          )
+        }
+      >
+        <TitleField
+          value={draft.title}
+          change={(next) => edit({ title: next })}
+        />
         {state === "conflict" && (
           <div className="confirm" role="alert">
             <p>
@@ -386,17 +480,7 @@ function OwnNote({
           document={noteBlocks(draft)}
           edited={(blocks, content) => edit({ blocks, content })}
         />
-      </div>
-      <Panels
-        note={note}
-        path={path}
-        current={work.version()}
-        now={() => draft}
-        restore={work.restore}
-        settle={work.settle}
-        tags={draft.tags}
-        setTags={(tags) => edit({ tags })}
-      />
+      </NotePage>
     </Sheet>
   );
 }
@@ -415,6 +499,7 @@ function SharedNote({
   const { document, dirty, paused, conflict, invalid, gone } = shared;
   const { run, problem } = useAction(refresh);
   const [title, setTitle] = useState(note.title);
+  const [panel, setPanel] = useState<Panel | null>(null);
   useEffect(() => setTitle(note.title), [note.title]);
   // Without unsaved words, the sheet shows what this person can still see.
   useEffect(() => {
@@ -428,27 +513,14 @@ function SharedNote({
   }, [dirty]);
   return (
     <Sheet
-      wide
+      saves
+      place="wide"
       title={note.title}
       kind={t("Note written together")}
       project={project}
       object="documents"
-      field={
-        note.owned ? (
-          <TitleField
-            value={title}
-            change={setTitle}
-            leave={() => {
-              const next = title.trim();
-              if (!next) setTitle(note.title);
-              else if (next !== note.title) change({ title: next });
-            }}
-          />
-        ) : undefined
-      }
-    >
-      <div>
-        <div className="note-state">
+      tools={
+        <NoteTools note={note} panel={panel} show={setPanel}>
           <p role="status">
             {paused
               ? t("Connection interrupted. Trying again shortly.")
@@ -466,7 +538,41 @@ function SharedNote({
               change={(favorite) => change({ favorite })}
             />
           )}
-        </div>
+        </NoteTools>
+      }
+    >
+      <NotePage
+        tags={note.tags}
+        about={note.owned ? () => setPanel("more") : undefined}
+        panel={
+          panel && (
+            <Panels
+              panel={panel}
+              close={() => setPanel(null)}
+              note={note}
+              path={path}
+              current={note.version}
+              now={() => ({ ...note, blocks: shared.current() ?? note.blocks })}
+              settle={settle}
+              tags={note.tags}
+              setTags={(tags) => change({ tags })}
+            />
+          )
+        }
+      >
+        {note.owned ? (
+          <TitleField
+            value={title}
+            change={setTitle}
+            leave={() => {
+              const next = title.trim();
+              if (!next) setTitle(note.title);
+              else if (next !== note.title) change({ title: next });
+            }}
+          />
+        ) : (
+          <p className="note-title">{note.title}</p>
+        )}
         {gone && dirty && (
           <Problem>
             {t(
@@ -505,16 +611,7 @@ function SharedNote({
             edited={shared.edit}
           />
         )}
-      </div>
-      <Panels
-        note={note}
-        path={path}
-        current={note.version}
-        now={() => ({ ...note, blocks: shared.current() ?? note.blocks })}
-        settle={settle}
-        tags={note.tags}
-        setTags={(tags) => change({ tags })}
-      />
+      </NotePage>
     </Sheet>
   );
 }
@@ -530,20 +627,44 @@ function ReadNote({
 }) {
   const { zone, refresh } = useWorkspace();
   const { run, busy, problem } = useAction(refresh);
+  const [panel, setPanel] = useState<Panel | null>(null);
   return (
     <Sheet
-      wide
+      saves
+      place="wide"
       title={note.title}
       kind={note.archived ? t("Archived note") : t("Someone else’s note")}
       project={project}
       object="documents"
+      tools={
+        <NoteTools note={note} panel={panel} show={setPanel}>
+          <p>
+            {t("Last changed {day}", {
+              day: fullDayLabel(localEventDay(note.updated_at, zone)),
+            })}
+          </p>
+        </NoteTools>
+      }
     >
-      <div>
-        <p className="quiet">
-          {t("Last changed {day}", {
-            day: fullDayLabel(localEventDay(note.updated_at, zone)),
-          })}
-        </p>
+      <NotePage
+        tags={note.tags}
+        panel={
+          panel && (
+            <Panels
+              panel={panel}
+              close={() => setPanel(null)}
+              note={note}
+              path={path}
+              current={note.version}
+              now={() => note}
+              settle={() => Promise.resolve()}
+              tags={note.tags}
+              setTags={() => undefined}
+            />
+          )
+        }
+      >
+        <p className="note-title">{note.title}</p>
         {note.archived && (
           <div className="actions">
             <button
@@ -560,18 +681,7 @@ function ReadNote({
         )}
         <Problem>{problem}</Problem>
         <NoteBody note={note} />
-      </div>
-      {!note.archived && (
-        <Panels
-          note={note}
-          path={path}
-          current={note.version}
-          now={() => note}
-          settle={() => Promise.resolve()}
-          tags={note.tags}
-          setTags={() => undefined}
-        />
-      )}
+      </NotePage>
     </Sheet>
   );
 }
@@ -590,6 +700,8 @@ export function NoteSheet({
   if (!note)
     return (
       <Sheet
+        saves
+        place="wide"
         title={t("Note")}
         kind={t("Note")}
         project={project}

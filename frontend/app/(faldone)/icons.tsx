@@ -38,6 +38,22 @@ const shapes = {
   box: "M3.5 6.5L10 3l6.5 3.5v7L10 17l-6.5-3.5zM3.5 6.5L10 10l6.5-3.5M10 10v7",
   print: "M6 8V3.5h8V8M6 14H3.5V8h13v6H14M6 12h8v4.5H6z",
   undo: "M4.5 7.5H12a4 4 0 0 1 0 8H7M7.5 4.5l-3 3 3 3",
+  reply: "M8 5L3.5 9.5 8 14M3.5 9.5H11a5.5 5.5 0 0 1 5.5 5.5v.5",
+  pin: "M7.5 3.5h5M8.5 3.5v5L5.5 12h9l-3-3.5v-5M10 12v5",
+  at: "M12.8 10a2.8 2.8 0 1 1-5.6 0 2.8 2.8 0 0 1 5.6 0zM12.8 7.2v3.6a1.9 1.9 0 0 0 3.7 0V10a6.5 6.5 0 1 0-2.6 5.2",
+  comment: "M3.5 4.5h13v9H10l-3.5 3v-3h-3z",
+  people:
+    "M7.5 9.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM2.5 16.5a5 5 0 0 1 10 0M13 4.2a2.8 2.8 0 0 1 0 5.2M14.5 12a5 5 0 0 1 3 4.5",
+  grip: "M7.5 5h.01M12.5 5h.01M7.5 10h.01M12.5 10h.01M7.5 15h.01M12.5 15h.01",
+  bullets: "M8 5.5h9M8 10h9M8 14.5h9M3.8 5.5h.01M3.8 10h.01M3.8 14.5h.01",
+  numbers:
+    "M9 5.5h8M9 10h8M9 14.5h8M3 4.2l1.4-.7v4M3 12.3c1-.9 2.6-.6 2.3.6-.2.8-1.5 1.5-2.3 2.6h2.5",
+  checks: "M3 5.5l1.3 1.3L7 4M10 5.5h7M3 13.5l1.3 1.3L7 12M10 13.5h7",
+  quote:
+    "M4 14V9.5a3 3 0 0 1 3-3M4 10.5h3.5V14H4zM11.5 14V9.5a3 3 0 0 1 3-3M11.5 10.5H15V14h-3.5z",
+  code: "M7 5.5L2.5 10 7 14.5M13 5.5l4.5 4.5-4.5 4.5",
+  table: "M3 4h14v12H3zM3 8h14M3 12h14M8.5 4v12",
+  rule: "M3 10h14M6 5.5h8M6 14.5h8",
   redo: "M15.5 7.5H8a4 4 0 0 0 0 8h5M12.5 4.5l3 3-3 3",
   rotate: "M15.5 10a5.5 5.5 0 1 1-1.8-4.1L16 8M16 4v4h-4",
   pointer: "M5 3.5l10.5 5-4.4 1.8L9 15z",
@@ -63,7 +79,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
       viewBox="0 0 20 20"
       fill="none"
       stroke="currentColor"
-      strokeWidth={name === "more" ? 3 : 1.9}
+      strokeWidth={name === "more" || name === "grip" ? 3 : 1.9}
       strokeLinecap="round"
       strokeLinejoin="round"
     >

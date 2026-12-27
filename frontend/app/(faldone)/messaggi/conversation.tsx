@@ -1,34 +1,49 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { localEventDay } from "../../model";
 import { t } from "../../text";
 import { useDirectPresence } from "../../use-direct-presence";
 import { AreaObject } from "../art";
-import { Confirm } from "../amministrazione/parts";
 import { Icon } from "../icons";
-import { Emoji } from "../emoji";
-import { Face, personSheet } from "../person";
+import { IconButton } from "../form-parts";
+import { personSheet } from "../person";
 import { meetingScreen, ScreenLink } from "../screen-link";
-import { FreshSignIn, Problem, SheetStatus } from "../sheet";
-import { nearDayLabel, timeLabel } from "../week";
+import { Problem, SheetStatus } from "../sheet";
 import { signIn } from "../../sign-in";
 import { useAction, useWorkspace } from "../workspace";
 import {
-  chatErrors,
   chatPrefix,
   chatRequest,
-  reactions,
   useChat,
   type Message,
   type MessagePage,
-  type ReactionCode,
 } from "./chat";
 import { ThreadPicture, UnreadCount } from "./thread-list";
-import { Composer } from "./composer";
-import { FileCard, LinkCard } from "./resources";
+import { ChatSearch, Pins } from "./chat-tools";
+import { Composer, type Writing } from "./composer";
+import { MessageItem } from "./message-item";
 
-const reactionCodes = Object.keys(reactions) as ReactionCode[];
+/** A pause this long starts a new group, even by the same person. */
+const pause = 10 * 60_000;
+
+/** The first of the last messages by others that were still to read. */
+function firstUnread(messages: Message[], unread: number) {
+  let left = unread;
+  for (const message of messages)
+    if (!message.own && !message.removed && --left === 0) return message.seq;
+  return null;
+}
+
+/** Changes when something that was already sent changes. */
+const pageVersion = (page: MessagePage | undefined) =>
+  `${page?.thread.moderation_revision ?? 0}:${page?.thread.content_revision ?? 0}`;
 
 export function Conversation({
   thread: id,
@@ -38,6 +53,8 @@ export function Conversation({
   refresh,
   back,
   latest: showLatest,
+  reach,
+  unread = 0,
   frame,
   reading = true,
 }: {
@@ -49,6 +66,10 @@ export function Conversation({
   refresh: () => void;
   back: () => void;
   latest: () => void;
+  /** Opens the conversation at a message that is not on the page. */
+  reach: (seq: number) => void;
+  /** Messages to read when the conversation opened. */
+  unread?: number;
   /** The window over another area has its own controls and always goes back. */
   frame?: { controls: React.ReactNode; waiting: number; write: boolean };
   /** Out of sight, new messages arrive but stay unread. */
@@ -59,7 +80,6 @@ export function Conversation({
     profile,
     projects,
     overview,
-    today,
     zone,
     open,
   } = useWorkspace();
@@ -75,14 +95,13 @@ export function Conversation({
   const [older, setOlder] = useState<{
     messages: Message[];
     next: number | null;
-    moderation: number;
+    version: string;
   } | null>(null);
-  const [chosen, setChosen] = useState<number | null>(null);
+  const [writing, setWriting] = useState<Writing | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [flash, setFlash] = useState<number | null>(null);
   const [following, setFollowing] = useState(true);
-  const { run, busy, problem } = useAction(refresh);
   const paging = useAction(() => {});
-  const [removing, setRemoving] = useState<number | null>(null);
-  const removal = useAction(refresh);
   const timeline = useRef<HTMLDivElement>(null);
   const acknowledged = useRef(0);
 
@@ -97,9 +116,9 @@ export function Conversation({
   const project = projects.get(thread?.project_id ?? "");
   const color = project?.color ?? "none";
   const newest = page?.messages[0]?.seq;
-  const moderation = thread?.moderation_revision ?? 0;
-  // A removed message must not survive in pages read before its removal.
-  const kept = older?.moderation === moderation ? older : null;
+  const version = pageVersion(page);
+  // A removed or edited message must not survive in pages read before.
+  const kept = older?.version === version ? older : null;
   const next = kept ? kept.next : page?.next;
   const messages = [
     ...new Map(
@@ -109,6 +128,11 @@ export function Conversation({
       ]),
     ).values(),
   ].sort((first, second) => first.seq - second.seq);
+
+  // What was new stays marked while the reader is here, also once it is read.
+  const [fresh, setFresh] = useState<number | null | undefined>(undefined);
+  if (page && fresh === undefined)
+    setFresh(anchor ? null : firstUnread(page.messages, unread));
 
   // A keyboard, a link panel or a new reaction must not hide the latest message.
   const pinned = useRef(following);
@@ -169,35 +193,26 @@ export function Conversation({
     setOlder({
       messages: [...result.value.messages, ...(kept?.messages ?? [])],
       next: result.value.next,
-      moderation: result.value.thread.moderation_revision ?? 0,
+      version: pageVersion(result.value),
     });
     requestAnimationFrame(() => {
       node.scrollTop = node.scrollHeight - fromEnd;
     });
   }
-  async function remove(seq: number) {
-    const removed = await removal.run(() =>
-      chatRequest(`${path}/messages/${seq}/moderation`, { method: "PUT" }),
-    );
-    if (!removed) return;
-    setRemoving(null);
-    timeline.current?.focus({ preventScroll: true });
-  }
-  const react = (message: Message, code: ReactionCode) =>
-    run(
-      () =>
-        chatRequest(path + "/reactions", {
-          method: "PUT",
-          body: JSON.stringify({
-            seq: message.seq,
-            code,
-            enabled: !message.reactions?.some(
-              (reaction) => reaction.code === code && reaction.mine,
-            ),
-          }),
-        }),
-      chatErrors,
-    );
+  const flashing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(flashing.current), []);
+  const show = useCallback(
+    (seq: number) => {
+      const item = timeline.current?.querySelector(`[data-seq="${seq}"]`);
+      if (!item) return reach(seq);
+      setFollowing(false);
+      item.scrollIntoView({ block: "center" });
+      clearTimeout(flashing.current);
+      setFlash(seq);
+      flashing.current = setTimeout(() => setFlash(null), 1600);
+    },
+    [reach],
+  );
 
   if (!page || !thread)
     return (
@@ -214,12 +229,11 @@ export function Conversation({
     );
   const shared = thread.is_group || thread.project_id;
   const known = thread.people ?? [];
-  const people = new Map(known.map((person) => [person.id, person]));
   const peer = shared
     ? undefined
     : known.find((person) => person.id !== profile.account_id);
+  let previous: Message | undefined;
   let day = "";
-  let author = "";
   return (
     <>
       <header className="chat-head" data-color={color}>
@@ -276,14 +290,22 @@ export function Conversation({
             )}
             {overview.canScheduleMeeting && (
               <ScreenLink
-                className="button desktop-only"
+                className="square bare desktop-only"
+                aria-label={t("Meeting")}
+                title={t("Meeting")}
                 href={meetingScreen(workspace, {
                   sheet: "new:" + (thread.project_id ?? ""),
                 })}
               >
-                {t("Meeting")}
+                <Icon name="camera" />
               </ScreenLink>
             )}
+            <IconButton
+              icon="search"
+              label={t("Search this conversation")}
+              aria-expanded={searching}
+              onClick={() => setSearching(!searching)}
+            />
             <button
               type="button"
               className="button"
@@ -295,6 +317,14 @@ export function Conversation({
           </div>
         )}
       </header>
+      {searching && (
+        <ChatSearch
+          path={path}
+          reach={show}
+          close={() => setSearching(false)}
+        />
+      )}
+      <Pins pins={thread.pins ?? []} reach={show} />
       {!live && (
         <p className="chat-notice" role="status">
           {t("Connection lost. Retrying automatically…")}
@@ -356,190 +386,36 @@ export function Conversation({
           {messages.map((message) => {
             const sentDay = localEventDay(message.sent_at, zone);
             const newDay = sentDay !== day;
-            const speaker = message.own ? t("You") : message.author;
-            const first = newDay || speaker !== author;
+            const first =
+              newDay ||
+              message.seq === fresh ||
+              previous?.author_id !== message.author_id ||
+              Date.parse(message.sent_at) - Date.parse(previous!.sent_at) >
+                pause;
             day = sentDay;
-            author = speaker;
-            const writer = message.author_id;
-            const actions = !message.removed && (canExchange || shared);
+            previous = message;
             return (
-              <li
+              <MessageItem
                 key={message.seq}
-                className="message"
-                data-own={message.own || undefined}
-                data-first={first || undefined}
-                data-chosen={chosen === message.seq || undefined}
-                data-anchor={message.seq === anchor || undefined}
-              >
-                {newDay && (
-                  <p className="message-day">{nearDayLabel(sentDay, today)}</p>
-                )}
-                <p className={first ? "message-author" : "visually-hidden"}>
-                  {first && !message.own && (
-                    <Face
-                      person={
-                        people.get(writer ?? "") ?? { name: message.author }
-                      }
-                      workspace={workspace}
-                    />
-                  )}
-                  {first && !message.own && writer && people.has(writer) ? (
-                    <button
-                      type="button"
-                      className="person-name"
-                      data-opens={personSheet(writer)}
-                      onClick={() => open(personSheet(writer))}
-                    >
-                      {speaker}
-                    </button>
-                  ) : (
-                    <strong>{speaker}</strong>
-                  )}{" "}
-                  <time dateTime={message.sent_at}>
-                    {timeLabel(message.sent_at, zone)}
-                  </time>
-                </p>
-                <div className="message-row">
-                  <p
-                    className="bubble"
-                    data-removed={message.removed || undefined}
-                  >
-                    {message.removed ? t("Message removed") : message.body}
-                  </p>
-                  {actions && (
-                    <button
-                      type="button"
-                      className="message-more"
-                      aria-expanded={chosen === message.seq}
-                      aria-label={t("Actions on the message by {speaker}", {
-                        speaker,
-                      })}
-                      onClick={() =>
-                        setChosen(chosen === message.seq ? null : message.seq)
-                      }
-                    >
-                      <Icon name="more" />
-                    </button>
-                  )}
-                  {actions && (
-                    <div
-                      className="message-actions"
-                      role="group"
-                      aria-label={t("Actions on the message by {speaker}", {
-                        speaker,
-                      })}
-                    >
-                      {overview.modules.tasks &&
-                        overview.projects.length > 0 && (
-                          <button
-                            type="button"
-                            title={t("Create task")}
-                            data-opens={"from:" + message.seq}
-                            onClick={() => open("from:" + message.seq)}
-                          >
-                            <Icon name="task" />
-                            <span>{t("Create task")}</span>
-                          </button>
-                        )}
-                      {canExchange &&
-                        reactionCodes.map((code) => (
-                          <button
-                            key={code}
-                            type="button"
-                            title={t(reactions[code][1])}
-                            disabled={busy}
-                            aria-pressed={
-                              message.reactions?.some(
-                                (reaction) =>
-                                  reaction.code === code && reaction.mine,
-                              ) ?? false
-                            }
-                            onClick={() => {
-                              setChosen(null);
-                              void react(message, code);
-                            }}
-                          >
-                            <Emoji reaction={reactions[code]} />
-                          </button>
-                        ))}
-                      {thread.can_manage_channel && (
-                        <button
-                          type="button"
-                          title={t("Remove::message")}
-                          onClick={() => {
-                            setChosen(null);
-                            removal.clear();
-                            setRemoving(message.seq);
-                          }}
-                        >
-                          <Icon name="remove" />
-                          <span>{t("Remove::message")}</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-                {removing === message.seq && !message.removed && (
-                  <div className="message-removal">
-                    <Confirm
-                      label={t("Remove the message by {speaker}?", { speaker })}
-                      effect={t(
-                        "The text disappears for everyone from the channel, search and alerts. A line still says that a message was removed.",
-                      )}
-                      action={t("Remove for everyone")}
-                      busy={removal.busy}
-                      confirm={() => void remove(message.seq)}
-                      cancel={() => {
-                        removal.clear();
-                        setRemoving(null);
-                      }}
-                    />
-                    {removal.fresh && (
-                      <FreshSignIn
-                        reason={t(
-                          "To remove a message, you need a recent sign-in with two-step verification. Confirm, then try again.",
-                        )}
-                        confirmed={removal.clear}
-                      />
-                    )}
-                    <Problem>{removal.problem}</Problem>
-                  </div>
-                )}
-                {message.links?.map((item) => (
-                  <LinkCard key={item.kind + item.id} item={item} />
-                ))}
-                {overview.modules.storage &&
-                  message.files?.map((file) => (
-                    <FileCard
-                      key={file.id}
-                      file={file}
-                      thread={id}
-                      seq={message.seq}
-                    />
-                  ))}
-                {Boolean(message.reactions?.length) && (
-                  <div className="reactions">
-                    {message.reactions!.map((reaction) => (
-                      <button
-                        key={reaction.code}
-                        type="button"
-                        title={t(reactions[reaction.code][1])}
-                        aria-pressed={reaction.mine}
-                        disabled={busy || !canExchange}
-                        onClick={() => void react(message, reaction.code)}
-                      >
-                        <Emoji reaction={reactions[reaction.code]} />{" "}
-                        {reaction.count}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </li>
+                message={message}
+                thread={thread}
+                path={path}
+                first={first}
+                day={newDay ? sentDay : null}
+                fresh={message.seq === fresh}
+                flash={message.seq === flash}
+                anchor={message.seq === anchor}
+                canExchange={canExchange}
+                refresh={refresh}
+                reply={(message) => setWriting({ kind: "reply", message })}
+                edit={(message) => setWriting({ kind: "edit", message })}
+                reach={show}
+                settled={() => timeline.current?.focus({ preventScroll: true })}
+              />
             );
           })}
         </ol>
       </div>
-      <Problem>{problem}</Problem>
       {error !== undefined && (
         <Problem>{t("The conversation may not be up to date.")}</Problem>
       )}
@@ -548,8 +424,13 @@ export function Conversation({
           key={id}
           thread={thread}
           eager={frame?.write}
-          sent={() => {
+          writing={writing}
+          write={setWriting}
+          last={messages.findLast(({ own, removed }) => own && !removed)}
+          sent={(edited) => {
+            if (edited) return refresh();
             setFollowing(true);
+            setFresh(null);
             if (anchor) showLatest();
             refresh();
           }}

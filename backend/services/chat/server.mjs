@@ -50,14 +50,15 @@ async function checkDatabase() {
       AND NOT has_table_privilege(current_user,'public.chat_channel_membership_events','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_message_files','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_message_links','SELECT,INSERT,UPDATE,DELETE')
+      AND NOT has_table_privilege(current_user,'public.chat_pins','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_contact_blocks','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.chat_direct_presence','SELECT,INSERT,UPDATE,DELETE')
       AND (NOT $1::boolean OR (
         has_function_privilege(current_user,'public.read_chat_direct_presence(uuid,text,uuid)','EXECUTE')
         AND has_function_privilege(current_user,'public.change_chat_direct_presence(uuid,text,uuid,uuid,text)','EXECUTE')
         AND has_function_privilege(current_user,'public.prune_chat_direct_presence()','EXECUTE')))
-      AND has_function_privilege(current_user,'public.list_chat_with_previews(uuid,text,uuid)','EXECUTE')
-      AND has_function_privilege(current_user,'public.read_chat_with_links(uuid,text,uuid,integer)','EXECUTE')
+      AND has_function_privilege(current_user,'public.list_chat_with_mentions(uuid,text,uuid)','EXECUTE')
+      AND has_function_privilege(current_user,'public.read_chat_with_details(uuid,text,uuid,integer)','EXECUTE')
       AND has_function_privilege(current_user,'public.change_chat_contact_block(uuid,text,uuid,boolean,integer)','EXECUTE')
       AND has_function_privilege(current_user,'public.create_chat_channel(uuid,text,uuid,text,uuid[])','EXECUTE')
       AND has_function_privilege(current_user,'public.read_chat_channel_roster(uuid,text,uuid)','EXECUTE')
@@ -70,7 +71,11 @@ async function checkDatabase() {
       AND has_function_privilege(current_user,'public.search_chat_links(uuid,text,uuid,text)','EXECUTE')
       AND has_function_privilege(current_user,'public.read_chat_resources(uuid,text,uuid)','EXECUTE')
       AND has_function_privilege(current_user,'public.set_chat_message_link(uuid,text,uuid,integer,text,uuid,boolean)','EXECUTE')
-      AND has_function_privilege(current_user,'public.send_chat_message_with_links(uuid,text,uuid,uuid,text,uuid[],uuid[],text[],uuid[])','EXECUTE') AS allowed
+      AND has_function_privilege(current_user,'public.send_chat_message_with_reply(uuid,text,uuid,uuid,text,uuid[],uuid[],text[],uuid[],integer)','EXECUTE')
+      AND has_function_privilege(current_user,'public.edit_chat_message(uuid,text,uuid,integer,text)','EXECUTE')
+      AND has_function_privilege(current_user,'public.withdraw_chat_message(uuid,text,uuid,integer)','EXECUTE')
+      AND has_function_privilege(current_user,'public.set_chat_pin(uuid,text,uuid,integer,boolean)','EXECUTE')
+      AND has_function_privilege(current_user,'public.search_chat_thread(uuid,text,uuid,text)','EXECUTE') AS allowed
     FROM pg_roles WHERE rolname=current_user`,
     [presenceEnabled],
   );
@@ -156,7 +161,7 @@ app.get(prefix + "/threads", async (req, res) => {
   const rows = await chat(
     req,
     res,
-    "SELECT list_chat_with_previews($1,$2,$3) AS result",
+    "SELECT list_chat_with_mentions($1,$2,$3) AS result",
     [before ?? null],
   );
   res.json({
@@ -225,7 +230,7 @@ app.get(prefix + "/threads/:thread", async (req, res) => {
   const { thread, messages } = await chat(
     req,
     res,
-    "SELECT read_chat_with_people($1,$2,$3,$4) AS result",
+    "SELECT read_chat_with_details($1,$2,$3,$4) AS result",
     [req.params.thread, before ?? null],
   );
   res.json({
@@ -383,8 +388,17 @@ app.get(prefix + "/threads/:thread/resources", async (req, res) => {
   );
 });
 const linkKinds = ["task", "note", "meeting"];
+const validSequence = (value) =>
+  Number.isInteger(value) && value > 0 && value <= 2147483647;
 app.post(prefix + "/threads/:thread/messages", async (req, res) => {
-  const { id, body, mentions = [], files = [], links = [] } = req.body ?? {};
+  const {
+    id,
+    body,
+    mentions = [],
+    files = [],
+    links = [],
+    reply = null,
+  } = req.body ?? {};
   if (
     typeof id !== "string" ||
     !uuid.test(id) ||
@@ -407,13 +421,14 @@ app.post(prefix + "/threads/:thread/messages", async (req, res) => {
         !linkKinds.includes(link?.kind) ||
         typeof link.id !== "string" ||
         !uuid.test(link.id),
-    )
+    ) ||
+    (reply !== null && !validSequence(reply))
   )
     return res.sendStatus(400);
   const seq = await chat(
     req,
     res,
-    "SELECT send_chat_message_with_links($1,$2,$3,$4,$5,$6,$7,$8,$9) AS result",
+    "SELECT send_chat_message_with_reply($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) AS result",
     [
       req.params.thread,
       id,
@@ -422,6 +437,7 @@ app.post(prefix + "/threads/:thread/messages", async (req, res) => {
       files,
       links.map(({ kind }) => kind),
       links.map((link) => link.id),
+      reply,
     ],
   );
   res.status(201).json({ seq });
@@ -447,6 +463,66 @@ app.all(
     res.status(204).end();
   },
 );
+app.all(prefix + "/threads/:thread/messages/:sequence", async (req, res) => {
+  const { thread, sequence } = req.params;
+  if (!["PUT", "DELETE"].includes(req.method)) return res.sendStatus(405);
+  if (!validSequence(Number(sequence))) return res.sendStatus(400);
+  if (req.method === "DELETE")
+    await chat(
+      req,
+      res,
+      "SELECT withdraw_chat_message($1,$2,$3,$4) AS result",
+      [thread, sequence],
+    );
+  else {
+    const body = req.body?.body;
+    if (
+      typeof body !== "string" ||
+      !body.trim() ||
+      body.length > 4000 ||
+      body.includes("\0")
+    )
+      return res.sendStatus(400);
+    await chat(req, res, "SELECT edit_chat_message($1,$2,$3,$4,$5) AS result", [
+      thread,
+      sequence,
+      body.trim(),
+    ]);
+  }
+  res.status(204).end();
+});
+app.all(
+  prefix + "/threads/:thread/messages/:sequence/pin",
+  async (req, res) => {
+    const { thread, sequence } = req.params;
+    if (!["PUT", "DELETE"].includes(req.method)) return res.sendStatus(405);
+    if (!validSequence(Number(sequence))) return res.sendStatus(400);
+    await chat(req, res, "SELECT set_chat_pin($1,$2,$3,$4,$5) AS result", [
+      thread,
+      sequence,
+      req.method === "PUT",
+    ]);
+    res.status(204).end();
+  },
+);
+app.get(prefix + "/threads/:thread/search", async (req, res) => {
+  const query = req.query.q;
+  if (
+    typeof query !== "string" ||
+    !query.trim() ||
+    query.length > 100 ||
+    query.includes("\0")
+  )
+    return res.sendStatus(400);
+  res.json({
+    items: await chat(
+      req,
+      res,
+      "SELECT search_chat_thread($1,$2,$3,$4) AS result",
+      [req.params.thread, query],
+    ),
+  });
+});
 app.put(prefix + "/threads/:thread/read", async (req, res) => {
   const seq = req.body?.seq;
   if (!Number.isInteger(seq) || seq < 1 || seq > 2147483647)
@@ -457,13 +533,24 @@ app.put(prefix + "/threads/:thread/read", async (req, res) => {
   ]);
   res.status(204).end();
 });
+const reactionCodes = [
+  "like",
+  "heart",
+  "celebrate",
+  "laugh",
+  "wow",
+  "sad",
+  "thanks",
+  "eyes",
+  "done",
+];
 app.put(prefix + "/threads/:thread/reactions", async (req, res) => {
   const { seq, code, enabled } = req.body ?? {};
   if (
     !Number.isInteger(seq) ||
     seq < 1 ||
     seq > 2147483647 ||
-    !["like", "heart", "celebrate"].includes(code) ||
+    !reactionCodes.includes(code) ||
     typeof enabled !== "boolean"
   )
     return res.sendStatus(400);

@@ -1,14 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { localEventDay, type CalendarEvent, type Task } from "../model";
 import { dateFormat, t } from "../text";
+import { addDays, utc } from "./add-days";
 
-const utc = (day: string) => new Date(day + "T00:00:00Z");
-
-export function addDays(day: string, count: number) {
-  const date = utc(day);
-  date.setUTCDate(date.getUTCDate() + count);
-  return date.toISOString().slice(0, 10);
-}
+export { addDays };
 
 /** Weeks start on Monday. */
 export function mondayOf(day: string) {
@@ -105,14 +100,4 @@ export function instant(day: string, time: string, zone: string) {
 
 export function isLate(task: Task, today: string) {
   return !task.done && task.status !== "cancelled" && task.due < today;
-}
-
-/** Sheets stay open from the right; earlier panels collapse into spines. */
-export function openPanels(sheets: number, queue: boolean, wide: boolean) {
-  const capacity = wide ? 2 : 1;
-  const beside = queue ? 1 : 0;
-  return {
-    screen: sheets === 0 || sheets + beside < capacity,
-    firstSheet: Math.max(0, sheets - Math.max(1, capacity - beside)),
-  };
 }

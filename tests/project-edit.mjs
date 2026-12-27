@@ -40,7 +40,10 @@ try {
   });
 
   const page = await watch(lead.context);
-  const region = (name) => page.getByRole("region", { name, exact: true });
+  const region = (name) =>
+    page
+      .getByRole("region", { name, exact: true })
+      .or(page.getByRole("dialog", { name, exact: true }));
   const project = region("Faro nuovo");
   const status = (sheet, text) =>
     region(sheet).getByRole("status").getByText(text).waitFor();
@@ -162,7 +165,7 @@ try {
   const helper = await watch(ada.context);
   await helper.goto(`${origin}/progetti?w=${workspace}&project=${id}`);
   await helper.getByRole("button", { name: "Persone" }).click();
-  const seen = helper.getByRole("region", { name: "Persone del progetto" });
+  const seen = helper.getByRole("dialog", { name: "Persone del progetto" });
   await seen.getByText("Responsabile", { exact: true }).waitFor();
   assert.equal(
     await helper.getByRole("button", { name: "Modifica", exact: true }).count(),
@@ -266,7 +269,7 @@ try {
   await helper.goto(
     `${origin}/progetti?w=${workspace}&project=${id}&sheet=project-plan:`,
   );
-  const read = helper.getByRole("region", { name: "Piano", exact: true });
+  const read = helper.getByRole("dialog", { name: "Piano", exact: true });
   await read.getByRole("link", { name: "Portale clienti" }).waitFor();
   assert.equal(await read.getByText("Budget previsto").count(), 0);
   assert.equal(await read.getByRole("combobox").count(), 0);
@@ -291,10 +294,10 @@ try {
   await page.getByRole("heading", { name: "Molo sud" }).waitFor();
 
   // Dark theme and phones.
-  await page.goto(
-    `${origin}/progetti?w=${workspace}&project=${id}&sheet=project-plan:`,
-  );
+  const planned = `${origin}/progetti?w=${workspace}&project=${id}`;
+  await page.goto(planned);
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
+  await page.goto(planned + "&sheet=project-plan:");
   await plan.getByText("In tutto 7 ore").waitFor();
   await check(page, "project-plan-dark");
   await page.setViewportSize({ width: 390, height: 844 });

@@ -38,7 +38,7 @@ try {
 
   const page = await watch(manager.context);
   const area = page.getByRole("region", { name: "Magazzino", exact: true });
-  const sheet = (name) => page.getByRole("region", { name, exact: true });
+  const sheet = (name) => page.getByRole("dialog", { name, exact: true });
   const section = (name) =>
     page
       .getByRole("navigation", { name: "Sezioni del magazzino" })
@@ -81,7 +81,7 @@ try {
   // One movement out for a project, one loan, and its return.
   await lamp.getByRole("button", { name: "Uscita" }).click();
   await page
-    .getByRole("region", { name: "Lampada da tavolo" })
+    .getByRole("dialog", { name: "Lampada da tavolo" })
     .last()
     .getByRole("textbox", { name: "Quantità" })
     .fill("2");
@@ -257,9 +257,7 @@ try {
     .filter({ hasText: "Scaffale A" })
     .getByRole("button", { name: /^Conta/ })
     .click();
-  const count = other
-    .getByRole("region", { name: "Scaffale A", exact: true })
-    .last();
+  const count = other.getByRole("dialog", { name: "Scaffale A", exact: true });
   await count.getByText("0 di 4 contati").waitFor();
   await check(other, "warehouse count");
   for (const [name, seen] of [
@@ -284,7 +282,7 @@ try {
   await page.goto(`${origin}/settimana?w=${workspace}`);
   await page.getByText("Conta dello scaffale A").waitFor();
   await page.getByRole("button", { name: "Guarda e decidi" }).click();
-  const review = page.getByRole("region", { name: "Scaffale A", exact: true });
+  const review = page.getByRole("dialog", { name: "Scaffale A", exact: true });
   await review.getByText("attesi 12, contati 11").waitFor();
   await check(page, "warehouse decision from the week");
   await review.getByRole("button", { name: "Approva" }).click();

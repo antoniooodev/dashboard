@@ -16,12 +16,10 @@ import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
-  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import {
   ScreenProvider,
@@ -198,7 +196,6 @@ function ProfileScreen({
   address: Omit<ReturnType<typeof useProfileAddress>, "workspace">;
 }) {
   const { sheets, go } = address;
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const zone = profile.timezone;
   const available = groups.map(
@@ -252,7 +249,6 @@ function ProfileScreen({
   }
   const choose = (next: Section) =>
     go({ section: next, source: "", unread: false, sheets: [] });
-  const spine = beside(sheets) > (wide ? 1 : 0);
   const rail = place && { profile, ...place, current: "profile" as const };
   return (
     <ScreenProvider value={context}>
@@ -271,21 +267,13 @@ function ProfileScreen({
         {areas && rail ? (
           <Areas {...rail} />
         ) : (
-          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
-            {!spine && (
-              <Places
-                groups={readGroups(available)}
-                current={section}
-                choose={choose}
-              />
-            )}
-            <AreaPanel
-              label={t("Profile")}
-              object="profile"
-              spine={spine}
-              reopen={() => keep(0)}
-              key={section}
-            >
+          <main className="shelf">
+            <Places
+              groups={readGroups(available)}
+              current={section}
+              choose={choose}
+            />
+            <AreaPanel label={t("Profile")} key={section}>
               <PlaceChoice
                 groups={readGroups(available)}
                 current={section}
@@ -312,7 +300,7 @@ function ProfileScreen({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {place && (areas || beside(sheets) === 0) && (
+        {place && (
           <PhoneMenu
             workspace={place.workspace}
             {...{ revision, areas }}

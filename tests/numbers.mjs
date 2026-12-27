@@ -86,24 +86,45 @@ try {
     .click();
   await page.getByRole("heading", { name: "Numeri", level: 1 }).waitFor();
   const { metrics } = await lia.call("GET", base + "/overview");
-  const mine = page.getByRole("region", { name: "Per te" });
-  const count = (region, name) =>
-    region.getByRole("link").filter({ hasText: name });
-  await count(mine, "Attività tue da finire")
+  const card = (name, on = page) =>
+    on.getByRole("region", { name, exact: true });
+  const leads = (name) =>
+    card(name).getByRole("link", { name: "Apri: " + name, exact: true });
+  await card("Da fare")
     .getByText(String(metrics.tasks.open), { exact: true })
+    .first()
     .waitFor();
-  await count(mine, "In ritardo").getByText("1", { exact: true }).waitFor();
   await shows(expected);
   await check(page, "numbers");
-  await count(mine, "Progetti").click();
+  await leads("Progetti").click();
   await page.waitForURL(/\/progetti\?/);
   await page.goBack();
-  const shared = page.getByRole("region", { name: "Nel workspace" });
   if (metrics.members) {
-    await count(shared, "Persone attive").click();
-    await page.waitForURL(/\/amministrazione\?.*state=active/);
+    await leads("Persone").click();
+    await page.waitForURL(/\/amministrazione\?.*section=people/);
     await page.goBack();
   }
+
+  // The reader chooses the cards and their order, only for themselves.
+  const cards = () =>
+    page
+      .locator(".cards > li")
+      .evaluateAll((all) => all.map(({ dataset }) => dataset.card));
+  const usual = await cards();
+  await page.getByRole("button", { name: "Disponi" }).click();
+  await page.getByRole("button", { name: "Nascondi “Magazzino”" }).click();
+  await page.getByRole("button", { name: "Sposta “Da fare” dopo" }).click();
+  await check(page, "numbers-arrange");
+  await page.getByRole("button", { name: "Fatto", exact: true }).click();
+  await page.getByRole("button", { name: "Disponi" }).waitFor();
+  await page.reload();
+  await card("Da fare").waitFor();
+  const [first, next, ...others] = usual;
+  assert.deepEqual(await cards(), [
+    next,
+    first,
+    ...others.filter((name) => name !== "stock"),
+  ]);
 
   // Filters stay in the address.
   await report.getByLabel("Progetto").selectOption(portal);
@@ -165,9 +186,8 @@ try {
   // A colleague without delegations sees neither people nor private tasks.
   const colleague = await watch(ada.context);
   await colleague.goto(`${origin}/numeri?w=${workspace}`);
-  await colleague.getByRole("region", { name: "Per te" }).waitFor();
-  assert.equal(await colleague.getByText("Persone attive").count(), 0);
-  assert.equal(await colleague.getByText("Inviti in attesa").count(), 0);
+  await card("Da fare", colleague).waitFor();
+  assert.equal(await card("Persone", colleague).count(), 0);
   const limited = await read(ada, month);
   assert.ok(limited.created < expected.created);
   await colleague

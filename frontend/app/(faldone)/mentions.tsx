@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { t } from "../text";
-import { useResource } from "./workspace";
+import { Face, type PersonSummary } from "./person";
+import { useResource, useWorkspace } from "./workspace";
 
 export interface MentionedPerson {
   id: string;
@@ -17,9 +18,10 @@ export function useSettled(value: string) {
   return settled;
 }
 
-/** Letters after the last "@" before the caret, or null. */
+/** Letters after the last "@" before the caret, or null without an "@". */
 const mentionQuery = (beforeCaret: string) =>
-  /(?:^|\s)@([\p{L}'’-][\p{L}'’ -]{0,40})$/u.exec(beforeCaret)?.[1] ?? null;
+  /(?:^|\s)@((?:[\p{L}'’-][\p{L}'’ -]{0,40})?)$/u.exec(beforeCaret)?.[1] ??
+  null;
 
 /** Suggests people after an "@" in a text area. A null path turns it off. */
 export function useMentions({
@@ -28,6 +30,7 @@ export function useMentions({
   value,
   change,
   known,
+  everyone,
 }: {
   path: string | null;
   prefix?: string;
@@ -35,7 +38,10 @@ export function useMentions({
   change: (value: string) => void;
   /** People already named in a text that comes back. */
   known?: MentionedPerson[];
+  /** Who can be named, to choose from before the first letter. */
+  everyone?: PersonSummary[];
 }) {
+  const { id: workspace } = useWorkspace();
   const field = useRef<HTMLTextAreaElement>(null);
   const list = useId();
   const [people, setPeople] = useState<MentionedPerson[]>(known ?? []);
@@ -49,7 +55,10 @@ export function useMentions({
     0,
     prefix,
   );
-  const suggestions = mention ? (matches.data?.items ?? []).slice(0, 6) : [];
+  const suggestions =
+    mention === null
+      ? []
+      : ((mention ? matches.data?.items : everyone) ?? []).slice(0, 6);
 
   function add(person: MentionedPerson) {
     const { selectionStart } = field.current!;
@@ -65,6 +74,19 @@ export function useMentions({
     requestAnimationFrame(() => {
       field.current?.focus();
       field.current?.setSelectionRange(before.length, before.length);
+    });
+  }
+  /** Starts a mention at the caret, for who does not know the "@". */
+  function start() {
+    const caret = field.current?.selectionStart ?? value.length;
+    const before = value.slice(0, caret);
+    const next = before + (/(^|\s)$/.test(before) ? "@" : " @");
+    change(next + value.slice(caret));
+    setMention("");
+    setActive(0);
+    requestAnimationFrame(() => {
+      field.current?.focus();
+      field.current?.setSelectionRange(next.length, next.length);
     });
   }
   /** Returns true when the key belonged to the list. */
@@ -96,6 +118,7 @@ export function useMentions({
       onBlur: () => setMention(null),
     },
     keyDown,
+    start,
     people,
     /** Names are matched in the text, so deleting one removes the mention. */
     mentioned: (text: string) =>
@@ -117,6 +140,10 @@ export function useMentions({
               add(person);
             }}
           >
+            <Face
+              person={everyone?.find(({ id }) => id === person.id) ?? person}
+              workspace={workspace}
+            />
             {person.name}
           </li>
         ))}

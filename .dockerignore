@@ -14,6 +14,7 @@
 !frontend/pnpm-workspace.yaml
 !frontend/app/**
 !frontend/public/**
+!frontend/todotree/**
 !frontend/next.config.mjs
 !frontend/proxy.ts
 !frontend/tsconfig.json

@@ -18,13 +18,21 @@ import {
   useChat,
   type FileItem,
   type LinkedItem,
+  type Message,
   type ThreadDetail,
 } from "./chat";
+
+/** What the next words are for: an answer, or a message to correct. */
+export interface Writing {
+  kind: "reply" | "edit";
+  message: Message;
+}
 
 type Attached =
   | ({ type: "link" } & Pick<LinkedItem, "kind" | "id" | "title" | "private">)
   | { type: "file"; id: string; title: string };
 const limit = 5;
+const nothing = () => undefined;
 /** Words not sent yet, kept for this visit when the reader moves elsewhere. */
 const drafts = new Map<string, { text: string; people: MentionedPerson[] }>();
 const label = (item: Attached) =>
@@ -35,21 +43,28 @@ const area = (item: Attached): Area =>
 export function Composer({
   thread,
   eager,
+  writing,
+  write,
+  last,
   sent,
 }: {
   thread: ThreadDetail;
   /** The reader opened the conversation to write. */
   eager?: boolean;
-  sent: () => void;
+  writing: Writing | null;
+  write: (writing: Writing | null) => void;
+  /** The reader's latest message, which the up arrow corrects. */
+  last: Message | undefined;
+  sent: (edited: boolean) => void;
 }) {
-  const { id, overview } = useWorkspace();
+  const { id, overview, profile } = useWorkspace();
   const path = `workspaces/${id}/threads/${thread.id}`;
   const [kept] = useState(() => drafts.get(thread.id));
   const [draft, setDraft] = useState(kept?.text ?? "");
   const [attached, setAttached] = useState<Attached[]>([]);
   const [linking, setLinking] = useState(false);
   const [search, setSearch] = useState("");
-  const { run, busy, problem } = useAction(sent);
+  const { run, busy, problem, clear } = useAction(nothing);
   const request = useRef({ content: "", id: "" });
   const mentions = useMentions({
     path: path + "/mention-options",
@@ -57,12 +72,33 @@ export function Composer({
     value: draft,
     change: setDraft,
     known: kept?.people,
+    everyone: thread.people?.filter(({ id }) => id !== profile.account_id),
   });
   const { people } = mentions;
+  const editing = writing?.kind === "edit" ? writing.message : null;
+  const answered = writing?.kind === "reply" ? writing.message : null;
+  /** Words put aside while the reader corrects an earlier message. */
+  const aside = useRef("");
+  const before = useRef<Writing | null>(null);
   useEffect(() => {
+    const was = before.current;
+    before.current = writing;
+    if (was === writing) return;
+    clear();
+    if (writing?.kind === "edit") {
+      if (was?.kind !== "edit") aside.current = draft;
+      setDraft(writing.message.body);
+    } else if (was?.kind === "edit") setDraft(aside.current);
+    if (writing) text.current?.focus();
+    // Only a new purpose changes the words.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [writing]);
+  useEffect(() => {
+    // A correction in progress is not a draft.
+    if (editing || before.current?.kind === "edit") return;
     if (draft) drafts.set(thread.id, { text: draft, people });
     else drafts.delete(thread.id);
-  }, [thread.id, draft, people]);
+  }, [thread.id, draft, people, editing]);
   const text = mentions.field;
   const opener = useRef<HTMLButtonElement>(null);
 
@@ -124,9 +160,26 @@ export function Composer({
     text.current?.focus();
   }
 
-  const body = draft.trim() || attached[0]?.title || "";
+  const body = draft.trim() || (editing ? "" : (attached[0]?.title ?? ""));
+  async function correct(message: Message) {
+    const saved =
+      body === message.body ||
+      (await run(
+        () =>
+          chatRequest(`${path}/messages/${message.seq}`, {
+            method: "PUT",
+            body: JSON.stringify({ body }),
+          }),
+        chatErrors,
+      ));
+    if (!saved) return;
+    write(null);
+    sent(true);
+    text.current?.focus();
+  }
   async function send() {
     if (!body || busy) return;
+    if (editing) return correct(editing);
     const content = {
       body,
       mentions: mentions.mentioned(body),
@@ -134,6 +187,7 @@ export function Composer({
         item.type === "link" ? [{ kind: item.kind, id: item.id }] : [],
       ),
       files: attached.flatMap((item) => (item.type === "file" ? item.id : [])),
+      reply: answered?.seq ?? null,
     };
     // The same content keeps its ID, so a retry never posts it twice.
     const key = JSON.stringify(content);
@@ -157,6 +211,8 @@ export function Composer({
     setDraft("");
     setAttached([]);
     mentions.clear();
+    write(null);
+    sent(false);
     text.current?.focus();
   }
 
@@ -218,6 +274,29 @@ export function Composer({
         </div>
       )}
       {mentions.suggestions}
+      {writing && (
+        <div className="writing">
+          <Icon name={editing ? "edit" : "reply"} size={18} />
+          <p>
+            <strong>
+              {editing
+                ? t("You’re editing your message")
+                : writing.message.own
+                  ? t("Reply to your message")
+                  : t("Reply to {name}", { name: writing.message.author })}
+            </strong>
+            <span>{writing.message.body}</span>
+          </p>
+          <IconButton
+            icon="close"
+            label={editing ? t("Stop editing") : t("Don’t reply")}
+            onClick={() => {
+              write(null);
+              text.current?.focus();
+            }}
+          />
+        </div>
+      )}
       {attached.length > 0 && (
         <ul className="attached" aria-label={t("Linked to the message")}>
           {attached.map((item) => (
@@ -253,13 +332,24 @@ export function Composer({
           void send();
         }}
       >
-        <IconButton
-          ref={opener}
-          icon="clip"
-          label={t("Connect")}
-          aria-expanded={linking}
-          onClick={() => setLinking(!linking)}
-        />
+        {!editing && (
+          <IconButton
+            ref={opener}
+            icon="clip"
+            label={t("Connect")}
+            aria-expanded={linking}
+            onClick={() => setLinking(!linking)}
+          />
+        )}
+        {!editing && (thread.is_group || thread.project_id !== null) && (
+          <IconButton
+            icon="at"
+            label={t("Mention someone")}
+            // The list closes when the words lose the keyboard.
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={mentions.start}
+          />
+        )}
         <textarea
           ref={text}
           rows={1}
@@ -271,6 +361,16 @@ export function Composer({
           onKeyDown={(event) => {
             if (mentions.keyDown(event) || event.nativeEvent.isComposing)
               return;
+            if (event.key === "Escape" && writing) {
+              event.preventDefault();
+              write(null);
+              return;
+            }
+            if (event.key === "ArrowUp" && !draft && !writing && last) {
+              event.preventDefault();
+              write({ kind: "edit", message: last });
+              return;
+            }
             if (
               event.key === "Enter" &&
               !event.shiftKey &&
@@ -283,8 +383,8 @@ export function Composer({
           }}
         />
         <IconButton
-          icon="send"
-          label={t("Send")}
+          icon={editing ? "check" : "send"}
+          label={editing ? t("Save the changes") : t("Send")}
           type="submit"
           className="square send"
           disabled={busy || !body}

@@ -9,6 +9,37 @@ import { ChannelPeople } from "./channel-people";
 import { chatRequest, useChat, type MessagePage, type Resources } from "./chat";
 import { ResourceList } from "./resources";
 
+/** Who takes part, beside a conversation of several people. */
+export function ThreadPeople({
+  thread,
+  revision,
+}: {
+  thread: string;
+  revision: number;
+}) {
+  const { id: workspace, open } = useWorkspace();
+  const { data } = useChat<MessagePage>(
+    `workspaces/${workspace}/threads/${thread}`,
+    revision,
+  );
+  const people = data?.thread.people ?? [];
+  if (people.length < 3) return null;
+  return (
+    <section className="gathered">
+      <h3>
+        {t("People")} <span>{people.length}</span>
+      </h3>
+      <ul className="names">
+        {people.map((person) => (
+          <li key={person.id}>
+            <PersonRow {...{ person, workspace, open }} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** People, linked work and settings of one conversation. */
 export function AboutSheet({
   thread: id,

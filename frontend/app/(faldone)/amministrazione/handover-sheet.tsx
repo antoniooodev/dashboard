@@ -95,6 +95,7 @@ export function HandoverSheet({ id }: { id: string }) {
 
   return (
     <Sheet
+      place="center"
       title={t("Handover")}
       kind={member?.name ?? t("Person")}
       object="key"

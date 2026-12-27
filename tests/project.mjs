@@ -88,15 +88,14 @@ try {
     name: "Portale clienti",
     exact: true,
   });
-  const sheet = (name) => page.getByRole("region", { name, exact: true });
+  const sheet = (name) => page.getByRole("dialog", { name, exact: true });
   const view = (name) => project.getByRole("button", { name, exact: true });
 
   // The board leads to the project, and the menu leads to the list.
   await page.goto(origin + "/settimana");
-  await page
-    .getByRole("region", { name: "Lavagna" })
-    .getByRole("link", { name: /Portale clienti/ })
-    .click();
+  const board = page.locator(".board-frame iframe").contentFrame();
+  await board.locator(".node", { hasText: "Portale clienti" }).first().click();
+  await board.locator(".forma-open").click();
   await project.getByRole("heading", { name: "Portale clienti" }).waitFor();
   await project.getByRole("button", { name: "Tutti i progetti" }).click();
   await page.getByRole("heading", { name: "Progetti", exact: true }).waitFor();

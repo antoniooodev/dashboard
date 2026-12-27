@@ -15,12 +15,10 @@ import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
-  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { ScreenProvider, type WorkspaceContext } from "../workspace";
 import { HandoverSheet } from "./handover-sheet";
@@ -160,7 +158,6 @@ function Administration({
   address: Omit<ReturnType<typeof useAdministrationAddress>, "workspace">;
 }) {
   const { sheets, go } = address;
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
@@ -209,7 +206,6 @@ function Administration({
     value: address.state,
     change: (state: string) => go({ state }, true),
   };
-  const spine = beside(sheets) > (wide ? 1 : 0);
   return (
     <ScreenProvider value={context}>
       <div className="shell">
@@ -220,21 +216,15 @@ function Administration({
             current="administration"
           />
         ) : (
-          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
-            {section && !spine && (
+          <main className="shelf">
+            {section && (
               <Places
                 groups={readGroups(available)}
                 current={section}
                 choose={choose}
               />
             )}
-            <AreaPanel
-              label={t("Administration")}
-              object="administration"
-              spine={spine}
-              reopen={() => keep(0)}
-              key={section}
-            >
+            <AreaPanel label={t("Administration")} key={section}>
               {section && (
                 <PlaceChoice
                   groups={readGroups(available)}
@@ -278,14 +268,14 @@ function Administration({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || beside(sheets) === 0) && (
+        {
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />
-        )}
+        }
       </div>
     </ScreenProvider>
   );

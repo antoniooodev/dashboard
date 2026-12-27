@@ -12,7 +12,6 @@ import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
-  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -24,7 +23,7 @@ import {
   ScreenProvider,
   type WorkspaceContext,
 } from "../workspace";
-import { AboutSheet } from "./about-sheet";
+import { AboutSheet, ThreadPeople } from "./about-sheet";
 import { useChat, type Resources } from "./chat";
 import { Conversation } from "./conversation";
 import { FromMessageSheet } from "./from-message-sheet";
@@ -43,7 +42,7 @@ function useChatAddress() {
       change: {
         workspace?: string;
         thread?: string | null;
-        message?: null;
+        message?: number | null;
         sheets?: string[];
       },
       replace = false,
@@ -54,6 +53,7 @@ function useChatAddress() {
       if (change.thread === null) next.delete("thread");
       if (change.message === null || change.thread !== undefined)
         next.delete("message");
+      if (change.message) next.set("message", String(change.message));
       if (change.sheets) {
         next.delete("sheet");
         for (const sheet of change.sheets) next.append("sheet", sheet);
@@ -209,33 +209,18 @@ function Messages({
           <Areas {...{ profile, workspace, overview }} current="messages" />
         ) : (
           <main className="shelf chat" data-thread={chosen ? true : undefined}>
-            <section
-              className="panel threads"
-              aria-label={t("Conversations")}
-              data-spine={(!wide && beside(sheets) > 0) || undefined}
-            >
-              {!wide && beside(sheets) > 0 ? (
-                <button
-                  type="button"
-                  className="spine"
-                  onClick={() => go({ sheets: [] })}
-                >
-                  <AreaObject name="messages" />
-                  <span className="spine-title">{t("Messages")}</span>
-                </button>
-              ) : (
-                <ThreadList
-                  page={list.data}
-                  error={list.error}
-                  retry={list.retry}
-                  selected={thread ?? null}
-                  choose={(next) => {
-                    setGone("");
-                    go({ thread: next, sheets: [] });
-                  }}
-                  start={() => open("start")}
-                />
-              )}
+            <section className="panel threads" aria-label={t("Conversations")}>
+              <ThreadList
+                page={list.data}
+                error={list.error}
+                retry={list.retry}
+                selected={thread ?? null}
+                choose={(next) => {
+                  setGone("");
+                  go({ thread: next, sheets: [] });
+                }}
+                start={() => open("start")}
+              />
             </section>
             <section
               className="panel conversation"
@@ -251,6 +236,8 @@ function Messages({
                   refresh={changed}
                   back={() => go({ thread: null, sheets: [] })}
                   latest={() => go({ message: null })}
+                  reach={(message) => go({ message })}
+                  unread={current?.unread}
                 />
               ) : (
                 <div className="empty">
@@ -264,18 +251,19 @@ function Messages({
               )}
             </section>
             <SheetStack {...{ sheets, context, open, keep, content }} />
-            {wide && thread && beside(sheets) === 0 && (
+            {wide && thread && (
               <aside
                 className="panel gather"
                 aria-label={t("In this conversation")}
               >
                 <h2>{t("In this conversation")}</h2>
+                <ThreadPeople thread={thread} revision={revision} />
                 <ResourceList resources={resources.data} thread={thread} />
               </aside>
             )}
           </main>
         )}
-        {(areas || (!chosen && beside(sheets) === 0)) && (
+        {(areas || !chosen) && (
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}

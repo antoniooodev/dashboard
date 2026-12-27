@@ -36,7 +36,7 @@ try {
   await page.getByText("Tocca a te").first().waitFor();
   await lands(`/?w=${workspace}`, `${origin}/settimana?w=${workspace}`);
   await lands(`/?w=${workspace}&note=${note.id}`, /\/documenti\?.*sheet=note/);
-  await page.getByRole("region", { name: "Appunti sintetici" }).waitFor();
+  await page.getByRole("dialog", { name: "Appunti sintetici" }).waitFor();
   await lands("/?notifications=1", /\/profilo\?.*section=inbox/);
   await page.getByRole("heading", { name: "Ricevuti" }).waitFor();
   // Only screens of this app are places to come back to.

@@ -32,6 +32,19 @@ export function recall(address: string, any: boolean) {
 }
 export const forget = (address: string) => void answers.delete(address);
 
+/** Keeps an answer, or what this window has just saved at the address. */
+export function keep(
+  address: string,
+  data: unknown,
+  begun = { change, order: ++order },
+) {
+  // A slow request must not replace what a later one brought.
+  if ((answers.get(address)?.order ?? 0) >= begun.order) return;
+  answers.delete(address);
+  answers.set(address, { ...begun, data, read: Date.now() });
+  if (answers.size > limit) answers.delete(answers.keys().next().value!);
+}
+
 /**
  * Reads an address and keeps its answer. A first reader shares a request that
  * began after the last change. A refresh asks `again`.
@@ -45,12 +58,7 @@ export function read<T>(
   if (!again && shared?.change === change) return shared.answer as Promise<T>;
   const begun = { change, order: ++order };
   const answer = load().then((data) => {
-    // A slow request must not replace what a later one brought.
-    if ((answers.get(address)?.order ?? 0) < begun.order) {
-      answers.delete(address);
-      answers.set(address, { ...begun, data, read: Date.now() });
-      if (answers.size > limit) answers.delete(answers.keys().next().value!);
-    }
+    keep(address, data, begun);
     return data;
   });
   const entry = { change, answer };

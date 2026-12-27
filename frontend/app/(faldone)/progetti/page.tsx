@@ -13,12 +13,10 @@ import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { CreateSheet } from "../sheets/create-sheet";
 import {
-  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { isDay } from "../week";
 import { ScreenProvider, type WorkspaceContext } from "../workspace";
@@ -100,7 +98,6 @@ function Projects({
   address: Omit<ReturnType<typeof useProjectAddress>, "workspace">;
 }) {
   const { project: chosen, view, sheets, go } = address;
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
@@ -160,8 +157,6 @@ function Projects({
     }
     return <ResourceSheet kind={kind} id={id} project={project} />;
   }
-  // One sheet fits beside the project on wide screens.
-  const spine = beside(sheets) > (wide ? 1 : 0);
 
   return (
     <ScreenProvider value={context}>
@@ -170,14 +165,11 @@ function Projects({
         {areas ? (
           <Areas {...{ profile, workspace, overview }} current="projects" />
         ) : (
-          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
+          <main className="shelf">
             <AreaPanel
               label={project?.name ?? t("Projects")}
               project={project}
-              object="projects"
               className="project"
-              spine={spine}
-              reopen={() => keep(0)}
             >
               {!overview.modules.projects ? (
                 <ScreenHead
@@ -225,14 +217,14 @@ function Projects({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || beside(sheets) === 0) && (
+        {
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />
-        )}
+        }
       </div>
     </ScreenProvider>
   );

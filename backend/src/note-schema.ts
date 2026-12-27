@@ -41,7 +41,7 @@ const checklist: NodeSpec = {
   toDOM: (node) => ["p", { "data-check": String(node.attrs.checked) }, 0],
 };
 const nodes = addListNodes(
-  basic.spec.nodes.remove("image").remove("horizontal_rule"),
+  basic.spec.nodes.remove("image"),
   "paragraph block*",
   "block",
 ).append({
@@ -55,6 +55,7 @@ const nodes = addListNodes(
 export const noteSchema = new Schema({
   nodes,
   marks: {
+    // From the outside in, as the page writes them.
     link: {
       attrs: {
         href: {
@@ -79,5 +80,21 @@ export const noteSchema = new Schema({
         0,
       ],
     },
+    highlight: { parseDOM: [{ tag: "mark" }], toDOM: () => ["mark", 0] },
+    strong: basic.spec.marks.get("strong")!,
+    em: basic.spec.marks.get("em")!,
+    underline: {
+      parseDOM: [{ tag: "u" }, { style: "text-decoration=underline" }],
+      toDOM: () => ["u", 0],
+    },
+    strike: {
+      parseDOM: [
+        { tag: "s" },
+        { tag: "del" },
+        { style: "text-decoration=line-through" },
+      ],
+      toDOM: () => ["s", 0],
+    },
+    code: basic.spec.marks.get("code")!,
   },
 });

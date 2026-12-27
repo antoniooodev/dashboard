@@ -175,6 +175,11 @@ const steps = {
       folder_id: root,
     });
   },
+  async guide({ owner, base, own }) {
+    // A page with every format of the editor.
+    const [title, markdown] = own.guide;
+    await owner.call("POST", base + "/notes/import", { title, markdown });
+  },
   async files({ owner, base, own, kept }) {
     if (!kept.contracts) throw new Error("The folders are missing.");
     const { bytes } = await notePdf(...own.contract);
@@ -367,11 +372,20 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
     ).id;
     await remember();
   }
-  const say = (thread, body) =>
+  const say = (thread, body, more = {}) =>
     peer.chat("POST", `${base}/threads/${thread}/messages`, {
       id: randomUUID(),
       body,
+      ...more,
     });
+  /** Calls the reader by name, so that the message stands out in the list. */
+  const call = async (thread, body) => {
+    const { rows } = await pool.query(
+      "SELECT name FROM identities WHERE id=$1",
+      [ownerId],
+    );
+    await say(thread, `@${rows[0].name} ${body}`, { mentions: [ownerId] });
+  };
   /** Messages in a row that got no answer. Somebody busy is left alone. */
   let unanswered = 0;
   let turn = kept.said ?? 0;
@@ -394,14 +408,23 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
       });
       await remember();
       if (!direct && !/giulia/i.test(thread.last.body ?? "")) continue;
+      const seq = thread.last_seq;
       await wait(1500 + Math.random() * 2000);
-      await say(
-        thread.id,
-        answerTo(
-          thread.last.body ?? "",
-          (await speech()) ?? "en",
-          thread.last_seq,
-        ),
+      // The message may be gone meanwhile, and the answer still arrives.
+      await peer
+        .chat("PUT", `${base}/threads/${thread.id}/reactions`, {
+          seq,
+          code: "like",
+          enabled: true,
+        })
+        .catch(() => undefined);
+      const answer = answerTo(
+        thread.last.body ?? "",
+        (await speech()) ?? "en",
+        seq,
+      );
+      await say(thread.id, answer, { reply: seq }).catch(() =>
+        say(thread.id, answer),
       );
       unanswered = 0;
       next = Math.max(next, Date.now() + 60_000);
@@ -411,7 +434,7 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
       const room = items.find(({ project_id }) => project_id)?.id;
       const first = own.first[turn];
       if (first) await say(kept.thread, first);
-      else if (turn === own.first.length && room) await say(room, own.project);
+      else if (turn === own.first.length && room) await call(room, own.project);
       else await say(kept.thread, own.idle[turn % own.idle.length]);
       turn++;
       unanswered++;

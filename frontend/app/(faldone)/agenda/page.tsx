@@ -15,12 +15,10 @@ import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { AppointmentSheet } from "../sheets/event-form";
 import {
-  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { dayNumber, isDay, weekdayLabel } from "../week";
 import { useKept, ScreenProvider, type WorkspaceContext } from "../workspace";
@@ -114,7 +112,6 @@ function Agenda({
   address: Omit<ReturnType<typeof useAgendaAddress>, "workspace">;
 }) {
   const { view, hide, sheets, sync, go } = address;
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
@@ -205,7 +202,6 @@ function Agenda({
       />
     );
   }
-  const spine = beside(sheets) > (wide ? 1 : 0);
   const create = `appointment:${days.includes(today) && view !== "day" ? today : day}`;
   const appointments = items.filter(
     (item) =>
@@ -228,15 +224,11 @@ function Agenda({
         {areas ? (
           <Areas {...{ profile, workspace, overview }} current="calendar" />
         ) : (
-          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
+          <main className="shelf">
             <AreaPanel
               label={t("Calendar")}
-              title={<>{t("Calendar, {title}", { title })}</>}
-              object="calendar"
               className="agenda"
               data-view={view}
-              spine={spine}
-              reopen={() => keep(0)}
             >
               {!overview.modules.calendar && !overview.modules.tasks ? (
                 <ScreenHead
@@ -397,25 +389,23 @@ function Agenda({
                 </>
               )}
             </AreaPanel>
-            {!beside(sheets) && (
-              <aside
-                className="agenda-side"
-                aria-label={t("Month and calendars")}
-              >
-                {side}
-              </aside>
-            )}
+            <aside
+              className="agenda-side"
+              aria-label={t("Month and calendars")}
+            >
+              {side}
+            </aside>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || beside(sheets) === 0) && (
+        {
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />
-        )}
+        }
       </div>
     </ScreenProvider>
   );

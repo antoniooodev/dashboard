@@ -262,6 +262,8 @@ export interface Overview {
   projects: Project[];
   tasks: Task[];
   trend: Day[];
+  /** The cards of the numbers page, as the reader arranged them. */
+  layout: { widgets: string[]; revision: number };
 }
 export interface Profile {
   account_id: string;

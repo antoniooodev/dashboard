@@ -49,7 +49,10 @@ test("the catalogs hold no phrase that the application stopped using", async () 
     await Promise.all(files.map((name) => readFile(new URL(name, app), "utf8")))
   ).join("\n");
   const unused = phrases.filter(
-    (phrase) => !source.includes(JSON.stringify(phrase)),
+    // A phrase that holds quotation marks stands between single ones.
+    (phrase) =>
+      !source.includes(JSON.stringify(phrase)) &&
+      !source.includes(`'${phrase}'`),
   );
   assert.deepEqual(unused, []);
 });

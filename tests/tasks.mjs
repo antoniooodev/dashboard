@@ -72,21 +72,18 @@ try {
   });
 
   const page = await watch(ada.context);
-  const sheet = (name) => page.getByRole("region", { name, exact: true });
+  const sheet = (name) => page.getByRole("dialog", { name, exact: true });
   const openTask = (id, on = page) =>
     on.goto(`${origin}/settimana?w=${workspace}&sheet=task:${id}`);
   const openId = () =>
     new URL(page.url()).searchParams.getAll("sheet").at(-1).split(":")[1];
 
-  // The quick form leads to one with every detail.
+  // The creation panel leads to a form with every detail.
   await page.goto(`${origin}/settimana?w=${workspace}`);
-  await page
-    .getByRole("button", { name: "Aggiungi un’attività a Portale clienti" })
-    .click();
-  await sheet("Nuova voce").getByLabel("Titolo").fill("Preparare la guida");
-  await sheet("Nuova voce")
-    .getByRole("button", { name: "Modello, passi, ripetizione" })
-    .click();
+  await page.getByRole("button", { name: "Crea", exact: true }).click();
+  const start = page.getByRole("dialog", { name: "Crea", exact: true });
+  await start.getByRole("textbox").fill("Preparare la guida");
+  await start.getByRole("button", { name: "Attività", exact: true }).click();
   const form = sheet("Nuova attività");
   /** Opens a detail that waits as a pill. */
   const part = (name) =>
@@ -99,10 +96,11 @@ try {
     "Preparare la guida",
   );
   await form.getByLabel("Altra data").fill(addDays(today, 5));
+  await part("Descrizione");
   await form
     .getByRole("textbox", { name: "Descrizione" })
     .fill("Una guida breve per i clienti.");
-  await form.getByRole("button", { name: "Aggiungi un passo" }).click();
+  await part("Passi");
   await page.keyboard.type("Scrivere la bozza");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Rileggere");
@@ -396,7 +394,7 @@ try {
   // The manager reads, comments and decides, but does not edit.
   const desk = await watch(manager.context);
   await openTask(id, desk);
-  const theirs = desk.getByRole("region", {
+  const theirs = desk.getByRole("dialog", {
     name: "Preparare la guida",
     exact: true,
   });
@@ -445,7 +443,7 @@ try {
     ],
   });
   await openTask(model, desk);
-  const source = desk.getByRole("region", {
+  const source = desk.getByRole("dialog", {
     name: "Collaudo sintetico",
     exact: true,
   });
@@ -515,7 +513,9 @@ try {
   await outside.getByText("non hai deleghe di amministrazione").waitFor();
 
   // Dark theme and phones.
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
+  await openTask(id);
   await panel("Ore");
   await guide.getByText(/tu\. Approvate/).waitFor();
   await check(page, "task-dark");

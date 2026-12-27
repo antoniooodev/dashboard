@@ -54,6 +54,12 @@ try {
   await page.goto(`${origin}/spese?w=${workspace}&month=2026-12`);
   /** The sheet that closes has a picker of its own, so this one comes first. */
   const openImport = async () => {
+    // An open window covers the button of the page.
+    const open = page.locator(".sheet:not([data-leaving])");
+    for (let left = await open.count(); left > 0; left--) {
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(400);
+    }
     await page.getByRole("button", { name: "Da Excel" }).click();
     await page
       .getByRole("heading", { name: "Spese da un foglio di calcolo" })

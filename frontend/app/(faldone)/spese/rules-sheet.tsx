@@ -24,6 +24,7 @@ export function RulesSheet({ reads }: { reads: boolean }) {
   const categories = useCategories();
   return (
     <Sheet
+      place="center"
       title={t("Rules and budgets")}
       kind={t("Expenses")}
       object="expenses"

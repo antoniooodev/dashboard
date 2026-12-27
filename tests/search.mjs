@@ -90,7 +90,7 @@ try {
   const results = page.getByRole("region", { name: "Risultati" });
   const group = (name) => results.getByRole("region", { name, exact: true });
   const filters = page.getByRole("group", { name: "Che cosa" });
-  const sheet = (name) => page.getByRole("region", { name, exact: true });
+  const sheet = (name) => page.getByRole("dialog", { name, exact: true });
   const focused = () => page.evaluate(() => document.activeElement.textContent);
 
   // The shortcut opens the search over any screen, ready for typing.

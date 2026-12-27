@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { localEventDay } from "../../model";
 import { t } from "../../text";
 import { useAttention } from "../attention";
@@ -13,19 +13,22 @@ import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
-  beside,
   maximumSheets,
   showSheets,
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { isDay } from "../week";
-import { ScreenProvider, type WorkspaceContext } from "../workspace";
-import { Counts, Updated } from "./counts";
+import {
+  ScreenProvider,
+  useWorkspace,
+  type WorkspaceContext,
+} from "../workspace";
+import { useMoment } from "../piattaforma/parts";
 import { validPeriod } from "./activity";
-import { ActivityReport, periods, type Scope } from "./report";
+import { CardGrid, useCards } from "./dashboard";
+import { periods, type Scope } from "./report";
 
 const initial: Scope = {
   project: "",
@@ -34,6 +37,7 @@ const initial: Scope = {
   through: "",
   days: "30",
   view: "",
+  who: "",
 };
 const identifier = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 
@@ -65,6 +69,7 @@ function useNumbersAddress() {
     through: custom ? through : "",
     days: periods.includes(days) ? days : initial.days,
     view: parameters.get("view") === "table" ? "table" : "",
+    who: parameters.get("who") === "me" ? "me" : "",
   };
   const sheets = parameters.getAll("sheet").slice(0, maximumSheets);
   return { workspace: parameters.get("w"), scope, sheets, go };
@@ -109,7 +114,6 @@ function Numbers({
   sheets: string[];
   change: (next: Partial<Scope>) => void;
 }) {
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
@@ -146,38 +150,92 @@ function Numbers({
         {areas ? (
           <Areas {...rail} />
         ) : (
-          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
-            <AreaPanel
-              label={t("Numbers")}
-              object="numbers"
-              spine={beside(sheets) > (wide ? 1 : 0)}
-              reopen={() => keep(0)}
-            >
-              <ScreenHead
-                object="numbers"
-                title={t("Numbers")}
-                summary={<Updated />}
-              />
-              <div className="screen-body numbers">
-                {stale && <Stale retry={refresh} />}
-                <Counts />
-                {overview.modules.tasks && overview.modules.projects && (
-                  <ActivityReport scope={scope} change={change} />
-                )}
-              </div>
+          <main className="shelf">
+            <AreaPanel label={t("Numbers")}>
+              <Dashboard {...{ scope, change, stale, refresh }} />
             </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || beside(sheets) === 0) && (
+        {
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />
-        )}
+        }
       </div>
     </ScreenProvider>
+  );
+}
+
+/** The cards, and what decides their order and whose tasks they count. */
+function Dashboard({
+  scope,
+  change,
+  stale,
+  refresh,
+}: {
+  scope: Scope;
+  change: (next: Partial<Scope>) => void;
+  stale: boolean;
+  refresh: () => void;
+}) {
+  const { overview } = useWorkspace();
+  const moment = useMoment();
+  const cards = useCards();
+  const [arranging, setArranging] = useState(false);
+  return (
+    <>
+      <ScreenHead
+        object="numbers"
+        title={t("Numbers")}
+        summary={t("Updated {moment}", {
+          moment: moment(overview.metrics.snapshotAt),
+        })}
+      >
+        {overview.modules.tasks && (
+          <div
+            className="choices track"
+            role="group"
+            aria-label={t("Whose tasks")}
+          >
+            <button
+              type="button"
+              aria-pressed={!scope.who}
+              onClick={() => change({ who: "" })}
+            >
+              {t("All::tasks")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={scope.who === "me"}
+              onClick={() => change({ who: "me" })}
+            >
+              {t("Mine::tasks")}
+            </button>
+          </div>
+        )}
+        <button
+          type="button"
+          className="button"
+          aria-pressed={arranging}
+          onClick={async () => {
+            if (!arranging) setArranging(true);
+            else if (await cards.save()) setArranging(false);
+          }}
+        >
+          {arranging ? t("Done::button") : t("Arrange")}
+        </button>
+      </ScreenHead>
+      <div className="screen-body numbers">
+        {stale && <Stale retry={refresh} />}
+        <CardGrid
+          {...{ cards, arranging, scope, change }}
+          everyone={!scope.who}
+        />
+      </div>
+    </>
   );
 }

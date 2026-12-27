@@ -197,7 +197,7 @@ try {
   assert.equal(page.url(), address, "Closing must leave the screen as it was.");
 
   // Enter starts a task with the title, and any kind takes it along.
-  const sheet = (name) => page.getByRole("region", { name, exact: true });
+  const sheet = (name) => page.getByRole("dialog", { name, exact: true });
   for (const [kind, name, label] of [
     [null, "Nuova attività", "Titolo"],
     ["Appuntamento", "Nuovo appuntamento", "Titolo"],

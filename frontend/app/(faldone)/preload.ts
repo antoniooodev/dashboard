@@ -43,6 +43,7 @@ function firstReads(workspace: string, { modules }: Overview, today: string) {
     [base + "/documents", modules.notes || modules.storage],
     [base + "/storage/folders", modules.storage],
     [expenses + "?" + new URLSearchParams(month), modules.finance],
+    [expenses + "/summary", modules.finance],
     [expenses + "/claim-options", modules.finance],
     [expenses + "/categories", modules.finance],
     [expenses + "/project-options", modules.finance],

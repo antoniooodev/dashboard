@@ -531,6 +531,10 @@ export async function startLocalDatabase(
           read_chat_with_contact(uuid,text,uuid,integer),change_chat_contact_block(uuid,text,uuid,boolean,integer),
           read_chat_direct_presence(uuid,text,uuid),change_chat_direct_presence(uuid,text,uuid,uuid,text),prune_chat_direct_presence(),
           send_chat_message_with_files(uuid,text,uuid,uuid,text,uuid[],uuid[]),
+          send_chat_message_with_reply(uuid,text,uuid,uuid,text,uuid[],uuid[],text[],uuid[],integer),
+          edit_chat_message(uuid,text,uuid,integer,text),withdraw_chat_message(uuid,text,uuid,integer),
+          set_chat_pin(uuid,text,uuid,integer,boolean),read_chat_with_details(uuid,text,uuid,integer),
+          list_chat_with_mentions(uuid,text,uuid),search_chat_thread(uuid,text,uuid,text),
           list_chat_with_previews(uuid,text,uuid),search_chat_links(uuid,text,uuid,text),read_chat_with_links(uuid,text,uuid,integer),read_chat_with_people(uuid,text,uuid,integer),read_chat_resources(uuid,text,uuid),
           send_chat_message_with_links(uuid,text,uuid,uuid,text,uuid[],uuid[],text[],uuid[]),
           set_chat_message_link(uuid,text,uuid,integer,text,uuid,boolean)

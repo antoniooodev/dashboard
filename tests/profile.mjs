@@ -52,7 +52,10 @@ try {
   await invite("Seconda revisione sintetica");
 
   const page = await watch(lead.context);
-  const region = (name) => page.getByRole("region", { name, exact: true });
+  const region = (name) =>
+    page
+      .getByRole("region", { name, exact: true })
+      .or(page.getByRole("dialog", { name, exact: true }));
   const profile = region("Profilo");
   const button = (scope, name) =>
     scope.getByRole("button", { name, exact: true });
@@ -274,7 +277,7 @@ try {
 
   // A solid can take the place of a photo, and is stored like one.
   await button(profile, "Scegli una figura").click();
-  const figure = page.getByRole("region", { name: "La tua figura" });
+  const figure = page.getByRole("dialog", { name: "La tua figura" });
   await figure.getByLabel("Cerca una forma").fill("chiave");
   await figure.getByRole("button", { name: "Chiave", exact: true }).click();
   await check(page, "profile-figure");

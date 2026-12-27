@@ -197,7 +197,7 @@ export function TeamSheet({
   if (data && (team || !id))
     return <TeamForm directory={data} team={team} created={created} />;
   return (
-    <Sheet title={t("Team")} kind={t("Team")} object="rings">
+    <Sheet place="center" title={t("Team")} kind={t("Team")} object="rings">
       <SheetStatus error={data ? 404 : error} retry={retry} />
     </Sheet>
   );
@@ -272,6 +272,7 @@ function TeamForm({
   }
   return (
     <Sheet
+      place="center"
       title={team?.name ?? t("New team")}
       kind={t("Team")}
       object="rings"
@@ -415,7 +416,12 @@ export function DepartmentSheet({
       <DepartmentForm all={data} department={department} created={created} />
     );
   return (
-    <Sheet title={t("Department")} kind={t("Department")} object="building">
+    <Sheet
+      place="center"
+      title={t("Department")}
+      kind={t("Department")}
+      object="building"
+    >
       <SheetStatus error={data ? 404 : error} retry={retry} />
     </Sheet>
   );
@@ -488,6 +494,7 @@ function DepartmentForm({
   }
   return (
     <Sheet
+      place="center"
       title={department?.name ?? t("New department")}
       kind={t("Department")}
       object="building"
