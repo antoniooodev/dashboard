@@ -166,6 +166,9 @@ importers:
 
   .:
     dependencies:
+      '@cantoo/pdf-lib':
+        specifier: 2.11.1
+        version: 2.11.1(html-entities@2.6.2)
       '@fontsource-variable/archivo':
         specifier: 5.3.1
         version: 5.3.1
@@ -217,6 +220,9 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
+      read-excel-file:
+        specifier: 9.3.32
+        version: 9.3.32
     devDependencies:
       '@types/node':
         specifier: 24.19.2
@@ -241,6 +247,11 @@ packages:
 
   '@bufbuild/protobuf@1.10.1':
     resolution: {integrity: sha512-wJ8ReQbHxsAfXhrf9ixl0aYbZorRuOWpBNzm8pL8ftmSxQx/wnJD5Eg861NwJU/czy2VXFIebCeZnZrI9rktIQ==}
+
+  '@cantoo/pdf-lib@2.11.1':
+    resolution: {integrity: sha512-lYuRJFfXgoP8WVE8HYSeoLfDcnSXmjMLmdZS7YvmYHngbcZfiqDOruHrZBqjYizkrNa4ad1yW4WCrPYyb26T3Q==}
+    peerDependencies:
+      html-entities: '>=2.3.2'
 
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
@@ -721,6 +732,10 @@ packages:
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
 
+  culori@4.0.2:
+    resolution: {integrity: sha512-1+BhOB8ahCn4O0cep0Sh2l9KCOfOdY+BXJnKMHFFzDEouSr/el18QwXEMRlOj9UY5nCeA8UN3a/82rUWRBeyBw==}
+    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
+
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
@@ -728,6 +743,15 @@ packages:
   events@3.3.0:
     resolution: {integrity: sha512-mQw+2fkQbALzQ7V0MY0IqdnXNOeTtP4r0lN9z7AAawCXgqea7bDii20AYrIBrFd/Hx0M2Ocz6S111CaFkUcb0Q==}
     engines: {node: '>=0.8.x'}
+
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
+
+  graceful-fs@4.2.12:
+    resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
+
+  html-entities@2.6.2:
+    resolution: {integrity: sha512-1SrFITco95W+v2/sYvJB771+oz4RkKbLBP3AMXV/V/dTVXXop8IzNlB3H//N/4vKIuiFlvTwdfsn5QZMlhmrfQ==}
 
   jose@6.2.17:
     resolution: {integrity: sha512-wOuK9V1yujQFH5S0ZWmLcDZN7+IKh9bUCC2ZPCf2HDlol3WWHy+PPyNjEI75FXRLMp3vDKQcupP59xhVU95hcg==}
@@ -773,6 +797,12 @@ packages:
         optional: true
       sass:
         optional: true
+
+  node-html-better-parser@1.5.9:
+    resolution: {integrity: sha512-z1I5UINMezJXYL9cH3h0a9KBth2G978gSLlfkpQ+CQzzVHVQy9gpARgm9eDsz1O4gn1HtgUqjdAIYxKFZm6uHQ==}
+
+  node-int64@0.4.0:
+    resolution: {integrity: sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw==}
 
   orderedmap@2.1.1:
     resolution: {integrity: sha512-TvAWxi0nDe1j/rtMcWcIj94+Ffe6n7zhow33h40SKxmsmozs6dz/e+EajymfoFcHd7sxNn8yHM8839uixMOV6g==}
@@ -845,11 +875,19 @@ packages:
     resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
     engines: {node: '>=0.10.0'}
 
+  read-excel-file@9.3.32:
+    resolution: {integrity: sha512-qu5feQ80Irz3yjmOI+FCwn6KLlZC+YKBG719J5sO4OeuYTVYxs1ycsMC8bG5G5ZsrJZQukgD8EIcTH0u2amGrg==}
+    engines: {node: '>=18'}
+
   rope-sequence@1.3.4:
     resolution: {integrity: sha512-UT5EDe2cu2E/6O4igUr5PSFs23nvvukicWHx6GnOPlHAiiYbzNuCRQCuiUdHJQcqKalLKlrYJnjY0ySGsXNQXQ==}
 
   rxjs@7.8.2:
     resolution: {integrity: sha512-dhKf903U/PQZY6boNNtAGdWbG85WAbjT/1xYoZIC7FAY0yWapOBQVsVrDl58W86//e1VpMNBtRV4MaXfdMySFA==}
+
+  saxen@12.1.0:
+    resolution: {integrity: sha512-qyi+ljLwiapQQ7oECy2z8s1d+WIdfJI36BqwtQm2COwNShJxbKPro4vDgjkEiEQ4aNoxN5LFUoptSJJD9d/img==}
+    engines: {node: '>= 20.12'}
 
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
@@ -909,6 +947,10 @@ packages:
   undici-types@7.24.6:
     resolution: {integrity: sha512-WRNW+sJgj5OBN4/0JpHFqtqzhpbnV0GuB+OozA9gCL7a993SmU+1JBZCzLNxYsbMfIeDL+lTsphD5jN5N+n0zg==}
 
+  unzipper-esm@0.13.3:
+    resolution: {integrity: sha512-LUO6VZ6fCzkDbdMev0/fOhoIeVGKaOkTIOoYxVLE0SQjfvmAHK+oywl7lfhloSZIsdGJ25mJ18Mtd9CyTASjrA==}
+    engines: {node: '>=8.0.0'}
+
   w3c-keyname@2.2.8:
     resolution: {integrity: sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ==}
 
@@ -916,9 +958,21 @@ packages:
     resolution: {integrity: sha512-CHbl2ZQbxx164IgWRgzJno4hWtM4tFbRam1QfI3Yxhs3w/DvqluVxVWeXs3oL5/fbGkSNLKo0Ty5MgUWceNhog==}
     engines: {node: '>=6.0.0', npm: '>=3.10.0'}
 
+  worker-f@0.1.27:
+    resolution: {integrity: sha512-RWCEserjXwf9Kww6gILk/RSedk8CzXgJEgQplHSGfmbmD1mS/UA440a4AGs7uW9KprhL0GLJOouVigzTM80Lhw==}
+    engines: {node: '>=12'}
+
 snapshots:
 
   '@bufbuild/protobuf@1.10.1': {}
+
+  '@cantoo/pdf-lib@2.11.1(html-entities@2.6.2)':
+    dependencies:
+      culori: 4.0.2
+      fflate: 0.8.4
+      html-entities: 2.6.2
+      node-html-better-parser: 1.5.9
+      tslib: 2.9.1
 
   '@emnapi/runtime@1.11.3':
     dependencies:
@@ -1217,10 +1271,18 @@ snapshots:
 
   csstype@3.2.4: {}
 
+  culori@4.0.2: {}
+
   detect-libc@2.1.2:
     optional: true
 
   events@3.3.0: {}
+
+  fflate@0.8.4: {}
+
+  graceful-fs@4.2.12: {}
+
+  html-entities@2.6.2: {}
 
   jose@6.2.17: {}
 
@@ -1271,6 +1333,12 @@ snapshots:
       - '@babel/core'
       - '@types/node'
       - babel-plugin-macros
+
+  node-html-better-parser@1.5.9:
+    dependencies:
+      html-entities: 2.6.2
+
+  node-int64@0.4.0: {}
 
   orderedmap@2.1.1: {}
 
@@ -1373,12 +1441,21 @@ snapshots:
 
   react@19.3.1: {}
 
+  read-excel-file@9.3.32:
+    dependencies:
+      fflate: 0.8.4
+      saxen: 12.1.0
+      unzipper-esm: 0.13.3
+      worker-f: 0.1.27
+
   rope-sequence@1.3.4: {}
 
   rxjs@7.8.2:
     dependencies:
       tslib: 2.9.1
     optional: true
+
+  saxen@12.1.0: {}
 
   scheduler@0.28.0: {}
 
@@ -1442,8 +1519,15 @@ snapshots:
 
   undici-types@7.24.6: {}
 
+  unzipper-esm@0.13.3:
+    dependencies:
+      graceful-fs: 4.2.12
+      node-int64: 0.4.0
+
   w3c-keyname@2.2.8: {}
 
   webrtc-adapter@9.0.6:
     dependencies:
       sdp: 3.2.3
+
+  worker-f@0.1.27: {}

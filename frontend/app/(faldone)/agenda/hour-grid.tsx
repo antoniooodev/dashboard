@@ -565,7 +565,7 @@ export function HourGrid({
         )}
       </div>
       {(note || problem) && (
-        <p className="hour-note" role={problem ? "alert" : "status"}>
+        <p className="undo-note" role={problem ? "alert" : "status"}>
           <span>{problem || note?.text}</span>
           {!problem && note?.undo && (
             <button type="button" className="link" onClick={note.undo}>

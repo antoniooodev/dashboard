@@ -27,7 +27,7 @@ import { UploadSheet } from "./upload-sheet";
 
 export type Kind = "" | "note" | "file";
 export interface Address {
-  /** "all", "favorites", "archive", "trash", "project:<id>" or "folder:<id>". */
+  /** "desk", "folder:<id>", "all", "favorites", "archive", "trash" or "project:<id>". */
   place: string;
   kind: Kind;
   query: string;
@@ -50,7 +50,7 @@ function useDocumentsAddress() {
         q: fields.query,
       })) {
         if (value === undefined) continue;
-        if (value && value !== "all") next.set(key, value);
+        if (value && value !== "desk") next.set(key, value);
         else next.delete(key);
       }
       if (sheets) {
@@ -66,7 +66,7 @@ function useDocumentsAddress() {
   const kind = parameters.get("kind");
   return {
     workspace: parameters.get("w"),
-    place: parameters.get("place") ?? "all",
+    place: parameters.get("place") ?? "desk",
     kind: (kind === "note" || kind === "file" ? kind : "") as Kind,
     query: (parameters.get("q") ?? "").slice(0, 160),
     sheets: parameters.getAll("sheet").slice(0, maximumSheets),
@@ -79,7 +79,7 @@ export default function DocumentsPage() {
   const { go } = address;
   const choose = useCallback(
     (workspace: string) =>
-      go({ workspace, place: "all", query: "", sheets: [] }, true),
+      go({ workspace, place: "desk", query: "", sheets: [] }, true),
     [go],
   );
   return (
@@ -154,23 +154,16 @@ function Documents({
         { sheets: [...sheets.slice(0, index), ...(next ? [next] : [])] },
         true,
       );
-    if (type === "note-new")
-      return <NewNoteSheet project={id} created={finish} />;
+    if (type === "note-new") {
+      const [inProject, inFolder] = id.split("/");
+      return (
+        <NewNoteSheet project={inProject} folder={inFolder} created={finish} />
+      );
+    }
     if (type === "upload")
       return <UploadSheet folder={id} directory={directory.data} />;
     if (type === "folder")
-      return (
-        <FolderSheet
-          key={id}
-          id={id}
-          project={placeKind === "project" ? placeId : ""}
-          directory={directory.data}
-          created={(folderId) => {
-            go({ place: "folder:" + folderId, query: "" });
-            finish();
-          }}
-        />
-      );
+      return <FolderSheet key={id} id={id} directory={directory.data} />;
     return <ResourceSheet kind={type} id={id} project={project} />;
   }
   const spine = sheets.length > (wide ? 1 : 0);

@@ -584,7 +584,7 @@
   border-radius: 50%;
   background: var(--ink);
 }
-.hour-note {
+.undo-note {
   position: sticky;
   z-index: 6;
   left: 0;
@@ -602,7 +602,7 @@
   color: var(--paper);
   box-shadow: var(--float);
 }
-.hour-note .link {
+.undo-note .link {
   color: inherit;
 }
 .rooms {

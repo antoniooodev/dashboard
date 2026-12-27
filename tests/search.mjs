@@ -270,7 +270,7 @@ try {
   await field.fill("Diario del basalto");
   for (const [button, name, label] of [
     ["Appuntamento", "Nuovo appuntamento", "Titolo"],
-    ["Nota", "Nuova nota", "Titolo"],
+    ["Nota", "Nuovo documento", "Titolo"],
     ["Spesa", "Nuova spesa", "Per cosa"],
     ...(meeting ? [["Riunione", "Nuova riunione", "Titolo"]] : []),
   ]) {

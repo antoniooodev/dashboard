@@ -72,6 +72,24 @@ export function Solid({
   );
 }
 
+/** A folder of the desk, in the color of its project. */
+export const FolderSolid = ({
+  full,
+  color = "none",
+}: {
+  full: boolean;
+  color?: string;
+}) => (
+  <img
+    className="solid"
+    src={`/art/desk/folder${full ? "-full" : ""}.webp`}
+    alt=""
+    decoding="async"
+    draggable={false}
+    style={{ filter: `url(#tint-${isProjectColor(color) ? color : "none"})` }}
+  />
+);
+
 /** What a project needs to be recognized: its color and its solid. */
 export interface ProjectLook {
   color: string;

@@ -98,7 +98,7 @@ export function FilePreview({
       {extension === "pdf" ? (
         <PdfPreview href={href} />
       ) : (
-        <DirectPreview href={href} image={extension === "png"} />
+        <DirectPreview href={href} image={/^(png|jpe?g)$/.test(extension)} />
       )}
     </div>
   );

@@ -15,6 +15,8 @@ import {
   readTags,
   tagsProblem,
   type Note,
+  changeDetails,
+  type Details,
 } from "../note/model";
 import { NoteAudience } from "../note/note-audience";
 import { NoteBody } from "../note/note-body";
@@ -39,35 +41,6 @@ const NoteEditor = dynamic(() => import("../note/note-editor"), {
     </p>
   ),
 });
-
-type Details = Partial<Pick<Note, "title" | "tags" | "favorite" | "archived">>;
-
-/** Changes the page around a body that other people may be editing. */
-async function changeDetails(path: string, details: Details) {
-  for (let attempt = 0; ; attempt++) {
-    const latest = await request<Note>(path);
-    try {
-      return await request<Note>(path, {
-        method: "PUT",
-        body: JSON.stringify({
-          title: latest.title,
-          ...(latest.blocks
-            ? { blocks: latest.blocks }
-            : { content: latest.content, blocks: null }),
-          tags: latest.tags,
-          favorite: latest.favorite,
-          archived: latest.archived,
-          ...details,
-          version: latest.version,
-        }),
-      });
-    } catch (reason) {
-      const stale =
-        reason instanceof Error && "status" in reason && reason.status === 409;
-      if (!stale || attempt === 2) throw reason;
-    }
-  }
-}
 
 function TitleField({
   value,
@@ -276,7 +249,7 @@ function Panels({
             </div>
             <Problem>{problem}</Problem>
             {note.owned && <TagField tags={tags} change={setTags} />}
-            <NoteExport path={path} settle={settle} />
+            <NoteExport note={note} path={path} settle={settle} />
             {note.owned && (
               <TemplateManager
                 kind="note"

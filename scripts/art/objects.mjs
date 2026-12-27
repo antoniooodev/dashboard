@@ -118,3 +118,11 @@ export const signals = {
   meetings: ["green"],
   tasks: ["red", "orange", "green"],
 };
+
+const folder = (sheets) => `vec3 q=p-vec3(0,.8,0);q.yz=rot(.1)*q.yz;
+    vec2 r=vec2(ext(smin(rect(q.xy-vec2(0,-.04),vec2(1.02,.72),vec4(.13)),rect(q.xy-vec2(-.56,.66),vec2(.42,.2),vec4(.12,.02,.12,.02)),.12),q.z+.17,.07,.045),3.);
+    ${sheets ? "vec3 s=q-vec3(.04,.14,-.02);s.xy=rot(.03)*s.xy;r=U(r,vec2(box(s,vec3(.86,.74,.03),.025),1.));" : ""}
+    vec3 f=q-vec3(0,-.14,.13);f.yz=rot(.1)*f.yz;return U(r,vec2(ext(rect(f.xy,vec2(1.02,.62),vec4(.13)),f.z,.075,.05),3.));`;
+
+/** Folders of the desk, seen almost from the front. They take the color of their project. */
+export const desk = { folder: folder(false), "folder-full": folder(true) };

@@ -8,6 +8,8 @@ import "./styles/tasks.css";
 import "./styles/projects.css";
 import "./styles/agenda.css";
 import "./styles/documents.css";
+import "./styles/desk.css";
+import "./styles/pdf-editor.css";
 import "./styles/notes.css";
 import "./styles/expenses.css";
 import "./styles/numbers.css";
