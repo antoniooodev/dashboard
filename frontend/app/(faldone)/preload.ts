@@ -18,6 +18,8 @@ const fetchAhead = <T>(path: string, prefix = apiPrefix) =>
     () => undefined,
   );
 
+const codeAhead = (part: Promise<unknown>) => void part.catch(() => undefined);
+
 /**
  * What each area reads first, in the order of the menu. These are the same
  * addresses that the screens ask for, and `pnpm test:instant` compares them.
@@ -133,9 +135,9 @@ export function usePreload(
       for (const address of addresses.split("\n"))
         router.prefetch(address, { kind: PrefetchKind.FULL });
       // These parts are apart from the pages that show them.
-      if (overview.modules.notes) void import("./note/note-editor");
-      if (overview.modules.warehouse) void import("./magazzino/sheets");
-      if (overview.modules.meetings) void import("./room/stage");
+      if (overview.modules.notes) codeAhead(import("./note/note-editor"));
+      if (overview.modules.warehouse) codeAhead(import("./magazzino/sheets"));
+      if (overview.modules.meetings) codeAhead(import("./room/stage"));
       const today = localEventDay(new Date().toISOString(), profile.timezone);
       const waiting = firstReads(workspace, overview, today);
       if (overview.modules.chat) void readMessages(workspace);

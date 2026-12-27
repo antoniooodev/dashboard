@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   check,
   finish,
+  loaded,
   origin,
   owner,
   problems,
@@ -112,6 +113,8 @@ try {
   await check(page, "administration-suspend");
   await age();
   await button(person, "Sospendi l’accesso").click();
+  // A confirmed sign-in replaces the session, which cuts earlier reads.
+  await loaded(page);
   await button(person, "Conferma accesso").click();
   await button(person, "Conferma accesso").waitFor({ state: "detached" });
   await button(person, "Sospendi l’accesso").click();
@@ -317,6 +320,7 @@ try {
   await check(page, "administration-settings-log");
   await age();
   await page.reload();
+  await loaded(page);
   await button(admin, "Conferma accesso").click();
   await admin.getByText("ha disattivato Calendario").waitFor();
 

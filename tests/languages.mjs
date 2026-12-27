@@ -119,7 +119,7 @@ const key = (address) => {
   );
   return [url.pathname, ...parameters].join(" ");
 };
-const skipped = /^\/(api|cassaforte|vault)|^\/$|\.(webp|svg|csv)$/;
+const skipped = /^\/(api|cassaforte|vault)|^\/$|\.(webp|svg|csv|xlsx)$/;
 
 async function walk(language) {
   const person = await signIn({ language });
