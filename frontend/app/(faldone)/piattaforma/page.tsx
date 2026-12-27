@@ -13,6 +13,7 @@ import { FreshSignIn } from "../sheet";
 import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import {
+  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -253,7 +254,7 @@ function Console({
   }
 
   const Section = section && sections[section[0]];
-  const spine = sheets.length > (wide ? 1 : 0);
+  const spine = beside(sheets) > (wide ? 1 : 0);
   const reviewing = profile.can_review_platform_operations;
   const nominee = profile.platform_ownership_role === "nominee";
   const tabs = group && group[1].length > 1 && (
@@ -297,7 +298,7 @@ function Console({
             {t("Leave the console")}
           </ScreenLink>
         </header>
-        <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
+        <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
           {/* Somebody who only signs sees nothing else. */}
           {(Section || !reviewing) && (
             <AreaPanel

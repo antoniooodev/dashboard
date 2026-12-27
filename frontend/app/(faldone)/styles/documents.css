@@ -133,36 +133,12 @@
 }
 
 /* A stored file: its first look on a quiet ground, then its details. */
-.file-preview {
-  min-width: 0;
-  padding: 22px;
-  align-items: center;
-  border-radius: var(--card);
-  background: var(--sunk);
-}
 .file-preview :is(canvas, img) {
   max-width: 100%;
   height: auto;
   border-radius: 8px;
   background: #fff;
   box-shadow: var(--lift);
-}
-.file-preview pre {
-  width: 100%;
-  max-height: 60vh;
-  margin: 0;
-  padding: 20px;
-  overflow: auto;
-  border-radius: 14px;
-  background: var(--paper);
-  font-size: 14px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.file-pages {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 .drop.tall {
   padding: 24px 20px;
@@ -204,8 +180,5 @@
   .library .find {
     flex-basis: 100%;
     max-width: none;
-  }
-  .file-preview {
-    padding: 14px;
   }
 }

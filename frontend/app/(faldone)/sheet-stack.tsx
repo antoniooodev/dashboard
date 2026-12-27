@@ -2,13 +2,13 @@
 
 import { SheetFrameProvider } from "./sheet";
 import { NewSheet, newSheetKind } from "./sheets/new-sheet";
-import { showSheets, useShelf } from "./shelf";
+import { lastBeside, showSheets, useShelf } from "./shelf";
 import { ScreenProvider, type ScreenContext } from "./workspace";
 
 /** Shows the open sheets side by side, after the ones that became spines. */
 export function SheetStack({
   sheets,
-  firstOpen = sheets.length - 1,
+  firstOpen = lastBeside(sheets),
   context,
   open,
   keep,

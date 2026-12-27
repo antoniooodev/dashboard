@@ -15,6 +15,7 @@ import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { AppointmentSheet } from "../sheets/event-form";
 import {
+  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -204,7 +205,7 @@ function Agenda({
       />
     );
   }
-  const spine = sheets.length > (wide ? 1 : 0);
+  const spine = beside(sheets) > (wide ? 1 : 0);
   const create = `appointment:${days.includes(today) && view !== "day" ? today : day}`;
   const appointments = items.filter(
     (item) =>
@@ -227,7 +228,7 @@ function Agenda({
         {areas ? (
           <Areas {...{ profile, workspace, overview }} current="calendar" />
         ) : (
-          <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
+          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
             <AreaPanel
               label={t("Calendar")}
               title={<>{t("Calendar, {title}", { title })}</>}
@@ -396,7 +397,7 @@ function Agenda({
                 </>
               )}
             </AreaPanel>
-            {!sheets.length && (
+            {!beside(sheets) && (
               <aside
                 className="agenda-side"
                 aria-label={t("Month and calendars")}
@@ -407,7 +408,7 @@ function Agenda({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || sheets.length === 0) && (
+        {(areas || beside(sheets) === 0) && (
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}

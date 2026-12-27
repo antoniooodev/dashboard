@@ -16,6 +16,7 @@ import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
+  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -251,7 +252,7 @@ function ProfileScreen({
   }
   const choose = (next: Section) =>
     go({ section: next, source: "", unread: false, sheets: [] });
-  const spine = sheets.length > (wide ? 1 : 0);
+  const spine = beside(sheets) > (wide ? 1 : 0);
   const rail = place && { profile, ...place, current: "profile" as const };
   return (
     <ScreenProvider value={context}>
@@ -270,7 +271,7 @@ function ProfileScreen({
         {areas && rail ? (
           <Areas {...rail} />
         ) : (
-          <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
+          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
             {!spine && (
               <Places
                 groups={readGroups(available)}
@@ -311,7 +312,7 @@ function ProfileScreen({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {place && (areas || sheets.length === 0) && (
+        {place && (areas || beside(sheets) === 0) && (
           <PhoneMenu
             workspace={place.workspace}
             {...{ revision, areas }}

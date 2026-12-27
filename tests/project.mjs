@@ -91,10 +91,10 @@ try {
   const sheet = (name) => page.getByRole("region", { name, exact: true });
   const view = (name) => project.getByRole("button", { name, exact: true });
 
-  // The week leads to the project, and the menu leads to the list.
+  // The board leads to the project, and the menu leads to the list.
   await page.goto(origin + "/settimana");
   await page
-    .getByRole("region", { name: "Settimana" })
+    .getByRole("region", { name: "Lavagna" })
     .getByRole("link", { name: /Portale clienti/ })
     .click();
   await project.getByRole("heading", { name: "Portale clienti" }).waitFor();

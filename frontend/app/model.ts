@@ -1,5 +1,6 @@
 import { noteChange } from "./answers";
 import type { Language } from "./languages";
+import { priorities } from "./priorities";
 import { dateFormat, type Message, msg, t } from "./text";
 export interface Project {
   has_lead: boolean;
@@ -64,8 +65,7 @@ export function taskTransitionAllowed(
 ) {
   return !workflow?.blocked_transitions.includes(from + ":" + to);
 }
-/** The API keeps these words. They are codes, not text. */
-export const priorities = ["Urgente", "Alta", "Media", "Bassa"] as const;
+export { priorities };
 export const priorityLabels: Record<(typeof priorities)[number], Message> = {
   Urgente: msg("Urgent"),
   Alta: msg("High"),

@@ -11,24 +11,36 @@ import { useRouter } from "next/navigation";
 import { openFinder, rememberScreen, searchScreen } from "./screen-link";
 
 export const maximumSheets = 8;
-const wideScreen = "(min-width: 1100px)";
 
-export function useWide() {
+function useScreenSize(query: string, expected: boolean) {
   return useSyncExternalStore(
     (changed) => {
-      const query = matchMedia(wideScreen);
-      query.addEventListener("change", changed);
-      return () => query.removeEventListener("change", changed);
+      const list = matchMedia(query);
+      list.addEventListener("change", changed);
+      return () => list.removeEventListener("change", changed);
     },
-    () => matchMedia(wideScreen).matches,
-    () => true,
+    () => matchMedia(query).matches,
+    () => expected,
   );
 }
+export const useWide = () => useScreenSize("(min-width: 1100px)", true);
+export const usePhone = () => useScreenSize("(max-width: 820px)", false);
+
+/** Documents open in a window over the screen, and not beside it. */
+const inWindow = (sheet: string) => /^(file|attachment|receipt):/.test(sheet);
+
+/** How many sheets take room beside the screen. */
+export const beside = (sheets: string[]) =>
+  sheets.filter((sheet) => !inWindow(sheet)).length;
+
+/** The last sheet that stands on the shelf, which a window leaves open. */
+export const lastBeside = (sheets: string[]) =>
+  sheets.findLastIndex((sheet) => !inWindow(sheet));
 
 /** Puts these sheets in the address, which every screen reads. */
 export function showSheets(sheets: string[], replace = false) {
   const address = new URLSearchParams(location.search);
-  // The week gives the room of its queue to the sheets.
+  // The board gives the room of its queue to the sheets.
   for (const name of ["sheet", "queue"]) address.delete(name);
   for (const sheet of sheets) address.append("sheet", sheet);
   if (replace) history.replaceState(null, "", "?" + address);

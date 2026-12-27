@@ -3,13 +3,13 @@ import { cookies, headers } from "next/headers";
 import "@fontsource-variable/archivo/standard.css";
 import "./faldone.css";
 import "./styles/parts.css";
-import "./styles/week.css";
+import "./styles/board.css";
 import "./styles/tasks.css";
 import "./styles/projects.css";
 import "./styles/agenda.css";
 import "./styles/documents.css";
 import "./styles/desk.css";
-import "./styles/pdf-editor.css";
+import "./styles/reader.css";
 import "./styles/notes.css";
 import "./styles/expenses.css";
 import "./styles/numbers.css";
@@ -32,7 +32,7 @@ import { CallProvider } from "./room/call";
 
 export const metadata: Metadata = {
   title: "Forma",
-  description: "The week, messages and work of your workspace",
+  description: "The board, messages and work of your workspace",
 };
 export const viewport: Viewport = {
   themeColor: [

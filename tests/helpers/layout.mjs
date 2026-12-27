@@ -11,6 +11,11 @@ export async function checkLayout(page, name) {
   await page.waitForTimeout(500);
   if (images) await page.screenshot({ path: join(images, name + ".png") });
   const { violations } = await new AxeBuilder({ page })
+    // What is inside a document is the work of its author.
+    .exclude("[data-docx-page-surface]")
+    .exclude(".rpv-thumbnail")
+    // Nobody can reach the screen that waits behind a window.
+    .exclude(".app-screen:has(> [inert])")
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   assert.deepEqual(

@@ -13,6 +13,7 @@ import { WorkspaceSession, type Session } from "../session";
 import { ResourceSheet } from "../sheets";
 import { SheetStack } from "../sheet-stack";
 import {
+  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -182,9 +183,9 @@ function Meetings({
             <section
               className="panel threads"
               aria-label={t("List of meetings")}
-              data-spine={(!wide && sheets.length > 0) || undefined}
+              data-spine={(!wide && beside(sheets) > 0) || undefined}
             >
-              {!wide && sheets.length > 0 ? (
+              {!wide && beside(sheets) > 0 ? (
                 <button type="button" className="spine" onClick={() => keep(0)}>
                   <AreaObject name="meetings" />
                   <span className="spine-title">{t("Meetings")}</span>
@@ -236,7 +237,7 @@ function Meetings({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || (!chosen && sheets.length === 0)) && (
+        {(areas || (!chosen && beside(sheets) === 0)) && (
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}

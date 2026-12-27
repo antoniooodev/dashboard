@@ -49,7 +49,7 @@ const screens = {
 } as const;
 type Screen = keyof typeof screens;
 const areaNames = {
-  week: msg("Week"),
+  week: msg("Board"),
   tasks: msg("Tasks"),
   projects: msg("Projects"),
   calendar: msg("Calendar"),

@@ -15,6 +15,7 @@ import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
+  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -208,7 +209,7 @@ function Administration({
     value: address.state,
     change: (state: string) => go({ state }, true),
   };
-  const spine = sheets.length > (wide ? 1 : 0);
+  const spine = beside(sheets) > (wide ? 1 : 0);
   return (
     <ScreenProvider value={context}>
       <div className="shell">
@@ -219,7 +220,7 @@ function Administration({
             current="administration"
           />
         ) : (
-          <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
+          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
             {section && !spine && (
               <Places
                 groups={readGroups(available)}
@@ -277,7 +278,7 @@ function Administration({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || sheets.length === 0) && (
+        {(areas || beside(sheets) === 0) && (
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}

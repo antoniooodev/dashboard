@@ -216,16 +216,16 @@ try {
   await renamed.getByRole("button", { name: "Salva le modifiche" }).click();
   await renamed.getByText("Salvata.").waitFor();
 
-  // A receipt is required. A photo becomes PNG before it leaves the device.
+  // A receipt is required. It opens in the reader.
   await renamed.getByText("Allega almeno un giustificativo.").waitFor();
   assert.ok(await send.isDisabled());
   const picker = renamed.getByLabel("Giustificativo da allegare");
   await picker.setInputFiles({
-    name: "tabella.csv",
-    mimeType: "text/csv",
+    name: "archivio.zip",
+    mimeType: "application/zip",
     buffer: Buffer.from("a;b"),
   });
-  await renamed.getByText(/Scegli un PDF, una foto o un file TXT/).waitFor();
+  await renamed.getByText(/^Scegli un PDF, un documento Office/).waitFor();
   const photo = await page.evaluate(async () => {
     const canvas = new OffscreenCanvas(40, 30);
     const context = canvas.getContext("2d");
@@ -239,10 +239,13 @@ try {
     mimeType: "image/jpeg",
     buffer: Buffer.from(photo),
   });
-  const receipt = renamed.getByRole("link", { name: "biglietto.png" });
+  const receipt = renamed.getByRole("button", {
+    name: "biglietto.jpg",
+    exact: true,
+  });
   await receipt.waitFor();
   await check(page, "expenses-draft");
-  await renamed.getByRole("button", { name: "Togli biglietto.png" }).click();
+  await renamed.getByRole("button", { name: "Togli biglietto.jpg" }).click();
   await receipt.waitFor({ state: "detached" });
   assert.ok(await send.isDisabled());
   const text = Buffer.from("Biglietto sintetico\n");
@@ -251,7 +254,9 @@ try {
     mimeType: "text/plain",
     buffer: text,
   });
-  await renamed.getByRole("link", { name: "biglietto.txt" }).waitFor();
+  await renamed
+    .getByRole("button", { name: "biglietto.txt", exact: true })
+    .waitFor();
 
   // The request goes to one approver and leaves the draft locked.
   await renamed
@@ -275,11 +280,18 @@ try {
     .getByRole("button", { name: /^Treno per Roma.*Tocca a te/ })
     .click();
   const request = deskSheet("Treno per Roma");
+  await request
+    .getByRole("button", { name: "biglietto.txt", exact: true })
+    .click();
+  const receiptWindow = desk.getByRole("dialog", { name: "biglietto.txt" });
+  await receiptWindow.getByText("Biglietto sintetico").waitFor();
   const [download] = await Promise.all([
     desk.waitForEvent("download"),
-    request.getByRole("link", { name: "biglietto.txt" }).click(),
+    receiptWindow.getByRole("button", { name: "Scarica" }).click(),
   ]);
   assert.deepEqual(await readFile(await download.path()), text);
+  await desk.keyboard.press("Escape");
+  await receiptWindow.waitFor({ state: "detached" });
   await check(desk, "expenses-decision");
   const decide = async (where, action, reason) => {
     const button = where.getByRole("button", { name: action, exact: true });
@@ -458,7 +470,9 @@ try {
     mimeType: "text/plain",
     buffer: text,
   });
-  await screen.getByRole("link", { name: "monitor.txt" }).waitFor();
+  await screen
+    .getByRole("button", { name: "monitor.txt", exact: true })
+    .waitFor();
   await screen
     .getByLabel("Chi approva")
     .selectOption({ label: "Ada Sintetica" });

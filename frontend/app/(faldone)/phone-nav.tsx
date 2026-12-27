@@ -10,32 +10,32 @@ export function PhoneNav({
   workspace,
   count,
   current,
-  today,
+  board,
   areas,
   queue,
   search,
 }: {
   workspace: string;
   count: number;
-  current: "today" | "areas" | "queue" | "search" | null;
-  /** Screens other than the week omit these handlers and use links. */
-  today?: () => void;
+  current: "board" | "areas" | "queue" | "search" | null;
+  /** Screens other than the board omit these handlers and use links. */
+  board?: () => void;
   areas: () => void;
   queue?: () => void;
   /** Only the search itself has it. Other screens use a link. */
   search?: () => void;
 }) {
-  const week = "/settimana?w=" + workspace;
+  const home = "/settimana?w=" + workspace;
   const waiting = (
     <>
       <span className="queue-count">{count} </span>
       {t("Your turn")}
     </>
   );
-  const day = (
+  const trees = (
     <>
       <AreaObject name="week" />
-      {t("Today")}
+      {t("Board")}
     </>
   );
   const find = (
@@ -46,16 +46,16 @@ export function PhoneNav({
   );
   return (
     <nav className="phone-nav" aria-label={t("Main")}>
-      {today ? (
+      {board ? (
         <button
           type="button"
-          aria-current={current === "today" ? "page" : undefined}
-          onClick={today}
+          aria-current={current === "board" ? "page" : undefined}
+          onClick={board}
         >
-          {day}
+          {trees}
         </button>
       ) : (
-        <ScreenLink href={week}>{day}</ScreenLink>
+        <ScreenLink href={home}>{trees}</ScreenLink>
       )}
       <button
         type="button"
@@ -91,7 +91,7 @@ export function PhoneNav({
         <ScreenLink
           className="phone-queue"
           data-calm={!count || undefined}
-          href={week + "&queue=1"}
+          href={home + "&queue=1"}
         >
           {waiting}
         </ScreenLink>

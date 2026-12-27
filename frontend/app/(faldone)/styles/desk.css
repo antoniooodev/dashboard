@@ -586,9 +586,3 @@ ol.markdown-list {
     grid-template-columns: 1fr;
   }
 }
-.text-file {
-  width: 100%;
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 13.5px;
-  line-height: 1.6;
-}

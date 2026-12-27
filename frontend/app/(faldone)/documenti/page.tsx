@@ -12,6 +12,7 @@ import { AreaPanel, ScreenHead } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
+  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -166,7 +167,7 @@ function Documents({
       return <FolderSheet key={id} id={id} directory={directory.data} />;
     return <ResourceSheet kind={type} id={id} project={project} />;
   }
-  const spine = sheets.length > (wide ? 1 : 0);
+  const spine = beside(sheets) > (wide ? 1 : 0);
   return (
     <ScreenProvider value={context}>
       <div className="shell">
@@ -174,7 +175,7 @@ function Documents({
         {areas ? (
           <Areas {...{ profile, workspace, overview }} current="documents" />
         ) : (
-          <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
+          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
             <AreaPanel
               label={t("Documents")}
               object="documents"
@@ -203,7 +204,7 @@ function Documents({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || sheets.length === 0) && (
+        {(areas || beside(sheets) === 0) && (
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}

@@ -191,9 +191,6 @@ async function walk(language) {
     await page.evaluate(
       () => new Promise((done) => requestAnimationFrame(() => done())),
     );
-    // Phones leave the month out, and nothing of it may stay behind.
-    if (name === "/settimana")
-      assert.match(await page.locator("h1").innerText(), /\d\.?$/);
     const loose = await page.evaluate(() =>
       [...document.querySelectorAll(":not(label) > select")].flatMap(
         ({ parentElement }) =>

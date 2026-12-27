@@ -2,12 +2,14 @@ import { t } from "../../text";
 import type { ProjectLook } from "../art";
 import type { Attachments } from "../attachments";
 import { sizeLabel } from "../documenti/files";
-import { Icon } from "../icons";
-import { Sheet, SheetStatus } from "../sheet";
+import { Reader, ReaderNotice } from "../reader/reader";
+import { SheetStatus, useSheetFrame } from "../sheet";
 import { useResource, useWorkspace } from "../workspace";
-import { FilePreview } from "./file-preview";
 
-/** A file of a note or a task. The key holds the kind, the item and the file. */
+/**
+ * A file of a note or a task. The key holds the kind, the item and the file.
+ * These files have no versions, so changes go to a copy on the desk.
+ */
 export function AttachmentSheet({
   id: key,
   project,
@@ -15,7 +17,8 @@ export function AttachmentSheet({
   id: string;
   project?: ProjectLook;
 }) {
-  const { id: workspace, revision, open } = useWorkspace();
+  const { id: workspace, revision } = useWorkspace();
+  const { replace } = useSheetFrame();
   const [kind, parent, id] = key.split("/");
   const known = (kind === "note" || kind === "task") && parent && id;
   const path = `workspaces/${workspace}/${kind}s/${parent}/attachments`;
@@ -28,51 +31,37 @@ export function AttachmentSheet({
   );
   if (!file)
     return (
-      <Sheet
-        title={t("Files")}
-        kind={t("Attachment")}
-        project={project}
-        object="documents"
-      >
+      <ReaderNotice title={t("File")} place={t("Attachment")}>
         <SheetStatus
           error={error ?? (!known || data ? 404 : undefined)}
           retry={retry}
         />
-      </Sheet>
+      </ReaderNotice>
     );
-  const href = `/api/v1/${path}/${id}`;
-  const place = kind + ":" + parent;
   return (
-    <Sheet
-      title={file.filename}
-      kind={t("Attachment")}
+    <Reader
+      file={{
+        name: file.filename,
+        href: `/api/v1/${path}/${id}`,
+        version: file.file_revision,
+      }}
+      place={t("Attachment")}
       project={project}
-      object="documents"
-      wide
-      foot={
+      details={
         <>
+          <dl className="facts">
+            <dt>{t("Size")}</dt>
+            <dd>{sizeLabel(file.size_bytes)}</dd>
+          </dl>
           <button
             type="button"
             className="button"
-            data-opens={place}
-            onClick={() => open(place)}
+            onClick={() => replace(kind + ":" + parent)}
           >
             {kind === "note" ? t("Open the note") : t("Open the task")}
           </button>
-          <a className="button primary" href={href} download={file.filename}>
-            <Icon name="download" size={18} />
-            {t("Download")}
-          </a>
         </>
       }
-    >
-      <FilePreview href={href} filename={file.filename} />
-      <div>
-        <dl className="facts">
-          <dt>{t("Size")}</dt>
-          <dd>{sizeLabel(file.size_bytes)}</dd>
-        </dl>
-      </div>
-    </Sheet>
+    />
   );
 }

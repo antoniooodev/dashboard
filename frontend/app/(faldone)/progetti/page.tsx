@@ -13,6 +13,7 @@ import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { CreateSheet } from "../sheets/create-sheet";
 import {
+  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -160,7 +161,7 @@ function Projects({
     return <ResourceSheet kind={kind} id={id} project={project} />;
   }
   // One sheet fits beside the project on wide screens.
-  const spine = sheets.length > (wide ? 1 : 0);
+  const spine = beside(sheets) > (wide ? 1 : 0);
 
   return (
     <ScreenProvider value={context}>
@@ -169,7 +170,7 @@ function Projects({
         {areas ? (
           <Areas {...{ profile, workspace, overview }} current="projects" />
         ) : (
-          <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
+          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
             <AreaPanel
               label={project?.name ?? t("Projects")}
               project={project}
@@ -224,7 +225,7 @@ function Projects({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || sheets.length === 0) && (
+        {(areas || beside(sheets) === 0) && (
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}

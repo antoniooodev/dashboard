@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { ApiError, request } from "../../model";
 import { photoToPng } from "../../photo-receipt";
 import { type Message, msg, t } from "../../text";
-import { readFile, sizeLabel } from "../documenti/files";
+import { acceptedAttachments, readFile, sizeLabel } from "../documenti/files";
 import { AreaObject } from "../art";
 import { FileMark, IconButton } from "../form-parts";
 import { Problem } from "../sheet";
@@ -22,7 +22,10 @@ interface ReceiptList {
   items?: Receipt[];
 }
 const largest = 2097152;
-const accepted = /\.(pdf|png|txt)$/i;
+const accepted = new RegExp(
+  `(${acceptedAttachments.replaceAll(".", "\\.").replaceAll(",", "|")})$`,
+  "i",
+);
 const failures: Record<number, Message> = {
   400: msg(
     "File refused: the content doesn’t match the type, or the antivirus blocked it.",
@@ -35,10 +38,41 @@ const failures: Record<number, Message> = {
 export const useReceipts = (path: string) =>
   useResource<ReceiptList>(path + "/receipts", useWorkspace().revision);
 
-/** Photos become PNG on this device, because the service accepts no JPEG. */
+/** Photos that are too large, or in a format of the camera, are drawn again. */
 async function prepare(file: File) {
   if (accepted.test(file.name) && file.size <= largest) return file;
   return file.type.startsWith("image/") ? photoToPng(file) : null;
+}
+
+/**
+ * Keeps the file that an expense was read from. Returns why it could not, and
+ * leaves the expense as it is.
+ */
+export async function keepWithExpense(path: string, original: File) {
+  if (!accepted.test(original.name))
+    return t("This kind of file can’t be kept with an expense.");
+  if (original.size > largest)
+    return t("Files with an expense can be up to {size} MB.", { size: 2 });
+  // The name may hold signs that the service does not keep.
+  const at = original.name.lastIndexOf(".");
+  const name =
+    original.name
+      .slice(0, at)
+      .replace(/[^\p{L}\p{N} _().-]+/gu, "-")
+      .slice(0, 110) + original.name.slice(at);
+  try {
+    await request(`${path}/receipts/${crypto.randomUUID()}`, {
+      method: "PUT",
+      body: JSON.stringify({ filename: name, data: await readFile(original) }),
+    });
+    return "";
+  } catch (reason) {
+    const status = reason instanceof ApiError ? reason.status : 0;
+    return t(
+      failures[status] ??
+        msg("This workspace doesn’t keep documents with its expenses."),
+    );
+  }
 }
 
 export function Receipts({
@@ -50,7 +84,8 @@ export function Receipts({
   receipts: ReturnType<typeof useReceipts>;
   locked: boolean;
 }) {
-  const { refresh } = useWorkspace();
+  const { refresh, open } = useWorkspace();
+  const expense = path.split("/").at(-1);
   const picker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -77,7 +112,11 @@ export function Receipts({
   async function add(chosen: File) {
     const file = await prepare(chosen);
     if (!file || !file.size)
-      return setProblem(t("Choose a PDF, a photo or a TXT file up to 2 MB."));
+      return setProblem(
+        t(
+          "Choose a PDF, an Office document, a photo or a text file up to 2 MB.",
+        ),
+      );
     // A retry of the same file completes the upload that was left waiting.
     const waiting = items.find(
       (item) =>
@@ -110,7 +149,7 @@ export function Receipts({
   if (!data?.enabled || (locked && !items.length)) return null;
   return (
     <section className="receipts">
-      <h3>{t("Receipts")}</h3>
+      <h3>{t("Receipts and documents")}</h3>
       {items.length > 0 && (
         <ul className="settings-list">
           {items.map((receipt) => (
@@ -118,13 +157,14 @@ export function Receipts({
               <FileMark name={receipt.filename} />
               <div>
                 {receipt.ready ? (
-                  <a
+                  <button
+                    type="button"
                     className="link"
-                    href={"/api/v1/" + base + receipt.id}
-                    download={receipt.filename}
+                    data-opens={`receipt:${expense}/${receipt.id}`}
+                    onClick={() => open(`receipt:${expense}/${receipt.id}`)}
                   >
                     {receipt.filename}
-                  </a>
+                  </button>
                 ) : (
                   <strong>{receipt.filename}</strong>
                 )}
@@ -166,14 +206,14 @@ export function Receipts({
           >
             {busy
               ? t("Checking and uploading…")
-              : t("Attach a receipt or photo")}
+              : t("Attach a receipt or document")}
           </button>
           <input
             ref={picker}
             type="file"
             hidden
             aria-label={t("Receipt to attach")}
-            accept=".pdf,.png,.txt,image/*"
+            accept={acceptedAttachments + ",image/*"}
             onChange={({ target }) => {
               const file = target.files?.[0];
               target.value = "";
