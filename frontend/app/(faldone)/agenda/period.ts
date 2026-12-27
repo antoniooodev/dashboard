@@ -1,5 +1,6 @@
 import type { CalendarEvent, Overview, Project, Task } from "../../model";
 import { compareText, dateFormat, type Message, msg, t } from "../../text";
+import { placeLanes } from "./time-grid";
 import {
   addDays,
   dayMonthLabel,
@@ -85,19 +86,25 @@ export interface Item {
   timed: { starts_at: string; ends_at: string } | null;
 }
 
-const sources = { google: msg("Google Calendar"), microsoft: msg("Outlook") };
+export const sources = {
+  google: msg("Google Calendar"),
+  apple: msg("Apple Calendar"),
+  microsoft: msg("Outlook"),
+  other: msg("Another calendar"),
+};
 
 function eventPlace(
   event: CalendarEvent,
   projects: Map<string, Project>,
 ): string {
-  if (event.external_provider) return t(sources[event.external_provider]);
+  if (event.external_provider)
+    return event.feed_name ?? t(sources[event.external_provider]);
   if (event.visibility === "personal") return t("Only you");
   if (!event.project_id) return t("The whole workspace");
   return projects.get(event.project_id)?.name ?? t("Project");
 }
 
-/** Hidden calendars are "personal", "workspace" or project IDs. */
+/** Hidden calendars are "personal", "workspace", projects or connections. */
 export function agendaItems(
   overview: Pick<Overview, "tasks">,
   events: CalendarEvent[],
@@ -127,7 +134,8 @@ export function agendaItems(
   const appointments = events
     .filter(
       (event) =>
-        !event.cancelled && !hidden.has(event.project_id ?? event.visibility),
+        !event.cancelled &&
+        !hidden.has(event.feed_id ?? event.project_id ?? event.visibility),
     )
     .map((event): Item => {
       const [from, through] = eventDays(event, zone);
@@ -153,6 +161,51 @@ export function agendaItems(
       };
     });
   return [...appointments, ...tasks];
+}
+
+export interface Span {
+  item: Item;
+  /** First and last column among the days on screen. */
+  from: number;
+  to: number;
+  lane: number;
+  /** The entry goes on outside these days. */
+  before: boolean;
+  after: boolean;
+}
+/** Entries as bars over consecutive days. Longer ones take the upper lanes. */
+export function placeSpans(items: Item[], days: string[]): Span[] {
+  const first = days[0],
+    last = days.at(-1)!;
+  const rank = (item: Item) =>
+    item.from < item.through
+      ? 0
+      : item.kind === "task"
+        ? 3
+        : item.timed
+          ? 2
+          : 1;
+  const spans = items
+    .filter((item) => item.from <= last && item.through >= first)
+    .map((item) => ({
+      item,
+      from: Math.max(0, days.indexOf(item.from)),
+      to: item.through > last ? days.length - 1 : days.indexOf(item.through),
+      before: item.from < first,
+      after: item.through > last,
+    }))
+    .sort(
+      (a, b) =>
+        a.from - b.from ||
+        rank(a.item) - rank(b.item) ||
+        b.to - a.to ||
+        (a.item.timed?.starts_at ?? "").localeCompare(
+          b.item.timed?.starts_at ?? "",
+        ) ||
+        compareText(a.item.title, b.item.title),
+    );
+  const lanes = placeLanes(spans);
+  return spans.map((span, index) => ({ ...span, lane: lanes[index] }));
 }
 
 /** Entries of one day: whole days first, then by time, then the tasks. */

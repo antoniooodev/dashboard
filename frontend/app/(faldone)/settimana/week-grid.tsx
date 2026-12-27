@@ -6,7 +6,6 @@ import { useWorkspace } from "../workspace";
 import {
   dayNumber,
   fullDayLabel,
-  shortDayLabel,
   sinceLabel,
   weekdayLabel,
   type WeekEntry,
@@ -145,17 +144,12 @@ export function WeekGrid({
             data-past={column.past || undefined}
             data-today={column.today || undefined}
           >
-            {column.past ? (
-              <>
-                {weekdayLabel(column.days[0])}
-                <br />
-                {dayNumber(column.days[0])}
-              </>
-            ) : column.today ? (
-              <b>{t("Today, {day}", { day: shortDayLabel(column.days[0]) })}</b>
-            ) : (
-              column.days.map(shortDayLabel).join(", ")
-            )}
+            {column.days.map((day) => (
+              <span key={day}>
+                <small>{weekdayLabel(day)}</small>
+                <b>{dayNumber(day)}</b>
+              </span>
+            ))}
           </span>
         ))}
       </div>

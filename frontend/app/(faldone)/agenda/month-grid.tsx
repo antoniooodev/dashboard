@@ -1,9 +1,31 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { t } from "../../text";
-import { dayNumber, fullDayLabel, timeLabel, weekdayLabel } from "../week";
+import { dayNumber, fullDayLabel, weekdayLabel } from "../week";
 import { useWorkspace } from "../workspace";
-import { itemContext, itemsOn, type Item } from "./period";
+import { Bar, MoreEntries } from "./bar";
+import { itemsOn, placeSpans, type Item } from "./period";
 
-const shown = 3;
+/** The height of one line, and of the number above the lines. */
+const line = 24;
+const head = 40;
+
+/** How many lines fit in a week, whatever the size of the window. */
+function useLines(weeks: number) {
+  const grid = useRef<HTMLOListElement>(null);
+  const [lines, setLines] = useState(3);
+  useLayoutEffect(() => {
+    const element = grid.current!;
+    const measure = () =>
+      setLines(
+        Math.max(2, Math.floor((element.offsetHeight / weeks - head) / line)),
+      );
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
+    return () => observer.disconnect();
+  }, [weeks]);
+  return [grid, lines] as const;
+}
 
 export function MonthGrid({
   days,
@@ -19,85 +41,81 @@ export function MonthGrid({
   sheets: string[];
   showDay: (day: string) => void;
 }) {
-  const { zone, today, open } = useWorkspace();
+  const { today } = useWorkspace();
+  const weeks = Array.from({ length: days.length / 7 }, (_, index) =>
+    days.slice(index * 7, index * 7 + 7),
+  );
+  const [grid, lines] = useLines(weeks.length);
   return (
     <div className="month">
       <div className="month-names" aria-hidden="true">
-        {days.slice(0, 7).map((day) => (
+        {weeks[0].map((day) => (
           <span key={day}>{weekdayLabel(day)}</span>
         ))}
       </div>
-      <ol className="month-grid">
-        {days.map((day) => {
-          const entries = itemsOn(items, day);
-          const count =
-            entries.length === 1
-              ? t("1 entry")
-              : entries.length
-                ? t("{count} entries", { count: entries.length })
-                : t("free");
+      <ol className="month-grid" ref={grid}>
+        {weeks.map((week) => {
+          const spans = placeSpans(items, week);
+          const over = Math.max(-1, ...spans.map(({ lane }) => lane)) >= lines;
+          const shown = over ? lines - 1 : lines;
           return (
-            <li
-              key={day}
-              data-today={day === today || undefined}
-              data-outside={!day.startsWith(month) || undefined}
-            >
-              <button
-                type="button"
-                className="month-day"
-                aria-label={`${fullDayLabel(day)}, ${count}`}
-                aria-current={day === today ? "date" : undefined}
-                onClick={() => showDay(day)}
-              >
-                <span>{dayNumber(day)}</span>
-                <span className="month-marks" aria-hidden="true">
-                  {entries.slice(0, 4).map((item) => (
-                    <i
-                      key={item.sheet}
-                      data-color={item.color}
-                      data-kind={item.kind}
-                    />
-                  ))}
-                </span>
-              </button>
-              <div className="month-entries">
-                {entries
-                  .slice(0, entries.length > shown + 1 ? shown : undefined)
-                  .map((item) => (
+            <li key={week[0]}>
+              <div className="month-days">
+                {week.map((day) => {
+                  const entries = itemsOn(items, day);
+                  const count =
+                    entries.length === 1
+                      ? t("1 entry")
+                      : entries.length
+                        ? t("{count} entries", { count: entries.length })
+                        : t("free");
+                  return (
                     <button
-                      key={item.sheet}
+                      key={day}
                       type="button"
-                      className="appointment"
-                      data-color={item.color}
-                      data-kind={item.kind}
-                      data-done={item.done || undefined}
-                      data-late={item.late || undefined}
-                      data-opens={item.sheet}
-                      aria-expanded={sheets.includes(item.sheet)}
-                      onClick={() => open(item.sheet)}
+                      className="month-day"
+                      data-outside={!day.startsWith(month) || undefined}
+                      aria-label={`${fullDayLabel(day)}, ${count}`}
+                      aria-current={day === today ? "date" : undefined}
+                      onClick={() => showDay(day)}
                     >
-                      {item.timed && item.from === day && (
-                        <span>{timeLabel(item.timed.starts_at, zone)} </span>
-                      )}
-                      <strong>{item.title}</strong>{" "}
-                      <span className="visually-hidden">
-                        {itemContext(item, day)}
+                      <span className="day-disc">{dayNumber(day)}</span>
+                      <span className="month-marks" aria-hidden="true">
+                        {entries.slice(0, 4).map((item) => (
+                          <i
+                            key={item.sheet}
+                            data-color={item.color}
+                            data-kind={item.kind}
+                          />
+                        ))}
                       </span>
                     </button>
+                  );
+                })}
+              </div>
+              <div className="bars">
+                {spans
+                  .filter(({ lane }) => lane < shown)
+                  .map((span) => (
+                    <Bar key={span.item.sheet} {...{ span, sheets }} />
                   ))}
-                {entries.length > shown + 1 && (
-                  <button
-                    type="button"
-                    className="link"
-                    aria-label={t("{count} more entries, {day}", {
-                      count: entries.length - shown,
-                      day: fullDayLabel(day),
-                    })}
-                    onClick={() => showDay(day)}
-                  >
-                    {t("{count} more", { count: entries.length - shown })}
-                  </button>
-                )}
+                {over &&
+                  week.map((day, column) => {
+                    const count = spans.filter(
+                      ({ lane, from, to }) =>
+                        lane >= shown && from <= column && to >= column,
+                    ).length;
+                    return (
+                      count > 0 && (
+                        <MoreEntries
+                          key={day}
+                          {...{ day, count, column }}
+                          row={shown + 1}
+                          show={() => showDay(day)}
+                        />
+                      )
+                    );
+                  })}
               </div>
             </li>
           );

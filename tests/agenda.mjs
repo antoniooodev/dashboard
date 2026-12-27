@@ -78,9 +78,35 @@ try {
   await page.waitForURL(/\/agenda\?/);
   await agenda.getByRole("button", { name: "Settimana successiva" }).click();
   await entry(/Visita medica/).waitFor();
-  assert.equal(await entry(/^Fiera del libro/).count(), 3);
+  assert.equal(await entry(/^Fiera del libro/).count(), 1);
   assert.equal(await page.getByText("Impegno riservato di Ada").count(), 0);
   await check(page, "agenda-week");
+
+  // Dragging an appointment changes its hour, and the change can be undone.
+  const until = async (probe) => {
+    for (let attempt = 0; !(await probe()); attempt++) {
+      assert.ok(attempt < 50, "The new hour must be saved.");
+      await page.waitForTimeout(100);
+    }
+  };
+  const visit = () =>
+    owner
+      .query(
+        "SELECT to_char(starts_at AT TIME ZONE 'UTC','HH24:MI') AS at FROM calendar_events WHERE workspace_id=$1 AND title='Visita medica'",
+        [workspace],
+      )
+      .then(({ rows }) => rows[0].at);
+  const held = await entry(/Visita medica/).boundingBox();
+  await page.mouse.move(held.x + 30, held.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(held.x + 30, held.y + 40, { steps: 4 });
+  await page.mouse.move(held.x + 30, held.y + 72, { steps: 4 });
+  await page.mouse.up();
+  await entry(/Visita medica 11:00/).waitFor();
+  await until(async () => (await visit()) === "11:00");
+  await agenda.getByRole("button", { name: "Annulla", exact: true }).click();
+  await entry(/Visita medica 10:00/).waitFor();
+  await until(async () => (await visit()) === "10:00");
 
   // An empty place in the grid gives its day and time to a new appointment.
   const column = agenda.locator(".hour-day").first();
@@ -256,6 +282,25 @@ try {
     page.waitForEvent("download"),
     calendars.getByRole("button", { name: "Scarica" }).click(),
   ]);
+  // The private address of this calendar shows once and can be turned off.
+  await calendars.getByRole("button", { name: "Crea l’indirizzo" }).click();
+  await calendars.getByLabel("Link").waitFor();
+  const { subscription } = await reader.call("GET", base + "/calendar/feeds");
+  assert.ok(subscription.created_at);
+  await calendars.getByRole("button", { name: "Disattiva" }).click();
+  await calendars.getByLabel("Link").waitFor({ state: "detached" });
+  // An address inside the network is refused in words.
+  await calendars.getByRole("button", { name: "Google Calendar" }).click();
+  await calendars
+    .getByLabel("Indirizzo del calendario")
+    .fill("https://127.0.0.1/basic.ics");
+  await calendars.getByRole("button", { name: "Collega", exact: true }).click();
+  await calendars.getByText("L’indirizzo non è valido.").waitFor();
+  problems.splice(
+    0,
+    problems.length,
+    ...problems.filter((problem) => !problem.includes("status of 400")),
+  );
   const exported = await readFile(await download.path(), "utf8");
   assert.match(exported, /^BEGIN:VCALENDAR/);
   assert.match(exported, /Visita medica/);
@@ -382,7 +427,10 @@ try {
   await page.goto(`${origin}/agenda?w=${workspace}&view=month&day=${day(0)}`);
   await entry(/Visita medica/).waitFor();
   await check(page, "agenda-month");
-  await agenda.locator('.month-day[aria-label*="impegni"]').first().click();
+  await agenda
+    .locator('.month-day[aria-label*="impegni"]')
+    .first()
+    .click({ position: { x: 20, y: 18 } });
   await agenda
     .getByRole("button", { name: "Giorno", exact: true, pressed: true })
     .waitFor();

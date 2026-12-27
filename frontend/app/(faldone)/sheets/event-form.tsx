@@ -163,16 +163,18 @@ function EventForm({
       };
     }
     const from = event?.event_day ?? pickedDay ?? today;
-    const start = /^([01]\d|2[0-3]):[0-5]\d$/.test(time ?? "")
-      ? time!
-      : "09:00";
+    // One hour, unless the reader drew the end too.
+    const [start = "09:00", drawn] = (time ?? "")
+      .split("-")
+      .filter((part) => /^([01]\d|2[0-3]):[0-5]\d$/.test(part));
     const hour = Number(start.slice(0, 2)) + 1;
+    const end = drawn ?? String(hour % 24).padStart(2, "0") + start.slice(2);
     return {
       whole: Boolean(event),
       from,
-      through: event?.last_day ?? (hour > 23 ? addDays(from, 1) : from),
+      through: event?.last_day ?? (end <= start ? addDays(from, 1) : from),
       start,
-      end: String(hour % 24).padStart(2, "0") + start.slice(2),
+      end,
     };
   });
   const form = useId();

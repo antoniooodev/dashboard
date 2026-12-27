@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   pickedTime,
+  placeLanes,
   placeSegments,
   segmentOn,
 } from "../frontend/app/(faldone)/agenda/time-grid.ts";
@@ -61,4 +62,16 @@ test("a click picks the half hour and leaves room for one hour", () => {
   assert.equal(pickedTime(0), "00:00");
   assert.equal(pickedTime(10.7 / 24), "10:30");
   assert.equal(pickedTime(1), "23:00");
+});
+
+test("entries of several days take the first free lane", () => {
+  assert.deepEqual(
+    placeLanes([
+      { from: 0, to: 6 },
+      { from: 0, to: 1 },
+      { from: 1, to: 2 },
+      { from: 2, to: 4 },
+    ]),
+    [0, 1, 2, 1],
+  );
 });

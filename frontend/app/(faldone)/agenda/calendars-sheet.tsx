@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { ApiError, localEventDay, request } from "../../model";
+import { Feeds, Subscription } from "./feeds-parts";
 import { rememberReturn } from "../../sign-in";
 import { lowered, msg, t } from "../../text";
 import { AreaObject } from "../art";
@@ -22,6 +23,8 @@ export function CalendarsSheet({ sync }: { sync: string | null }) {
       kind={t("Calendar")}
       object="calendar"
     >
+      <Feeds />
+      <Subscription />
       <Sources sync={sync} />
       <Export />
       <Import />
@@ -49,6 +52,8 @@ function Sources({ sync }: { sync: string | null }) {
     rememberReturn(`/agenda?w=${id}&sheet=calendars:`);
     location.assign(started.value.authorization_url);
   }
+  // Without credentials of the services there is nothing to choose here.
+  if (!sync && !visible?.length && error === undefined) return null;
   return (
     <section>
       <h3>{t("Google and Outlook")}</h3>

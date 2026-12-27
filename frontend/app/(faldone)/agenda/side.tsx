@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { t } from "../../text";
-import { ProjectSolid } from "../art";
+import { AreaObject, ProjectSolid } from "../art";
 import { IconButton } from "../form-parts";
 import { Face } from "../person";
 import { addDays, dayNumber, fullDayLabel, weekdayLabel } from "../week";
 import { useWorkspace } from "../workspace";
+import { useFeeds } from "./feeds";
 import { period } from "./period";
 
 /** A small month that leads to any day and shows where the agenda is. */
@@ -76,7 +77,8 @@ function Calendars({
   hidden: ReadonlySet<string>;
   change: (hidden: string[]) => void;
 }) {
-  const { id, overview, profile } = useWorkspace();
+  const { id, overview, profile, revision, open } = useWorkspace();
+  const { data } = useFeeds(id, revision, overview.modules.calendar);
   const calendars = [
     ...overview.projects.map((project) => ({
       id: project.id,
@@ -93,6 +95,12 @@ function Calendars({
       name: t("The whole workspace"),
       mark: <ProjectSolid project={{ color: "none", shape: "stack" }} />,
     },
+    ...(data?.feeds ?? []).map((feed) => ({
+      id: feed.id,
+      name: feed.name,
+      mark: <AreaObject name="calendar" />,
+      failed: feed.failure !== null,
+    })),
   ];
   return (
     <section className="calendars" aria-label={t("Calendars shown")}>
@@ -109,7 +117,12 @@ function Calendars({
           <li key={calendar.id}>
             <label>
               {calendar.mark}
-              <span>{calendar.name}</span>
+              <span>
+                {calendar.name}
+                {"failed" in calendar && calendar.failed === true && (
+                  <span className="quiet"> {t("Not updated")}</span>
+                )}
+              </span>
               <input
                 type="checkbox"
                 role="switch"
@@ -126,6 +139,15 @@ function Calendars({
           </li>
         ))}
       </ul>
+      {overview.modules.calendar && data?.feeds.length === 0 && (
+        <button
+          type="button"
+          className="link"
+          onClick={() => open("calendars:")}
+        >
+          {t("Connect Google, Apple or Outlook")}
+        </button>
+      )}
     </section>
   );
 }
