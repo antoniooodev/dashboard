@@ -682,6 +682,8 @@ export function DeskView({
     // Keyboards and fingers open at once. A mouse selects, then opens.
     const touch = !matchMedia("(hover: hover) and (pointer: fine)").matches;
     if (event.detail === 0 || touch) return openItem(item);
+    // Safari leaves the focus behind when a button is clicked. Enter needs it.
+    (event.currentTarget as HTMLElement).focus();
     if (event.shiftKey || event.metaKey || event.ctrlKey) {
       const next = new Set(selected);
       if (!next.delete(item.id)) next.add(item.id);
