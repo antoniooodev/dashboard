@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const checks = [
   "documents",
+  "desk",
   "tasks",
   "platform",
   "agenda",
@@ -14,6 +15,7 @@ const checks = [
   "chat-window",
   "meetings",
   "expenses",
+  "expense-import",
   "profile",
   "guests",
   "week",

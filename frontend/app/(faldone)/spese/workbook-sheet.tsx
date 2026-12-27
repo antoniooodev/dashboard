@@ -7,7 +7,7 @@ import { AreaObject } from "../art";
 import { FileMark } from "../form-parts";
 import { decode, parseCsv } from "../magazzino/csv";
 import { Problem, Sheet } from "../sheet";
-import { shortDayLabel } from "../week";
+import { dayMonthLabel } from "../week";
 import { useAction, useReceipt, useWorkspace } from "../workspace";
 import {
   CategoryField,
@@ -444,7 +444,7 @@ export function WorkbookSheet({
                     {ready.map((entry) => (
                       <tr key={entry.row}>
                         <td>{entry.description}</td>
-                        <td>{shortDayLabel(entry.day!)}</td>
+                        <td>{dayMonthLabel(entry.day!)}</td>
                         <td>{categoryOf(entry.category) || "—"}</td>
                         <td>
                           {formatAmount(
