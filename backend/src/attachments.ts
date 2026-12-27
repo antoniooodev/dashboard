@@ -125,18 +125,24 @@ async function scan(bytes: Buffer) {
     });
   });
 }
+/** Names that people give to files. The extension decides how bytes are checked. */
+export const libraryFilename =
+  /^[\p{L}\p{N} _().,&'+-]{1,114}\.(txt|png|jpe?g|pdf|md)$/iu;
+const attachmentFilename = /^[\p{L}\p{N} _().-]{1,116}\.(txt|png|pdf|md)$/iu;
+
 function decodeFile(body: { filename: string; data: string }, library = false) {
+  const limit = (library ? 10 : 2) * 1048576;
   if (
     typeof body?.filename !== "string" ||
-    !/^[\p{L}\p{N} _().-]{1,116}\.(txt|png|pdf|md)$/iu.test(body.filename) ||
+    !(library ? libraryFilename : attachmentFilename).test(body.filename) ||
     typeof body.data !== "string" ||
-    body.data.length > 2796204
+    body.data.length > Math.ceil(limit / 3) * 4
   )
     throw new BadRequestException();
   const bytes = Buffer.from(body.data, "base64");
   if (
     !bytes.length ||
-    bytes.length > 2097152 ||
+    bytes.length > limit ||
     bytes.toString("base64") !== body.data
   )
     throw new BadRequestException();
@@ -428,12 +434,17 @@ abstract class StoredFilesController {
         throw new NotFoundException();
       const row = (
         await db.query(
-          `SELECT filename,digest,object_id FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND ready AND trashed_at IS NULL`,
+          `SELECT filename,digest,object_id,stored_under FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND ready AND trashed_at IS NULL`,
           [w, page, id],
         )
       ).rows[0];
       if (!row) throw new NotFoundException();
-      return this.readObject(w, page, row.object_id ?? id, row);
+      return this.readObject(
+        w,
+        row.stored_under ?? page,
+        row.object_id ?? id,
+        row,
+      );
     });
     sendDownload(res, file);
   }
@@ -489,7 +500,7 @@ abstract class StoredFilesController {
         return { id };
       const removed = (
         await db.query(
-          `DELETE FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND NOT ready RETURNING object_id`,
+          `DELETE FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND NOT ready RETURNING object_id,stored_under`,
           [w, page, id],
         )
       ).rows[0];
@@ -497,7 +508,11 @@ abstract class StoredFilesController {
         await storage!.send(
           new DeleteObjectCommand({
             Bucket: bucket,
-            Key: this.objectKey(w, page, removed.object_id ?? id),
+            Key: this.objectKey(
+              w,
+              removed.stored_under ?? page,
+              removed.object_id ?? id,
+            ),
           }),
           { abortSignal: AbortSignal.timeout(15000) },
         );
@@ -550,7 +565,7 @@ abstract class StoredFilesController {
         if (!(await this.access(db, w, page))) throw new NotFoundException();
         const row = (
           await db.query(
-            `SELECT object_id,trashed_at<=clock_timestamp()-current_file_retention($1,folder_id) AS eligible FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND purging FOR UPDATE`,
+            `SELECT object_id,stored_under,trashed_at<=clock_timestamp()-current_file_retention($1,folder_id) AS eligible FROM note_attachments WHERE workspace_id=$1 AND ${this.parentColumn}=$2 AND id=$3 AND purging FOR UPDATE`,
             [w, page, id],
           )
         ).rows[0];
@@ -560,7 +575,11 @@ abstract class StoredFilesController {
         await storage!.send(
           new DeleteObjectCommand({
             Bucket: bucket,
-            Key: this.objectKey(w, page, row.object_id ?? id),
+            Key: this.objectKey(
+              w,
+              row.stored_under ?? page,
+              row.object_id ?? id,
+            ),
           }),
           { abortSignal: AbortSignal.timeout(15000) },
         );
@@ -874,12 +893,12 @@ export class FolderFilesController extends StoredFilesController {
       const {
         rows: [row],
       } = await db.query(
-        `SELECT filename,digest,object_id FROM note_attachments
+        `SELECT filename,digest,object_id,stored_under FROM note_attachments
         WHERE workspace_id=$1 AND folder_id=$2 AND version_of=$3 AND id=$4 AND NOT purging FOR SHARE`,
         [w, folder, id, retained],
       );
       if (!row) throw new NotFoundException();
-      return this.readObject(w, folder, row.object_id, row);
+      return this.readObject(w, row.stored_under ?? folder, row.object_id, row);
     });
     sendDownload(res, file);
   }
@@ -902,7 +921,12 @@ export class FolderFilesController extends StoredFilesController {
         throw new ForbiddenException();
       if (!isLibraryIndexable(row.filename)) throw new BadRequestException();
       if (!row.indexed) {
-        const { bytes } = await this.readObject(w, folder, row.object_id, row);
+        const { bytes } = await this.readObject(
+          w,
+          row.stored_under ?? folder,
+          row.object_id,
+          row,
+        );
         attachmentContentType(row.filename, bytes, true);
         const text = await librarySearchText(
           db,
@@ -935,9 +959,10 @@ export class FolderFilesController extends StoredFilesController {
       filename: string;
       digest: string;
       object_id: string;
+      stored_under: string | null;
       indexed: boolean;
     }>(
-      `SELECT filename,digest,object_id,search_document IS NOT NULL AS indexed FROM note_attachments
+      `SELECT filename,digest,object_id,stored_under,search_document IS NOT NULL AS indexed FROM note_attachments
         WHERE workspace_id=$1 AND folder_id=$2 AND id=$3 AND ready AND trashed_at IS NULL ${write ? "FOR UPDATE" : "FOR SHARE"}`,
       [w, folder, id],
     );
@@ -1065,7 +1090,7 @@ export class FolderFilesController extends StoredFilesController {
         );
         // Keep the prior object recoverable under the workspace retention policy.
         await db.query(
-          `UPDATE note_attachments SET object_id=$4,digest=$5,size_bytes=$6,file_revision=file_revision+1,replaced_at=now(),
+          `UPDATE note_attachments SET object_id=$4,digest=$5,size_bytes=$6,file_revision=file_revision+1,replaced_at=now(),stored_under=NULL,
             search_document=to_tsvector('simple',$7::text) WHERE workspace_id=$1 AND folder_id=$2 AND id=$3`,
           [
             w,
@@ -1079,7 +1104,7 @@ export class FolderFilesController extends StoredFilesController {
         );
         await db.query(
           `UPDATE note_attachments SET object_id=$4,digest=$5,size_bytes=$6,ready=true,trashed_at=now(),replacement_for=NULL,expected_revision=NULL,
-            version_of=$7,version_number=$8,search_document=$9 WHERE workspace_id=$1 AND folder_id=$2 AND id=$3`,
+            version_of=$7,version_number=$8,search_document=$9,stored_under=$10 WHERE workspace_id=$1 AND folder_id=$2 AND id=$3`,
           [
             w,
             folder,
@@ -1090,6 +1115,7 @@ export class FolderFilesController extends StoredFilesController {
             row.id,
             row.file_revision,
             row.search_document,
+            row.stored_under,
           ],
         );
       });

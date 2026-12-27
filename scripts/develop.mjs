@@ -251,6 +251,7 @@ launch(["backend/dist/main.js"], {
   CHAT_SERVICE_ENABLED: "1",
   MEETINGS_DURABLE_WORKER: enableMeetingFixtures ? "1" : "0",
   INVITATION_MAIL_TOKEN_KEY: invitationMailTokenKey,
+  CALENDAR_FEED_KEY: env.CALENDAR_FEED_KEY ?? db.calendarFeedKey,
   DATABASE_URL: db.url,
 });
 launch(

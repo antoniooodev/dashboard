@@ -47,6 +47,7 @@ const protectedWorkspaceTables = [
   "memberships",
   "note_collaboration_events",
   "note_comment_mentions",
+  "note_folders",
   "note_readers",
   "note_sharing",
   "note_sharing_events",
@@ -142,6 +143,12 @@ const claimedDraftsSnapshot = {
   source: `(SELECT d.* FROM public.expense_drafts d JOIN public.finance_expense_claims c
     ON c.workspace_id=d.workspace_id AND c.draft_id=d.id)`,
 };
+const claimedLinesSnapshot = {
+  table_name: "public.expense_lines (claimed rows)",
+  scope_column: "workspace_id",
+  source: `(SELECT l.* FROM public.expense_lines l JOIN public.finance_expense_claims c
+    ON c.workspace_id=l.workspace_id AND c.draft_id=l.expense_id)`,
+};
 const claimedReceiptsSnapshot = {
   table_name: "public.note_attachments (claimed Finance receipts)",
   scope_column: "workspace_id",
@@ -160,6 +167,19 @@ const calendarProviderSnapshot = {
   scope_column: "workspace_id",
   source: `(SELECT workspace_id,user_id,provider,access_epoch,synced_at,events
     FROM public.calendar_provider_sources WHERE synced_at IS NOT NULL)`,
+};
+// The readings of these calendars change by themselves.
+const calendarFeedSnapshot = {
+  table_name: "public.calendar_feeds (connections)",
+  scope_column: "workspace_id",
+  source: `(SELECT workspace_id,user_id,id,provider,name,host,access_epoch,created_at
+    FROM public.calendar_feeds)`,
+};
+const calendarSubscriptionSnapshot = {
+  table_name: "public.calendar_subscriptions (addresses)",
+  scope_column: "workspace_id",
+  source: `(SELECT workspace_id,user_id,token_digest,access_epoch,created_at
+    FROM public.calendar_subscriptions)`,
 };
 const taskPlanningSnapshot = {
   table_name: "public.tasks (planning metadata)",
@@ -180,6 +200,12 @@ const folderClassificationsSnapshot = {
   source: `(SELECT workspace_id,id,classification FROM public.storage_folders
     WHERE classification<>'internal')`,
 };
+const folderTreeSnapshot = {
+  table_name: "public.storage_folders (tree and trash)",
+  scope_column: "workspace_id",
+  source: `(SELECT workspace_id,id,parent_id,trashed_at,trashed_by FROM public.storage_folders
+    WHERE parent_id IS NOT NULL OR trashed_at IS NOT NULL)`,
+};
 const offboardedResponsibilities = [
   { kind: "project", table: "projects", authority: "lead_id" },
   { kind: "task", table: "tasks", authority: "assignee_id" },
@@ -196,12 +222,16 @@ const offboardedResponsibilities = [
 const protectedWorkspaceSnapshots = [
   ...protectedWorkspaceTables,
   claimedDraftsSnapshot.table_name,
+  claimedLinesSnapshot.table_name,
   claimedReceiptsSnapshot.table_name,
   calendarSeriesSnapshot.table_name,
   calendarProviderSnapshot.table_name,
+  calendarFeedSnapshot.table_name,
+  calendarSubscriptionSnapshot.table_name,
   taskPlanningSnapshot.table_name,
   externalLinkFilesSnapshot.table_name,
   folderClassificationsSnapshot.table_name,
+  folderTreeSnapshot.table_name,
   ...offboardedResponsibilities.map(({ table_name }) => table_name),
 ];
 
@@ -291,12 +321,16 @@ export async function captureWorkspaceManifest(
         ? [
             ...scopedTables,
             claimedDraftsSnapshot,
+            claimedLinesSnapshot,
             claimedReceiptsSnapshot,
             calendarSeriesSnapshot,
             calendarProviderSnapshot,
+            calendarFeedSnapshot,
+            calendarSubscriptionSnapshot,
             taskPlanningSnapshot,
             externalLinkFilesSnapshot,
             folderClassificationsSnapshot,
+            folderTreeSnapshot,
             ...offboardedResponsibilities,
           ]
         : scopedTables,
@@ -310,7 +344,7 @@ export async function captureWorkspaceManifest(
       ? (
           await db.query(
             `SELECT CASE
-                WHEN folder_id IS NOT NULL THEN concat_ws('/',workspace_id,'folders',folder_id,coalesce(object_id,id))
+                WHEN folder_id IS NOT NULL THEN concat_ws('/',workspace_id,'folders',coalesce(stored_under,folder_id),coalesce(object_id,id))
                 WHEN task_id IS NOT NULL THEN concat_ws('/',workspace_id,'tasks',task_id,coalesce(object_id,id))
                 WHEN expense_id IS NOT NULL THEN concat_ws('/',workspace_id,'finance-receipts',expense_id,id)
                 ELSE concat_ws('/',workspace_id,page_id,coalesce(object_id,id))
