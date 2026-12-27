@@ -19,7 +19,6 @@ import {
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { ScreenProvider, type WorkspaceContext } from "../workspace";
 import { HandoverSheet } from "./handover-sheet";
@@ -159,7 +158,6 @@ function Administration({
   address: Omit<ReturnType<typeof useAdministrationAddress>, "workspace">;
 }) {
   const { sheets, go } = address;
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;

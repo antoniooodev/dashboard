@@ -79,7 +79,7 @@ try {
   const list = page.getByRole("region", { name: "Conversazioni" });
   const talk = page.getByRole("region", { name: "Conversazione", exact: true });
   const field = talk.getByRole("textbox", { name: "Scrivi un messaggio" });
-  const sheet = (name) => page.getByRole("region", { name, exact: true });
+  const sheet = (name) => page.getByRole("dialog", { name, exact: true });
   const bubble = (text) => talk.getByRole("listitem").filter({ hasText: text });
 
   await page.goto(`${origin}/messaggi?w=${workspace}`);
@@ -141,9 +141,10 @@ try {
   // A message becomes a task assigned to its author.
   const request = bubble("si blocca su Safari");
   await request.hover();
-  await request.getByRole("button", { name: "Crea attività" }).click();
+  await request.getByRole("button", { name: /^Altro/ }).click();
+  await page.getByRole("menuitem", { name: "Crea attività" }).click();
   const form = page
-    .getByRole("region")
+    .getByRole("dialog")
     .filter({ has: page.getByRole("button", { name: /Crea e collega/ }) });
   assert.equal(
     await form.getByLabel("Titolo").inputValue(),
@@ -265,7 +266,7 @@ try {
 
   // Blocking stops the exchange, and leaving a group removes it.
   await talk.getByRole("button", { name: "Dettagli" }).click();
-  const about = page.getByRole("region").filter({
+  const about = page.getByRole("dialog").filter({
     has: page.getByRole("button", { name: /contatto$/ }),
   });
   await about.getByRole("button", { name: "Blocca contatto" }).click();
@@ -317,8 +318,9 @@ try {
   };
   await bubble("finta-123").hover();
   await bubble("finta-123")
-    .getByRole("button", { name: "Rimuovi", exact: true })
+    .getByRole("button", { name: /^Altro/ })
     .click();
+  await page.getByRole("menuitem", { name: "Rimuovi", exact: true }).click();
   const removal = talk.getByRole("group", {
     name: "Rimuovere il messaggio di Elena Riva?",
   });
@@ -426,7 +428,11 @@ try {
     code: "celebrate",
     enabled: true,
   });
-  await page.getByRole("log").getByTitle("Festeggia").last().waitFor();
+  await page
+    .getByRole("log")
+    .getByRole("button", { name: /^Festeggia/ })
+    .last()
+    .waitFor();
   await page.waitForFunction(() => {
     const log = document.querySelector(".timeline");
     return log.scrollHeight - log.clientHeight - log.scrollTop < 2;

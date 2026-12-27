@@ -17,7 +17,6 @@ import {
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { isDay } from "../week";
 import { ScreenProvider, type WorkspaceContext } from "../workspace";
@@ -99,7 +98,6 @@ function Projects({
   address: Omit<ReturnType<typeof useProjectAddress>, "workspace">;
 }) {
   const { project: chosen, view, sheets, go } = address;
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;

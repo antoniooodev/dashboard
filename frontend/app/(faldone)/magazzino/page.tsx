@@ -18,7 +18,6 @@ import {
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { useTypedQuery } from "../typed-query";
 import {
@@ -136,7 +135,6 @@ function Warehouse({
   address,
 }: Session & { address: Address }) {
   const { sheets, go } = address;
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;

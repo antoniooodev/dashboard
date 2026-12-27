@@ -56,7 +56,8 @@ await page.exposeFunction("heardByWorkspace", (text) => heard.push(text));
 await page.addInitScript(() => {
   if (window === top)
     addEventListener("message", ({ data, origin }) => {
-      if (origin !== location.origin)
+      // The board has no origin of its own, and it is not the vault.
+      if (origin !== location.origin && origin !== "null")
         void window.heardByWorkspace(JSON.stringify(data));
     });
 });

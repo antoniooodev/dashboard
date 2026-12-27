@@ -73,6 +73,23 @@ export const noArrangement: Arrangement = {
   screen: {},
 };
 
+/**
+ * Two windows arranged the board: the last change decides how it looks, and no
+ * tree of the reader is lost.
+ */
+export const joinArrangements = (
+  mine: Arrangement,
+  theirs: Partial<Arrangement>,
+): Arrangement => ({
+  ...mine,
+  own: [
+    ...mine.own,
+    ...(theirs.own ?? []).filter(
+      ({ root }) => !mine.own.some((tree) => tree.root.id === root.id),
+    ),
+  ],
+});
+
 // Strong enough for white words on them.
 const colors: Record<string, string> = {
   blue: "#2c55ee",

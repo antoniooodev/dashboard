@@ -16,7 +16,6 @@ import {
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { useKept, ScreenProvider, type WorkspaceContext } from "../workspace";
 import type { Directory } from "./files";
@@ -107,7 +106,6 @@ function Documents({
   address: Omit<ReturnType<typeof useDocumentsAddress>, "workspace">;
 }) {
   const { place, kind, query, sheets, go } = address;
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const { modules } = overview;

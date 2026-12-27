@@ -412,7 +412,6 @@ export function NewTaskSheet({
             kind="task"
             apply={(template) => {
               const change = {
-                title: value.title.trim() ? value.title : template.title,
                 priority: template.priority,
                 description: template.description,
                 tags: template.tags.join(", "),
@@ -420,7 +419,12 @@ export function NewTaskSheet({
                 milestone: template.milestone,
                 estimate: template.estimated_minutes,
               };
-              set(change);
+              // A shared template arrives later, and the reader goes on typing.
+              setValue((now) => ({
+                ...now,
+                ...change,
+                title: now.title.trim() ? now.title : template.title,
+              }));
               setOpen(filledDetails({ ...value, ...change }));
             }}
           />

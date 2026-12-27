@@ -130,7 +130,7 @@ export function NewProjectSheet({
             placeholder={t("What is it called?")}
             maxLength={100}
             value={text.name}
-            change={(name) => setText({ ...text, name })}
+            change={(name) => setText((now) => ({ ...now, name }))}
           />
         )
       }
@@ -153,15 +153,16 @@ export function NewProjectSheet({
           <TemplateChoice<TemplateFields>
             kind="project"
             apply={({ name, category, color, shape = null, description }) =>
-              setText({
-                ...text,
+              // A shared template arrives later, and the reader goes on typing.
+              setText((now) => ({
+                ...now,
                 // The name already typed says more than the one of the template.
-                name: text.name || name,
+                name: now.name || name,
                 category,
                 color,
                 shape,
                 description,
-              })
+              }))
             }
           />
           <ProjectFields value={text} change={setText} />

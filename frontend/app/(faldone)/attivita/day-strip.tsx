@@ -44,14 +44,12 @@ export function DayStrip({
       aria-label={t("The next two weeks")}
     >
       {late > 0 && (
-        <button
-          type="button"
-          data-late
-          aria-label={t("{count} overdue", { count: late })}
-          onClick={() => show("late")}
-        >
-          <span>{t("Overdue")}</span>
-          <b>{late}</b>
+        <button type="button" data-late onClick={() => show("late")}>
+          <span className="visually-hidden">
+            {t("{count} overdue", { count: late })}
+          </span>
+          <span aria-hidden="true">{t("Overdue")}</span>
+          <b aria-hidden="true">{late}</b>
         </button>
       )}
       {Array.from({ length: days }, (_, index) => addDays(today, index)).map(
@@ -64,19 +62,19 @@ export function DayStrip({
               data-now={day === today || undefined}
               data-free={!due.length || undefined}
               data-opens={due.length ? undefined : "task-new:"}
-              aria-label={
-                due.length
+              onClick={() => (due.length ? show(day) : create(day))}
+            >
+              <span className="visually-hidden">
+                {due.length
                   ? `${fullDayLabel(day)}: ${
                       due.length === 1
                         ? t("1 open")
                         : t("{count} open", { count: due.length })
                     }`
-                  : t("New task for {day}", { day: fullDayLabel(day) })
-              }
-              onClick={() => (due.length ? show(day) : create(day))}
-            >
-              <span>{weekdayLabel(day)}</span>
-              <b>{dayNumber(day)}</b>
+                  : t("New task for {day}", { day: fullDayLabel(day) })}
+              </span>
+              <span aria-hidden="true">{weekdayLabel(day)}</span>
+              <b aria-hidden="true">{dayNumber(day)}</b>
               <i aria-hidden="true">
                 {due.slice(0, dots).map((task) => (
                   <em

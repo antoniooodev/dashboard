@@ -19,7 +19,6 @@ import {
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { useTypedQuery } from "../typed-query";
 import { ScreenProvider, type WorkspaceContext } from "../workspace";
@@ -103,7 +102,6 @@ function Search({
 }: Session & { address: Address; choose: (workspace: string) => void }) {
   const { query, kind, sheets, go } = address;
   const router = useRouter();
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;

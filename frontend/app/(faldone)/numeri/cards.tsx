@@ -4,6 +4,7 @@ import { dateFormat, locale, msg, t } from "../../text";
 import { ProjectSolid } from "../art";
 import type { WarehouseOverview } from "../magazzino/model";
 import { countLabel, sizeLabel } from "../piattaforma/parts";
+import { projectScreen, ScreenLink } from "../screen-link";
 import type { Board } from "../settimana/forest";
 import { boardEvents } from "../settimana/window";
 import { formatAmount } from "../spese/model";
@@ -136,7 +137,7 @@ export function LoadCard({ everyone }: { everyone: boolean }) {
 
 const projectsShown = 6;
 export function ProgressCard({ everyone }: { everyone: boolean }) {
-  const { projects, today, open } = useWorkspace();
+  const { id: workspace, projects, today } = useWorkspace();
   const tasks = useCounted(everyone);
   if (!tasks) return <Waiting />;
   const rows = projectProgress(tasks, today).filter(({ project }) =>
@@ -151,11 +152,7 @@ export function ProgressCard({ everyone }: { everyone: boolean }) {
           const project = projects.get(id)!;
           return (
             <li key={id} data-color={project.color}>
-              <button
-                type="button"
-                data-opens={"project:" + id}
-                onClick={() => open("project:" + id)}
-              >
+              <ScreenLink href={projectScreen(workspace, id)}>
                 <ProjectSolid project={project} />
                 <span>
                   <strong>{project.name}</strong>
@@ -168,7 +165,7 @@ export function ProgressCard({ everyone }: { everyone: boolean }) {
                     {late > 0 && ", " + t("{count} overdue", { count: late })}
                   </small>
                 </b>
-              </button>
+              </ScreenLink>
             </li>
           );
         })}

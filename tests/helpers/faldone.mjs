@@ -1,5 +1,6 @@
 // Shared setup for the interface checks against a local service.
 import assert from "node:assert/strict";
+import { basename } from "node:path";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import pg from "pg";
@@ -147,6 +148,19 @@ export async function loaded(page) {
 }
 
 export async function finish() {
+  // What each page showed at the end explains a check that failed.
+  const images = process.env.TEST_SCREENSHOTS;
+  if (images)
+    for (const [index, page] of browser
+      .contexts()
+      .flatMap((context) => context.pages())
+      .entries())
+      await page
+        .screenshot({
+          path: `${images}/${basename(process.argv[1], ".mjs")}-end-${index}.png`,
+          timeout: 5000,
+        })
+        .catch(() => {});
   await browser.close();
   await owner.end();
 }

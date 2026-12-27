@@ -29,7 +29,6 @@ import {
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { useTypedQuery } from "../typed-query";
 import { fullDayLabel, isLate } from "../week";
@@ -143,7 +142,6 @@ function Tasks({
   address,
 }: Session & { address: Address }) {
   const { filters, sheets, go } = address;
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   // What the quick line says goes into the form, not into the address.

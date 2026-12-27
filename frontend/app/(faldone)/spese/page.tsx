@@ -20,7 +20,6 @@ import {
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import {
   useKept,
@@ -147,7 +146,6 @@ function Expenses({
   address,
 }: Session & { address: Address }) {
   const { sheets, go } = address;
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;

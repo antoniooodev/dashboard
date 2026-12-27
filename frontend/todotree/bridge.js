@@ -37,7 +37,7 @@ updateNode = (el, n) => {
   for (const c of x.chips) {
     const b = document.createElement('span'); b.className = 'fchip'; b.dataset.k = c.kind; if (c.title) b.title = c.title;
     if (c.icon) b.innerHTML = '<svg class="ic"><use href="#i-' + c.icon + '"/></svg>';
-    b.append(c.text); row.append(b);
+    b.append(c.text); row.append(' ', b);
   }
   el.querySelector('.body').append(row);
 };

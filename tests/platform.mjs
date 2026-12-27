@@ -73,7 +73,10 @@ try {
 
   const page = await watch(lead.context);
   const tools = (page) => {
-    const region = (name) => page.getByRole("region", { name, exact: true });
+    const region = (name) =>
+      page
+        .getByRole("region", { name, exact: true })
+        .or(page.getByRole("dialog", { name, exact: true }));
     return {
       region,
       main: region("Piattaforma"),

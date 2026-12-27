@@ -17,7 +17,6 @@ import {
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { ScreenProvider, type WorkspaceContext } from "../workspace";
 import { VaultSlot } from "./frame";
@@ -53,7 +52,6 @@ function VaultScreen({
   refresh,
   sheets,
 }: Session & { sheets: string[] }) {
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;

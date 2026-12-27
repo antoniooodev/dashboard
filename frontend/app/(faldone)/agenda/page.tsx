@@ -19,7 +19,6 @@ import {
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { dayNumber, isDay, weekdayLabel } from "../week";
 import { useKept, ScreenProvider, type WorkspaceContext } from "../workspace";
@@ -113,7 +112,6 @@ function Agenda({
   address: Omit<ReturnType<typeof useAgendaAddress>, "workspace">;
 }) {
   const { view, hide, sheets, sync, go } = address;
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;

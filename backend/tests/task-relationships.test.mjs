@@ -117,6 +117,57 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
   const create = (title, extra, actor, key) =>
     result(post(title, extra, actor, key), 201);
   await t.test(
+    "PROJ-05 · each reader arranges the own board in each workspace",
+    async () => {
+      const place = (actor, workspace = author.workspace) =>
+        `workspaces/${workspace}/board/layout`;
+      const read = (actor, workspace) =>
+        result(api(place(actor, workspace), actor));
+      const save = (actor, content, revision, workspace) =>
+        api(place(actor, workspace), actor, "PUT", { content, revision });
+      const content = { own: [{ id: "t", root: { text: "Synthetic tree" } }] };
+      const empty = { content: {}, revision: 0 };
+      assert.deepEqual(await read(author), empty);
+      assert.deepEqual(await result(save(author, content, 0)), { revision: 1 });
+      assert.deepEqual(await read(author), { content, revision: 1 });
+      // A colleague and the second workspace have nothing of it.
+      assert.deepEqual(await read(peer), empty);
+      await result(save(peer, { own: [] }, 0));
+      assert.deepEqual(await read(author), { content, revision: 1 });
+      const second = (await result(api("me", author))).workspaces.find(
+        ({ id }) => id !== author.workspace,
+      ).id;
+      assert.deepEqual(await read(author, second), empty);
+      for (const actor of [outsider, null])
+        assert.ok([401, 403].includes((await api(place(), actor)).status));
+      assert.equal((await save(outsider, content, 0)).status, 403);
+      // Only one of two windows that read the same revision saves.
+      assert.deepEqual(
+        (
+          await Promise.all([
+            save(author, content, 1),
+            save(author, { own: [] }, 1),
+          ])
+        )
+          .map(({ status }) => status)
+          .toSorted(),
+        [200, 409],
+      );
+      assert.equal((await save(author, content, 0)).status, 409);
+      for (const [wrong, revision] of [
+        [[], 2],
+        [null, 2],
+        [content, -1],
+        [content, 1.5],
+        [{ text: "\u0000" }, 2],
+        [{ text: "x".repeat(1_000_000) }, 2],
+      ])
+        assert.ok(
+          [400, 413].includes((await save(author, wrong, revision)).status),
+        );
+    },
+  );
+  await t.test(
     "TASK-06 and PROJ-05 · the board gathers only what each reader can see",
     async () => {
       const board = (actor) => api(root + "/board", actor);

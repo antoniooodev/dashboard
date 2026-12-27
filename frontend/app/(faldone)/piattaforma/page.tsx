@@ -17,7 +17,6 @@ import {
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { ScreenProvider, useResource, type ScreenContext } from "../workspace";
 import { CopySheet } from "./copy-sheet";
@@ -181,7 +180,6 @@ function Console({
   refresh: () => void;
 }) {
   const { section: wanted, sheets, go } = useConsoleAddress();
-  const wide = useWide();
   const available = groups
     .map(
       ([title, list]) =>

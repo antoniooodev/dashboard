@@ -20,7 +20,6 @@ import {
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import {
   ScreenProvider,
@@ -197,7 +196,6 @@ function ProfileScreen({
   address: Omit<ReturnType<typeof useProfileAddress>, "workspace">;
 }) {
   const { sheets, go } = address;
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const zone = profile.timezone;
   const available = groups.map(

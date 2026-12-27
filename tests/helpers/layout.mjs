@@ -9,6 +9,16 @@ const images = process.env.TEST_SCREENSHOTS;
 export async function checkLayout(page, name) {
   // Slides and color changes must finish first.
   await page.waitForTimeout(500);
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(
+          ({ effect }) => effect?.getComputedTiming().endTime !== Infinity,
+        )
+        .map(({ finished }) => finished),
+    ),
+  );
   if (images) await page.screenshot({ path: join(images, name + ".png") });
   const { violations } = await new AxeBuilder({ page })
     // What is inside a document is the work of its author.

@@ -59,7 +59,10 @@ try {
   });
 
   const page = await watch(lead.context);
-  const region = (name) => page.getByRole("region", { name, exact: true });
+  const region = (name) =>
+    page
+      .getByRole("region", { name, exact: true })
+      .or(page.getByRole("dialog", { name, exact: true }));
   const admin = region("Amministrazione");
   const button = (scope, name) =>
     scope.getByRole("button", { name, exact: true });

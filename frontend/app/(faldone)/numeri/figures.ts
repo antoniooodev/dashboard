@@ -1,6 +1,6 @@
 import type { CalendarEvent, TaskStatus } from "../../model";
 import type { BoardTask } from "../settimana/forest";
-import { addDays } from "../week";
+import { addDays } from "../add-days";
 
 type Counted = Pick<BoardTask, "status" | "due" | "project_id">;
 const isOpen = ({ status }: Counted) =>

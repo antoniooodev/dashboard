@@ -54,7 +54,7 @@ try {
     .getByRole("link", { name: "Riunioni" })
     .click();
   await page.getByRole("button", { name: "Nuova riunione" }).click();
-  const form = page.getByRole("region", { name: "Nuova riunione" });
+  const form = page.getByRole("dialog", { name: "Nuova riunione" });
   await form.getByLabel("Titolo").fill(title);
   await form.getByLabel("Progetto").selectOption({ label: "Portale clienti" });
   await form
@@ -78,7 +78,7 @@ try {
 
   // Editing keeps the same meeting.
   await room.getByRole("button", { name: "Modifica" }).click();
-  const edit = page.getByRole("region", { name: "Modifica riunione" });
+  const edit = page.getByRole("dialog", { name: "Modifica riunione" });
   assert.equal(
     await edit.getByRole("checkbox", { name: peerName }).isChecked(),
     true,
@@ -203,7 +203,8 @@ try {
     name: "Riunione in corso",
   });
   await strip.waitFor();
-  await page.getByRole("region", { name: "Provare il percorso" }).waitFor();
+  await page.getByRole("dialog", { name: "Provare il percorso" }).waitFor();
+  await page.keyboard.press("Escape");
   await check(page, "meetings-strip");
   await page.evaluate(() => (window.sameDocument = true));
   await page

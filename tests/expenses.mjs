@@ -93,7 +93,7 @@ try {
   const page = await watch(reader.context);
   const ledger = page.getByRole("region", { name: "Spese", exact: true });
   const sheetOn = (where) => (name) =>
-    where.getByRole("region", { name, exact: true });
+    where.getByRole("dialog", { name, exact: true });
   const sheet = sheetOn(page);
   const row = (name) => ledger.getByRole("button", { name });
   const totals = ledger.getByLabel("Totali");

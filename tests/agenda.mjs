@@ -68,7 +68,7 @@ try {
 
   const page = await watch(reader.context);
   const agenda = page.getByRole("region", { name: "Agenda", exact: true });
-  const sheet = (name) => page.getByRole("region", { name, exact: true });
+  const sheet = (name) => page.getByRole("dialog", { name, exact: true });
   const view = (name) => agenda.getByRole("button", { name, exact: true });
   const entry = (name) => agenda.getByRole("button", { name });
 

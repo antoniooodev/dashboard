@@ -1,9 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ApiError, request, type CalendarEvent } from "../../model";
+import { keep } from "../../answers";
 import { language, msg, t, type Message } from "../../text";
-import { openFinder } from "../screen-link";
+import { openFinder, projectScreen } from "../screen-link";
 import { useDark } from "../theme-choice";
 import { nearDayLabel, timeLabel } from "../week";
 import { useWorkspace } from "../workspace";
@@ -11,6 +13,7 @@ import { sendChanges } from "./board-changes";
 import { readExtras } from "./extras";
 import {
   growTrees,
+  joinArrangements,
   Names,
   noArrangement,
   onlyOwnWork,
@@ -67,6 +70,7 @@ export function Board({
   sheets: string[];
 }) {
   const { id, overview, projects, today, zone, refresh, open } = useWorkspace();
+  const router = useRouter();
   const base = `workspaces/${id}`;
   const dark = useDark();
   const frame = useRef<HTMLIFrameElement>(null);
@@ -226,11 +230,9 @@ export function Board({
         },
       });
     } else if (message.search) openFinder();
-    else if (message.open)
-      open(
-        (message.kind === "project" ? "project:" : "task:") +
-          names.task(message.open),
-      );
+    else if (message.open && message.kind === "project")
+      router.push(projectScreen(id, message.open));
+    else if (message.open) open("task:" + names.task(message.open));
     else if (message.trees) {
       held.current = message.trees;
       setShown(true);
@@ -263,26 +265,49 @@ export function Board({
   // The arrangement follows after a moment, and at the latest on the way out.
   const written = useRef(JSON.stringify(arrangement));
   const write = useEffectEvent(async () => {
-    const text = JSON.stringify(arrangement);
-    if (text === written.current) return;
-    const last = written.current;
-    written.current = text;
+    const path = `${base}/board/layout`;
     const now = state.current;
+    const last = written.current;
+    const save = async (content: Arrangement) => {
+      const text = JSON.stringify(content);
+      written.current = text;
+      const { revision } = await request<{ revision: number }>(path, {
+        method: "PUT",
+        body: `{"content":${text},"revision":${now.revision}}`,
+      });
+      now.revision = revision;
+      // Coming back to the board starts from here.
+      keep("/api/v1/" + path, { content, revision });
+    };
+    if (JSON.stringify(arrangement) === last) return;
     try {
-      const saved = await request<{ revision: number }>(
-        `${base}/board/layout`,
-        {
-          method: "PUT",
-          body: `{"content":${text},"revision":${now.revision}}`,
-        },
-      );
-      now.revision = saved.revision;
-    } catch (reason) {
-      // Another window arranged the board: its order stays.
-      if (!(reason instanceof ApiError && reason.status === 409))
-        written.current = last;
+      await save(arrangement).catch(async (reason: unknown) => {
+        if (!(reason instanceof ApiError && reason.status === 409))
+          throw reason;
+        const theirs = await request<SavedLayout>(path);
+        now.revision = theirs.revision;
+        arrange((mine) => joinArrangements(mine, theirs.content));
+        setRound((count) => count + 1);
+        await save(joinArrangements(arrangement, theirs.content));
+      });
+    } catch {
+      written.current = last;
     }
   });
+  /** What another window saved, when this one has nothing to add. */
+  const take = useEffectEvent(() => {
+    if (
+      layout.revision <= state.current.revision ||
+      JSON.stringify(arrangement) !== written.current
+    )
+      return;
+    const theirs = { ...noArrangement, ...layout.content };
+    state.current.revision = layout.revision;
+    written.current = JSON.stringify(theirs);
+    arrange(theirs);
+    setRound((count) => count + 1);
+  });
+  useEffect(() => take(), [layout]);
   useEffect(() => {
     const timer = setTimeout(() => void write(), 1200);
     return () => clearTimeout(timer);

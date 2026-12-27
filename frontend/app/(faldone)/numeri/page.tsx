@@ -18,7 +18,6 @@ import {
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { isDay } from "../week";
 import {
@@ -115,7 +114,6 @@ function Numbers({
   sheets: string[];
   change: (next: Partial<Scope>) => void;
 }) {
-  const wide = useWide();
   const [areas, setAreas] = useAreas();
   const attention = useAttention(workspace, revision);
   const zone = profile.timezone;

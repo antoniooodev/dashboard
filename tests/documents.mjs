@@ -67,7 +67,7 @@ try {
 
   const page = await watch(reader.context);
   const library = page.getByRole("region", { name: "Documenti", exact: true });
-  const sheet = (name) => page.getByRole("region", { name, exact: true });
+  const sheet = (name) => page.getByRole("dialog", { name, exact: true });
   const editor = page.locator(".ProseMirror");
   const row = (name) => library.getByRole("button", { name });
   /** On the desk a click selects, and two open. In a list one click opens. */
@@ -212,13 +212,15 @@ try {
   await attached.getByRole("button", { name: "Dettagli" }).click();
   await attached.getByRole("button", { name: "Apri la nota" }).waitFor();
   await page.goBack();
-  await panel("File").click();
   await view.getByRole("button", { name: "Togli schizzo.txt" }).click();
   await view
     .getByRole("button", { name: "Elimina per sempre schizzo.txt" })
     .click();
   await view.getByText("Il file non si potrà più recuperare.").waitFor();
-  await view.getByRole("button", { name: "Annulla" }).click();
+  await view
+    .locator(".note-panels")
+    .getByRole("button", { name: "Annulla" })
+    .click();
   await view.getByRole("button", { name: "Ripristina schizzo.txt" }).click();
   // The box changes only when the service confirms who can see the file.
   const visible = view.getByLabel(/Lo vede anche chi legge la nota/);

@@ -95,11 +95,36 @@
         node.childNodes.forEach(visit);
       }
     };
+    // The name of a node says what it shows, in the same language and order.
+    const name = (node) => {
+      const label = node.getAttribute("aria-label");
+      if (!label) return;
+      const shown = [];
+      const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const { data, parentElement } = walk.currentNode;
+        if (data.trim() && !parentElement.closest("[hidden], svg"))
+          shown.push(data.trim());
+      }
+      if (node.classList.contains("done")) shown.push(", " + say("done"));
+      const next = shown.join(" ").replace(" , ", ", ");
+      if (next !== label) node.setAttribute("aria-label", next);
+    };
     visit(document.body);
     new MutationObserver((changes) => {
-      for (const { type, target, addedNodes } of changes)
+      const nodes = new Set();
+      for (const { type, target, addedNodes } of changes) {
         if (type === "childList") addedNodes.forEach(visit);
         else visit(target);
+        const around =
+          target.nodeType === Node.TEXT_NODE ? target.parentElement : target;
+        const node = around?.closest(".node");
+        if (node) nodes.add(node);
+        for (const added of addedNodes)
+          if (added.nodeType === Node.ELEMENT_NODE)
+            added.querySelectorAll(".node").forEach((one) => nodes.add(one));
+      }
+      nodes.forEach(name);
     }).observe(document.body, {
       subtree: true,
       childList: true,

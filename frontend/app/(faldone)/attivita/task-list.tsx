@@ -159,7 +159,7 @@ export function TaskList({
   picking: boolean;
   empty: string;
 }) {
-  const { id, overview, projects, today, open, refresh } = useWorkspace();
+  const { id, overview, projects, today, refresh } = useWorkspace();
   const { run, busy, problem } = useAction(refresh);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [report, setReport] = useState({
@@ -383,9 +383,13 @@ export function TaskList({
           aria-label={t("Selected tasks")}
         >
           <p role="status">
+            {/* What moved, while the refused ones wait for another attempt. */}
+            {report.failed.length > 0 && report.done && (
+              <span>{report.done} </span>
+            )}
             {chosen.length === 1
               ? t("One selected")
-              : t("{count} selected", { count: chosen.length })}
+              : t("{count} selected::tasks", { count: chosen.length })}
           </p>
           <label>
             <span className="visually-hidden">

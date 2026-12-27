@@ -1,14 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { localEventDay, type CalendarEvent, type Task } from "../model";
 import { dateFormat, t } from "../text";
+import { addDays, utc } from "./add-days";
 
-const utc = (day: string) => new Date(day + "T00:00:00Z");
-
-export function addDays(day: string, count: number) {
-  const date = utc(day);
-  date.setUTCDate(date.getUTCDate() + count);
-  return date.toISOString().slice(0, 10);
-}
+export { addDays };
 
 /** Weeks start on Monday. */
 export function mondayOf(day: string) {

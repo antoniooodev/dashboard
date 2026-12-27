@@ -81,6 +81,7 @@ const words: Message[] = [
   msg("child ·"),
   msg("sibling ·"),
   msg("done ·"),
+  msg("done::node"),
   msg("focus ·"),
   msg("select more ·"),
   msg("Drag"),

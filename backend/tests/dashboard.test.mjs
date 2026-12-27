@@ -6525,6 +6525,31 @@ test("DASH-03 / §5.12 P0 · metrics follow current workload, civil dates and st
     conflictingLayouts.map((response) => response.status).sort(),
     [200, 409],
   );
+  const cards = [
+    "stock",
+    "states",
+    "load",
+    "progress",
+    "spending",
+    "rhythm",
+    "time",
+    "space",
+    "people",
+  ];
+  const arranged = await api(layoutPath, owner, "PUT", {
+    widgets: cards,
+    revision: 2,
+  });
+  assert.deepEqual(await arranged.json(), { widgets: cards, revision: 3 });
+  assert.equal(
+    (
+      await api(layoutPath, owner, "PUT", {
+        widgets: ["states", "unknown"],
+        revision: 3,
+      })
+    ).status,
+    400,
+  );
 
   const report = `${base}/overview/reports?from=${dueFrom}&through=${dueThrough}&project=${baseline.projects[0].id}`;
   const scoped = await api(report, owner);
