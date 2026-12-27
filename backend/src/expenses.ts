@@ -369,6 +369,41 @@ export class ExpensesController {
     });
   }
 
+  /** What the reader spent in the last six months, by month and by category. */
+  @Get("summary") summary(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return inWorkspace(
+      session(req),
+      workspace,
+      "finance",
+      async (db, user) => {
+        const { rows } = await db.query(
+          `WITH recent AS MATERIALIZED (
+             SELECT to_char(spent_on,'YYYY-MM') AS month,currency,category,amount FROM expense_drafts
+             WHERE workspace_id=$1 AND owner_id=$2
+               AND spent_on>=date_trunc('month',current_date)-interval '5 months'
+               AND spent_on<date_trunc('month',current_date)+interval '1 month'
+           ), months AS (
+             SELECT month,currency,trim_scale(sum(amount))::text AS amount,count(*)::int AS count
+             FROM recent GROUP BY month,currency
+           ), categories AS (
+             SELECT category,currency,trim_scale(sum(amount))::text AS amount,sum(amount) AS total
+             FROM recent GROUP BY category,currency
+           )
+           SELECT to_char(current_date,'YYYY-MM') AS month,
+             coalesce((SELECT json_agg(m ORDER BY m.month,m.currency) FROM months m),'[]') AS months,
+             coalesce((SELECT json_agg(json_build_object('category',c.category,'currency',c.currency,'amount',c.amount)
+               ORDER BY c.total DESC,c.category) FROM categories c),'[]') AS categories`,
+          [workspace, user],
+        );
+        return rows[0];
+      },
+      { recordActivity: false },
+    );
+  }
+
   @Get("project-options") projectOptions(
     @Req() req: Request,
     @Param("workspace", ParseUUIDPipe) workspace: string,

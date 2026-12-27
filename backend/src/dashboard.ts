@@ -35,12 +35,27 @@ import {
 } from "./task-sharing.js";
 
 const defaultWidgets = ["activity", "events", "tasks", "deadlines", "projects"];
+/** The cards of the numbers page. */
+const numbersCards = [
+  "states",
+  "load",
+  "progress",
+  "rhythm",
+  "spending",
+  "time",
+  "space",
+  "stock",
+  "people",
+];
 
-function validWidgets(widgets: unknown): widgets is string[] {
+function validWidgets(
+  widgets: unknown,
+  known = defaultWidgets,
+): widgets is string[] {
   return (
     Array.isArray(widgets) &&
-    widgets.length <= defaultWidgets.length &&
-    widgets.every((widget) => defaultWidgets.includes(widget)) &&
+    widgets.length <= known.length &&
+    widgets.every((widget) => known.includes(widget)) &&
     new Set(widgets).size === widgets.length
   );
 }
@@ -82,7 +97,7 @@ export class DashboardController {
     const widgets = body?.widgets;
     const revision = body?.revision;
     if (
-      !validWidgets(widgets) ||
+      !(validWidgets(widgets) || validWidgets(widgets, numbersCards)) ||
       typeof revision !== "number" ||
       !Number.isInteger(revision) ||
       revision < 0 ||

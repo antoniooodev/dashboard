@@ -38,7 +38,8 @@ import {
   useWorkspace,
   type WorkspaceContext,
 } from "../workspace";
-import { TaskList } from "./task-list";
+import { DayStrip } from "./day-strip";
+import { type Order, orders, TaskList } from "./task-list";
 
 const views = {
   list: msg("List"),
@@ -56,6 +57,7 @@ type State = keyof typeof states;
 interface Filters {
   view: View;
   state: State;
+  order: Order;
   project: string;
   priority: string;
   query: string;
@@ -63,6 +65,7 @@ interface Filters {
 const initial: Filters = {
   view: "list",
   state: "open",
+  order: "due",
   project: "",
   priority: "",
   query: "",
@@ -96,12 +99,14 @@ function useTaskAddress() {
   );
   const view = parameters.get("view") ?? "";
   const state = parameters.get("state") ?? "";
+  const order = parameters.get("order") ?? "";
   const priority = parameters.get("priority") ?? "";
   return {
     workspace: parameters.get("w"),
     filters: {
       view: view in views ? (view as View) : initial.view,
       state: state in states ? (state as State) : initial.state,
+      order: order in orders ? (order as Order) : initial.order,
       project: parameters.get("project") ?? "",
       priority: priorities.some((name) => name === priority) ? priority : "",
       query: (parameters.get("query") ?? "").slice(0, 160),
@@ -247,10 +252,11 @@ function Workbench({
   stale: boolean;
 }) {
   const { overview, projects, today, refresh } = useWorkspace();
-  const { view, state, project, priority, query } = filters;
+  const { view, state, order, project, priority, query } = filters;
   const search = useCallback((next: string) => go({ query: next }, true), [go]);
   const [text, setText] = useTypedQuery(query, search);
   const [line, setLine] = useState("");
+  const [picking, setPicking] = useState(false);
   const parsed = parseQuickTask(line, overview.projects, today);
 
   const wanted = query.toLocaleLowerCase(locale());
@@ -350,6 +356,17 @@ function Workbench({
               .join(", ")}
           </p>
         </form>
+        {view === "list" && state !== "closed" && (
+          <DayStrip
+            tasks={matching}
+            create={(day) =>
+              create({
+                ...parseQuickTask("", overview.projects, today),
+                due: day,
+              })
+            }
+          />
+        )}
         <div className="filters">
           <label className="find">
             <Icon name="search" size={18} />
@@ -391,22 +408,47 @@ function Workbench({
             ))}
           </select>
           {view === "list" && (
-            <div
-              className="choices track"
-              role="group"
-              aria-label={t("Which tasks")}
-            >
-              {(Object.keys(states) as State[]).map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  aria-pressed={state === name}
-                  onClick={() => go({ state: name }, true)}
-                >
-                  {t(states[name])}
-                </button>
-              ))}
-            </div>
+            <>
+              <select
+                className="filter"
+                aria-label={t("Which tasks")}
+                value={state}
+                onChange={({ target }) =>
+                  go({ state: target.value as State }, true)
+                }
+              >
+                {(Object.keys(states) as State[]).map((name) => (
+                  <option key={name} value={name}>
+                    {t(states[name])}
+                  </option>
+                ))}
+              </select>
+              <span className="push" />
+              <div
+                className="choices track"
+                role="group"
+                aria-label={t("Order of the tasks")}
+              >
+                {(Object.keys(orders) as Order[]).map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={order === name}
+                    onClick={() => go({ order: name }, true)}
+                  >
+                    {t(orders[name])}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="button"
+                aria-pressed={picking}
+                onClick={() => setPicking(!picking)}
+              >
+                {picking ? t("Done::button") : t("Select::tasks")}
+              </button>
+            </>
           )}
         </div>
         {view === "states" ? (
@@ -416,6 +458,8 @@ function Workbench({
         ) : (
           <TaskList
             tasks={listed}
+            order={order}
+            picking={picking}
             empty={
               filtered
                 ? t("No tasks match the filters.")
