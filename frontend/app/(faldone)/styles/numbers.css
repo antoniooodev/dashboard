@@ -535,12 +535,15 @@
   width: 100%;
   border-collapse: collapse;
 }
-@container panel (max-width: 1000px) {
+.cards {
+  container: cards / inline-size;
+}
+@container cards (max-width: 940px) {
   .cards > li {
     grid-column: span 6;
   }
 }
-@container panel (max-width: 680px) {
+@container cards (max-width: 620px) {
   .cards > li {
     grid-column: 1 / -1 !important;
   }

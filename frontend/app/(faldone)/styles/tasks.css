@@ -339,7 +339,11 @@
 .work-main:has(.work-choice) {
   scroll-padding-bottom: 90px;
 }
-@container panel (max-width: 720px) {
+/* Phones have no panel to measure, so the list measures itself. */
+.work-main {
+  container: work / inline-size;
+}
+@container work (max-width: 660px) {
   .work-day {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
@@ -393,8 +397,16 @@
   :is(.work-priority:not([data-plain]), .work-row time) ~ .work-state {
     margin-left: 0;
   }
+  /* One line to scroll, so that the first tasks stay on the screen. */
+  .work-main .filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .work-main .filters > * {
+    flex: none;
+  }
   .work-main .find {
-    flex-basis: 100%;
-    max-width: none;
+    width: 178px;
   }
 }
