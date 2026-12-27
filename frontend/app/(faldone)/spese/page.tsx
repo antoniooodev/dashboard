@@ -42,6 +42,7 @@ import {
 import { RecurringSheet } from "./recurring-sheet";
 import { ReportSheet } from "./report-sheet";
 import { RulesSheet } from "./rules-sheet";
+import { WorkbookSheet } from "./workbook-sheet";
 
 interface Filters {
   /** "YYYY-MM" or "all". */
@@ -195,6 +196,15 @@ function Expenses({
         />
       );
     }
+    if (kind === "expense-import")
+      return (
+        <WorkbookSheet
+          project={id}
+          created={(next) =>
+            go({ sheets: [...sheets.slice(0, index), next] }, true)
+          }
+        />
+      );
     if (kind === "recurring") return <RecurringSheet />;
     if (kind === "report") return <ReportSheet />;
     if (kind === "rules") return <RulesSheet reads={reads} />;
@@ -280,6 +290,8 @@ function Ledger({
     (month.slice(0, 4) === current.slice(0, 4) ? "" : " " + month.slice(0, 4));
   const create = "expense-new:" + (projects.has(project) ? project : "");
 
+  const bring = "expense-import:" + (projects.has(project) ? project : "");
+
   const [text, setText] = useState(query);
   const typed = useRef(query);
   useEffect(() => {
@@ -346,6 +358,17 @@ function Ledger({
               </button>
             )}
           </>
+        )}
+        {!assigned && (
+          <button
+            type="button"
+            className="button"
+            data-opens={bring}
+            onClick={() => open(bring)}
+          >
+            <Icon name="upload" size={18} />
+            {t("From Excel")}
+          </button>
         )}
         <button
           type="button"

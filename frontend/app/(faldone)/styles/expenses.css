@@ -333,3 +333,77 @@
     font-size: 36px;
   }
 }
+
+/* What an expense is made of. The sums stand above their rows. */
+.expense-lines {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.expense-lines :is(th, td) {
+  padding: 9px 0 9px 14px;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.expense-lines :is(th, td):first-child {
+  width: 100%;
+  padding-left: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.expense-lines thead th {
+  border: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 560;
+}
+.expense-lines tbody > tr:has(> th) > * {
+  padding-top: 22px;
+  border: 0;
+  font-size: 16px;
+  font-weight: 640;
+}
+.expense-lines tbody > tr:has(> th) + tr > * {
+  border-top-color: var(--ink);
+}
+.expense-lines tfoot > tr > * {
+  padding-top: 14px;
+  border-top: 2px solid var(--ink);
+  font-size: 19px;
+  font-weight: 640;
+}
+.expense-lines small {
+  margin-left: 8px;
+  color: var(--muted);
+}
+.expense-lines select {
+  max-width: 100%;
+  min-height: 28px;
+  margin-top: 4px;
+  padding: 2px 24px 2px 10px;
+  display: block;
+  appearance: none;
+  border: 0;
+  border-radius: 14px;
+  background: var(--chevron) right 6px center / 14px no-repeat var(--sunk);
+  font-size: 13px;
+}
+.workbook-check {
+  padding: 16px 20px;
+  border-radius: var(--box);
+  background: var(--yellow);
+  color: #17181b;
+}
+.workbook-check ul {
+  margin-top: 8px;
+  display: grid;
+  gap: 6px;
+}
+@media (max-width: 820px) {
+  .expense-lines :is(th, td):nth-child(3):not([colspan]) {
+    display: none;
+  }
+}
