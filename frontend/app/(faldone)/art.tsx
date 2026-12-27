@@ -170,28 +170,36 @@ export type Area =
   | "warehouse"
   | "numbers"
   | "messages"
+  | "chats"
   | "meetings"
   | "vault"
   | "search"
   | "administration"
+  | "people"
   | "platform"
   | "profile";
+/** What an area says about the day: something waits, goes on or is settled. */
+export type Tone = "red" | "orange" | "green";
 /** The object of an area, in paper and ink. The dark theme has its own picture. */
 export function AreaObject({
   name,
+  tone,
   className = "",
 }: {
   name: Area;
+  /** `signals` in `scripts/art/objects.mjs` lists the colors of each area. */
+  tone?: Tone;
   className?: string;
 }) {
+  const picture = "/art/areas/" + name + (tone ? "-" + tone : "");
   return (
     <span
       className={"object " + className}
       aria-hidden="true"
       style={
         {
-          "--light": `url(/art/areas/${name}.webp)`,
-          "--dark": `url(/art/areas/${name}-dark.webp)`,
+          "--light": `url(${picture}.webp)`,
+          "--dark": `url(${picture}-dark.webp)`,
         } as React.CSSProperties
       }
     />

@@ -36,6 +36,14 @@ export const areas = {
     vec2 k=q.xy-vec2(-.5,-.68);float tl=max(max(-k.x-.18,k.y-.2),dot(k-vec2(.32,.0),normalize(vec2(.75,-.75))));tl=max(tl,-k.y-.34);
     d=smin(d,tl,.1);vec2 r=vec2(ext(d,q.z,.27,.12),1.);
     for(int i=0;i<3;i++)r=U(r,vec2(length(q-vec3(-.46+float(i)*.46,0,.24))-.15,2.));return r;`,
+  chats: `vec3 q=p-vec3(-.22,1.12,-.16);float d=ext(length(q.xy*vec2(.92,1.))-.66,q.z,.2,.12);
+    vec3 k=q-vec3(-.42,-.5,0);d=smin(d,cap(k,vec3(0,0,0),vec3(-.16,-.26,0),.1),.14);vec2 r=vec2(d*.92,2.);
+    q=p-vec3(.36,.66,.3);d=ext(length(q.xy*vec2(.92,1.))-.52,q.z,.18,.11);
+    k=q-vec3(.32,-.38,0);d=smin(d,cap(k,vec3(0,0,0),vec3(.14,-.2,0),.08),.12);r=U(r,vec2(d*.92,1.));
+    for(int i=0;i<3;i++)r=U(r,vec2(length(q-vec3(-.24+float(i)*.24,0,.18))-.075,2.));return r;`,
+  people: `vec2 r=vec2(1e3,1.);for(int i=0;i<3;i++){float x=i==0?0.:i==1?-.74:.74;float k=i==0?1.:.74;vec3 q=(p-vec3(x,0,i==0?.3:-.34))/k;
+      r=U(r,vec2((length(q-vec3(0,1.3,0))-.34)*k,i==0?2.:1.));q-=vec3(0,.02,0);q.z*=1.2;float d=length(q*vec3(1.,.86,1.))-.68;d=smax(d,-q.y,.08);
+      r=U(r,vec2(d*.76*k,i==0?1.:2.));}return r;`,
   meetings: `vec3 q=p-vec3(-.2,.72,0);vec2 r=vec2(box(q,vec3(.82,.58,.42),.2),1.);
     r=U(r,vec2(cylz(q-vec3(-.12,0,.44),.36,.1,.05),2.));r=U(r,vec2(cylz(q-vec3(-.12,0,.5),.2,.07,.04),1.));
     vec3 k=q-vec3(1.06,0,0);float w=.2+.34*smoothstep(-.2,.32,k.x);float d=max(abs(k.x)-.26,abs(k.y)-w);r=U(r,vec2(ext(d+.05,k.z,.3,.05)-.05,1.));
@@ -102,4 +110,11 @@ export const scenes = {
     h: 320,
     width: 120,
   },
+};
+
+/** Areas that say something about the day take the color of what they say. */
+export const signals = {
+  messages: ["red"],
+  meetings: ["green"],
+  tasks: ["red", "orange", "green"],
 };

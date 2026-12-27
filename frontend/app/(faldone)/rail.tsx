@@ -8,8 +8,8 @@ import { AreaObject, type Area } from "./art";
 import { CreateButton, CreateMenu } from "./create-menu";
 import { Finder } from "./finder";
 import { Icon } from "./icons";
-import { useChatWindow, useUnreadMessages } from "./messaggi/chat-window";
-import { UnreadCount } from "./messaggi/thread-list";
+import { useDaySignals, type Signal } from "./day-signals";
+import { useChatWindow, useWaitingChats } from "./messaggi/chat-window";
 import { Face } from "./person";
 import { usePreload } from "./preload";
 import { Reminders } from "./reminders";
@@ -123,7 +123,56 @@ const governs = (profile: Profile) =>
   profile.can_read_platform_recovery ||
   profile.can_review_platform_operations;
 
-function WorkspaceItems({ profile, workspace, overview, current }: RailProps) {
+/** The object of an area, its name and what it says about the day. */
+function AreaLabel({
+  area,
+  label,
+  signal,
+}: {
+  area: Area;
+  label: string;
+  signal?: Signal;
+}) {
+  return (
+    <>
+      <AreaObject name={area} tone={signal?.tone} />
+      {label}
+      {signal && (
+        <>
+          {signal.note && (
+            <span className="area-note" aria-hidden="true">
+              {signal.note}
+            </span>
+          )}
+          <span className="visually-hidden">
+            {", "}
+            {signal.says}
+            {area === "tasks" && signal.note && ", " + signal.note}
+          </span>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Conversations count here once their button is out of the way. */
+function useSignals(props: RailProps) {
+  const chats = useWaitingChats();
+  const signals = useDaySignals(props);
+  if (chats)
+    signals.messages = {
+      tone: "red",
+      note: String(chats),
+      says: t("Conversations to read: {count}", { count: chats }),
+    };
+  return signals;
+}
+
+function WorkspaceItems({
+  profile,
+  workspace,
+  current,
+}: Omit<RailProps, "overview">) {
   return (
     <>
       {profile.workspaces.map(({ id, name }) => (
@@ -137,15 +186,6 @@ function WorkspaceItems({ profile, workspace, overview, current }: RailProps) {
           {id === workspace && ", " + t("here now")}
         </ScreenLink>
       ))}
-      {administers(overview) && (
-        <ScreenLink
-          className="menu-item divided"
-          href={screens.administration + "?w=" + workspace}
-          aria-current={current === "administration" ? "page" : undefined}
-        >
-          {t("Administration")}
-        </ScreenLink>
-      )}
       {governs(profile) && (
         <ScreenLink className="menu-item divided" href="/piattaforma">
           {t("Platform console")}
@@ -195,7 +235,7 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
     t("Workspace");
   const vault = profile.personal_vault_preview_url;
   const areas = areaLinks(profile, workspace, overview);
-  const unread = useUnreadMessages();
+  const signals = useSignals({ profile, workspace, overview, current });
   useChatWindow({ profile, workspace, overview, current });
   usePreload(profile, workspace, overview, [
     ...areas.map(({ href }) => href),
@@ -223,7 +263,6 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
           <WorkspaceItems
             profile={profile}
             workspace={workspace}
-            overview={overview}
             current={current}
           />
         </div>
@@ -235,9 +274,7 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
               href={href}
               aria-current={area === current ? "page" : undefined}
             >
-              <AreaObject name={area} />
-              {label}
-              {area === "messages" && <UnreadCount count={unread} />}
+              <AreaLabel area={area} label={label} signal={signals[area]} />
             </ScreenLink>
           ))}
           {!vault && (
@@ -251,6 +288,17 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
             </button>
           )}
         </nav>
+        {administers(overview) && (
+          <ScreenLink
+            className="rail-people"
+            href={screens.administration + "?w=" + workspace}
+            aria-current={current === "administration" ? "page" : undefined}
+            aria-label={t("Administration")}
+            title={t("Administration")}
+          >
+            <AreaObject name="people" />
+          </ScreenLink>
+        )}
         {!vault && (
           <div id="vault-off" popover="auto" className="drawer">
             <p className="menu-note">{t(vaultOff)}</p>
@@ -301,8 +349,9 @@ export function useAreas() {
 }
 
 /** Phones show the areas on a screen of their own. The bar above keeps the rest. */
-export function Areas({ profile, workspace, overview, current }: RailProps) {
-  const unread = useUnreadMessages();
+export function Areas(props: RailProps) {
+  const { profile, workspace, overview, current } = props;
+  const signals = useSignals(props);
   return (
     <main className="areas">
       <h1>{t("Areas")}</h1>
@@ -315,9 +364,7 @@ export function Areas({ profile, workspace, overview, current }: RailProps) {
               href={href}
               aria-current={area === current ? "page" : undefined}
             >
-              <AreaObject name={area} />
-              {label}
-              {area === "messages" && <UnreadCount count={unread} />}
+              <AreaLabel area={area} label={label} signal={signals[area]} />
             </ScreenLink>
           ),
         )}
@@ -327,7 +374,7 @@ export function Areas({ profile, workspace, overview, current }: RailProps) {
             href={screens.administration + "?w=" + workspace}
             aria-current={current === "administration" ? "page" : undefined}
           >
-            <AreaObject name="administration" />
+            <AreaObject name="people" />
             {t("Administration")}
             <Icon name="forward" />
           </ScreenLink>
