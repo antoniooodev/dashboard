@@ -114,6 +114,7 @@ const typing = inputRules({
     }),
     markRule(/(^|[\s(])\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, marks.strong),
     markRule(/(^|[\s(])\*([^*\s](?:[^*]*[^*\s])?)\*$/, marks.em),
+    markRule(/(^|[\s(])==([^=\s](?:[^=]*[^=\s])?)==$/, marks.highlight),
     markRule(/(^|[\s(])~~([^~\s](?:[^~]*[^~\s])?)~~$/, marks.strike),
     markRule(/(^|[\s(])`([^`]+)`$/, marks.code),
   ],

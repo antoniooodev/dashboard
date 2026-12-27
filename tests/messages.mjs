@@ -217,6 +217,44 @@ try {
   await field.press("Enter");
   await bubble("Perfetto @" + peerName).waitFor();
 
+  // An answer quotes its message, a mention stands out in the list, and only
+  // the author corrects a message.
+  const act = async (text, name) => {
+    await bubble(text).last().hover();
+    await bubble(text)
+      .last()
+      .getByRole("button", { name: /^Altro/ })
+      .click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  const asked = bubble("ti scrivo quando ho finito");
+  await asked.hover();
+  await asked.getByRole("button", { name: "Rispondi" }).click();
+  await talk.getByText("Rispondi a " + peerName).waitFor();
+  await field.fill("Va benne, aspetto");
+  await field.press("Enter");
+  const answer = bubble("Va benne, aspetto");
+  await answer.getByRole("button", { name: /ti scrivo quando/ }).waitFor();
+  await act("Va benne, aspetto", "Modifica");
+  await field.fill("Va bene, aspetto");
+  await check(page, "messages-edit");
+  await field.press("Enter");
+  await bubble("Va bene, aspetto").getByText("modificato").waitFor();
+  assert.equal(await answer.count(), 0);
+  await act("Perfetto @" + peerName, "Fissa per tutti");
+  const pins = talk.getByRole("region", { name: "Messaggi fissati" });
+  await pins.getByText("Perfetto @" + peerName).waitFor();
+  await talk
+    .getByRole("button", { name: "Cerca in questa conversazione" })
+    .click();
+  const chatSearch = talk.getByRole("search");
+  await chatSearch.getByRole("searchbox").fill("aspetto");
+  await chatSearch.getByRole("button", { name: /Va bene, aspetto/ }).click();
+  await check(page, "messages-find");
+  await page.keyboard.press("Escape");
+  await act("Perfetto @" + peerName, "Togli dai fissati");
+  await pins.waitFor({ state: "detached" });
+
   // The bubble text stays plain text, and a linked note opens as a sheet.
   await talk.getByRole("button", { name: "Collega" }).click();
   await find.fill("decisioni");

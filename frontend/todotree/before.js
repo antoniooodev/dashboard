@@ -22,6 +22,8 @@
   // The dashboard keeps the data, so no other tab and no database take part.
   Object.defineProperty(window, "indexedDB", { value: undefined });
   delete window.BroadcastChannel;
+  // Nothing leaves this frame: its own backup and sync have no address here.
+  window.fetch = () => Promise.reject(new TypeError("No network here"));
 
   const forma = {
     first: null,

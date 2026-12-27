@@ -110,7 +110,7 @@ function tick(view: EditorView, event: React.MouseEvent) {
 interface Around {
   active: Set<string>;
   link: string | null;
-  /** Where the marks stand above some selected words. */
+  /** Where the marks stand, above or below some selected words. */
   words: { left: number; top: number } | null;
 }
 const nowhere: Around = { active: new Set(), link: null, words: null };
@@ -124,9 +124,16 @@ function lookAround(view: EditorView, state: EditorState): Around {
     const start = view.coordsAtPos(from);
     const end = view.coordsAtPos(to, -1);
     const oneLine = Math.abs(start.top - end.top) < 4;
+    const top = Math.min(start.top, end.top);
+    const bar = view.dom
+      .closest(".sheet-scroll")
+      ?.querySelector(".note-tools")
+      ?.getBoundingClientRect();
+    // Next to the bar the marks go below the words, and never cover it.
+    const covered = bar && bar.top < top && top - 56 < bar.bottom;
     words = {
       left: oneLine ? (start.left + end.right) / 2 : start.left + 120,
-      top: Math.min(start.top, end.top),
+      top: covered ? Math.max(start.bottom, end.bottom) + 52 : top - 8,
     };
   }
   return { active, link: linkHere(state), words };
@@ -647,7 +654,7 @@ export default function NoteEditor({
           aria-label={t("Selected words")}
           style={{
             left: Math.max(170, Math.min(words.left, innerWidth - 170)),
-            top: Math.max(60, words.top - 8),
+            top: Math.max(60, words.top),
           }}
         >
           <Marks around={around} run={run} link={askLink} />
