@@ -106,6 +106,7 @@ export function ReportSheet() {
   const months = [...new Set(report?.months.map(({ month }) => month))];
   return (
     <Sheet
+      place="center"
       title={t("Reimbursement report")}
       kind={t("Expenses")}
       object="expenses"

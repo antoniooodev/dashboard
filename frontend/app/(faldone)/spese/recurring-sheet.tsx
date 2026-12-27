@@ -62,6 +62,7 @@ export function RecurringSheet() {
   }
   return (
     <Sheet
+      place="center"
       title={t("Repeating expenses")}
       kind={t("Expenses")}
       object="expenses"

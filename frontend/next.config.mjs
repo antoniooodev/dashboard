@@ -62,6 +62,11 @@ export default {
         ],
       },
       {
+        // Only the board shows this page, in its own frame.
+        source: "/todotree",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
+      {
         // Pictures keep their names, so a new one may take a day to arrive.
         source: "/art/:path*",
         headers: [

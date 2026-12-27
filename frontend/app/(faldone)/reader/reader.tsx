@@ -63,9 +63,9 @@ export function ReaderWindow({
   save?: () => void;
   children: ReactNode;
 }) {
-  const { leaving, spine } = useSheetFrame();
+  const { leaving, behind } = useSheetFrame();
   const heading = useRef<HTMLHeadingElement>(null);
-  const visible = !leaving && !spine;
+  const visible = !leaving && !behind;
   useEffect(() => {
     if (!visible) return;
     const screen = document.querySelector(".shell");
@@ -77,7 +77,7 @@ export function ReaderWindow({
     <div
       className="reader-ground"
       data-leaving={leaving || undefined}
-      hidden={spine}
+      hidden={behind}
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) close();
       }}
@@ -155,12 +155,15 @@ export function ReaderNotice({
   );
 }
 
-/** The frame of a window that does not stand on the shelf. */
+/** The frame of a window that no address opened. */
 const standing = {
-  spine: false,
+  behind: false,
   leaving: false,
   reopen: () => {},
   replace: () => {},
+  spot: null,
+  trail: null,
+  setTrail: () => {},
 };
 /**
  * Shows a file that has no sheet of its own: one of this device, or one that

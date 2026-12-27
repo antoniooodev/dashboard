@@ -1,0 +1,113 @@
+/*
+ * Runs before ToDoTree, in a frame without an origin of its own. It answers for
+ * the storage that the frame does not have, talks with the dashboard and shows
+ * the texts in the language of the reader.
+ */
+(() => {
+  "use strict";
+  const home = new URL(location.href).origin;
+  const kept = new Map();
+  const storage = {
+    getItem: (key) => kept.get(key) ?? null,
+    setItem: (key, value) => void kept.set(key, String(value)),
+    removeItem: (key) => void kept.delete(key),
+    clear: () => kept.clear(),
+    key: (index) => [...kept.keys()][index] ?? null,
+    get length() {
+      return kept.size;
+    },
+  };
+  for (const name of ["localStorage", "sessionStorage"])
+    Object.defineProperty(window, name, { value: storage });
+  // The dashboard keeps the data, so no other tab and no database take part.
+  Object.defineProperty(window, "indexedDB", { value: undefined });
+  delete window.BroadcastChannel;
+
+  const forma = {
+    first: null,
+    receive: () => {},
+    send: (message) => parent.postMessage({ todotree: message }, home),
+  };
+  window.forma = forma;
+  addEventListener("message", (event) => {
+    if (event.source !== parent || event.origin !== home) return;
+    const message = event.data?.forma;
+    if (!message) return;
+    if (forma.first) return forma.receive(message);
+    // The page around may start to listen after this one is ready.
+    if (message.hello) return forma.send({ ready: true });
+    if (!message.start) return;
+    forma.first = message.start;
+    speak(message.start);
+    window.startToDoTree();
+  });
+  addEventListener(
+    "keydown",
+    (event) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k")
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      forma.send({ search: true });
+    },
+    true,
+  );
+  addEventListener("DOMContentLoaded", () => forma.send({ ready: true }));
+
+  /** Shows the texts of ToDoTree in the language of the reader. */
+  function speak({ language, phrases, patterns }) {
+    document.documentElement.lang = language;
+    const plain = Date.prototype.toLocaleDateString;
+    Date.prototype.toLocaleDateString = function (_, options) {
+      return plain.call(this, language, options);
+    };
+    const shapes = patterns.map(([from, to]) => [new RegExp(from, "u"), to]);
+    const said = new Set(Object.values(phrases));
+    const say = (text) => {
+      const words = text.trim();
+      if (!words || said.has(words)) return text;
+      let next = Object.hasOwn(phrases, words) ? phrases[words] : null;
+      if (next === null) {
+        const shape = shapes.find(([from]) => from.test(words));
+        if (shape) next = words.replace(shape[0], shape[1]);
+      }
+      if (next === null || next === words) return text;
+      said.add(next);
+      return text.replace(words, () => next);
+    };
+    // Names that people wrote stay as they are.
+    const written =
+      ".txt, .tlrow b, #treeName, #crumbs [data-id]:not([data-id='']), .forma-chips, [data-written]";
+    const attributes = ["title", "aria-label", "placeholder", "data-tip"];
+    const visit = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (node.parentElement?.closest(written + ", script, style")) return;
+        const next = say(node.data);
+        if (next !== node.data) node.data = next;
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        if (node.matches(written + ", script, style")) return;
+        if (!node.matches(".node"))
+          for (const name of attributes) {
+            const text = node.getAttribute(name);
+            const next = text && say(text);
+            if (text && next !== text) node.setAttribute(name, next);
+          }
+        node.childNodes.forEach(visit);
+      }
+    };
+    visit(document.body);
+    new MutationObserver((changes) => {
+      for (const { type, target, addedNodes } of changes)
+        if (type === "childList") addedNodes.forEach(visit);
+        else visit(target);
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: attributes,
+    });
+    const ask = window.confirm.bind(window);
+    window.confirm = (text) => ask(say(text));
+  }
+})();

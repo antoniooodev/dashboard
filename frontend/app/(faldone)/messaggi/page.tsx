@@ -12,7 +12,6 @@ import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
-  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -209,33 +208,18 @@ function Messages({
           <Areas {...{ profile, workspace, overview }} current="messages" />
         ) : (
           <main className="shelf chat" data-thread={chosen ? true : undefined}>
-            <section
-              className="panel threads"
-              aria-label={t("Conversations")}
-              data-spine={(!wide && beside(sheets) > 0) || undefined}
-            >
-              {!wide && beside(sheets) > 0 ? (
-                <button
-                  type="button"
-                  className="spine"
-                  onClick={() => go({ sheets: [] })}
-                >
-                  <AreaObject name="messages" />
-                  <span className="spine-title">{t("Messages")}</span>
-                </button>
-              ) : (
-                <ThreadList
-                  page={list.data}
-                  error={list.error}
-                  retry={list.retry}
-                  selected={thread ?? null}
-                  choose={(next) => {
-                    setGone("");
-                    go({ thread: next, sheets: [] });
-                  }}
-                  start={() => open("start")}
-                />
-              )}
+            <section className="panel threads" aria-label={t("Conversations")}>
+              <ThreadList
+                page={list.data}
+                error={list.error}
+                retry={list.retry}
+                selected={thread ?? null}
+                choose={(next) => {
+                  setGone("");
+                  go({ thread: next, sheets: [] });
+                }}
+                start={() => open("start")}
+              />
             </section>
             <section
               className="panel conversation"
@@ -264,7 +248,7 @@ function Messages({
               )}
             </section>
             <SheetStack {...{ sheets, context, open, keep, content }} />
-            {wide && thread && beside(sheets) === 0 && (
+            {wide && thread && (
               <aside
                 className="panel gather"
                 aria-label={t("In this conversation")}
@@ -275,7 +259,7 @@ function Messages({
             )}
           </main>
         )}
-        {(areas || (!chosen && beside(sheets) === 0)) && (
+        {(areas || !chosen) && (
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}

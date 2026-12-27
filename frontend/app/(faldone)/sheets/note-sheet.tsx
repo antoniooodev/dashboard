@@ -313,7 +313,8 @@ function OwnNote({
   const title = draft.title.trim() || t("Untitled");
   return (
     <Sheet
-      wide
+      saves
+      place="wide"
       title={title}
       kind={t("Note")}
       project={project}
@@ -428,7 +429,8 @@ function SharedNote({
   }, [dirty]);
   return (
     <Sheet
-      wide
+      saves
+      place="wide"
       title={note.title}
       kind={t("Note written together")}
       project={project}
@@ -532,7 +534,8 @@ function ReadNote({
   const { run, busy, problem } = useAction(refresh);
   return (
     <Sheet
-      wide
+      saves
+      place="wide"
       title={note.title}
       kind={note.archived ? t("Archived note") : t("Someone else’s note")}
       project={project}
@@ -590,6 +593,8 @@ export function NoteSheet({
   if (!note)
     return (
       <Sheet
+        saves
+        place="wide"
         title={t("Note")}
         kind={t("Note")}
         project={project}

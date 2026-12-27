@@ -274,9 +274,6 @@
 }
 
 /* With room, the panels stand beside the text and follow it. */
-.panel.sheet.wide {
-  container: sheet / inline-size;
-}
 @container sheet (min-width: 860px) {
   .sheet-body:has(> .note-panels) {
     display: grid;

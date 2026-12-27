@@ -26,15 +26,11 @@ function useScreenSize(query: string, expected: boolean) {
 export const useWide = () => useScreenSize("(min-width: 1100px)", true);
 export const usePhone = () => useScreenSize("(max-width: 820px)", false);
 
-/** Documents open in a window over the screen, and not beside it. */
+/** Documents open in the reader, over any window. */
 const inWindow = (sheet: string) => /^(file|attachment|receipt):/.test(sheet);
 
-/** How many sheets take room beside the screen. */
-export const beside = (sheets: string[]) =>
-  sheets.filter((sheet) => !inWindow(sheet)).length;
-
-/** The last sheet that stands on the shelf, which a window leaves open. */
-export const lastBeside = (sheets: string[]) =>
+/** The last sheet with a window of its own, which a document leaves open. */
+export const lastWindow = (sheets: string[]) =>
   sheets.findLastIndex((sheet) => !inWindow(sheet));
 
 /** Puts these sheets in the address, which every screen reads. */
@@ -47,7 +43,7 @@ export function showSheets(sheets: string[], replace = false) {
   else history.pushState(null, "", "?" + address);
 }
 
-/** Keeps a closed sheet on the shelf while it slides out. */
+/** Keeps a closed sheet in place while it fades out. */
 export function useShelf(sheets: string[]) {
   const [shown, setShown] = useState(sheets);
   const joined = sheets.join("\n");
@@ -59,7 +55,7 @@ export function useShelf(sheets: string[]) {
         ? previous
         : target,
     );
-    const timer = setTimeout(() => setShown(target), 320);
+    const timer = setTimeout(() => setShown(target), 240);
     return () => clearTimeout(timer);
   }, [joined]);
   return shown.length > sheets.length ? shown : sheets;

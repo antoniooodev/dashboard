@@ -118,6 +118,7 @@ export function NewProjectSheet({
   }
   return (
     <Sheet
+      place="center"
       title={t("New project")}
       kind={t("New project")}
       project={text}
@@ -184,6 +185,7 @@ export function EditProjectSheet({ id }: { id: string }) {
   const project = projects.get(id);
   return (
     <Sheet
+      place="center"
       title={t("Project details")}
       kind={project?.name ?? t("Project")}
       project={project}
@@ -255,6 +257,7 @@ function EditForm({ path, latest }: { path: string; latest: ProjectDetails }) {
   }
   return (
     <Sheet
+      place="center"
       title={t("Project details")}
       kind={t("Project details")}
       project={text}

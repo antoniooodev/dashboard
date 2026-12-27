@@ -143,6 +143,7 @@ export function TaskSheet({
     taskTransitionAllowed(overview.taskWorkflow, current!.status!, status);
   return (
     <Sheet
+      place="center"
       title={current?.title ?? own?.title ?? t("Tasks")}
       kind={[
         project ? t("{project}, task", { project: project.name }) : t("Tasks"),

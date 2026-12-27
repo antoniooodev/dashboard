@@ -275,6 +275,12 @@ app.use(
   (req: Request, res: Response, next: NextFunction) =>
     parseNoteBody(req, res, next),
 );
+const parseBoardLayout = json({ limit: "750kb" });
+app.use(
+  "/api/v1/workspaces/:workspace/board/layout",
+  (req: Request, res: Response, next: NextFunction) =>
+    parseBoardLayout(req, res, next),
+);
 const parseCalendarImport = json({ limit: "400kb" });
 app.use(
   "/api/v1/workspaces/:workspace/calendar/import.ics",

@@ -16,7 +16,6 @@ import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { NewExpenseSheet } from "../sheets/expense-sheet";
 import {
-  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -211,7 +210,6 @@ function Expenses({
     if (kind === "rules") return <RulesSheet reads={reads} />;
     return <ResourceSheet kind={kind} id={id} />;
   }
-  const spine = beside(sheets) > (wide ? 1 : 0);
   return (
     <ScreenProvider value={context}>
       <div className="shell">
@@ -219,14 +217,8 @@ function Expenses({
         {areas ? (
           <Areas {...{ profile, workspace, overview }} current="expenses" />
         ) : (
-          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
-            <AreaPanel
-              label={t("Expenses")}
-              object="expenses"
-              className="ledger"
-              spine={spine}
-              reopen={() => keep(0)}
-            >
+          <main className="shelf">
+            <AreaPanel label={t("Expenses")} className="ledger">
               {!finance ? (
                 <ScreenHead
                   object="expenses"
@@ -245,14 +237,14 @@ function Expenses({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || beside(sheets) === 0) && (
+        {
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />
-        )}
+        }
       </div>
     </ScreenProvider>
   );

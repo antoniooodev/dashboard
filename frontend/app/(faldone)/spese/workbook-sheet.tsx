@@ -258,6 +258,7 @@ export function WorkbookSheet({
   if (!file && sent > 0)
     return (
       <Sheet
+        place="wide"
         title={
           sent === 1
             ? t("1 expense added")
@@ -294,7 +295,7 @@ export function WorkbookSheet({
     .map(({ row }) => row);
   return (
     <Sheet
-      wide
+      place="wide"
       title={
         !file || !order
           ? t("Expenses from a spreadsheet")

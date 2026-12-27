@@ -15,29 +15,26 @@ import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { CreateSheet } from "../sheets/create-sheet";
 import {
-  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
-  usePhone,
   useShelfKeys,
   useWide,
 } from "../shelf";
-import { eventDays, isDay, isLate, openPanels } from "../week";
+import { eventDays, isDay, isLate } from "../week";
 import { ScreenProvider, useKept, type WorkspaceContext } from "../workspace";
 import { Board as BoardSurface } from "./board";
 import { Queue } from "./queue";
-import { buildTrees, type Board } from "./tree";
+import type { Arrangement, Board } from "./forest";
 import { boardEvents } from "./window";
 
-/** The address holds the project and the open sheets, so Back closes a sheet. */
+/** The address holds the open sheets, so Back closes a sheet. */
 function useBoardAddress() {
   const parameters = useSearchParams();
   const go = useCallback(
     (
       change: {
         workspace?: string;
-        project?: string;
         sheets?: string[];
         queue?: boolean;
       },
@@ -45,8 +42,6 @@ function useBoardAddress() {
     ) => {
       const next = new URLSearchParams(location.search);
       if (change.workspace) next.set("w", change.workspace);
-      if (change.project) next.set("project", change.project);
-      if (change.project === "") next.delete("project");
       if (change.sheets) {
         next.delete("sheet");
         for (const sheet of change.sheets) next.append("sheet", sheet);
@@ -61,7 +56,6 @@ function useBoardAddress() {
   );
   return {
     workspace: parameters.get("w"),
-    project: parameters.get("project") ?? "",
     sheets: parameters.getAll("sheet").slice(0, maximumSheets),
     asked: parameters.get("queue") === "1",
     go,
@@ -69,13 +63,13 @@ function useBoardAddress() {
 }
 
 interface Choices {
-  closed: string[];
   mine: boolean;
-  done: boolean;
+  /** "Your turn" is put away, and the board takes its room. */
+  alone: boolean;
 }
-const usual: Choices = { closed: [], mine: false, done: false };
+const usual: Choices = { mine: false, alone: false };
 
-/** What the reader folds and filters stays on this device. */
+/** What the reader shows around the board stays on this device. */
 function useChoices(workspace: string) {
   const store = "forma-board:" + workspace;
   const [choices, setChoices] = useState<Choices>(() => {
@@ -102,8 +96,7 @@ export default function BoardPage() {
   const { workspace: wanted, ...address } = useBoardAddress();
   const { go } = address;
   const choose = useCallback(
-    (workspace: string) =>
-      go({ workspace, project: "", sheets: [], queue: false }, true),
+    (workspace: string) => go({ workspace, sheets: [], queue: false }, true),
     [go],
   );
   return (
@@ -128,7 +121,6 @@ function Screen({
 }) {
   const { sheets, asked, go } = address;
   const wide = useWide();
-  const phone = usePhone();
   const [areas, setAreas] = useAreas();
   const [choices, choose] = useChoices(workspace);
   const zone = profile.timezone;
@@ -137,6 +129,10 @@ function Screen({
   const board = useKept<Board>(
     hasTasks ? `workspaces/${workspace}/board` : null,
     revision,
+  );
+  const layout = useKept<{ content: Partial<Arrangement>; revision: number }>(
+    hasTasks ? `workspaces/${workspace}/board/layout` : null,
+    0,
   );
   const calendar = useKept<CalendarEvent[]>(
     hasCalendar ? boardEvents(workspace, today) : null,
@@ -162,24 +158,11 @@ function Screen({
     () => new Map(overview.projects.map((project) => [project.id, project])),
     [overview.projects],
   );
-  const project = projects.has(address.project) ? address.project : "";
-  const { mine, done } = choices;
-  const trees = useMemo(
-    () =>
-      buildTrees(
-        board.data ?? { tasks: [], relations: [], complete: true },
-        overview,
-        coming,
-        { project, mine, open: !done },
-      ),
-    [board.data, coming, done, mine, overview, project],
-  );
-  const closed = useMemo(() => new Set(choices.closed), [choices.closed]);
-
+  const { mine } = choices;
   // Narrow screens give the board all the room until the reader asks.
-  const queueOpen = asked || (wide && beside(sheets) === 0);
-  const panels = openPanels(beside(sheets), queueOpen, wide);
-  // Sheets opened from the board replace the shelf; links inside a sheet stack.
+  const queueOpen = asked || (wide && !choices.alone);
+  const waitingCount = attention.data?.total ?? 0;
+  // What the board opens starts again; links inside a window follow it.
   const open = (sheet: string, after = -1) =>
     go({
       sheets: [...sheets.slice(0, after + 1), sheet].slice(-maximumSheets),
@@ -245,7 +228,6 @@ function Screen({
       );
     return <ResourceSheet kind={kind} id={id} project={parentProject(index)} />;
   }
-  const waiting = hasTasks && !board.data;
 
   return (
     <ScreenProvider value={context}>
@@ -254,30 +236,9 @@ function Screen({
         {areas ? (
           <Areas {...{ profile, workspace, overview }} current="week" />
         ) : (
-          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
-            <AreaPanel
-              className="board-screen"
-              label={t("Board")}
-              object="week"
-              spine={!panels.screen}
-              reopen={() => go({ sheets: [], queue: false })}
-            >
+          <main className="shelf">
+            <AreaPanel className="board-screen" label={t("Board")}>
               <ScreenHead object="week" title={t("Board")} summary={summary}>
-                <select
-                  className="input"
-                  aria-label={t("Project")}
-                  value={project}
-                  onChange={(event) =>
-                    go({ project: event.target.value }, true)
-                  }
-                >
-                  <option value="">{t("All projects")}</option>
-                  {overview.projects.map(({ id, name }) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
                 {(mine || all.some(({ own }) => !own)) && (
                   <button
                     type="button"
@@ -288,14 +249,20 @@ function Screen({
                     {t("Only mine")}
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="button"
-                  aria-pressed={done}
-                  onClick={() => choose({ done: !done })}
-                >
-                  {t("Completed too")}
-                </button>
+                {!queueOpen && (
+                  <button
+                    type="button"
+                    className="button queue-pill"
+                    data-waiting={waitingCount > 0 || undefined}
+                    onClick={() => {
+                      choose({ alone: false });
+                      if (!wide) go({ queue: true });
+                    }}
+                  >
+                    {t("Your turn")}
+                    <span className="queue-pill-count">{waitingCount}</span>
+                  </button>
+                )}
               </ScreenHead>
               {(stale ||
                 calendar.error !== undefined ||
@@ -314,61 +281,48 @@ function Screen({
                   {t("The oldest finished tasks aren’t shown here.")}
                 </p>
               )}
-              {waiting ? (
-                <SheetStatus error={board.error} retry={board.retry} />
-              ) : (
+              {board.data && layout.data ? (
                 <BoardSurface
-                  trees={trees}
-                  closed={closed}
-                  toggle={(key) =>
-                    choose({
-                      closed: closed.has(key)
-                        ? choices.closed.filter((entry) => entry !== key)
-                        : [
-                            // Cards that are gone leave the list.
-                            ...choices.closed.filter((entry) =>
-                              trees.cards.has(entry),
-                            ),
-                            key,
-                          ],
-                    })
-                  }
-                  list={phone}
-                  sheets={sheets}
+                  data={board.data}
+                  layout={layout.data}
+                  {...{ mine, coming, sheets }}
+                />
+              ) : (
+                <SheetStatus
+                  error={board.error ?? layout.error}
+                  retry={board.error === undefined ? layout.retry : board.retry}
                 />
               )}
             </AreaPanel>
-            <SheetStack
-              {...{ sheets, context, open, keep, content }}
-              firstOpen={panels.firstSheet}
-            />
-            <Queue
-              attention={attention.data}
-              unavailable={attention.error !== undefined}
-              spine={!queueOpen}
-              asked={asked}
-              // The queue stays beside the sheet when both fit.
-              openSheet={(sheet) => go({ sheets: [sheet], queue: wide })}
-              expand={() => go({ queue: true })}
-            />
+            {queueOpen && (
+              <Queue
+                attention={attention.data}
+                unavailable={attention.error !== undefined}
+                asked={asked}
+                openSheet={(sheet) => go({ sheets: [sheet] })}
+                putAway={() => {
+                  choose({ alone: true });
+                  if (asked) go({ queue: false }, true);
+                }}
+              />
+            )}
+            <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(beside(sheets) === 0 || asked || areas) && (
-          <PhoneNav
-            workspace={workspace}
-            count={attention.data?.total ?? 0}
-            current={areas ? "areas" : asked ? "queue" : "board"}
-            board={() => {
-              setAreas(false);
-              go({ sheets: [], queue: false });
-            }}
-            areas={() => setAreas(true)}
-            queue={() => {
-              setAreas(false);
-              go({ sheets: [], queue: true });
-            }}
-          />
-        )}
+        <PhoneNav
+          workspace={workspace}
+          count={attention.data?.total ?? 0}
+          current={areas ? "areas" : asked ? "queue" : "board"}
+          board={() => {
+            setAreas(false);
+            go({ sheets: [], queue: false });
+          }}
+          areas={() => setAreas(true)}
+          queue={() => {
+            setAreas(false);
+            go({ sheets: [], queue: true });
+          }}
+        />
       </div>
     </ScreenProvider>
   );

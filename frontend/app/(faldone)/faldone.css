@@ -1169,7 +1169,7 @@ input[type="checkbox"][role="switch"]:checked::after {
   max-width: 44ch;
 }
 
-/* Shelf: the screen, the open sheets and the queue stand side by side. */
+/* Shelf: the panels of a screen stand side by side, and windows over them. */
 .shelf {
   grid-area: screen;
   /* Objects rise over the panels, and shadows fall around them. */
@@ -1188,11 +1188,11 @@ input[type="checkbox"][role="switch"]:checked::after {
   box-shadow: var(--shadow);
   transition: flex var(--ease);
 }
-.panel:not(.sheet, [data-spine]) {
+.panel {
   container: panel / inline-size;
 }
 /* The vault draws its own panels, and their shadows need the space around. */
-.vault-panel:not([data-spine]) {
+.vault-panel {
   background: none;
   box-shadow: none;
 }
@@ -1204,68 +1204,6 @@ input[type="checkbox"][role="switch"]:checked::after {
   justify-items: center;
   gap: 14px;
 }
-.panel[data-spine] {
-  flex: 0 0 60px;
-  overflow: hidden;
-}
-.panel.sheet {
-  flex: 0 1 440px;
-  overflow: hidden;
-  animation: enter var(--ease);
-}
-/* Text and files need more room than facts do. */
-.panel.sheet.wide,
-.shelf:has(> .panel:not(.sheet, .queue)[data-spine]) > .panel.sheet {
-  flex: 1 1 0;
-}
-.panel.sheet[data-spine] {
-  flex: 0 0 60px !important;
-}
-.panel.sheet[data-leaving] {
-  flex: 0 0 0 !important;
-  margin-left: calc(var(--gap) * -1);
-  opacity: 0;
-}
-@keyframes enter {
-  from {
-    flex-grow: 0.001;
-    flex-basis: 0;
-    opacity: 0;
-  }
-}
-.spine {
-  flex: 1;
-  width: 100%;
-  padding: 18px 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  background: var(--tint, var(--paper));
-  color: var(--deep, var(--ink));
-  font-size: 16px;
-  font-weight: 620;
-}
-.spine:hover .spine-title {
-  text-decoration: underline;
-  text-underline-offset: 5px;
-}
-.spine:focus-visible {
-  outline-color: currentColor;
-  outline-offset: -6px;
-}
-.spine :is(.solid, .object) {
-  width: 44px;
-}
-.spine-title {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  max-height: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* The head of a screen: its object rises over the panel. */
 .screen-head {
   padding: 26px 30px 20px;
@@ -1315,97 +1253,6 @@ input[type="checkbox"][role="switch"]:checked::after {
   }
 }
 
-/* Sheet */
-.sheet-scroll {
-  flex: 1;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ink) 24%, transparent) transparent;
-}
-/* The sheet slides into view without squeezing its text. */
-@media (min-width: 821px) {
-  .sheet-scroll {
-    min-width: 360px;
-  }
-}
-.sheet-head {
-  position: relative;
-  min-height: 158px;
-  padding: 14px 24px 22px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 16px;
-  background: var(--tint);
-  color: var(--deep);
-}
-.sheet-head > div {
-  min-height: 36px;
-  padding-right: 44px;
-  display: flex;
-  align-items: center;
-  font-size: 13px;
-  font-weight: 620;
-}
-.sheet-head h2 {
-  font-size: 27px;
-  font-weight: 560;
-  letter-spacing: -0.024em;
-  line-height: 1.1;
-}
-.sheet-head > :is(.solid, .object) {
-  position: absolute;
-  z-index: 1;
-  right: 6px;
-  bottom: -22px;
-  width: 132px;
-  pointer-events: none;
-}
-.sheet-head:has(> :is(.solid, .object)) > :is(h2, form, label, .title-input) {
-  margin-right: 112px;
-}
-.sheet-close {
-  position: absolute;
-  z-index: 2;
-  top: 10px;
-  right: 10px;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-}
-.sheet-close:hover {
-  background: color-mix(in srgb, currentColor 10%, transparent);
-}
-.sheet-close:focus-visible {
-  outline-color: currentColor;
-  outline-offset: -4px;
-}
-.sheet-body {
-  padding: 28px 24px 26px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 30px;
-}
-.sheet-body > * {
-  flex: 1 1 340px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-.sheet-foot {
-  padding: 12px 24px 18px;
-  flex: none;
-  justify-content: flex-end;
-}
-.sheet-foot > .apart {
-  margin-right: auto;
-}
-.sheet-body h3 {
-  font-size: 15px;
-}
 .steps li + li,
 .linked > li + li {
   border-top: 1px solid var(--line);
@@ -1516,13 +1363,24 @@ input[type="checkbox"][role="switch"]:checked::after {
 .panel.queue {
   background: none;
   box-shadow: none;
-}
-.panel.queue:not([data-spine]) {
   flex: 0 0 316px;
 }
-.queue[data-spine]:not([data-calm]) .spine {
+.queue-away {
+  margin: -6px -8px -6px auto;
+}
+/* "Your turn", put away in the head of the board. */
+.queue-pill[data-waiting] {
   background: var(--yellow);
   color: #17181b;
+}
+.queue-pill-count {
+  font-weight: 700;
+}
+@media (max-width: 820px) {
+  .queue-pill,
+  .queue-away {
+    display: none;
+  }
 }
 .queue-count {
   font-size: 30px;
@@ -1843,8 +1701,7 @@ input[type="checkbox"][role="switch"]:checked::after {
   .shelf > * {
     pointer-events: auto;
   }
-  .panel,
-  .panel:not(.sheet, [data-spine]) {
+  .panel {
     flex: 1 0 auto;
     container-type: normal;
     transition: none;
@@ -1852,14 +1709,8 @@ input[type="checkbox"][role="switch"]:checked::after {
   .vault-slot {
     margin: 0 -6px;
   }
-  .panel[data-spine],
-  .panel.sheet[data-spine] {
-    flex: 0 0 auto !important;
-    border-radius: 24px;
-  }
   .panel.queue:not([data-asked]),
-  .shelf:has(.queue[data-asked]) > :not(.queue),
-  .panel.sheet[data-leaving] {
+  .shelf:has(.queue[data-asked]) > :not(.queue, .windows) {
     display: none;
   }
   .panel.queue[data-asked] {
@@ -1868,36 +1719,6 @@ input[type="checkbox"][role="switch"]:checked::after {
   }
   .queue-scroll {
     overflow: visible;
-  }
-  /* A sheet takes the whole window, with one row for each panel before it. */
-  .shell:has(.sheet:not([data-leaving])) {
-    padding-top: 6px;
-  }
-  .shell:has(.sheet:not([data-leaving])) > .rail {
-    display: none;
-  }
-  .shell:has(.sheet:not([data-leaving])) > .shelf {
-    margin: 0;
-    padding: 0 6px 6px;
-  }
-  .panel.sheet:not([data-spine]) {
-    flex: 1 1 0;
-    min-height: 0;
-    animation: none;
-  }
-  .spine {
-    min-height: 52px;
-    padding: 0 18px 0 8px;
-    flex-direction: row;
-    gap: 8px;
-    font-size: 15px;
-  }
-  .spine .queue-count {
-    font-size: 21px;
-  }
-  .spine-title {
-    writing-mode: horizontal-tb;
-    transform: none;
   }
   .screen-head {
     padding: 20px 18px 14px;
@@ -1913,21 +1734,6 @@ input[type="checkbox"][role="switch"]:checked::after {
   .screen-body {
     overflow: visible;
     padding: 2px 18px 24px;
-  }
-  .sheet-head {
-    padding-inline: 20px;
-  }
-  .sheet-body {
-    padding: 26px 20px;
-  }
-  .sheet-body > * {
-    flex-basis: 100%;
-  }
-  .sheet-foot {
-    padding: 10px 20px calc(14px + env(safe-area-inset-bottom));
-  }
-  .sheet-foot > .button {
-    flex: 1 1 auto;
   }
   .phone-nav {
     position: absolute;

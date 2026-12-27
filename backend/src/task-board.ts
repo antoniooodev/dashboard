@@ -1,10 +1,21 @@
-import { Controller, Get, Param, ParseUUIDPipe, Req } from "@nestjs/common";
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Put,
+  Req,
+} from "@nestjs/common";
 import type { Request } from "express";
 import type { PoolClient } from "pg";
 import { inWorkspace } from "./database.js";
 import { session } from "./identity.js";
 
 export const boardLimit = 600;
+const layoutLimit = 700_000;
 /** The task sheet lists the rest. */
 const materialLimit = 6;
 
@@ -42,6 +53,7 @@ export async function readBoard(
        WHERE c.workspace_id=$1 GROUP BY c.task_id
      )
      SELECT v.id,v.project_id,v.title,v.due,v.starts_on,v.priority,v.milestone,v.version,v.shared,v.assignee,v.tags,v.estimated_minutes,
+       v.description,v.checklist AS steps,
        CASE WHEN v.completed_at IS NOT NULL THEN 'done' ELSE v.uncompleted_status END AS status,
        coalesce(NOT v.shared OR v.assignee_id=app_user_id(),false) AS own,
        (SELECT jsonb_build_object('total',count(*),'checked',count(*) FILTER (WHERE (step->>'checked')::boolean))
@@ -77,6 +89,70 @@ export class TaskBoardController {
       workspace,
       "tasks",
       (db, _user, modules) => readBoard(db, workspace, modules),
+      { recordActivity: false },
+    );
+  }
+
+  @Get("layout") layout(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+  ) {
+    return inWorkspace(
+      session(req),
+      workspace,
+      "tasks",
+      async (db, user) => {
+        const { rows } = await db.query(
+          "SELECT content,revision FROM board_layouts WHERE workspace_id=$1 AND user_id=$2",
+          [workspace, user],
+        );
+        return rows[0] ?? { content: {}, revision: 0 };
+      },
+      { recordActivity: false },
+    );
+  }
+
+  /** Saves over the revision that the caller has read, and over no other. */
+  @Put("layout") arrange(
+    @Req() req: Request,
+    @Param("workspace", ParseUUIDPipe) workspace: string,
+    @Body() body: { content?: unknown; revision?: unknown } | null,
+  ) {
+    const content = body?.content;
+    const revision = body?.revision;
+    if (
+      !content ||
+      typeof content !== "object" ||
+      Array.isArray(content) ||
+      typeof revision !== "number" ||
+      !Number.isInteger(revision) ||
+      revision < 0 ||
+      revision >= 2147483647
+    )
+      throw new BadRequestException("Invalid board layout");
+    const text = JSON.stringify(content);
+    // The database measures its own spacing, so the room here is smaller.
+    if (Buffer.byteLength(text) > layoutLimit || text.includes("\\u0000"))
+      throw new BadRequestException("Invalid board layout");
+    return inWorkspace(
+      session(req),
+      workspace,
+      "tasks",
+      async (db, user) => {
+        const { rows } = revision
+          ? await db.query(
+              `UPDATE board_layouts SET content=$3,revision=revision+1
+               WHERE workspace_id=$1 AND user_id=$2 AND revision=$4 RETURNING revision`,
+              [workspace, user, text, revision],
+            )
+          : await db.query(
+              `INSERT INTO board_layouts(workspace_id,user_id,content) VALUES($1,$2,$3)
+               ON CONFLICT DO NOTHING RETURNING revision`,
+              [workspace, user, text],
+            );
+        if (!rows[0]) throw new ConflictException("Board layout changed");
+        return rows[0];
+      },
       { recordActivity: false },
     );
   }

@@ -14,7 +14,6 @@ import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
-  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -178,7 +177,6 @@ function Warehouse({
       />
     );
   };
-  const spine = beside(sheets) > (wide ? 1 : 0);
   return (
     <ScreenProvider value={context}>
       <div className="shell">
@@ -186,13 +184,8 @@ function Warehouse({
         {areas ? (
           <Areas {...{ profile, workspace, overview }} current="warehouse" />
         ) : (
-          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
-            <AreaPanel
-              label={t("Warehouse")}
-              object="warehouse"
-              spine={spine}
-              reopen={() => keep(0)}
-            >
+          <main className="shelf">
+            <AreaPanel label={t("Warehouse")}>
               {overview.warehouseLevel ? (
                 <Section address={address} stale={stale} />
               ) : (
@@ -206,14 +199,14 @@ function Warehouse({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || beside(sheets) === 0) && (
+        {
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />
-        )}
+        }
       </div>
     </ScreenProvider>
   );

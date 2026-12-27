@@ -13,7 +13,6 @@ import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
-  beside,
   maximumSheets,
   showSheets,
   splitSheet,
@@ -146,13 +145,8 @@ function Numbers({
         {areas ? (
           <Areas {...rail} />
         ) : (
-          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
-            <AreaPanel
-              label={t("Numbers")}
-              object="numbers"
-              spine={beside(sheets) > (wide ? 1 : 0)}
-              reopen={() => keep(0)}
-            >
+          <main className="shelf">
+            <AreaPanel label={t("Numbers")}>
               <ScreenHead
                 object="numbers"
                 title={t("Numbers")}
@@ -169,14 +163,14 @@ function Numbers({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || beside(sheets) === 0) && (
+        {
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />
-        )}
+        }
       </div>
     </ScreenProvider>
   );

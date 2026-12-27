@@ -12,7 +12,6 @@ import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
-  beside,
   maximumSheets,
   showSheets,
   splitSheet,
@@ -92,13 +91,10 @@ function VaultScreen({
         {areas ? (
           <Areas {...rail} />
         ) : (
-          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
+          <main className="shelf">
             <AreaPanel
               label={t("Vault")}
-              object="vault"
               className={origin ? "vault-panel" : ""}
-              spine={beside(sheets) > (wide ? 1 : 0)}
-              reopen={() => keep(0)}
             >
               {origin ? (
                 <VaultSlot origin={origin} />
@@ -114,14 +110,14 @@ function VaultScreen({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || beside(sheets) === 0) && (
+        {
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />
-        )}
+        }
       </div>
     </ScreenProvider>
   );

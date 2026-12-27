@@ -53,7 +53,12 @@ export function ArticleSheet({ id, tab }: { id: string; tab?: string }) {
   );
   if (!data)
     return (
-      <Sheet title={t("Item")} kind={t("Item")} object="warehouse">
+      <Sheet
+        place="center"
+        title={t("Item")}
+        kind={t("Item")}
+        object="warehouse"
+      >
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
@@ -61,6 +66,7 @@ export function ArticleSheet({ id, tab }: { id: string; tab?: string }) {
   const kind = [data.category, data.code].filter(Boolean).join(", ");
   return (
     <Sheet
+      place="center"
       title={data.name}
       kind={kind}
       project={look(data)}

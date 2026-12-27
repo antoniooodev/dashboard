@@ -1,6 +1,14 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { request } from "../model";
 import { t } from "../text";
 import {
@@ -10,15 +18,21 @@ import {
   type ProjectLook,
 } from "./art";
 import { Icon } from "./icons";
+import { placeNear, type Place, type Spot } from "./window-place";
 
 export interface SheetFrame {
-  /** Collapsed sheets show only their spine. */
-  spine: boolean;
+  /** An earlier window waits behind the last one, which offers the way back. */
+  behind: boolean;
   leaving: boolean;
   reopen: () => void;
   close: () => void;
   /** A finished form gives its place to what it made, also for the Back button. */
   replace: (sheet: string) => void;
+  /** The control that opened the first window. All of them stay beside it. */
+  spot: Spot | null;
+  /** Where the last window lists the earlier ones. */
+  trail: HTMLElement | null;
+  setTrail: (trail: HTMLElement | null) => void;
 }
 const Frame = createContext<SheetFrame | null>(null);
 export const SheetFrameProvider = Frame.Provider;
@@ -29,28 +43,109 @@ export function useSheetFrame() {
   return frame;
 }
 
+/** Lets the reader move a window by its head. */
+function useDrag(
+  window: React.RefObject<HTMLElement | null>,
+  enabled: boolean,
+) {
+  const [moved, setMoved] = useState({ x: 0, y: 0 });
+  const start = useRef<{ x: number; y: number; box: DOMRect } | null>(null);
+  return {
+    moved,
+    drag: {
+      onPointerDown(event: React.PointerEvent<HTMLElement>) {
+        if (
+          !enabled ||
+          event.button !== 0 ||
+          event.pointerType === "touch" ||
+          (event.target as Element).closest(
+            "button, a, input, textarea, select",
+          )
+        )
+          return;
+        start.current = {
+          x: event.clientX - moved.x,
+          y: event.clientY - moved.y,
+          box: window.current!.getBoundingClientRect(),
+        };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      },
+      onPointerMove(event: React.PointerEvent<HTMLElement>) {
+        const from = start.current;
+        if (!from) return;
+        // The head stays in reach, whatever the reader does.
+        const left = from.box.left - moved.x;
+        const top = from.box.top - moved.y;
+        const { clientWidth, clientHeight } = document.documentElement;
+        const within = (value: number, least: number, most: number) =>
+          Math.max(least, Math.min(value, most));
+        setMoved({
+          x: within(
+            event.clientX - from.x,
+            90 - left - from.box.width,
+            clientWidth - 90 - left,
+          ),
+          y: within(event.clientY - from.y, 6 - top, clientHeight - 60 - top),
+        });
+      },
+      onPointerUp() {
+        start.current = null;
+      },
+    },
+  };
+}
+
+/** Keeps a window beside its control while its content arrives. */
+function usePlace(
+  window: React.RefObject<HTMLElement | null>,
+  spot: Spot | null,
+) {
+  useLayoutEffect(() => {
+    const node = window.current;
+    if (!node || !spot) return;
+    const place = () => {
+      const { clientWidth, clientHeight } = document.documentElement;
+      const { left, top, from } = placeNear(
+        spot,
+        { width: node.offsetWidth, height: node.offsetHeight },
+        { width: clientWidth, height: clientHeight },
+      );
+      node.style.setProperty("--left", left + "px");
+      node.style.setProperty("--top", top + "px");
+      node.dataset.from = from;
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(node);
+    observer.observe(document.documentElement);
+    return () => observer.disconnect();
+  }, [window, spot]);
+}
+
 /**
- * One sheet on the shelf. It takes focus when it opens, because it replaces
- * what other interfaces would show in a dialog.
+ * One window over the screen. Short ones stand beside the control that opened
+ * them, rich ones in the middle. It takes focus when it opens.
  */
 export function Sheet({
   title,
   kind,
   project,
   object,
-  wide = false,
+  place = "near",
+  saves = false,
   field,
   foot,
   children,
 }: {
   title: string;
   kind: string;
-  /** The project gives the sheet its color and its solid. */
+  /** The project gives the window its color and its solid. */
   project?: ProjectLook | null;
-  /** Without a project, the sheet shows the object of its area or a solid. */
+  /** Without a project, the window shows the object of its area or a solid. */
   object?: Emblem;
-  /** Text and files take more room than facts. */
-  wide?: boolean;
+  place?: Place;
+  /** What the reader writes is saved at once, so leaving loses nothing. */
+  saves?: boolean;
   /** Edits the title in place. The heading stays for assistive technology. */
   field?: React.ReactNode;
   /** Buttons that stay in view below the text, whatever its length. */
@@ -59,69 +154,116 @@ export function Sheet({
 }) {
   const section = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const { spine, leaving, reopen, close } = useSheetFrame();
+  const { behind, leaving, reopen, close, spot, trail, setTrail } =
+    useSheetFrame();
+  const near = place === "near" ? spot : null;
+  usePlace(section, behind ? null : near);
+  const { moved, drag } = useDrag(section, !behind && !leaving);
+  const [typed, setTyped] = useState(false);
   useEffect(() => {
-    if (spine) return;
+    if (behind) return;
     // Something new starts from its title. Everything else is read first.
     const first =
       section.current?.querySelector<HTMLElement>("[data-first-field]");
     (first ?? heading.current)?.focus({ preventScroll: true });
-  }, [spine]);
-  const picture = project ? (
-    <ProjectSolid project={project} large={!spine} />
-  ) : (
-    object && <EmblemObject name={object} large={!spine} />
-  );
-  return (
-    <section
-      ref={section}
-      className={"panel sheet" + (wide ? " wide" : "")}
-      aria-label={title}
-      data-color={project?.color ?? "none"}
-      data-spine={spine || undefined}
-      data-leaving={leaving || undefined}
-      inert={leaving}
-    >
-      {spine ? (
+  }, [behind]);
+  if (behind)
+    return (
+      trail &&
+      createPortal(
         <button
           type="button"
-          className="spine"
           onClick={reopen}
           aria-label={t("Back to {title}", { title })}
         >
-          {picture}
-          <span className="spine-title">{title}</span>
+          <Icon name="back" size={16} />
+          <span>{title}</span>
+        </button>,
+        trail,
+      )
+    );
+  return (
+    <section
+      ref={section}
+      className="sheet"
+      role="dialog"
+      aria-label={title}
+      aria-modal={near ? undefined : true}
+      data-color={project?.color ?? "none"}
+      data-place={near ? "near" : place === "near" ? "middle" : place}
+      data-typed={(typed && !saves) || undefined}
+      data-leaving={leaving || undefined}
+      inert={leaving}
+      style={
+        moved.x || moved.y
+          ? ({ translate: `${moved.x}px ${moved.y}px` } as React.CSSProperties)
+          : undefined
+      }
+      onInput={() => setTyped(true)}
+      onKeyDown={near ? undefined : keepFocus}
+    >
+      <header className="sheet-head" {...drag}>
+        <nav
+          className="sheet-trail"
+          aria-label={t("Earlier windows")}
+          ref={leaving ? undefined : setTrail}
+        />
+        <p className="sheet-kind">{kind}</p>
+        <button
+          type="button"
+          className="sheet-close"
+          onClick={close}
+          aria-label={t("Close {title}", { title })}
+        >
+          <Icon name="close" />
         </button>
-      ) : (
-        <>
-          <div className="sheet-scroll">
-            <header className="sheet-head">
-              <div>{kind}</div>
-              <button
-                type="button"
-                className="sheet-close"
-                onClick={close}
-                aria-label={t("Close {title}", { title })}
-              >
-                <Icon name="close" />
-              </button>
-              <h2
-                ref={heading}
-                tabIndex={-1}
-                className={field ? "visually-hidden" : undefined}
-              >
-                {title}
-              </h2>
-              {field}
-              {picture}
-            </header>
-            <div className="sheet-body">{children}</div>
-          </div>
-          {foot && <div className="actions sheet-foot">{foot}</div>}
-        </>
-      )}
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          className={field ? "visually-hidden" : undefined}
+        >
+          {title}
+        </h2>
+        {field}
+        {project ? (
+          <ProjectSolid project={project} large />
+        ) : (
+          object && <EmblemObject name={object} large />
+        )}
+      </header>
+      <div className="sheet-scroll">
+        <div className="sheet-body">{children}</div>
+      </div>
+      {foot && <div className="actions sheet-foot">{foot}</div>}
     </section>
   );
+}
+
+/** The Tab key stays inside a window that covers the screen. */
+function keepFocus(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Tab" || event.defaultPrevented) return;
+  const controls = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>(
+      "a[href], button, input, select, textarea, [contenteditable=true], [tabindex='0']",
+    ),
+  ].filter(
+    (control) =>
+      !(control as HTMLButtonElement).disabled &&
+      control.tabIndex >= 0 &&
+      control.offsetParent !== null,
+  );
+  const first = controls[0];
+  const last = controls.at(-1);
+  const active = document.activeElement;
+  if (!first || !last) return;
+  if (
+    event.shiftKey
+      ? active === first || active?.tagName === "H2"
+      : active === last
+  ) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
 }
 
 export function SheetStatus({

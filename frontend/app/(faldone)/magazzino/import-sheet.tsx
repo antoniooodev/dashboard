@@ -135,6 +135,7 @@ export function ImportSheet() {
   if (done)
     return (
       <Sheet
+        place="center"
         title={plural(done, t("item imported"), t("items imported"))}
         kind={t("Import")}
         object="pallet"
@@ -160,6 +161,7 @@ export function ImportSheet() {
       : plural(file.table.rows.length, t("row read"), t("rows read"));
   return (
     <Sheet
+      place="center"
       title={title}
       kind={t("Import")}
       object="pallet"

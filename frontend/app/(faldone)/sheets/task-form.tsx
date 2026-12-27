@@ -349,6 +349,7 @@ export function NewTaskSheet({
   }
   return (
     <Sheet
+      place="center"
       title={t("New task")}
       kind={t("New task")}
       project={project}
@@ -503,7 +504,12 @@ export function TaskEditSheet({ id }: { id: string }) {
   const task = edition ?? data;
   if (!task || !own)
     return (
-      <Sheet title={t("Edit task")} kind={t("Task")} object="tasks">
+      <Sheet
+        place="center"
+        title={t("Edit task")}
+        kind={t("Task")}
+        object="tasks"
+      >
         <SheetStatus error={error ?? (own ? undefined : 403)} retry={retry} />
       </Sheet>
     );
@@ -572,6 +578,7 @@ function TaskForm({
   }
   return (
     <Sheet
+      place="center"
       title={t("Edit {title}", { title: task.title })}
       kind={t("{project}, editing", { project: project?.name ?? t("Tasks") })}
       project={project}

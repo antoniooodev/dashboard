@@ -25,7 +25,6 @@ import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import { NewTaskSheet } from "../sheets/task-form";
 import {
-  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -199,7 +198,6 @@ function Tasks({
     open("task-new:");
   };
 
-  const spine = beside(sheets) > (wide ? 1 : 0);
   const rail = { profile, workspace, overview, current: "tasks" as const };
   return (
     <ScreenProvider value={context}>
@@ -208,14 +206,8 @@ function Tasks({
         {areas ? (
           <Areas {...rail} />
         ) : (
-          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
-            <AreaPanel
-              label={t("Tasks")}
-              object="tasks"
-              className="library"
-              spine={spine}
-              reopen={() => keep(0)}
-            >
+          <main className="shelf">
+            <AreaPanel label={t("Tasks")} className="library">
               {!overview.modules.tasks ? (
                 <ScreenHead
                   object="tasks"
@@ -229,14 +221,14 @@ function Tasks({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || beside(sheets) === 0) && (
+        {
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />
-        )}
+        }
       </div>
     </ScreenProvider>
   );

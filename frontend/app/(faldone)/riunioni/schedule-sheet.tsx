@@ -33,7 +33,12 @@ export function ScheduleSheet({
   );
   if (edit && !data)
     return (
-      <Sheet title={t("Edit meeting")} kind={t("Meetings")} object="meetings">
+      <Sheet
+        place="center"
+        title={t("Edit meeting")}
+        kind={t("Meetings")}
+        object="meetings"
+      >
         <SheetStatus error={error} retry={retry} />
       </Sheet>
     );
@@ -144,6 +149,7 @@ function ScheduleForm({
 
   return (
     <Sheet
+      place="center"
       title={meeting ? t("Edit meeting") : t("New meeting")}
       kind={meeting ? t("Edit meeting") : t("New meeting")}
       project={project}

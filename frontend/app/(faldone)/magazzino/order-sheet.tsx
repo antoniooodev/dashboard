@@ -46,7 +46,12 @@ export function OrderSheet({ id }: { id: string }) {
   const order = data?.orders.find((one) => one.id === id);
   if (!order)
     return (
-      <Sheet title={t("Order::noun")} kind={t("Order::noun")} object="truck">
+      <Sheet
+        place="center"
+        title={t("Order::noun")}
+        kind={t("Order::noun")}
+        object="truck"
+      >
         <SheetStatus error={data ? 404 : error} retry={retry} />
       </Sheet>
     );
@@ -123,6 +128,7 @@ function Arrival({ order }: { order: Order }) {
   const open = !order.closed_at;
   return (
     <Sheet
+      place="center"
       title={open ? t("What has arrived?") : t("Order closed")}
       kind={t("Order {number}, {supplier}", {
         number: order.number,
@@ -320,6 +326,7 @@ export function NewOrderSheet({
   }
   return (
     <Sheet
+      place="center"
       title={t("New order")}
       kind={t("New order")}
       object="truck"

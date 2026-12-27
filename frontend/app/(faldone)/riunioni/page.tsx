@@ -13,7 +13,6 @@ import { WorkspaceSession, type Session } from "../session";
 import { ResourceSheet } from "../sheets";
 import { SheetStack } from "../sheet-stack";
 import {
-  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -183,26 +182,18 @@ function Meetings({
             <section
               className="panel threads"
               aria-label={t("List of meetings")}
-              data-spine={(!wide && beside(sheets) > 0) || undefined}
             >
-              {!wide && beside(sheets) > 0 ? (
-                <button type="button" className="spine" onClick={() => keep(0)}>
-                  <AreaObject name="meetings" />
-                  <span className="spine-title">{t("Meetings")}</span>
-                </button>
-              ) : (
-                <MeetingList
-                  page={list.data}
-                  rooms={rooms.data?.items ?? []}
-                  error={list.error}
-                  retry={list.retry}
-                  selected={room ?? meeting}
-                  choose={(kind, id) => go({ [kind]: id, sheets: [] })}
-                  schedule={
-                    overview.canScheduleMeeting ? () => open("new") : undefined
-                  }
-                />
-              )}
+              <MeetingList
+                page={list.data}
+                rooms={rooms.data?.items ?? []}
+                error={list.error}
+                retry={list.retry}
+                selected={room ?? meeting}
+                choose={(kind, id) => go({ [kind]: id, sheets: [] })}
+                schedule={
+                  overview.canScheduleMeeting ? () => open("new") : undefined
+                }
+              />
             </section>
             <section className="panel conversation" aria-label={t("Meeting")}>
               {room ? (
@@ -237,7 +228,7 @@ function Meetings({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || (!chosen && beside(sheets) === 0)) && (
+        {(areas || !chosen) && (
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}

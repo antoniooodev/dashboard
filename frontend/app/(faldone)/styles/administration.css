@@ -40,14 +40,6 @@
   min-height: 46px;
   border-radius: 23px;
 }
-@container app (max-width: 1240px) {
-  .shelf.with-sheet > .places {
-    display: none;
-  }
-  .shelf.with-sheet .places-choice {
-    display: block;
-  }
-}
 /* With the field above it, the object would cover the name of the section. */
 .places-choice + .screen-head > .object {
   z-index: 0;

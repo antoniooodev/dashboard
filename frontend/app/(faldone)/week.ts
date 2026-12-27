@@ -106,13 +106,3 @@ export function instant(day: string, time: string, zone: string) {
 export function isLate(task: Task, today: string) {
   return !task.done && task.status !== "cancelled" && task.due < today;
 }
-
-/** Sheets stay open from the right; earlier panels collapse into spines. */
-export function openPanels(sheets: number, queue: boolean, wide: boolean) {
-  const capacity = wide ? 2 : 1;
-  const beside = queue ? 1 : 0;
-  return {
-    screen: sheets === 0 || sheets + beside < capacity,
-    firstSheet: Math.max(0, sheets - Math.max(1, capacity - beside)),
-  };
-}
