@@ -23,7 +23,7 @@ import {
   ScreenProvider,
   type WorkspaceContext,
 } from "../workspace";
-import { AboutSheet } from "./about-sheet";
+import { AboutSheet, ThreadPeople } from "./about-sheet";
 import { useChat, type Resources } from "./chat";
 import { Conversation } from "./conversation";
 import { FromMessageSheet } from "./from-message-sheet";
@@ -42,7 +42,7 @@ function useChatAddress() {
       change: {
         workspace?: string;
         thread?: string | null;
-        message?: null;
+        message?: number | null;
         sheets?: string[];
       },
       replace = false,
@@ -53,6 +53,7 @@ function useChatAddress() {
       if (change.thread === null) next.delete("thread");
       if (change.message === null || change.thread !== undefined)
         next.delete("message");
+      if (change.message) next.set("message", String(change.message));
       if (change.sheets) {
         next.delete("sheet");
         for (const sheet of change.sheets) next.append("sheet", sheet);
@@ -235,6 +236,8 @@ function Messages({
                   refresh={changed}
                   back={() => go({ thread: null, sheets: [] })}
                   latest={() => go({ message: null })}
+                  reach={(message) => go({ message })}
+                  unread={current?.unread}
                 />
               ) : (
                 <div className="empty">
@@ -254,6 +257,7 @@ function Messages({
                 aria-label={t("In this conversation")}
               >
                 <h2>{t("In this conversation")}</h2>
+                <ThreadPeople thread={thread} revision={revision} />
                 <ResourceList resources={resources.data} thread={thread} />
               </aside>
             )}

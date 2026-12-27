@@ -126,6 +126,14 @@ paths:
                         type: integer
                         minimum: 0
                         description: Current channel revision for cached history.
+                      content_revision:
+                        type: integer
+                        minimum: 0
+                        description: Changes when an author edits or withdraws a message. Pages read before the change are out of date.
+                      pins:
+                        type: array
+                        maxItems: 20
+                        items: { $ref: "#/components/schemas/Excerpt" }
                       project_id: { type: [string, "null"], format: uuid }
                       participants:
                         type: array
@@ -441,6 +449,10 @@ paths:
                     description: Client-generated retry key scoped to the author and conversation.,
                   }
                 body: { type: string, minLength: 1, maxLength: 4000 }
+                reply:
+                  type: [integer, "null"]
+                  minimum: 1
+                  description: Sequence of the message that this one answers.
                 mentions:
                   type: array
                   maxItems: 10
@@ -506,6 +518,92 @@ paths:
             description: The channel or message is outside the moderation scope.,
           }
         "428": { description: Recent multifactor authentication required. }
+  /workspaces/{workspace}/threads/{thread}/messages/{sequence}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+      - in: path
+        name: sequence
+        required: true
+        schema: { type: integer, minimum: 1, maximum: 2147483647 }
+    put:
+      operationId: editChatMessage
+      description: Replaces the caller's own text. The message keeps its recipients and is marked as edited. A paused direct contact refuses the change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        "204": { description: The message holds the new text. }
+        "404":
+          {
+            description: The caller did not write the message,
+            or it was removed.,
+          }
+        "423": { description: Direct exchange is unavailable. }
+    delete:
+      operationId: withdrawChatMessage
+      description: Takes back the caller's own message. Its text leaves the conversation, search, pins and notices for everyone. Repeating the request succeeds.
+      responses:
+        "204": { description: The message is withdrawn. }
+        "404": { description: The caller did not write the message. }
+  /workspaces/{workspace}/threads/{thread}/messages/{sequence}/pin:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+      - in: path
+        name: sequence
+        required: true
+        schema: { type: integer, minimum: 1, maximum: 2147483647 }
+    put:
+      operationId: pinChatMessage
+      description: Any participant can pin up to 20 messages.
+      responses:
+        "204": { description: The message is pinned for everyone. }
+        "404": { description: The message is unavailable. }
+        "409": { description: The conversation already has 20 pinned messages. }
+        "423": { description: Direct exchange is unavailable. }
+    delete:
+      operationId: unpinChatMessage
+      responses:
+        "204": { description: The message is not pinned. }
+  /workspaces/{workspace}/threads/{thread}/search:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/thread"
+    get:
+      operationId: searchChatThread
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        "200":
+          description: Up to 30 matching messages, the latest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [seq, author, own, sent_at, excerpt]
+                      properties:
+                        seq: { type: integer, minimum: 1 }
+                        author: { type: string }
+                        own: { type: boolean }
+                        sent_at: { type: string, format: date-time }
+                        excerpt: { type: string }
+        "404": { description: The conversation is unavailable. }
   /workspaces/{workspace}/threads/{thread}/reactions:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -522,7 +620,7 @@ paths:
               required: [seq, code, enabled]
               properties:
                 seq: { type: integer, minimum: 1, maximum: 2147483647 }
-                code: { enum: [like, heart, celebrate] }
+                code: { $ref: "#/components/schemas/ReactionCode" }
                 enabled: { type: boolean }
       responses:
         "200":
@@ -666,6 +764,10 @@ components:
         project_id: { type: [string, "null"], format: uuid }
         last_seq: { type: integer, minimum: 0 }
         unread: { type: integer, minimum: 0 }
+        mentions:
+          type: integer
+          minimum: 1
+          description: Unread messages that name the reader. Omitted when there are none.
         updated_at: { type: string, format: date-time }
         person:
           description: The other member of a direct conversation, while active.
@@ -688,6 +790,19 @@ components:
         own: { type: boolean }
         body: { type: string }
         sent_at: { type: string, format: date-time }
+        edited: { const: true }
+        reply:
+          description: The message that this one answers.
+          $ref: "#/components/schemas/Excerpt"
+        mentions:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
         removed:
           {
             const: true,
@@ -713,8 +828,24 @@ components:
                   removable: { type: boolean }
     Reaction:
       type: object
-      required: [code, count, mine]
+      required: [code, count, mine, people]
       properties:
-        code: { enum: [like, heart, celebrate] }
+        code: { $ref: "#/components/schemas/ReactionCode" }
         count: { type: integer, minimum: 1 }
         mine: { type: boolean }
+        people:
+          type: array
+          description: Names of the other people who reacted.
+          items: { type: string }
+    ReactionCode:
+      enum: [like, heart, celebrate, laugh, wow, sad, thanks, eyes, done]
+    Excerpt:
+      type: object
+      required: [seq, author]
+      properties:
+        seq: { type: integer, minimum: 1 }
+        author: { type: string }
+        own: { type: boolean }
+        body: { type: string, maxLength: 160 }
+        removed:
+          { const: true, description: The words are no longer available. }

@@ -19,11 +19,14 @@ export function DeskMenu({
   label,
   at,
   entries,
+  head,
   close,
 }: {
   label: string;
   at: { x: number; y: number };
   entries: MenuEntry[];
+  /** More to choose from, above the entries. */
+  head?: React.ReactNode;
   close: () => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
@@ -35,7 +38,8 @@ export function DeskMenu({
     const element = menu.current!;
     const before = document.activeElement as HTMLElement | null;
     element.showPopover();
-    const { width, height } = element.getBoundingClientRect();
+    // The opening animation scales what a bounding box would measure.
+    const { offsetWidth: width, offsetHeight: height } = element;
     element.style.left =
       Math.max(8, Math.min(at.x, innerWidth - width - 8)) + "px";
     element.style.top =
@@ -90,6 +94,7 @@ export function DeskMenu({
       aria-label={label}
       onKeyDown={move}
     >
+      {head}
       {entries.map(({ id, label, icon, keys, disabled, apart, depth, run }) => (
         <button
           key={id}

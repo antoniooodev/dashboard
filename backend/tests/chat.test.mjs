@@ -252,7 +252,7 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
   for (const response of repeated) {
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
-      reactions: [{ code: "like", count: 1, mine: true }],
+      reactions: [{ code: "like", count: 1, mine: true, people: [] }],
     });
   }
   do {
@@ -262,13 +262,13 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
   assert.doesNotMatch(update.value, /Synthetic message|like/);
   assert.deepEqual(
     (await (await chat(thread, peer)).json()).messages[0].reactions,
-    [{ code: "like", count: 1, mine: false }],
+    [{ code: "like", count: 1, mine: false, people: ["Studio"] }],
   );
   assert.deepEqual(await (await react(peer)).json(), {
-    reactions: [{ code: "like", count: 2, mine: true }],
+    reactions: [{ code: "like", count: 2, mine: true, people: ["Studio"] }],
   });
   assert.deepEqual(await (await react(owner, { enabled: false })).json(), {
-    reactions: [{ code: "like", count: 1, mine: false }],
+    reactions: [{ code: "like", count: 1, mine: false, people: ["Studio"] }],
   });
   const inbox = "me/notifications?source=chat&workspace=" + w;
   const {
@@ -1413,6 +1413,157 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
         "DELETE FROM project_members WHERE (workspace_id,project_id,user_id)=($1,$2,$3)",
         [w, project.id, peer.id],
       );
+    },
+  );
+
+  await t.test(
+    "Chat · replies, edits, withdrawals, pins, mentions and search",
+    async () => {
+      const group = "/threads/" + randomUUID();
+      const groupId = group.slice(9);
+      assert.equal(
+        (
+          await chat("/threads", owner, "POST", {
+            id: groupId,
+            title: "Synthetic replies",
+            members: [peer.id],
+          })
+        ).status,
+        201,
+      );
+      const say = async (actor, body, extra = {}) => {
+        const response = await chat(group + "/messages", actor, "POST", {
+          id: randomUUID(),
+          body,
+          ...extra,
+        });
+        assert.equal(response.status, 201);
+        return (await response.json()).seq;
+      };
+      const read = async (actor) => (await chat(group, actor)).json();
+      const at = (page, seq) =>
+        page.messages.find((entry) => entry.seq === seq);
+      const names = new Map(
+        (await read(owner)).thread.people.map((person) => [
+          person.id,
+          person.name,
+        ]),
+      );
+      const first = await say(owner, "Synthetic question");
+      const second = await say(peer, "Synthetic answer", {
+        reply: first,
+        mentions: [owner.id],
+      });
+      const answer = at(await read(owner), second);
+      assert.equal(answer.reply.seq, first);
+      assert.equal(answer.reply.own, true);
+      assert.equal(answer.reply.body, "Synthetic question");
+      assert.deepEqual(answer.mentions, [
+        { id: owner.id, name: names.get(owner.id) },
+      ]);
+      const listed = async (actor) =>
+        (await (await chat("/threads", actor)).json()).items.find(
+          (item) => item.id === groupId,
+        );
+      assert.equal((await listed(owner)).mentions, 1);
+      assert.equal((await listed(peer)).mentions, undefined);
+
+      // The same retry key cannot answer a different message.
+      const retry = { id: randomUUID(), body: "Synthetic retry", reply: first };
+      const send = (body, actor = owner) =>
+        chat(group + "/messages", actor, "POST", body);
+      assert.equal((await send(retry)).status, 201);
+      assert.equal((await send(retry)).status, 201);
+      assert.equal((await send({ ...retry, reply: second })).status, 409);
+      for (const [reply, status] of [
+        [999, 404],
+        [0, 400],
+        ["1", 400],
+      ])
+        assert.equal(
+          (await send({ ...retry, id: randomUUID(), reply })).status,
+          status,
+        );
+
+      const one = group + "/messages/" + first;
+      const text = (body) => ({ body });
+      for (const [actor, status] of [
+        [null, 401],
+        [otherTenant, 403],
+        [uninvited, 404],
+        [peer, 404],
+      ]) {
+        assert.equal(
+          (await chat(one, actor, "PUT", text("Taken over"))).status,
+          status,
+        );
+        assert.equal((await chat(one, actor, "DELETE")).status, status);
+      }
+      assert.equal((await chat(one, owner, "PUT", text(" "))).status, 400);
+      const revision = (await read(peer)).thread.content_revision;
+      assert.equal(
+        (await chat(one, owner, "PUT", text("Synthetic question, clearer")))
+          .status,
+        204,
+      );
+      const edited = await read(peer);
+      assert.equal(at(edited, first).body, "Synthetic question, clearer");
+      assert.equal(at(edited, first).edited, true);
+      assert.equal(at(edited, second).edited, undefined);
+      assert.equal(edited.thread.content_revision, revision + 1);
+
+      const pin = one + "/pin";
+      assert.equal((await chat(pin, uninvited, "PUT")).status, 404);
+      assert.equal((await chat(pin, otherTenant, "PUT")).status, 403);
+      assert.equal((await chat(pin, peer, "PUT")).status, 204);
+      assert.equal((await chat(pin, owner, "PUT")).status, 204);
+      assert.deepEqual(
+        (await read(owner)).thread.pins.map(({ seq }) => seq),
+        [first],
+      );
+
+      const find = (actor, q) =>
+        chat(group + "/search?q=" + encodeURIComponent(q), actor);
+      assert.deepEqual(
+        (await (await find(peer, "CLEARER")).json()).items.map(
+          ({ seq, own }) => [seq, own],
+        ),
+        [[first, false]],
+      );
+      assert.equal((await find(uninvited, "clearer")).status, 404);
+      assert.equal((await find(otherTenant, "clearer")).status, 403);
+      assert.equal((await find(peer, " ")).status, 400);
+
+      const thanks = await chat(group + "/reactions", owner, "PUT", {
+        seq: second,
+        code: "thanks",
+        enabled: true,
+      });
+      assert.equal(thanks.status, 200);
+      assert.deepEqual(at(await read(peer), second).reactions, [
+        {
+          code: "thanks",
+          count: 1,
+          mine: false,
+          people: [names.get(owner.id)],
+        },
+      ]);
+
+      // A message taken back leaves every place that showed its words.
+      assert.equal((await chat(one, owner, "DELETE")).status, 204);
+      assert.equal((await chat(one, owner, "DELETE")).status, 204);
+      const after = await read(peer);
+      assert.equal(at(after, first).removed, true);
+      assert.equal(at(after, first).body, "");
+      assert.equal(at(after, second).reply.removed, true);
+      assert.equal(at(after, second).reply.body, undefined);
+      assert.deepEqual(after.thread.pins, []);
+      assert.deepEqual((await (await find(peer, "clearer")).json()).items, []);
+      assert.equal((await chat(one, owner, "PUT", text("Back"))).status, 404);
+      assert.equal((await chat(pin, owner, "PUT")).status, 404);
+      await assert.rejects(chatLogin.query("SELECT * FROM chat_pins"), {
+        code: "42501",
+      });
     },
   );
 

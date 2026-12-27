@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { t } from "../../text";
 import { AreaObject, ProjectSolid, type ProjectLook } from "../art";
 import { IconButton } from "../form-parts";
+import { Icon } from "../icons";
 import { Face } from "../person";
 import { initials } from "../rail";
 import { Problem } from "../sheet";
@@ -34,6 +35,14 @@ export function ThreadPicture({
     </span>
   );
 }
+
+/** Says that somebody named the reader in what is still to read. */
+const Mentioned = () => (
+  <span className="unread mentioned">
+    <Icon name="at" size={16} />
+    <span className="visually-hidden">{t("You were mentioned")}</span>
+  </span>
+);
 
 export const UnreadCount = ({ count }: { count: number }) =>
   count > 0 && (
@@ -82,6 +91,7 @@ export function ThreadRow({
         <strong>{thread.title}</strong>
         <span>{preview(thread)}</span>
       </span>
+      {thread.mentions && <Mentioned />}
       <UnreadCount count={thread.unread} />
     </button>
   );
