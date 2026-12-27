@@ -38,6 +38,7 @@ function firstReads(workspace: string, { modules }: Overview, today: string) {
       modules.calendar,
     ],
     [base + "/calendar/resources", modules.calendar],
+    [base + "/calendar/feeds", modules.calendar],
     [base + "/desk", modules.notes || modules.storage],
     [base + "/documents", modules.notes || modules.storage],
     [base + "/storage/folders", modules.storage],
