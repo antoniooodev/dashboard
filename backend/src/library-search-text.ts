@@ -1,9 +1,12 @@
 import { Worker } from "node:worker_threads";
 import type { PoolClient } from "pg";
 import { isLibraryText } from "./attachment-format.js";
+import { officeKind, officeText } from "./office-archive.js";
+
+const lengthLimit = 32768;
 
 export function isLibraryIndexable(filename: string) {
-  return isLibraryText(filename) || /\.pdf$/i.test(filename);
+  return isLibraryText(filename) || /\.(pdf|docx|xlsx|pptx)$/i.test(filename);
 }
 
 function pdfText(bytes: Buffer): Promise<string | null> {
@@ -45,9 +48,11 @@ export async function librarySearchText(
     [workspace, folder],
   );
   if (!rows.length) return null;
+  const office = officeKind(filename);
+  if (office) return officeText(office, bytes, lengthLimit);
   if (!isLibraryText(filename)) return pdfText(bytes);
   return bytes
     .toString("utf8")
-    .slice(0, 32768)
+    .slice(0, lengthLimit)
     .replace(/[\uD800-\uDBFF]$/u, "");
 }

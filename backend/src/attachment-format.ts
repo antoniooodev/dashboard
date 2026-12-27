@@ -1,5 +1,12 @@
 import { BadRequestException } from "@nestjs/common";
 import { crc32 } from "node:zlib";
+import { officeKind, validOffice, type OfficeKind } from "./office-archive.js";
+
+const officeTypes: Record<OfficeKind, string> = {
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+};
 
 const pngSignature = Buffer.from("89504e470d0a1a0a", "hex");
 function validPng(bytes: Buffer) {
@@ -78,7 +85,7 @@ function validPdf(bytes: Buffer) {
 }
 
 export function isLibraryText(filename: string) {
-  return /\.(txt|md)$/i.test(filename);
+  return /\.(txt|md|csv)$/i.test(filename);
 }
 
 export function attachmentContentType(
@@ -95,12 +102,17 @@ export function attachmentContentType(
     if (validPng(bytes)) return "image/png";
     throw new BadRequestException("Invalid PNG file");
   }
-  if (library && /\.jpe?g$/.test(name)) {
+  if (/\.jpe?g$/.test(name)) {
     if (validJpeg(bytes)) return "image/jpeg";
     throw new BadRequestException("Invalid JPEG file");
   }
+  const office = officeKind(name);
+  if (office) {
+    if (validOffice(office, bytes)) return officeTypes[office];
+    throw new BadRequestException("Invalid Office file");
+  }
   if (
-    (name.endsWith(".txt") || (library && isLibraryText(name))) &&
+    (/\.(txt|csv)$/.test(name) || (library && isLibraryText(name))) &&
     !bytes.includes(0)
   ) {
     try {

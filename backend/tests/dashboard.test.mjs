@@ -10,6 +10,7 @@ import { HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { purgeRetainedFiles } from "../scripts/storage-retention.mjs";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { startLocalDatabase } from "../scripts/local-database.mjs";
+import { archive, officeParts } from "./helpers/synthetic-office.mjs";
 import { syntheticPdf } from "./helpers/synthetic-pdf.mjs";
 
 const origin = "http://127.0.0.1:24319";
@@ -3521,6 +3522,24 @@ test(
       { indexed: true },
     );
     assert.deepEqual(await search("Replacement"), [libraryId]);
+
+    // Office documents are found by their words, and only when they are whole.
+    for (const kind of ["docx", "xlsx", "pptx"]) {
+      const id = randomUUID();
+      const put = (bytes) =>
+        api(`${folder}/files/${id}`, owner, "PUT", {
+          filename: "plan." + kind,
+          data: bytes.toString("base64"),
+        });
+      const word = "Quokka" + kind;
+      assert.equal((await put(Buffer.from("PK\x03\x04"))).status, 400);
+      assert.equal(
+        (await put(archive(officeParts[kind](word)))).status,
+        200,
+        kind,
+      );
+      assert.deepEqual(await search(word), [id]);
+    }
   },
 );
 

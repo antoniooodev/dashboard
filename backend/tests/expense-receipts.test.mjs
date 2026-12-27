@@ -17,6 +17,7 @@ import {
 import pg from "pg";
 import { startLocalDatabase } from "../scripts/local-database.mjs";
 import { captureWorkspaceManifest } from "../scripts/workspace-restore-manifest.mjs";
+import { archive, officeParts } from "./helpers/synthetic-office.mjs";
 import { syntheticPdf } from "./helpers/synthetic-pdf.mjs";
 
 test(
@@ -159,11 +160,51 @@ test(
       category: "Materials",
       description: "Synthetic expense",
     };
+    // Until the workspace writes its claim rules, owners keep documents.
+    const byRule = async (rule) => {
+      await owner.query("DELETE FROM finance_workflow_policies");
+      if (rule)
+        await owner.query(
+          "INSERT INTO finance_workflow_policies(workspace_id,receipt_policy,cost_center_required,allow_cancel,allow_reimbursement) VALUES($1,$2,false,false,false)",
+          [workspace, rule],
+        );
+    };
     async function createDraft() {
       const response = await api(expenses, author, "POST", draft, randomUUID());
       assert.equal(response.status, 201);
       return (await response.json()).id;
     }
+    const looseId = await createDraft();
+    const loose = `${expenses}/${looseId}/receipts`;
+    const workbook = {
+      filename: "order.xlsx",
+      data: archive(officeParts.xlsx("Synthetic order")).toString("base64"),
+    };
+    await byRule(null);
+    const kept = loose + "/" + randomUUID();
+    assert.equal((await api(kept, peer, "PUT", workbook)).status, 404);
+    assert.equal((await api(kept, author, "PUT", workbook)).status, 200);
+    assert.equal((await api(kept, author)).status, 200);
+    assert.equal((await api(kept, peer)).status, 404);
+    assert.equal(
+      (
+        await api(loose + "/" + randomUUID(), author, "PUT", {
+          ...workbook,
+          data: archive({
+            ...officeParts.xlsx("Synthetic order"),
+            "xl/vbaProject.bin": "macro",
+          }).toString("base64"),
+        })
+      ).status,
+      400,
+    );
+    await byRule("none");
+    assert.equal(
+      (await api(loose + "/" + randomUUID(), author, "PUT", workbook)).status,
+      404,
+    );
+    await byRule("required");
+
     const expenseId = await createDraft();
     const expense = expenses + "/" + expenseId;
     const receipts = expense + "/receipts";
