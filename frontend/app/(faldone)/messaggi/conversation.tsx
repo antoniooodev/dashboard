@@ -290,12 +290,14 @@ export function Conversation({
             )}
             {overview.canScheduleMeeting && (
               <ScreenLink
-                className="button desktop-only"
+                className="square bare desktop-only"
+                aria-label={t("Meeting")}
+                title={t("Meeting")}
                 href={meetingScreen(workspace, {
                   sheet: "new:" + (thread.project_id ?? ""),
                 })}
               >
-                {t("Meeting")}
+                <Icon name="camera" />
               </ScreenLink>
             )}
             <IconButton
