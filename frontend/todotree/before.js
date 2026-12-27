@@ -105,11 +105,20 @@
       const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
       while (walk.nextNode()) {
         const { data, parentElement } = walk.currentNode;
-        if (data.trim() && !parentElement.closest("[hidden], svg"))
+        if (
+          data.trim() &&
+          !parentElement.closest("svg") &&
+          parentElement.checkVisibility()
+        )
           shown.push(data.trim());
       }
+      if (!shown.length) return;
       if (node.classList.contains("done")) shown.push(", " + say("done"));
-      const next = shown.join(" ").replace(" , ", ", ");
+      const next = shown
+        .join(" ")
+        // Signs say nothing when they are read aloud.
+        .replace(/[☑☐≡]\s*/g, "")
+        .replace(" , ", ", ");
       if (next !== label) node.setAttribute("aria-label", next);
     };
     visit(document.body);
@@ -132,7 +141,7 @@
       childList: true,
       characterData: true,
       attributes: true,
-      attributeFilter: attributes,
+      attributeFilter: [...attributes, "class", "hidden"],
     });
     const ask = window.confirm.bind(window);
     window.confirm = (text) => ask(say(text));

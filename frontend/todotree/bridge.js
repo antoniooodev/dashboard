@@ -42,6 +42,25 @@ updateNode = (el, n) => {
   el.querySelector('.body').append(row);
 };
 
+// The board opens large enough to read: when the trees do not fit, around the current one. Fit shows them all
+const formaReadable = 0.72;
+let formaWhole = false;
+const formaTarget = fitTarget;
+fitTarget = list => {
+  const all = formaTarget(list), root = tgt[(tree() || { root: {} }).root.id];
+  if (list || formaWhole || !all || !root || all.k >= formaReadable) return all;
+  const k = formaReadable, a = freeArea(), boxes = order.map(n => tgt[n.id]);
+  // What is larger than the screen fills it, without empty space beyond its edges
+  const place = (wanted, from, to, start, end) =>
+    (to - from) * k <= end - start ? null : Math.max(end - to * k, Math.min(start - from * k, wanted));
+  const x0 = Math.min(...boxes.map(b => b.x)), x1 = Math.max(...boxes.map(b => b.x + b.w));
+  const x = place((a.left + a.right) / 2 - (root.x + root.w / 2) * k, x0, x1, a.left, a.right);
+  const y = place(a.top - root.y * k, Math.min(...boxes.map(b => b.y)), Math.max(...boxes.map(b => b.y + b.h)), a.top, a.bottom);
+  return { k, x: x ?? (a.left + a.right - (x0 + x1) * k) / 2, y: y ?? a.top - Math.min(...boxes.map(b => b.y)) * k };
+};
+const formaFit = fitNow;
+fitNow = () => { formaWhole = true; formaFit(); };
+
 // A node of the dashboard opens there: details, comments, files and hours
 const formaOpen = id => forma.send({ open: id, kind: formaKind(id) });
 tb.querySelector('.row').insertAdjacentHTML('beforeend', '<button class="tbi forma-open" aria-label="Open in the dashboard" data-tip="Open in the dashboard"><svg class="ic" aria-hidden="true"><use href="#i-ext"/></svg></button>');

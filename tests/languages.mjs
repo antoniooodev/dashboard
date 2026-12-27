@@ -173,7 +173,7 @@ async function walk(language) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(address);
     await page.locator("main, [role=main], h1").first().waitFor();
-    await loaded(page);
+    await loaded(page).catch(() => found.push(`${name} keeps loading`));
     assert.equal(await page.locator("html").getAttribute("lang"), language);
     const said = await page.evaluate(readPage);
     texts[name] = said;

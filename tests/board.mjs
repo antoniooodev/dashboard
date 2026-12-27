@@ -205,6 +205,20 @@ try {
   await page.getByRole("button", { name: /^Tocca a te/ }).click();
   await queue.getByText("4 in attesa").waitFor();
 
+  // The board opens large enough to read, and Fit shows every tree.
+  const size = () =>
+    node("Design system").evaluate(
+      (element) =>
+        element.getBoundingClientRect().height / element.offsetHeight,
+    );
+  assert.ok((await size()) >= 0.7, "The first tree must be readable.");
+  await tree
+    .getByRole("button", { name: /^Adatta l/ })
+    .last()
+    .click();
+  await page.waitForTimeout(600);
+  assert.ok((await size()) < 0.7, "Fit must show all the trees.");
+
   // A branch drawn on the board is a task, and its own branch a part of it.
   await press("Portale clienti");
   await page.keyboard.press("Tab");
@@ -410,6 +424,7 @@ try {
 
   // The dark theme keeps the same cards.
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
+  await node("Portale clienti").waitFor();
   await check(page, "board-dark");
   await queue.getByText("1 in attesa").waitFor();
 

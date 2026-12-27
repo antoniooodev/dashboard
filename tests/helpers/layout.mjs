@@ -7,6 +7,21 @@ import AxeBuilder from "@axe-core/playwright";
 const images = process.env.TEST_SCREENSHOTS;
 
 export async function checkLayout(page, name) {
+  // The edge of the board cuts what is only partly in view, so it shows all.
+  const board = page
+    .frames()
+    .find((frame) => frame.url().endsWith("/todotree"));
+  if (
+    await board
+      ?.evaluate(() => {
+        const fit =
+          document.querySelector(".node") && document.querySelector("#fit");
+        fit?.click();
+        return Boolean(fit);
+      })
+      .catch(() => false)
+  )
+    await page.waitForTimeout(400);
   // Slides and color changes must finish first.
   await page.waitForTimeout(500);
   await page.evaluate(() =>
