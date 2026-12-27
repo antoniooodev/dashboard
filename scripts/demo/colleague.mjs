@@ -103,11 +103,43 @@ const folder = (person, base, title, parent = null) => {
     })
     .then(() => id);
 };
-const upload = (person, base, where, filename, bytes) =>
-  person.call("PUT", `${base}/storage/folders/${where}/files/${randomUUID()}`, {
+/** Keeps a file under an address of the API, and gives back its identifier. */
+const upload = async (person, address, filename, bytes) => {
+  const id = randomUUID();
+  await person.call("PUT", `${address}/${id}`, {
     filename,
     data: Buffer.from(bytes).toString("base64"),
   });
+  return id;
+};
+const filesOf = (base, where) => `${base}/storage/folders/${where}/files`;
+/** An order as the import of Spese reads it, with the words of the reader. */
+async function readOrder(bytes, language) {
+  const sheets = await readXlsxFile(new Uint8Array(bytes).buffer);
+  const { order } = readWorkbook(
+    sheets.map(({ sheet, data }) => ({ name: sheet, rows: data })),
+  );
+  const phrases =
+    language === "en"
+      ? {}
+      : JSON.parse(
+          await readFile(`frontend/app/languages/${language}.json`, "utf8"),
+        );
+  const category = (key) => phrases[key] ?? key;
+  return {
+    description: `${order.title}, ${order.supplier}`,
+    spent_on: order.day,
+    amount: order.amount,
+    currency: order.currency,
+    category: category(order.lines[0].category),
+    project_id: null,
+    lines: order.lines.map((line) => ({
+      ...line,
+      category: category(line.category),
+    })),
+  };
+}
+const complexOrder = new URL("complex-order.xlsx", import.meta.url);
 const instant = (time) => new Date(time).toISOString().replace(/\.\d+/, "");
 
 /** Each step runs once for a workspace. */
@@ -133,7 +165,7 @@ const steps = {
     const [clients, contracts, orders, ideas] = own.folders;
     const root = await folder(owner, base, clients);
     kept.contracts = await folder(owner, base, contracts, root);
-    await folder(owner, base, orders, root);
+    kept.orders = await folder(owner, base, orders, root);
     await folder(owner, base, ideas);
     const note = await owner.call("POST", base + "/notes/import", {
       title: own.note[0],
@@ -146,35 +178,42 @@ const steps = {
   async files({ owner, base, own, kept }) {
     if (!kept.contracts) throw new Error("The folders are missing.");
     const { bytes } = await notePdf(...own.contract);
-    await upload(owner, base, kept.contracts, own.contract[0] + ".pdf", bytes);
+    kept.contract = await upload(
+      owner,
+      filesOf(base, kept.contracts),
+      own.contract[0] + ".pdf",
+      bytes,
+    );
   },
   async order({ owner, base, own, language, today }) {
-    const sheets = await readXlsxFile(
-      new Uint8Array(workbook({ [own.order[0]]: orderRows(language, today) }))
-        .buffer,
+    const bytes = workbook({ [own.order[0]]: orderRows(language, today) });
+    await owner.create(
+      base + "/finance/expenses",
+      await readOrder(bytes, language),
     );
-    const { order } = readWorkbook(
-      sheets.map(({ sheet, data }) => ({ name: sheet, rows: data })),
+  },
+  async complex({ owner, base, kept, language }) {
+    // Four sheets with sections, discounts, two rates of VAT and formulas.
+    const bytes = await readFile(complexOrder);
+    kept.expense ??= (
+      await owner.create(
+        base + "/finance/expenses",
+        await readOrder(bytes, language),
+      )
+    ).id;
+    await upload(
+      owner,
+      `${base}/finance/expenses/${kept.expense}/receipts`,
+      "Ordine 2026-118.xlsx",
+      bytes,
     );
-    const phrases =
-      language === "en"
-        ? {}
-        : JSON.parse(
-            await readFile(`frontend/app/languages/${language}.json`, "utf8"),
-          );
-    const category = (key) => phrases[key] ?? key;
-    await owner.create(base + "/finance/expenses", {
-      description: `${order.title}, ${order.supplier}`,
-      spent_on: order.day,
-      amount: order.amount,
-      currency: order.currency,
-      category: category("Hardware"),
-      project_id: null,
-      lines: order.lines.map((line) => ({
-        ...line,
-        category: category(line.category),
-      })),
-    });
+    if (kept.orders)
+      await upload(
+        owner,
+        filesOf(base, kept.orders),
+        "Ordine 2026-118.xlsx",
+        bytes,
+      );
   },
   async calendar({ owner, base, own, today }) {
     const at = (days, time) =>
@@ -212,7 +251,7 @@ const steps = {
       e2ee: false,
     });
   },
-  async tasks({ owner, base, own, today }) {
+  async tasks({ owner, base, own, kept, today }) {
     // The first look sets the moment after which a task is new.
     await owner.call("GET", base + "/signals");
     const { projects } = await owner.call("GET", base + "/overview");
@@ -220,15 +259,58 @@ const steps = {
       projects.find((one) => one.name === "Portale clienti") ?? projects[0]
     )?.id;
     if (!project) return;
-    for (const [at, title] of own.tasks.entries())
-      await owner.create(base + "/tasks", {
-        title,
-        project_id: project,
-        due: new Date(Date.parse(today) + (at + 1) * 86400000)
-          .toISOString()
-          .slice(0, 10),
-        priority: "Alta",
+    const add = async (title, days, more = {}) =>
+      (
+        await owner.create(base + "/tasks", {
+          title,
+          project_id: project,
+          due: new Date(Date.parse(today) + days * 86400000)
+            .toISOString()
+            .slice(0, 10),
+          priority: "Media",
+          ...more,
+        })
+      ).id;
+    const [sign] = [
+      await add(own.tasks[0], 1, { priority: "Alta" }),
+      await add(own.tasks[1], 2, { priority: "Alta" }),
+    ];
+    // A tree for the board: parts of a whole, and tasks that wait for others.
+    const { plan } = own;
+    const release = await add(plan.release, 18, {
+      milestone: true,
+      priority: "Alta",
+    });
+    const design = await add(plan.design, 3, {
+      parent_id: release,
+      checklist: plan.steps.map((text, at) => ({
+        id: randomUUID(),
+        text,
+        checked: at < 2,
+      })),
+    });
+    await add(plan.logos, -1, { parent_id: design });
+    await add(plan.look, 1, { parent_id: design });
+    const texts = await add(plan.texts, 5, { parent_id: release });
+    const trial = await add(plan.trial, 9, {
+      parent_id: release,
+      priority: "Urgente",
+    });
+    for (const [task, first] of [
+      [texts, design],
+      [trial, texts],
+    ])
+      await owner.create(`${base}/tasks/${task}/relationships/dependencies`, {
+        task_id: first,
       });
+    kept.sign = sign;
+  },
+  async papers({ owner, base, kept }) {
+    if (!kept.contract || !kept.sign) throw new Error("The files are missing.");
+    await owner.create(`${base}/tasks/${kept.sign}/links`, {
+      kind: "file",
+      resource_id: kept.contract,
+    });
   },
 };
 
