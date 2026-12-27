@@ -14,6 +14,8 @@ import {
 } from "./helpers/faldone.mjs";
 
 const languages = ["en", "it", "es", "fr", "de"];
+// TEST_LANGUAGES limits the round, so that parts can run on their own.
+const round = process.env.TEST_LANGUAGES?.split(",") ?? languages;
 const catalogs = Object.fromEntries(
   await Promise.all(
     languages.slice(1).map(async (language) => {
@@ -131,6 +133,8 @@ async function walk(language) {
     [workspace, person.id],
   );
   const page = await watch(person.context);
+  // Several languages share one computer.
+  page.setDefaultTimeout(30_000);
   const own = new Set(textsOf(language));
   // Titles of records may be longer than their place; the interface may not.
   const clipped = async () =>
@@ -242,7 +246,7 @@ async function walk(language) {
 }
 
 try {
-  const results = await Promise.all(languages.map(walk));
+  const results = await Promise.all(round.map(walk));
   const folder = process.env.TEST_LANGUAGE_TEXTS;
   if (folder) {
     await mkdir(folder, { recursive: true });
