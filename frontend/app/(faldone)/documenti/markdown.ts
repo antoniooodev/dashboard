@@ -16,12 +16,12 @@ const back = (text: string) =>
     String.fromCharCode(sign.charCodeAt(0) - kept),
   );
 
-/** Notes keep words and links, so the marks of bold and italics go away. */
+/** This page shows the shape of a text, so the marks inside its lines go away. */
 const plain = (text: string) =>
   back(
     keep(text)
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/(\*\*|__|`)(.+?)\1/g, "$2")
+      .replace(/(\*\*|__|~~|`)(.+?)\1/g, "$2")
       .replace(/(^|\W)[*_]([^*_]+)[*_](?=\W|$)/g, "$1$2"),
   );
 

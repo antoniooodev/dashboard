@@ -244,6 +244,10 @@ test("NOTE-04 · the owner pages private revisions and recovers an older documen
         "",
         "A **formatted** paragraph with [safe link](https://example.invalid/path?x=1&y=2) and ![alt text](https://example.invalid/asset.png).",
         "",
+        "*Leaning*, ~~withdrawn~~ and `code` in **[bold link](https://example.invalid/bold)**",
+        "",
+        "---",
+        "",
         "<script>Synthetic markup</script>",
         "",
         "> Synthetic quote",
@@ -272,6 +276,8 @@ test("NOTE-04 · the owner pages private revisions and recovers an older documen
           "checklist",
           "paragraph",
           "paragraph",
+          "horizontal_rule",
+          "paragraph",
           "blockquote",
           "table",
         ],
@@ -288,6 +294,14 @@ test("NOTE-04 · the owner pages private revisions and recovers an older documen
         html,
         /href="https:\/\/example\.invalid\/path\?x=1&amp;y=2"/,
       );
+      assert.match(html, /<strong>formatted<\/strong>/);
+      assert.match(html, /<em>Leaning<\/em>, <s>withdrawn<\/s>/);
+      assert.match(html, /<code>code<\/code>/);
+      assert.match(
+        html,
+        /<a href="https:\/\/example\.invalid\/bold"[^>]*><strong>bold link<\/strong><\/a>/,
+      );
+      assert.match(html, /<hr>/);
       assert.match(html, /&lt;script&gt;Synthetic markup&lt;\/script&gt;/);
       assert.match(html, /alt text/);
       assert.match(html, /<th><p>Item<\/p><\/th>/);
@@ -309,6 +323,47 @@ test("NOTE-04 · the owner pages private revisions and recovers an older documen
         roundTrip.blocks.content.at(-1),
         imported.blocks.content.at(-1),
       );
+      // The export opens with the title of the page.
+      assert.deepEqual(
+        roundTrip.blocks.content.slice(1),
+        imported.blocks.content,
+      );
+
+      // Every mark is kept, and an unknown one is refused.
+      const marked = (marks) =>
+        api(notes, {
+          ...alice,
+          method: "POST",
+          key: randomUUID(),
+          body: {
+            parent_id: null,
+            title: "Synthetic marks",
+            tags: [],
+            blocks: {
+              type: "doc",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: "Synthetic", marks }],
+                },
+              ],
+            },
+          },
+        });
+      const all = [
+        { type: "link", attrs: { href: "https://example.invalid/" } },
+        ...["highlight", "strong", "em", "underline", "strike", "code"].map(
+          (type) => ({ type }),
+        ),
+      ];
+      const saved = await json(marked(all), 201);
+      assert.deepEqual(saved.blocks.content[0].content[0].marks, all);
+      for (const marks of [
+        [{ type: "script" }],
+        [{ type: "strong" }, { type: "strong" }],
+        [{ type: "link", attrs: { href: "javascript:alert(1)" } }],
+      ])
+        assert.equal((await marked(marks)).status, 400);
       assert.equal((await upload({ ...payload, markdown: "" })).status, 400);
       assert.equal(
         (await upload({ ...payload, markdown: "a".repeat(65537) })).status,

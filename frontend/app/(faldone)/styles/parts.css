@@ -464,7 +464,7 @@ input.title-input:focus {
   outline-offset: -3px;
 }
 
-/* Panels below a note or a task, one at a time. */
+/* Panels about a note or a task, one at a time. */
 .note-panels {
   min-width: 0;
 }

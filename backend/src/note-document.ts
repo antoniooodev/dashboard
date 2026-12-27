@@ -34,9 +34,22 @@ const markdown = new MarkdownSerializer(
       state.closeBlock(node);
     },
   },
-  defaultMarkdownSerializer.marks,
+  {
+    ...defaultMarkdownSerializer.marks,
+    strike: {
+      open: "~~",
+      close: "~~",
+      mixable: true,
+      expelEnclosingWhitespace: true,
+    },
+    // Markdown has no sign for these, so their words stay plain.
+    underline: { open: "", close: "", mixable: true },
+    highlight: { open: "", close: "", mixable: true },
+  },
   { escapeExtraCharacters: /[<>]/g },
 );
+
+const markNames = Object.keys(noteSchema.marks);
 
 export function parseNoteDocument(value: unknown): DocNode {
   let count = 0;
@@ -64,9 +77,11 @@ export function parseNoteDocument(value: unknown): DocNode {
     if (
       n.marks !== undefined &&
       (!Array.isArray(n.marks) ||
-        n.marks.length > 1 ||
+        n.marks.length > markNames.length ||
         n.marks.some(
-          (m) => m?.type !== "link" || !validNoteLink(m.attrs?.href),
+          (mark) =>
+            !markNames.includes(mark?.type) ||
+            (mark.type === "link" && !validNoteLink(mark.attrs?.href)),
         ))
     )
       throw new RangeError("Invalid text mark");
@@ -127,7 +142,7 @@ type NoteBlock = {
   attrs?: Record<string, unknown>;
   content?: NoteBlock[];
   text?: string;
-  marks?: { type: "link"; attrs: { href: string } }[];
+  marks?: { type: string; attrs?: { href: string } }[];
 };
 
 const markdownImport = new MarkdownParser(
@@ -139,11 +154,12 @@ const markdownImport = new MarkdownParser(
         cellAttributes: {},
       }),
     ),
-    marks: defaultMarkdownParser.schema.spec.marks,
+    marks: defaultMarkdownParser.schema.spec.marks.append({ strike: {} }),
   }),
-  defaultMarkdownParser.tokenizer.enable("table"),
+  defaultMarkdownParser.tokenizer.enable(["table", "strikethrough"]),
   {
     ...defaultMarkdownParser.tokens,
+    s: { mark: "strike" },
     table: { block: "table" },
     thead: { ignore: true },
     tbody: { ignore: true },
@@ -158,20 +174,13 @@ function markdownBlock(node: DocNode): NoteBlock[] {
   if (node.isText || type === "image") {
     const text = node.text ?? String(node.attrs.alt ?? "");
     if (!text) return [];
-    const href: unknown = node.marks.find((mark) => mark.type.name === "link")
-      ?.attrs.href;
-    return [
-      {
-        type: "text",
-        text,
-        ...(validNoteLink(href) && {
-          marks: [{ type: "link", attrs: { href } }],
-        }),
-      },
-    ];
+    const marks = node.marks.flatMap(({ type: { name }, attrs }) => {
+      if (name !== "link") return [{ type: name }];
+      const href: unknown = attrs.href;
+      return validNoteLink(href) ? [{ type: name, attrs: { href } }] : [];
+    });
+    return [{ type: "text", text, ...(marks.length && { marks }) }];
   }
-  if (type === "horizontal_rule")
-    return [{ type: "paragraph", content: [{ type: "text", text: "—" }] }];
   const children: NoteBlock[] = [];
   node.forEach((child) => children.push(...markdownBlock(child)));
   if (type === "table_header" || type === "table_cell")
@@ -223,22 +232,37 @@ function escapeHtml(text: string) {
     .replaceAll('"', "&quot;");
 }
 
+const markTags: Record<string, string> = {
+  highlight: "mark",
+  strong: "strong",
+  em: "em",
+  underline: "u",
+  strike: "s",
+  code: "code",
+};
+
 export function noteHtml(title: string, plain: string, blocks: unknown) {
   function render(node: DocNode): string {
     const type = node.type.name;
-    if (type === "text") {
-      const label = escapeHtml(node.text ?? "");
-      const link: unknown = node.marks.find((mark) => mark.type.name === "link")
-        ?.attrs.href;
-      return validNoteLink(link)
-        ? '<a href="' +
-            escapeHtml(link) +
-            '" rel="noreferrer noopener">' +
-            label +
-            "</a>"
-        : label;
-    }
+    if (type === "text")
+      // The first mark is the outermost.
+      return node.marks.reduceRight(
+        (label, { type: { name }, attrs }) => {
+          const tag = markTags[name];
+          if (tag) return `<${tag}>${label}</${tag}>`;
+          const link: unknown = attrs.href;
+          return validNoteLink(link)
+            ? '<a href="' +
+                escapeHtml(link) +
+                '" rel="noreferrer noopener">' +
+                label +
+                "</a>"
+            : label;
+        },
+        escapeHtml(node.text ?? ""),
+      );
     if (type === "hard_break") return "<br>";
+    if (type === "horizontal_rule") return "<hr>";
     let content = "";
     node.forEach((child) => {
       content += render(child);
@@ -293,6 +317,8 @@ export function noteHtml(title: string, plain: string, blocks: unknown) {
       body { color: #202124; font: 1rem/1.5 system-ui, sans-serif; margin: 0; }
       main { max-width: 76ch; margin: 0 auto; padding: 1rem; overflow-wrap: anywhere; }
       h1, h2, h3, h4, h5, h6 { break-after: avoid; }
+      hr { border: 0; border-top: 1px solid #b5b8bf; margin: 1.5rem 0; }
+      mark { background: #e4e5e8; color: inherit; }
       pre { white-space: pre-wrap; }
       table { width: 100%; table-layout: fixed; border-collapse: collapse; }
       th, td { border: 1px solid #b5b8bf; padding: .35rem; text-align: left; vertical-align: top; }

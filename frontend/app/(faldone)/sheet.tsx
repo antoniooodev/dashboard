@@ -134,6 +134,7 @@ export function Sheet({
   place = "near",
   saves = false,
   field,
+  tools,
   foot,
   children,
 }: {
@@ -148,6 +149,11 @@ export function Sheet({
   saves?: boolean;
   /** Edits the title in place. The heading stays for assistive technology. */
   field?: React.ReactNode;
+  /**
+   * Controls in a thin head. The page below shows the title in its own way, so
+   * the head has neither a large title nor an object.
+   */
+  tools?: React.ReactNode;
   /** Buttons that stay in view below the text, whatever its length. */
   foot?: React.ReactNode;
   children: React.ReactNode;
@@ -193,6 +199,7 @@ export function Sheet({
       data-place={near ? "near" : place === "near" ? "middle" : place}
       data-typed={(typed && !saves) || undefined}
       data-leaving={leaving || undefined}
+      data-page={tools ? true : undefined}
       inert={leaving}
       style={
         moved.x || moved.y
@@ -209,6 +216,7 @@ export function Sheet({
           ref={leaving ? undefined : setTrail}
         />
         <p className="sheet-kind">{kind}</p>
+        {tools && <div className="sheet-tools">{tools}</div>}
         <button
           type="button"
           className="sheet-close"
@@ -220,16 +228,17 @@ export function Sheet({
         <h2
           ref={heading}
           tabIndex={-1}
-          className={field ? "visually-hidden" : undefined}
+          className={field || tools ? "visually-hidden" : undefined}
         >
           {title}
         </h2>
         {field}
-        {project ? (
-          <ProjectSolid project={project} large />
-        ) : (
-          object && <EmblemObject name={object} large />
-        )}
+        {!tools &&
+          (project ? (
+            <ProjectSolid project={project} large />
+          ) : (
+            object && <EmblemObject name={object} large />
+          ))}
       </header>
       <div className="sheet-scroll">
         <div className="sheet-body">{children}</div>
