@@ -13,6 +13,10 @@ export const words = {
       "Notes from the kickoff",
       "The first meeting with Aurora went well.\n\n## Decisions\n\n- The pilot starts on Monday\n- One contact on each side\n\n## Next steps\n\n1. Sign the agreement\n2. Order the workstations\n3. Send the calendar",
     ],
+    guide: [
+      "Plan for the launch",
+      "Write here as on a page. Type **/** to insert a block, or select some words to change them.\n\n## Before\n\n- [x] Agree on the *date*\n- [ ] Read the texts again\n- [ ] Try the page on a phone\n\n## Who does what\n\n| What | Who | By |\n| --- | --- | --- |\n| Texts | Giulia | Monday |\n| Pictures | Studio | Wednesday |\n| Trial | Everybody | Friday |\n\n> A launch is ready when somebody new can use it alone.\n\n---\n\n## Open questions\n\n1. Who answers on the first day?\n2. ~~Do we need a second trial?~~ No, one is enough",
+    ],
     contract: [
       "Agreement with Aurora",
       "Between **Studio Atlas** and **Aurora**, both invented for this demonstration.\n\n## 1. What is agreed\n\nStudio Atlas designs and maintains the customer portal of Aurora.\n\n## 2. Duration\n\nTwelve months. Each party can leave with thirty days’ written notice.\n\n## 3. Price\n\n1,200 euros a month plus VAT, paid within thirty days.\n\n## 4. Signatures\n\n| For Studio Atlas | For Aurora |\n| --- | --- |\n|   |   |\n\nOpen this file and choose “Sign” to try it.",
@@ -47,6 +51,7 @@ export const words = {
       "Two orders are in Expenses, split into products, shipping and VAT. The one from Officina Meccanica Verdi keeps its Excel file: open it from there.",
       "Remember that we’re meeting today. The time is beside Meetings in the menu.",
       "I moved two tasks forward. If you finish yours, the check mark in the menu turns green.",
+      "Point at a message to answer it, react to it or pin it. With @ you call somebody by name.",
     ],
     hello: "Hi! Good to hear from you. How is it going?",
     thanks: "You’re welcome! Write whenever you need.",
@@ -64,6 +69,10 @@ export const words = {
     note: [
       "Appunti dal primo incontro",
       "Il primo incontro con Aurora è andato bene.\n\n## Decisioni\n\n- La prova parte lunedì\n- Un referente per parte\n\n## Prossimi passi\n\n1. Firmare l’accordo\n2. Ordinare le postazioni\n3. Mandare il calendario",
+    ],
+    guide: [
+      "Piano per il lancio",
+      "Qui scrivi come su una pagina. Digita **/** per inserire un blocco, o seleziona delle parole per cambiarle.\n\n## Prima\n\n- [x] Decidere la *data*\n- [ ] Rileggere i testi\n- [ ] Provare la pagina sul telefono\n\n## Chi fa che cosa\n\n| Che cosa | Chi | Entro |\n| --- | --- | --- |\n| Testi | Giulia | Lunedì |\n| Immagini | Studio | Mercoledì |\n| Prova | Tutti | Venerdì |\n\n> Un lancio è pronto quando chi arriva per la prima volta riesce a usarlo da solo.\n\n---\n\n## Domande aperte\n\n1. Chi risponde il primo giorno?\n2. ~~Serve una seconda prova?~~ No, una basta",
     ],
     contract: [
       "Accordo con Aurora",
@@ -102,6 +111,7 @@ export const words = {
       "In Spese ci sono due ordini, già divisi in prodotti, spedizione e IVA. Quello di Officina Meccanica Verdi conserva il suo file Excel: aprilo da lì.",
       "Ricordati che oggi abbiamo una riunione. L’orario è accanto a Riunioni nel menu.",
       "Ho mandato avanti due attività. Se finisci le tue, la spunta nel menu diventa verde.",
+      "Passa sopra un messaggio per rispondere, reagire o fissarlo. Con @ chiami qualcuno per nome.",
     ],
     hello: "Ciao! Che bello sentirti. Come procede?",
     thanks: "Figurati! Scrivimi quando ti serve.",
@@ -119,6 +129,10 @@ export const words = {
     note: [
       "Notas de la primera reunión",
       "La primera reunión con Aurora fue bien.\n\n## Decisiones\n\n- La prueba empieza el lunes\n- Un contacto por cada parte\n\n## Próximos pasos\n\n1. Firmar el acuerdo\n2. Pedir los puestos de trabajo\n3. Enviar el calendario",
+    ],
+    guide: [
+      "Plan para el lanzamiento",
+      "Aquí escribes como en una página. Escribe **/** para insertar un bloque, o selecciona palabras para cambiarlas.\n\n## Antes\n\n- [x] Decidir la *fecha*\n- [ ] Releer los textos\n- [ ] Probar la página en el teléfono\n\n## Quién hace qué\n\n| Qué | Quién | Para |\n| --- | --- | --- |\n| Textos | Giulia | Lunes |\n| Imágenes | Studio | Miércoles |\n| Prueba | Todos | Viernes |\n\n> Un lanzamiento está listo cuando alguien nuevo puede usarlo sin ayuda.\n\n---\n\n## Preguntas abiertas\n\n1. ¿Quién responde el primer día?\n2. ~~¿Hace falta otra prueba?~~ No, con una basta",
     ],
     contract: [
       "Acuerdo con Aurora",
@@ -154,6 +168,7 @@ export const words = {
       "En Gastos hay dos pedidos, ya divididos en productos, envío e IVA. El de Officina Meccanica Verdi conserva su archivo de Excel: ábrelo desde ahí.",
       "Recuerda que hoy tenemos una reunión. La hora está junto a Reuniones en el menú.",
       "He avanzado dos tareas. Si terminas las tuyas, la marca del menú se pone verde.",
+      "Pasa por encima de un mensaje para responder, reaccionar o fijarlo. Con @ llamas a alguien por su nombre.",
     ],
     hello: "¡Hola! Qué bien leerte. ¿Cómo va todo?",
     thanks: "¡De nada! Escríbeme cuando lo necesites.",
@@ -171,6 +186,10 @@ export const words = {
     note: [
       "Notes de la première réunion",
       "La première réunion avec Aurora s’est bien passée.\n\n## Décisions\n\n- L’essai commence lundi\n- Un contact de chaque côté\n\n## Prochaines étapes\n\n1. Signer l’accord\n2. Commander les postes de travail\n3. Envoyer le calendrier",
+    ],
+    guide: [
+      "Plan du lancement",
+      "Écrivez ici comme sur une page. Tapez **/** pour insérer un bloc, ou sélectionnez des mots pour les modifier.\n\n## Avant\n\n- [x] Choisir la *date*\n- [ ] Relire les textes\n- [ ] Essayer la page sur un téléphone\n\n## Qui fait quoi\n\n| Quoi | Qui | Pour |\n| --- | --- | --- |\n| Textes | Giulia | Lundi |\n| Images | Studio | Mercredi |\n| Essai | Tout le monde | Vendredi |\n\n> Un lancement est prêt quand une personne nouvelle s’en sert sans aide.\n\n---\n\n## Questions ouvertes\n\n1. Qui répond le premier jour ?\n2. ~~Faut-il un second essai ?~~ Non, un seul suffit",
     ],
     contract: [
       "Accord avec Aurora",
@@ -211,6 +230,7 @@ export const words = {
       "Deux commandes sont dans Dépenses, déjà réparties en produits, livraison et TVA. Celle d’Officina Meccanica Verdi garde son fichier Excel : ouvrez-le de là.",
       "N’oubliez pas notre réunion d’aujourd’hui. L’heure est à côté de Réunions dans le menu.",
       "J’ai fait avancer deux tâches. Si vous terminez les vôtres, la coche du menu devient verte.",
+      "Passez sur un message pour y répondre, réagir ou l’épingler. Avec @, vous appelez quelqu’un par son nom.",
     ],
     hello: "Bonjour ! Contente de vous lire. Comment ça avance ?",
     thanks: "Je vous en prie ! Écrivez quand vous voulez.",
@@ -228,6 +248,10 @@ export const words = {
     note: [
       "Notizen vom ersten Treffen",
       "Das erste Treffen mit Aurora lief gut.\n\n## Entscheidungen\n\n- Der Test beginnt am Montag\n- Ein Kontakt auf jeder Seite\n\n## Nächste Schritte\n\n1. Die Vereinbarung unterschreiben\n2. Die Arbeitsplätze bestellen\n3. Den Kalender schicken",
+    ],
+    guide: [
+      "Plan für den Start",
+      "Hier schreibst du wie auf einer Seite. Tippe **/**, um einen Block einzufügen, oder markiere Wörter, um sie zu ändern.\n\n## Vorher\n\n- [x] Das *Datum* festlegen\n- [ ] Die Texte noch einmal lesen\n- [ ] Die Seite am Telefon testen\n\n## Wer macht was\n\n| Was | Wer | Bis |\n| --- | --- | --- |\n| Texte | Giulia | Montag |\n| Bilder | Studio | Mittwoch |\n| Test | Alle | Freitag |\n\n> Ein Start ist bereit, wenn ihn jemand Neues ohne Hilfe nutzen kann.\n\n---\n\n## Offene Fragen\n\n1. Wer antwortet am ersten Tag?\n2. ~~Brauchen wir einen zweiten Test?~~ Nein, einer reicht",
     ],
     contract: [
       "Vereinbarung mit Aurora",
@@ -271,6 +295,7 @@ export const words = {
       "In den Ausgaben stehen zwei Bestellungen, schon nach Produkten, Versand und MwSt. getrennt. Die von Officina Meccanica Verdi behält ihre Excel-Datei: Öffne sie von dort.",
       "Denk daran, dass wir heute ein Treffen haben. Die Uhrzeit steht im Menü neben Treffen.",
       "Ich habe zwei Aufgaben vorangebracht. Wenn du deine beendest, wird das Häkchen im Menü grün.",
+      "Zeig auf eine Nachricht, um zu antworten, zu reagieren oder sie anzuheften. Mit @ rufst du jemanden beim Namen.",
     ],
     hello: "Hallo! Schön, von dir zu hören. Wie läuft es?",
     thanks: "Gern! Schreib, wann immer du etwas brauchst.",

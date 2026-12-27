@@ -568,7 +568,7 @@ try {
   await file.getByText("Prima stesura").waitFor();
   await tab("File").click();
   await file.getByRole("button", { name: "Sposta nel cestino" }).click();
-  await file.getByText("Questo file è nel cestino.").waitFor();
+  await file.waitFor({ state: "detached" });
   await page.goto(address("place=trash"));
   await library
     .getByRole("button", { name: "Ripristina requisiti.txt" })

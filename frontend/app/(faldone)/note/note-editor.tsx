@@ -331,7 +331,12 @@ export default function NoteEditor({
     view.current = editor;
     setMeasure(measureNote(editor.state.doc));
     setAround(lookAround(editor, editor.state));
-    if (first.current.start) editor.focus();
+    // Someone may already be typing elsewhere when the page arrives.
+    if (
+      first.current.start &&
+      !globalThis.document.activeElement?.matches("input, textarea, select")
+    )
+      editor.focus();
     return () => {
       view.current = null;
       editor.destroy();

@@ -100,7 +100,12 @@ export function ChatSearch({
         {term &&
           data?.items.map((item) => (
             <li key={item.seq}>
-              <button type="button" onClick={() => reach(item.seq)}>
+              <button
+                type="button"
+                // The field keeps the focus, so Escape still closes the search.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => reach(item.seq)}
+              >
                 <strong>{item.own ? t("You") : item.author}</strong>
                 <span>
                   {nearDayLabel(localEventDay(item.sent_at, zone), today)}{" "}
