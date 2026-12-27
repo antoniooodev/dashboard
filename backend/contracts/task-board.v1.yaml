@@ -1,0 +1,122 @@
+openapi: 3.1.0
+info:
+  title: Forma task board
+  version: 1.0.0
+  description: Tasks of a workspace arranged as trees, under TASK-06 and PROJ-05.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /workspaces/{workspace}/board:
+    parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: readTaskBoard
+      description: >
+        Returns up to 600 tasks that the caller can read, unfinished ones first,
+        with their attachments, linked items and relationships. Visibility
+        applies independently to every task, attachment, linked item and end of
+        a relationship. Files are absent while the Storage module is off.
+      responses:
+        "200":
+          description: The visible tasks and their relationships.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tasks, relations, complete]
+                properties:
+                  complete:
+                    type: boolean
+                    description: False when older finished tasks were left out.
+                  tasks:
+                    type: array
+                    maxItems: 600
+                    items: { $ref: "#/components/schemas/BoardTask" }
+                  relations:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, kind, task_id, target_id]
+                      properties:
+                        id: { type: string, format: uuid }
+                        kind:
+                          enum: [parent, dependency]
+                          description: The task is a part of the target, or waits for it.
+                        task_id: { type: string, format: uuid }
+                        target_id: { type: string, format: uuid }
+        default:
+          description: Expired session, disabled Tasks or no access to the workspace.
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: forma_session }
+  schemas:
+    BoardTask:
+      type: object
+      required:
+        [
+          id,
+          project_id,
+          title,
+          due,
+          priority,
+          milestone,
+          version,
+          shared,
+          own,
+          status,
+          checklist,
+          materials,
+          files,
+          links,
+          comments,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        title: { type: string }
+        due: { type: string, format: date }
+        starts_on: { type: [string, "null"], format: date }
+        priority: { type: string }
+        milestone: { type: boolean }
+        version: { type: integer }
+        shared: { type: boolean }
+        own: { type: boolean, description: The caller can change the task. }
+        assignee: { type: [string, "null"] }
+        tags: { type: array, items: { type: string } }
+        estimated_minutes: { type: [integer, "null"] }
+        status: { type: string }
+        checklist:
+          type: object
+          required: [total, checked]
+          properties:
+            total: { type: integer }
+            checked: { type: integer }
+        materials:
+          { type: integer, description: Attachments and linked items in all. }
+        files:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            required: [id, title]
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+        links:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            required: [kind, id, title, folder_id, page_id]
+            properties:
+              kind: { enum: [note, event, file] }
+              id: { type: string, format: uuid }
+              title: { type: string }
+              folder_id: { type: [string, "null"], format: uuid }
+              page_id: { type: [string, "null"], format: uuid }
+        comments: { type: integer }

@@ -9,7 +9,8 @@ import { chatPrefix } from "./messaggi/chat";
 import type { ThreadPage } from "./messaggi/thread-list";
 import { monthDays } from "./spese/model";
 import { splitSheet } from "./shelf";
-import { addDays, mondayOf } from "./week";
+import { boardEvents } from "./settimana/window";
+import { addDays } from "./week";
 
 const apiPrefix = "/api/v1/";
 /** A failure is not a problem here. The screen reads again and explains it. */
@@ -26,15 +27,12 @@ const codeAhead = (part: Promise<unknown>) => void part.catch(() => undefined);
  */
 function firstReads(workspace: string, { modules }: Overview, today: string) {
   const base = `workspaces/${workspace}`;
-  const monday = mondayOf(today);
   const { days } = period("week", today);
   const month = monthDays(today.slice(0, 7));
   const expenses = base + "/finance/expenses";
   const reads: [string, boolean | undefined][] = [
-    [
-      `${base}/calendar/events?from=${addDays(monday, -1)}&to=${addDays(monday, 7)}`,
-      modules.calendar,
-    ],
+    [base + "/board", modules.tasks],
+    [boardEvents(workspace, today), modules.calendar],
     [
       `${base}/calendar/events?from=${days[0]}&to=${days.at(-1)}`,
       modules.calendar,
@@ -87,6 +85,10 @@ function readTarget(control: HTMLElement, workspace: string) {
   };
   if (kind === "thread")
     return void fetchAhead(`${base}/threads/${id}`, chatPrefix);
+  if (kind === "file") {
+    void fetchAhead(base + "/storage/folders");
+    return void fetchAhead(`${base}/storage/folders/${id}/files`);
+  }
   if (id && kind in paths) return void fetchAhead(base + paths[kind]);
   const href = control.getAttribute("href");
   if (!href?.startsWith("/")) return;
@@ -147,6 +149,15 @@ export function usePreload(
           for (let path; (path = waiting.shift());) await fetchAhead(path);
         }),
       );
+      // The engines of documents are the largest parts, so they come late.
+      if (overview.modules.storage) {
+        codeAhead(import("./reader/pdf-page"));
+        codeAhead(import("./reader/word-page"));
+        codeAhead(import("./reader/sheet-page"));
+        codeAhead(import("./reader/slides-page"));
+        codeAhead(import("./reader/image-page"));
+        codeAhead(import("./reader/text-page"));
+      }
       // The vault is an application of its own, so it comes last.
       if (vault) prepare(vault);
     }, 150);

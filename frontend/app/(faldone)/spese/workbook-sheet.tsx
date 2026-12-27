@@ -4,8 +4,11 @@ import { useId, useRef, useState } from "react";
 import { request } from "../../model";
 import { decimalMark, language, type Message, msg, t } from "../../text";
 import { AreaObject } from "../art";
+import { uploadFile } from "../documenti/desk";
 import { FileMark } from "../form-parts";
+import { Icon } from "../icons";
 import { decode, parseCsv } from "../magazzino/csv";
+import { PassingReader } from "../reader/reader";
 import { Problem, Sheet } from "../sheet";
 import { dayMonthLabel } from "../week";
 import { useAction, useReceipt, useWorkspace } from "../workspace";
@@ -21,6 +24,7 @@ import {
   useCategories,
   useExpensePath,
 } from "./model";
+import { keepWithExpense } from "./receipts";
 import {
   readWorkbook,
   type Grid,
@@ -60,11 +64,18 @@ export function WorkbookSheet({
   project: string;
   created: (sheet: string) => void;
 }) {
-  const { projects, today, refresh } = useWorkspace();
+  const {
+    id: workspace,
+    overview,
+    projects,
+    today,
+    open,
+    refresh,
+  } = useWorkspace();
   const path = useExpensePath();
   const form = useId();
   const allowed = useCategories().data?.categories ?? [];
-  const [file, setFile] = useState<{ name: string; grids: Grid[] }>();
+  const [file, setFile] = useState<{ original: File; grids: Grid[] }>();
   const [reading, setReading] = useState<Reading>();
   const [kind, setKind] = useState<Reading["kind"]>("order");
   const [text, setText] = useState<ExpenseText>({
@@ -78,12 +89,18 @@ export function WorkbookSheet({
   const [over, setOver] = useState(false);
   const [refused, setRefused] = useState("");
   const [sent, setSent] = useState(0);
+  /** The file, open in the window of documents before anything is saved. */
+  const [viewing, setViewing] = useState(false);
+  /** What was saved, and where its file went. */
+  const [outcome, setOutcome] = useState<{ sheet?: string; problem?: string }>(
+    {},
+  );
   const { run, busy, problem } = useAction(refresh);
   const receipt = useReceipt();
   /** One key for each row, so that a repeated import makes no doubles. */
   const keys = useRef(new Map<string, string>());
 
-  function show(name: string, grids: Grid[], sheet?: string) {
+  function show(original: File, grids: Grid[], sheet?: string) {
     const found = readWorkbook(
       sheet ? grids.filter((grid) => grid.name === sheet) : grids,
       { decimalMark: decimalMark() },
@@ -103,7 +120,7 @@ export function WorkbookSheet({
       );
     const { order } = found;
     const currency = order.currency ?? text.currency;
-    setFile({ name, grids });
+    setFile({ original, grids });
     setReading(found);
     setKind(found.kind);
     setSent(0);
@@ -121,7 +138,7 @@ export function WorkbookSheet({
       ...text,
       description:
         [order.title, order.supplier].filter(Boolean).join(", ") ||
-        name.replace(/\.[^.]+$/, ""),
+        original.name.replace(/\.[^.]+$/, ""),
       spent_on: order.day ?? today,
       amount: typedAmount(order.amount, currency),
       currency,
@@ -145,13 +162,13 @@ export function WorkbookSheet({
     if (next.size > sizeLimit)
       return setRefused(t("The file is larger than {size} MB.", { size: 5 }));
     try {
-      show(next.name, await gridsOf(next));
+      show(next, await gridsOf(next));
     } catch {
       setRefused(t("This file can’t be read. It may be damaged or protected."));
     }
   }
   async function saveOrder() {
-    if (!reading) return;
+    if (!reading || !file) return;
     const { lines, amount } = reading.order;
     if (!text.category.trim()) return setRefused(t("Choose a category."));
     const body = JSON.stringify({
@@ -180,7 +197,17 @@ export function WorkbookSheet({
         }),
       { 400: msg("Check date, amount, currency and project.") },
     );
-    if (saved) created("expense:" + saved.value.id);
+    if (!saved) return;
+    const sheet = "expense:" + saved.value.id;
+    const lost = await keepWithExpense(
+      `${path}/${saved.value.id}`,
+      file.original,
+    );
+    refresh();
+    if (!lost) return created(sheet);
+    setOutcome({ sheet, problem: lost });
+    setSent(1);
+    setFile(undefined);
   }
   const rows = reading?.list ?? [];
   const ready = rows.filter(({ day, amount }) => day && amount);
@@ -215,7 +242,17 @@ export function WorkbookSheet({
       },
       { 400: msg("Check date, amount, currency and project.") },
     );
-    if (saved) setFile(undefined);
+    if (!saved || !file) return;
+    // Many expenses share one file, so it goes on the desk once.
+    if (overview.modules.storage === true) {
+      const id = crypto.randomUUID();
+      await uploadFile(workspace, null, id, file.original).then(
+        (folder) => setOutcome({ sheet: `file:${folder}/${id}` }),
+        () =>
+          setOutcome({ problem: t("The file couldn’t be kept on the desk.") }),
+      );
+    }
+    setFile(undefined);
   }
 
   if (!file && sent > 0)
@@ -234,6 +271,20 @@ export function WorkbookSheet({
             "They are drafts: only you see them until you ask for reimbursement.",
           )}
         </p>
+        <Problem>{outcome.problem ?? ""}</Problem>
+        {outcome.sheet && (
+          <div className="actions">
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => open(outcome.sheet!)}
+            >
+              {outcome.sheet.startsWith("file:")
+                ? t("Open the file")
+                : t("Open the expense")}
+            </button>
+          </div>
+        )}
       </Sheet>
     );
   const { order } = reading ?? {};
@@ -298,13 +349,13 @@ export function WorkbookSheet({
           }}
         >
           {file ? (
-            <FileMark name={file.name} />
+            <FileMark name={file.original.name} />
           ) : (
             <AreaObject name="expenses" />
           )}
           <span>
             <strong>
-              {file ? file.name : t("Choose an Excel or CSV file")}
+              {file ? file.original.name : t("Choose an Excel or CSV file")}
             </strong>
             <span className="quiet">
               {file
@@ -325,6 +376,24 @@ export function WorkbookSheet({
             }}
           />
         </label>
+        {file && (
+          <button
+            type="button"
+            className="button"
+            onClick={() => setViewing(true)}
+          >
+            <Icon name="expand" size={18} />
+            {t("See the file")}
+          </button>
+        )}
+        {file && viewing && (
+          <PassingReader
+            name={file.original.name}
+            place={t("On this device")}
+            load={() => file.original.arrayBuffer()}
+            close={() => setViewing(false)}
+          />
+        )}
         {!file && (
           <p className="quiet">
             {t("Do you want to see how it works?")}{" "}
@@ -368,7 +437,7 @@ export function WorkbookSheet({
                   value={reading.sheet}
                   onChange={({ target }) => {
                     setRefused("");
-                    show(file.name, file.grids, target.value);
+                    show(file.original, file.grids, target.value);
                   }}
                 >
                   {file.grids.map(({ name }) => (

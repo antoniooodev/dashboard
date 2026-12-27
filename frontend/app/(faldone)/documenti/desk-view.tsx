@@ -427,18 +427,6 @@ export function DeskView({
                 icon: "expand" as const,
                 run: () => openItem(item),
               },
-              ...(item.kind === "file" && /\.pdf$/i.test(item.name)
-                ? [
-                    {
-                      id: "edit",
-                      label: item.writable
-                        ? t("Edit and sign")
-                        : t("Read in full screen"),
-                      icon: "edit" as const,
-                      run: () => open(sheetOf(item) + "/edit"),
-                    },
-                  ]
-                : []),
               ...(item.kind === "note" && storage
                 ? [
                     {

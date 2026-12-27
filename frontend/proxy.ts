@@ -92,7 +92,7 @@ export async function proxy(request: NextRequest) {
     "worker-src 'self' blob:",
     // The Vault stays on its own origin and shows inside this page.
     // WebKit also checks here the encrypted copy that its frame downloads.
-    vault ? `frame-src 'self' blob: ${vault}` : "frame-src 'self'",
+    vault ? `frame-src 'self' blob: ${vault}` : "frame-src 'self' blob:",
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
@@ -113,7 +113,7 @@ export const config = {
     "/",
     {
       source:
-        "/((?!api/|internal/|mediapipe/|art/|examples/|_next/static|_next/image|favicon.ico).*)",
+        "/((?!api/|internal/|mediapipe/|ocr/|art/|examples/|_next/static|_next/image|favicon.ico).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

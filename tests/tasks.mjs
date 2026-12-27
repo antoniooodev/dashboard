@@ -79,10 +79,9 @@ try {
     new URL(page.url()).searchParams.getAll("sheet").at(-1).split(":")[1];
 
   // The quick form leads to one with every detail.
-  await page.goto(`${origin}/settimana?w=${workspace}&day=${today}`);
+  await page.goto(`${origin}/settimana?w=${workspace}`);
   await page
-    .getByRole("button", { name: /^Aggiungi in Portale clienti/ })
-    .first()
+    .getByRole("button", { name: "Aggiungi un’attività a Portale clienti" })
     .click();
   await sheet("Nuova voce").getByLabel("Titolo").fill("Preparare la guida");
   await sheet("Nuova voce")
@@ -236,15 +235,18 @@ try {
       buffer: Buffer.from("Bozza sintetica"),
     },
     {
-      name: "appunti.md",
-      mimeType: "text/markdown",
-      buffer: Buffer.from("# No"),
+      name: "archivio.zip",
+      mimeType: "application/zip",
+      buffer: Buffer.from("PK"),
     },
   ]);
-  await guide.getByText(/appunti\.md: Qui si possono/).waitFor();
+  await guide.getByText(/archivio\.zip: Puoi caricare file PDF/).waitFor();
   const files = guide.getByRole("list", { name: "File allegati" });
   await files.getByRole("button", { name: /^bozza\.txt/ }).click();
-  await sheet("bozza.txt").getByText("Bozza sintetica").waitFor();
+  await page
+    .getByRole("dialog", { name: "bozza.txt" })
+    .getByText("Bozza sintetica")
+    .waitFor();
   await check(page, "task-attachment");
   await page.goBack();
   await panel("File");

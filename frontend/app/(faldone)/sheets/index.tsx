@@ -10,6 +10,7 @@ import { ExpenseSheet } from "./expense-sheet";
 import { FileSheet } from "./file-sheet";
 import { NoteSheet } from "./note-sheet";
 import { PersonSheet } from "./person-sheet";
+import { ReceiptSheet } from "./receipt-sheet";
 import { TaskEditSheet } from "./task-form";
 import { TaskSheet } from "./task-sheet";
 
@@ -37,7 +38,8 @@ export function ResourceSheet({
   }
   if (kind === "task-edit") return <TaskEditSheet id={id} />;
   if (kind === "attachment")
-    return <AttachmentSheet id={id} project={project} />;
+    return <AttachmentSheet key={id} id={id} project={project} />;
+  if (kind === "receipt") return <ReceiptSheet key={id} id={id} />;
   if (kind === "event") return <EventSheet id={id} />;
   if (kind === "event-edit") return <EventEditSheet id={id} />;
   if (kind === "note") return <NoteSheet id={id} project={project} />;
@@ -45,10 +47,8 @@ export function ResourceSheet({
   if (kind === "expense") return <ExpenseSheet id={id} />;
   if (kind === "person") return <PersonSheet id={id} />;
   if (kind === "file") {
-    const [folder, file, step] = id.split("/");
-    return (
-      <FileSheet folder={folder} id={file ?? ""} editing={step === "edit"} />
-    );
+    const [folder, file] = id.split("/");
+    return <FileSheet key={id} folder={folder} id={file ?? ""} />;
   }
   return null;
 }

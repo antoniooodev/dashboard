@@ -775,7 +775,7 @@ components:
           {
             type: string,
             contentEncoding: base64,
-            description: "UTF-8 text (.txt or .md), PNG (.png), JPEG (.jpg or .jpeg) or PDF (.pdf) up to 10 MiB before encoding. TXT and Markdown are indexed as plain text. PDFs with extractable text are indexed from up to 20 pages. Restricted folders exclude file content from the index.",
+            description: "UTF-8 text (.txt, .md or .csv), PNG (.png), JPEG (.jpg or .jpeg), PDF (.pdf) or Office documents without macros or passwords (.docx, .xlsx or .pptx) up to 10 MiB before encoding. TXT, Markdown and CSV are indexed as plain text, and Office documents by their words. PDFs with extractable text are indexed from up to 20 pages. Restricted folders exclude file content from the index.",
           }
     Replacement:
       allOf:

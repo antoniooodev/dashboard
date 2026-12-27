@@ -464,7 +464,7 @@ paths:
                   {
                     type: string,
                     contentEncoding: base64,
-                    description: "UTF-8 text (.txt), PNG (.png), or PDF (.pdf) up to 2 MiB before encoding.",
+                    description: "UTF-8 text (.txt or .csv), PNG (.png), JPEG (.jpg or .jpeg), PDF (.pdf) or Office documents without macros or passwords (.docx, .xlsx or .pptx) up to 2 MiB before encoding.",
                   }
       responses:
         "200":

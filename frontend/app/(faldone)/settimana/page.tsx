@@ -1,52 +1,43 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { isOpenTask, localEventDay, type CalendarEvent } from "../../model";
 import { t } from "../../text";
-import { AreaObject } from "../art";
 import { useAttention } from "../attention";
-import { Icon } from "../icons";
+import { useWhileSeen } from "../day-signals";
 import { PhoneNav } from "../phone-nav";
 import { Areas, Rail, useAreas } from "../rail";
-import { ScreenHead } from "../screen-head";
+import { AreaPanel, ScreenHead } from "../screen-head";
 import { WorkspaceSession, type Session } from "../session";
+import { SheetStatus } from "../sheet";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
+import { CreateSheet } from "../sheets/create-sheet";
 import {
+  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
+  usePhone,
   useShelfKeys,
   useWide,
 } from "../shelf";
-import {
-  addDays,
-  dayNumber,
-  fullDayLabel,
-  isDay,
-  isLate,
-  mondayOf,
-  openPanels,
-  sentence,
-  weekLabel,
-  weekRows,
-  weekdayLabel,
-  weekdayNumberLabel,
-} from "../week";
-import { useKept, ScreenProvider, type WorkspaceContext } from "../workspace";
-import { CreateSheet } from "../sheets/create-sheet";
+import { eventDays, isDay, isLate, openPanels } from "../week";
+import { ScreenProvider, useKept, type WorkspaceContext } from "../workspace";
+import { Board as BoardSurface } from "./board";
 import { Queue } from "./queue";
-import { WeekGrid } from "./week-grid";
+import { buildTrees, type Board } from "./tree";
+import { boardEvents } from "./window";
 
-/** The address holds the week and the open sheets, so Back closes a sheet. */
-function useWeekAddress() {
+/** The address holds the project and the open sheets, so Back closes a sheet. */
+function useBoardAddress() {
   const parameters = useSearchParams();
   const go = useCallback(
     (
       change: {
         workspace?: string;
-        day?: string;
+        project?: string;
         sheets?: string[];
         queue?: boolean;
       },
@@ -54,7 +45,8 @@ function useWeekAddress() {
     ) => {
       const next = new URLSearchParams(location.search);
       if (change.workspace) next.set("w", change.workspace);
-      if (change.day) next.set("day", change.day);
+      if (change.project) next.set("project", change.project);
+      if (change.project === "") next.delete("project");
       if (change.sheets) {
         next.delete("sheet");
         for (const sheet of change.sheets) next.append("sheet", sheet);
@@ -69,30 +61,61 @@ function useWeekAddress() {
   );
   return {
     workspace: parameters.get("w"),
-    day: parameters.get("day"),
+    project: parameters.get("project") ?? "",
     sheets: parameters.getAll("sheet").slice(0, maximumSheets),
     asked: parameters.get("queue") === "1",
     go,
   };
 }
 
-export default function WeekPage() {
-  const { workspace: wanted, ...address } = useWeekAddress();
+interface Choices {
+  closed: string[];
+  mine: boolean;
+  done: boolean;
+}
+const usual: Choices = { closed: [], mine: false, done: false };
+
+/** What the reader folds and filters stays on this device. */
+function useChoices(workspace: string) {
+  const store = "forma-board:" + workspace;
+  const [choices, setChoices] = useState<Choices>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(store) ?? "{}");
+      return { ...usual, ...(saved as Partial<Choices>) };
+    } catch {
+      return usual;
+    }
+  });
+  const change = (next: Partial<Choices>) => {
+    const all = { ...choices, ...next };
+    setChoices(all);
+    try {
+      localStorage.setItem(store, JSON.stringify(all));
+    } catch {
+      // Without storage the choice lasts until the page closes.
+    }
+  };
+  return [choices, change] as const;
+}
+
+export default function BoardPage() {
+  const { workspace: wanted, ...address } = useBoardAddress();
   const { go } = address;
   const choose = useCallback(
-    (workspace: string) => go({ workspace, sheets: [], queue: false }, true),
+    (workspace: string) =>
+      go({ workspace, project: "", sheets: [], queue: false }, true),
     [go],
   );
   return (
-    <WorkspaceSession wanted={wanted} choose={choose} subject={t("the week")}>
+    <WorkspaceSession wanted={wanted} choose={choose} subject={t("the board")}>
       {(session) => (
-        <Week key={session.workspace} {...session} address={address} />
+        <Screen key={session.workspace} {...session} address={address} />
       )}
     </WorkspaceSession>
   );
 }
 
-function Week({
+function Screen({
   workspace,
   profile,
   overview,
@@ -101,42 +124,62 @@ function Week({
   refresh,
   address,
 }: Session & {
-  address: Omit<ReturnType<typeof useWeekAddress>, "workspace">;
+  address: Omit<ReturnType<typeof useBoardAddress>, "workspace">;
 }) {
   const { sheets, asked, go } = address;
   const wide = useWide();
+  const phone = usePhone();
   const [areas, setAreas] = useAreas();
+  const [choices, choose] = useChoices(workspace);
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
-  const selected = isDay(address.day) ? address.day : today;
-  const monday = mondayOf(selected);
-  const days = useMemo(
-    () => Array.from({ length: 7 }, (_, index) => addDays(monday, index)),
-    [monday],
+  const { tasks: hasTasks, calendar: hasCalendar } = overview.modules;
+  const board = useKept<Board>(
+    hasTasks ? `workspaces/${workspace}/board` : null,
+    revision,
   );
-  const base = "workspaces/" + workspace;
-  // One extra day on each side covers events stored in another time zone.
   const calendar = useKept<CalendarEvent[]>(
-    overview.modules.calendar
-      ? `${base}/calendar/events?from=${addDays(monday, -1)}&to=${addDays(monday, 7)}`
-      : null,
+    hasCalendar ? boardEvents(workspace, today) : null,
     revision,
   );
   const attention = useAttention(workspace, revision);
+  // What colleagues add takes its place on the board without a reload.
+  useWhileSeen(refresh);
   const events = useMemo(() => calendar.data ?? [], [calendar.data]);
-  const rows = useMemo(
-    () => weekRows(overview, events, days, today, zone),
-    [overview, events, days, today, zone],
+  const coming = useMemo(
+    () =>
+      events.flatMap((event) => {
+        const [from, through] = eventDays(event, zone);
+        return event.cancelled ||
+          event.response === "declined" ||
+          through < today
+          ? []
+          : [{ event, day: from < today ? today : from }];
+      }),
+    [events, today, zone],
   );
   const projects = useMemo(
     () => new Map(overview.projects.map((project) => [project.id, project])),
     [overview.projects],
   );
+  const project = projects.has(address.project) ? address.project : "";
+  const { mine, done } = choices;
+  const trees = useMemo(
+    () =>
+      buildTrees(
+        board.data ?? { tasks: [], relations: [], complete: true },
+        overview,
+        coming,
+        { project, mine, open: !done },
+      ),
+    [board.data, coming, done, mine, overview, project],
+  );
+  const closed = useMemo(() => new Set(choices.closed), [choices.closed]);
 
-  // Narrow screens give the week all the room until the reader asks.
-  const queueOpen = asked || (wide && sheets.length === 0);
-  const panels = openPanels(sheets.length, queueOpen, wide);
-  // Sheets opened from the grid replace the shelf; links inside a sheet stack.
+  // Narrow screens give the board all the room until the reader asks.
+  const queueOpen = asked || (wide && beside(sheets) === 0);
+  const panels = openPanels(beside(sheets), queueOpen, wide);
+  // Sheets opened from the board replace the shelf; links inside a sheet stack.
   const open = (sheet: string, after = -1) =>
     go({
       sheets: [...sheets.slice(0, after + 1), sheet].slice(-maximumSheets),
@@ -159,53 +202,41 @@ function Week({
     refresh,
     open,
   };
+  const all = board.data?.tasks ?? [];
   const openTasks = overview.tasks.filter(isOpenTask);
   const late = openTasks.filter((task) => isLate(task, today)).length;
-  const inWeek = openTasks.filter(
-    (task) => task.due >= monday && task.due <= days[6],
-  ).length;
-  const appointments = new Set(
-    rows
-      .flatMap((row) => [...row.days.values()].flat())
-      .filter((entry) => entry.kind === "event")
-      .map((entry) => entry.sheet),
-  ).size;
   const summary = [
-    inWeek === 1
+    openTasks.length === 1
       ? t("1 task to do")
-      : t("{count} tasks to do", { count: inWeek }),
-    appointments === 1
-      ? t("1 event")
-      : t("{count} events", { count: appointments }),
+      : t("{count} tasks to do", { count: openTasks.length }),
     ...(late ? [t("{count} overdue", { count: late })] : []),
+    ...(coming.length
+      ? [
+          coming.length === 1
+            ? t("1 event in two weeks")
+            : t("{count} events in two weeks", { count: coming.length }),
+        ]
+      : []),
   ].join(", ");
   const parentProject = (index: number) => {
-    const [kind, id] = splitSheet(sheets[index - 1] ?? "");
-    const project =
-      kind === "task"
-        ? overview.tasks.find((task) => task.id === id)?.project_id
-        : events.find((event) => event.id === id)?.project_id;
-    return projects.get(project ?? "");
+    const [kind, id] = splitSheet(sheets[index - 1] ?? sheets[index] ?? "");
+    const task = kind === "attachment" ? id.split("/")[1] : id;
+    return projects.get(
+      all.find((entry) => entry.id === task)?.project_id ??
+        events.find((event) => event.id === id)?.project_id ??
+        "",
+    );
   };
-
-  const weekStep = (count: -7 | 7, className: string) => (
-    <button
-      type="button"
-      className={className}
-      aria-label={count < 0 ? t("Previous week") : t("Next week")}
-      onClick={() => go({ day: addDays(selected, count) })}
-    >
-      <Icon name={count < 0 ? "back" : "forward"} />
-    </button>
-  );
   function content(sheet: string, index: number) {
     const [kind, id] = splitSheet(sheet);
-    const [project, day] = id.split("/");
+    const [home, day, parent] = id.split("/");
     if (kind === "new" && isDay(day ?? null))
       return (
         <CreateSheet
-          project={project}
+          key={sheet}
+          project={home}
           day={day}
+          parent={parent}
           // The finished form must not come back with the Back button.
           created={(next) =>
             go({ sheets: [...sheets.slice(0, index), next] }, true)
@@ -214,6 +245,7 @@ function Week({
       );
     return <ResourceSheet kind={kind} id={id} project={parentProject(index)} />;
   }
+  const waiting = hasTasks && !board.data;
 
   return (
     <ScreenProvider value={context}>
@@ -222,94 +254,90 @@ function Week({
         {areas ? (
           <Areas {...{ profile, workspace, overview }} current="week" />
         ) : (
-          <main className={"shelf" + (sheets.length ? " with-sheet" : "")}>
-            <section
-              className="panel week"
-              aria-label={t("Week")}
-              data-spine={!panels.week || undefined}
+          <main className={"shelf" + (beside(sheets) ? " with-sheet" : "")}>
+            <AreaPanel
+              className="board-screen"
+              label={t("Board")}
+              object="week"
+              spine={!panels.screen}
+              reopen={() => go({ sheets: [], queue: false })}
             >
-              {panels.week ? (
-                <>
-                  <ScreenHead
-                    object="week"
-                    title={
-                      <>
-                        <span className="desktop-only">
-                          {weekLabel(monday)}
-                        </span>
-                        <span className="phone-only">
-                          {sentence(weekdayNumberLabel(selected))}
-                        </span>
-                      </>
-                    }
-                    summary={summary}
+              <ScreenHead object="week" title={t("Board")} summary={summary}>
+                <select
+                  className="input"
+                  aria-label={t("Project")}
+                  value={project}
+                  onChange={(event) =>
+                    go({ project: event.target.value }, true)
+                  }
+                >
+                  <option value="">{t("All projects")}</option>
+                  {overview.projects.map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                {(mine || all.some(({ own }) => !own)) && (
+                  <button
+                    type="button"
+                    className="button"
+                    aria-pressed={mine}
+                    onClick={() => choose({ mine: !mine })}
                   >
-                    {!days.includes(today) && (
-                      <button
-                        type="button"
-                        className="button"
-                        onClick={() => go({ day: today })}
-                      >
-                        {t("Today")}
-                      </button>
-                    )}
-                    {weekStep(-7, "square desktop-only")}
-                    {weekStep(7, "square desktop-only")}
-                  </ScreenHead>
-                  <div className="phone-day" role="group" aria-label={t("Day")}>
-                    {weekStep(-7, "")}
-                    {days.map((day) => (
-                      <button
-                        key={day}
-                        type="button"
-                        aria-pressed={day === selected}
-                        data-today={day === today || undefined}
-                        onClick={() => go({ day }, true)}
-                      >
-                        <span>{weekdayLabel(day)} </span>
-                        {dayNumber(day)}
-                      </button>
-                    ))}
-                    {weekStep(7, "")}
-                  </div>
-                  {(stale || calendar.error !== undefined) && (
-                    <p className="problem" role="alert">
-                      {stale
-                        ? t("The data may not be up to date.")
-                        : t("Events aren’t available now.")}{" "}
-                      <button type="button" className="link" onClick={refresh}>
-                        {t("Try again")}
-                      </button>
-                    </p>
-                  )}
-                  <div className="screen-body">
-                    <WeekGrid
-                      rows={rows}
-                      days={days}
-                      selected={selected}
-                      sheets={sheets}
-                    />
-                  </div>
-                </>
-              ) : (
+                    {t("Only mine")}
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="spine"
-                  onClick={() => go({ sheets: [], queue: false })}
+                  className="button"
+                  aria-pressed={done}
+                  onClick={() => choose({ done: !done })}
                 >
-                  <AreaObject name="week" />
-                  <span className="visually-hidden">{t("Back to")} </span>
-                  <span className="spine-title">
-                    <span className="desktop-only">
-                      {t("Week {week}", { week: weekLabel(monday) })}
-                    </span>
-                    <span className="phone-only">
-                      {sentence(fullDayLabel(selected))}
-                    </span>
-                  </span>
+                  {t("Completed too")}
                 </button>
+              </ScreenHead>
+              {(stale ||
+                calendar.error !== undefined ||
+                (board.data && board.error !== undefined)) && (
+                <p className="problem" role="alert">
+                  {stale || board.error !== undefined
+                    ? t("The data may not be up to date.")
+                    : t("Events aren’t available now.")}{" "}
+                  <button type="button" className="link" onClick={refresh}>
+                    {t("Try again")}
+                  </button>
+                </p>
               )}
-            </section>
+              {board.data && !board.data.complete && (
+                <p className="quiet board-limit">
+                  {t("The oldest finished tasks aren’t shown here.")}
+                </p>
+              )}
+              {waiting ? (
+                <SheetStatus error={board.error} retry={board.retry} />
+              ) : (
+                <BoardSurface
+                  trees={trees}
+                  closed={closed}
+                  toggle={(key) =>
+                    choose({
+                      closed: closed.has(key)
+                        ? choices.closed.filter((entry) => entry !== key)
+                        : [
+                            // Cards that are gone leave the list.
+                            ...choices.closed.filter((entry) =>
+                              trees.cards.has(entry),
+                            ),
+                            key,
+                          ],
+                    })
+                  }
+                  list={phone}
+                  sheets={sheets}
+                />
+              )}
+            </AreaPanel>
             <SheetStack
               {...{ sheets, context, open, keep, content }}
               firstOpen={panels.firstSheet}
@@ -325,14 +353,14 @@ function Week({
             />
           </main>
         )}
-        {(sheets.length === 0 || asked || areas) && (
+        {(beside(sheets) === 0 || asked || areas) && (
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}
-            current={areas ? "areas" : asked ? "queue" : "today"}
-            today={() => {
+            current={areas ? "areas" : asked ? "queue" : "board"}
+            board={() => {
               setAreas(false);
-              go({ day: today, sheets: [], queue: false });
+              go({ sheets: [], queue: false });
             }}
             areas={() => setAreas(true)}
             queue={() => {

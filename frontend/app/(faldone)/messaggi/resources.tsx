@@ -1,9 +1,11 @@
 "use client";
 
+import { useState, type ReactNode } from "react";
 import { type Message, msg, t } from "../../text";
 import { AreaObject, ProjectSolid } from "../art";
 import { FileMark } from "../form-parts";
 import { Icon } from "../icons";
+import { PassingReader } from "../reader/reader";
 import { useWorkspace } from "../workspace";
 import {
   fileAddress,
@@ -52,30 +54,64 @@ export function LinkCard({ item }: { item: LinkedItem }) {
   );
 }
 
-export function FileCard({
+/** A file of a message, which opens over the conversation. */
+function OpenFile({
   file,
   thread,
   seq,
+  className,
+  children,
 }: {
   file: FileItem;
   thread: string;
   seq: number;
+  className?: string;
+  children: ReactNode;
 }) {
   const { id } = useWorkspace();
+  const [shown, setShown] = useState(false);
+  const address = fileAddress(id, thread, seq, file.id);
   return (
-    <a
-      className="card"
-      data-color="none"
-      href={fileAddress(id, thread, seq, file.id)}
-      download
-    >
-      <FileMark name={file.name} />
+    <>
+      <button
+        type="button"
+        className={className}
+        data-color="none"
+        onClick={() => setShown(true)}
+      >
+        {children}
+      </button>
+      {shown && (
+        <PassingReader
+          name={file.name}
+          place={t("From a message")}
+          load={async () => {
+            const response = await fetch(address, { cache: "no-store" });
+            if (!response.ok) throw new Error(String(response.status));
+            return response.arrayBuffer();
+          }}
+          download={address}
+          close={() => setShown(false)}
+        />
+      )}
+    </>
+  );
+}
+
+export function FileCard(props: {
+  file: FileItem;
+  thread: string;
+  seq: number;
+}) {
+  return (
+    <OpenFile className="card" {...props}>
+      <FileMark name={props.file.name} />
       <span>
-        <strong>{file.name}</strong>
-        <span>{t("Download the file")}</span>
+        <strong>{props.file.name}</strong>
+        <span>{t("Open the file")}</span>
       </span>
-      <Icon name="download" size={18} />
-    </a>
+      <Icon name="expand" size={18} />
+    </OpenFile>
   );
 }
 
@@ -93,7 +129,7 @@ export function ResourceList({
   resources: Resources | undefined;
   thread: string;
 }) {
-  const { id, today, zone, open } = useWorkspace();
+  const { today, zone, open } = useWorkspace();
   if (!resources)
     return (
       <p role="status" className="loading">
@@ -150,10 +186,10 @@ export function ResourceList({
           <ul>
             {files.map((file) => (
               <li key={file.id}>
-                <a href={fileAddress(id, thread, file.seq, file.id)} download>
+                <OpenFile file={file} thread={thread} seq={file.seq}>
                   <FileMark name={file.name} />
                   <strong>{file.name}</strong>
-                </a>
+                </OpenFile>
               </li>
             ))}
           </ul>

@@ -15,6 +15,7 @@ import { AreaPanel } from "../screen-head";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
+  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -167,7 +168,7 @@ function Search({
     );
   }
 
-  const spine = sheets.length > (wide ? 1 : 0);
+  const spine = beside(sheets) > (wide ? 1 : 0);
   return (
     <ScreenProvider value={context}>
       <div
@@ -235,7 +236,7 @@ function Search({
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
-        {(areas || sheets.length === 0) && (
+        {(areas || beside(sheets) === 0) && (
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}

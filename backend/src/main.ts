@@ -52,6 +52,7 @@ import { CalendarProviderSyncController } from "./calendar-provider-sync.js";
 import { CalendarResourcesController } from "./calendar-resources.js";
 import { CalendarPublisherAdministrationController } from "./calendar-publisher-administration.js";
 import { TaskLinksController } from "./task-links.js";
+import { TaskBoardController } from "./task-board.js";
 import { TaskRelationshipsController } from "./task-relationships.js";
 import { TaskWorkLogsController } from "./task-work-logs.js";
 import { AttentionController } from "./attention.js";
@@ -133,6 +134,7 @@ import { pool } from "./database.js";
     ProjectsController,
     ProjectPlanningController,
     TaskLinksController,
+    TaskBoardController,
     TaskRelationshipsController,
     TaskWorkLogsController,
     AttentionController,

@@ -22,6 +22,16 @@ try {
       if ("str" in item) text += item.str + " ";
       if (text.length >= maxLength) break;
     }
+    // Words that people wrote on the page, or in the fields of a form.
+    for (const {
+      subtype,
+      contentsObj,
+      fieldValue,
+    } of await page.getAnnotations()) {
+      const words = subtype === "FreeText" ? contentsObj?.str : fieldValue;
+      if (typeof words === "string") text += words + " ";
+      if (text.length >= maxLength) break;
+    }
     page.cleanup();
     if (text.length >= maxLength) break;
   }

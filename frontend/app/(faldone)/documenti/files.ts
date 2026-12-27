@@ -67,9 +67,16 @@ export function fileSheet(downloadPath = "") {
   return attached ? `attachment:${attached.slice(1).join("/")}` : "";
 }
 
-export const acceptedFiles = ".txt,.md,.png,.jpg,.jpeg,.pdf";
-/** Notes and tasks do not accept Markdown files. */
-export const acceptedAttachments = ".txt,.png,.pdf";
+const kinds = "txt|csv|png|jpe?g|pdf|docx|xlsx|pptx";
+/** Notes, tasks and expenses do not accept Markdown files. */
+const attachmentName = new RegExp(`\\.(${kinds})$`, "i");
+const libraryName = new RegExp(`\\.(md|${kinds})$`, "i");
+export const acceptedAttachments =
+  ".txt,.csv,.png,.jpg,.jpeg,.pdf,.docx,.xlsx,.pptx";
+export const acceptedFiles = ".md," + acceptedAttachments;
+/** The search can look inside these. */
+export const isSearchable = (filename: string) =>
+  /\.(txt|md|csv|pdf|docx|xlsx|pptx)$/i.test(filename);
 export const uploadMessages = {
   400: msg(
     "File refused: the content doesn’t match the type, or the antivirus blocked it.",
@@ -81,10 +88,14 @@ const megabyte = 1024 * 1024;
 
 /** Says why the service would refuse a file, or returns nothing. */
 export function fileProblem(file: File, attachment = false) {
-  if (attachment && !/\.(txt|png|pdf)$/i.test(file.name))
-    return t("Here you can upload only TXT, PNG and PDF files.");
-  if (!/\.(txt|md|png|jpe?g|pdf)$/i.test(file.name))
-    return t("You can upload only TXT, MD, PNG, JPG and PDF files.");
+  if (/\.(doc|xls|ppt|docm|xlsm|pptm)$/i.test(file.name))
+    return t(
+      "Old Office files and files with macros can’t be uploaded. Save the file as DOCX, XLSX or PPTX.",
+    );
+  if (!(attachment ? attachmentName : libraryName).test(file.name))
+    return t(
+      "You can upload PDF, Word, Excel, PowerPoint, CSV, text, PNG and JPG files.",
+    );
   if (!file.size) return t("The file is empty.");
   const size = attachment ? 2 : 10;
   if (file.size > size * megabyte)

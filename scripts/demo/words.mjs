@@ -15,7 +15,7 @@ export const words = {
     ],
     contract: [
       "Agreement with Aurora",
-      "Between **Studio Atlas** and **Aurora**, both invented for this demonstration.\n\n## 1. What is agreed\n\nStudio Atlas designs and maintains the customer portal of Aurora.\n\n## 2. Duration\n\nTwelve months. Each party can leave with thirty days’ written notice.\n\n## 3. Price\n\n1,200 euros a month plus VAT, paid within thirty days.\n\n## 4. Signatures\n\n| For Studio Atlas | For Aurora |\n| --- | --- |\n|   |   |\n\nOpen this file and choose “Edit and sign” to try it.",
+      "Between **Studio Atlas** and **Aurora**, both invented for this demonstration.\n\n## 1. What is agreed\n\nStudio Atlas designs and maintains the customer portal of Aurora.\n\n## 2. Duration\n\nTwelve months. Each party can leave with thirty days’ written notice.\n\n## 3. Price\n\n1,200 euros a month plus VAT, paid within thirty days.\n\n## 4. Signatures\n\n| For Studio Atlas | For Aurora |\n| --- | --- |\n|   |   |\n\nOpen this file and choose “Sign” to try it.",
     ],
     order: ["Office order", "Order no. 2031", "Supplier:", "Date"],
     products: [
@@ -28,6 +28,15 @@ export const words = {
     events: ["Lunch with the team", "Portal review", "Focus time"],
     meeting: "Check-in with Giulia",
     tasks: ["Sign the agreement with Aurora", "Check the office order"],
+    plan: {
+      release: "Release of the new customer area",
+      design: "Design the screens",
+      logos: "Collect the logos",
+      look: "Choose colours and typefaces",
+      texts: "Write the texts",
+      trial: "Try it with five customers",
+      steps: ["Home page", "Sign-in", "Orders", "Invoices"],
+    },
     first: [
       "Hi! I’m Giulia, a simulated colleague. In this demonstration I write to you so you can try the messages. Answer me whenever you like.",
       "I put the agreement with Aurora on your desk in Documents, under Clients, Contracts. Can you sign it?",
@@ -35,7 +44,7 @@ export const words = {
     project:
       "The new version of the portal is ready to try. Who has ten minutes to look at it?",
     idle: [
-      "The office order is in, with products, shipping and VAT already split up. Take a look at Expenses.",
+      "Two orders are in Expenses, split into products, shipping and VAT. The one from Officina Meccanica Verdi keeps its Excel file: open it from there.",
       "Remember that we’re meeting today. The time is beside Meetings in the menu.",
       "I moved two tasks forward. If you finish yours, the check mark in the menu turns green.",
     ],
@@ -58,7 +67,7 @@ export const words = {
     ],
     contract: [
       "Accordo con Aurora",
-      "Tra **Studio Atlas** e **Aurora**, entrambi inventati per questa demo.\n\n## 1. Oggetto\n\nStudio Atlas progetta e mantiene il portale clienti di Aurora.\n\n## 2. Durata\n\nDodici mesi. Ciascuna parte può recedere con trenta giorni di preavviso scritto.\n\n## 3. Prezzo\n\n1.200 euro al mese più IVA, da pagare entro trenta giorni.\n\n## 4. Firme\n\n| Per Studio Atlas | Per Aurora |\n| --- | --- |\n|   |   |\n\nApri questo file e scegli “Modifica e firma” per provare.",
+      "Tra **Studio Atlas** e **Aurora**, entrambi inventati per questa demo.\n\n## 1. Oggetto\n\nStudio Atlas progetta e mantiene il portale clienti di Aurora.\n\n## 2. Durata\n\nDodici mesi. Ciascuna parte può recedere con trenta giorni di preavviso scritto.\n\n## 3. Prezzo\n\n1.200 euro al mese più IVA, da pagare entro trenta giorni.\n\n## 4. Firme\n\n| Per Studio Atlas | Per Aurora |\n| --- | --- |\n|   |   |\n\nApri questo file e scegli “Firma” per provare.",
     ],
     order: ["Ordine per l’ufficio", "Ordine n. 2031", "Fornitore:", "Data"],
     products: [
@@ -74,6 +83,15 @@ export const words = {
       "Firmare l’accordo con Aurora",
       "Controllare l’ordine per l’ufficio",
     ],
+    plan: {
+      release: "Rilascio della nuova area clienti",
+      design: "Progettare le schermate",
+      logos: "Raccogliere i loghi",
+      look: "Scegliere colori e caratteri",
+      texts: "Scrivere i testi",
+      trial: "Provarla con cinque clienti",
+      steps: ["Pagina iniziale", "Accesso", "Ordini", "Fatture"],
+    },
     first: [
       "Ciao! Sono Giulia, una collega simulata. In questa demo ti scrivo io, così puoi provare i messaggi. Rispondimi quando vuoi.",
       "Ho messo l’accordo con Aurora sulla tua scrivania in Documenti, dentro Clienti, Contratti. Me lo firmi?",
@@ -81,7 +99,7 @@ export const words = {
     project:
       "La nuova versione del portale è pronta da provare. Chi ha dieci minuti per guardarla?",
     idle: [
-      "È arrivato l’ordine per l’ufficio, con prodotti, spedizione e IVA già divisi. Dai un’occhiata alle Spese.",
+      "In Spese ci sono due ordini, già divisi in prodotti, spedizione e IVA. Quello di Officina Meccanica Verdi conserva il suo file Excel: aprilo da lì.",
       "Ricordati che oggi abbiamo una riunione. L’orario è accanto a Riunioni nel menu.",
       "Ho mandato avanti due attività. Se finisci le tue, la spunta nel menu diventa verde.",
     ],
@@ -104,7 +122,7 @@ export const words = {
     ],
     contract: [
       "Acuerdo con Aurora",
-      "Entre **Studio Atlas** y **Aurora**, ambos inventados para esta demostración.\n\n## 1. Objeto\n\nStudio Atlas diseña y mantiene el portal de clientes de Aurora.\n\n## 2. Duración\n\nDoce meses. Cada parte puede retirarse con treinta días de aviso por escrito.\n\n## 3. Precio\n\n1.200 euros al mes más IVA, a pagar en treinta días.\n\n## 4. Firmas\n\n| Por Studio Atlas | Por Aurora |\n| --- | --- |\n|   |   |\n\nAbre este archivo y elige “Editar y firmar” para probarlo.",
+      "Entre **Studio Atlas** y **Aurora**, ambos inventados para esta demostración.\n\n## 1. Objeto\n\nStudio Atlas diseña y mantiene el portal de clientes de Aurora.\n\n## 2. Duración\n\nDoce meses. Cada parte puede retirarse con treinta días de aviso por escrito.\n\n## 3. Precio\n\n1.200 euros al mes más IVA, a pagar en treinta días.\n\n## 4. Firmas\n\n| Por Studio Atlas | Por Aurora |\n| --- | --- |\n|   |   |\n\nAbre este archivo y elige “Firmar” para probarlo.",
     ],
     order: ["Pedido para la oficina", "Pedido n.º 2031", "Proveedor:", "Fecha"],
     products: [
@@ -117,6 +135,15 @@ export const words = {
     events: ["Comida con el equipo", "Revisión del portal", "Tiempo para mí"],
     meeting: "Puesta al día con Giulia",
     tasks: ["Firmar el acuerdo con Aurora", "Revisar el pedido de la oficina"],
+    plan: {
+      release: "Lanzamiento de la nueva área de clientes",
+      design: "Diseñar las pantallas",
+      logos: "Reunir los logotipos",
+      look: "Elegir colores y tipografías",
+      texts: "Escribir los textos",
+      trial: "Probarla con cinco clientes",
+      steps: ["Página de inicio", "Acceso", "Pedidos", "Facturas"],
+    },
     first: [
       "¡Hola! Soy Giulia, una colega simulada. En esta demostración te escribo yo para que pruebes los mensajes. Respóndeme cuando quieras.",
       "He dejado el acuerdo con Aurora en tu escritorio de Documentos, en Clientes, Contratos. ¿Me lo firmas?",
@@ -124,7 +151,7 @@ export const words = {
     project:
       "La nueva versión del portal está lista para probar. ¿Quién tiene diez minutos para mirarla?",
     idle: [
-      "Ha llegado el pedido de la oficina, con productos, envío e IVA ya separados. Échale un vistazo en Gastos.",
+      "En Gastos hay dos pedidos, ya divididos en productos, envío e IVA. El de Officina Meccanica Verdi conserva su archivo de Excel: ábrelo desde ahí.",
       "Recuerda que hoy tenemos una reunión. La hora está junto a Reuniones en el menú.",
       "He avanzado dos tareas. Si terminas las tuyas, la marca del menú se pone verde.",
     ],
@@ -147,7 +174,7 @@ export const words = {
     ],
     contract: [
       "Accord avec Aurora",
-      "Entre **Studio Atlas** et **Aurora**, tous deux inventés pour cette démonstration.\n\n## 1. Objet\n\nStudio Atlas conçoit et entretient le portail client d’Aurora.\n\n## 2. Durée\n\nDouze mois. Chaque partie peut se retirer avec un préavis écrit de trente jours.\n\n## 3. Prix\n\n1 200 euros par mois plus TVA, à payer sous trente jours.\n\n## 4. Signatures\n\n| Pour Studio Atlas | Pour Aurora |\n| --- | --- |\n|   |   |\n\nOuvrez ce fichier et choisissez « Modifier et signer » pour essayer.",
+      "Entre **Studio Atlas** et **Aurora**, tous deux inventés pour cette démonstration.\n\n## 1. Objet\n\nStudio Atlas conçoit et entretient le portail client d’Aurora.\n\n## 2. Durée\n\nDouze mois. Chaque partie peut se retirer avec un préavis écrit de trente jours.\n\n## 3. Prix\n\n1 200 euros par mois plus TVA, à payer sous trente jours.\n\n## 4. Signatures\n\n| Pour Studio Atlas | Pour Aurora |\n| --- | --- |\n|   |   |\n\nOuvrez ce fichier et choisissez « Signer » pour essayer.",
     ],
     order: [
       "Commande pour le bureau",
@@ -165,6 +192,15 @@ export const words = {
     events: ["Déjeuner avec l’équipe", "Revue du portail", "Temps pour moi"],
     meeting: "Point avec Giulia",
     tasks: ["Signer l’accord avec Aurora", "Vérifier la commande du bureau"],
+    plan: {
+      release: "Lancement du nouvel espace client",
+      design: "Concevoir les écrans",
+      logos: "Rassembler les logos",
+      look: "Choisir les couleurs et les polices",
+      texts: "Rédiger les textes",
+      trial: "L’essayer avec cinq clients",
+      steps: ["Page d’accueil", "Connexion", "Commandes", "Factures"],
+    },
     first: [
       "Bonjour ! Je suis Giulia, une collègue simulée. Dans cette démonstration je vous écris pour que vous puissiez essayer les messages. Répondez quand vous voulez.",
       "J’ai mis l’accord avec Aurora sur votre bureau dans Documents, sous Clients, Contrats. Vous pouvez le signer ?",
@@ -172,7 +208,7 @@ export const words = {
     project:
       "La nouvelle version du portail est prête à essayer. Qui a dix minutes pour la regarder ?",
     idle: [
-      "La commande du bureau est arrivée, avec produits, livraison et TVA déjà séparés. Jetez un œil aux Dépenses.",
+      "Deux commandes sont dans Dépenses, déjà réparties en produits, livraison et TVA. Celle d’Officina Meccanica Verdi garde son fichier Excel : ouvrez-le de là.",
       "N’oubliez pas notre réunion d’aujourd’hui. L’heure est à côté de Réunions dans le menu.",
       "J’ai fait avancer deux tâches. Si vous terminez les vôtres, la coche du menu devient verte.",
     ],
@@ -195,7 +231,7 @@ export const words = {
     ],
     contract: [
       "Vereinbarung mit Aurora",
-      "Zwischen **Studio Atlas** und **Aurora**, beide für diese Demo erfunden.\n\n## 1. Gegenstand\n\nStudio Atlas entwirft und pflegt das Kundenportal von Aurora.\n\n## 2. Dauer\n\nZwölf Monate. Jede Seite kann mit dreißig Tagen Frist schriftlich kündigen.\n\n## 3. Preis\n\n1.200 Euro im Monat zuzüglich MwSt., zahlbar in dreißig Tagen.\n\n## 4. Unterschriften\n\n| Für Studio Atlas | Für Aurora |\n| --- | --- |\n|   |   |\n\nÖffne diese Datei und wähle „Bearbeiten und unterschreiben“, um es zu testen.",
+      "Zwischen **Studio Atlas** und **Aurora**, beide für diese Demo erfunden.\n\n## 1. Gegenstand\n\nStudio Atlas entwirft und pflegt das Kundenportal von Aurora.\n\n## 2. Dauer\n\nZwölf Monate. Jede Seite kann mit dreißig Tagen Frist schriftlich kündigen.\n\n## 3. Preis\n\n1.200 Euro im Monat zuzüglich MwSt., zahlbar in dreißig Tagen.\n\n## 4. Unterschriften\n\n| Für Studio Atlas | Für Aurora |\n| --- | --- |\n|   |   |\n\nÖffne diese Datei und wähle „Unterschreiben“, um es zu testen.",
     ],
     order: [
       "Bestellung fürs Büro",
@@ -216,6 +252,15 @@ export const words = {
       "Die Vereinbarung mit Aurora unterschreiben",
       "Die Bürobestellung prüfen",
     ],
+    plan: {
+      release: "Start des neuen Kundenbereichs",
+      design: "Die Ansichten entwerfen",
+      logos: "Die Logos sammeln",
+      look: "Farben und Schriften wählen",
+      texts: "Die Texte schreiben",
+      trial: "Mit fünf Kunden testen",
+      steps: ["Startseite", "Anmeldung", "Bestellungen", "Rechnungen"],
+    },
     first: [
       "Hallo! Ich bin Giulia, eine simulierte Kollegin. In dieser Demo schreibe ich dir, damit du die Nachrichten testen kannst. Antworte, wann du willst.",
       "Die Vereinbarung mit Aurora liegt auf deinem Schreibtisch in Dokumente, unter Kunden, Verträge. Unterschreibst du sie?",
@@ -223,7 +268,7 @@ export const words = {
     project:
       "Die neue Version des Portals ist zum Testen bereit. Wer hat zehn Minuten Zeit dafür?",
     idle: [
-      "Die Bürobestellung ist da, mit Produkten, Versand und MwSt. schon getrennt. Schau in die Ausgaben.",
+      "In den Ausgaben stehen zwei Bestellungen, schon nach Produkten, Versand und MwSt. getrennt. Die von Officina Meccanica Verdi behält ihre Excel-Datei: Öffne sie von dort.",
       "Denk daran, dass wir heute ein Treffen haben. Die Uhrzeit steht im Menü neben Treffen.",
       "Ich habe zwei Aufgaben vorangebracht. Wenn du deine beendest, wird das Häkchen im Menü grün.",
     ],

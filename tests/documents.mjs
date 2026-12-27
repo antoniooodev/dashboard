@@ -198,7 +198,7 @@ try {
   await view.getByRole("button", { name: "Commenta" }).click();
   await view.locator(".remarks").getByText("Da rivedere insieme.").waitFor();
 
-  // Attached files open beside the note.
+  // Attached files open in the reader, and lead back to the note.
   await panel("File").click();
   await view.getByLabel("File da allegare").setInputFiles({
     name: "schizzo.txt",
@@ -206,11 +206,11 @@ try {
     buffer: Buffer.from("Schizzo sintetico"),
   });
   await view.getByRole("button", { name: /^schizzo\.txt/ }).click();
-  await sheet("schizzo.txt").getByText("Schizzo sintetico").waitFor();
+  const attached = page.getByRole("dialog", { name: "schizzo.txt" });
+  await attached.getByText("Schizzo sintetico").waitFor();
   await check(page, "documents-attachment");
-  await sheet("schizzo.txt")
-    .getByRole("button", { name: "Apri la nota" })
-    .waitFor();
+  await attached.getByRole("button", { name: "Dettagli" }).click();
+  await attached.getByRole("button", { name: "Apri la nota" }).waitFor();
   await page.goBack();
   await panel("File").click();
   await view.getByRole("button", { name: "Togli schizzo.txt" }).click();
@@ -475,7 +475,7 @@ try {
       buffer: Buffer.from("x"),
     },
   ]);
-  await page.getByText("Si possono caricare solo file").waitFor();
+  await page.getByText(/^Puoi caricare file PDF/).waitFor();
   await page.getByRole("button", { name: "Apri requisiti.txt" }).waitFor();
   await files.setInputFiles({
     name: "bloccato.txt",
@@ -485,8 +485,10 @@ try {
   await page.getByText("File rifiutato").waitFor();
   await check(page, "documents-upload");
   await page.getByRole("button", { name: "Apri requisiti.txt" }).click();
-  const file = sheet("requisiti.txt");
+  const file = page.getByRole("dialog", { name: "requisiti.txt" });
+  const details = () => file.getByRole("button", { name: "Dettagli" }).click();
   await file.getByText("Prima stesura").waitFor();
+  await details();
   await file.getByLabel("Nuova versione del file").setInputFiles({
     name: "altro.txt",
     mimeType: "text/plain",
@@ -501,6 +503,7 @@ try {
   await check(page, "documents-file");
   await file.getByRole("button", { name: "Ripristina la versione 1" }).click();
   await file.getByText("Prima stesura").waitFor();
+  await tab("File").click();
   await file.getByRole("button", { name: "Sposta nel cestino" }).click();
   await file.getByText("Questo file è nel cestino.").waitFor();
   await page.goto(address("place=trash"));
@@ -524,7 +527,7 @@ try {
   await place.selectOption({ label: "Materiali del portale" });
   await row(/^TXT requisiti\.txt/).waitFor();
 
-  // PDF pages and images show in the sheet.
+  // PDF pages and images show in the reader.
   await library.getByRole("button", { name: "Carica file" }).click();
   await files.setInputFiles([
     {
@@ -536,12 +539,15 @@ try {
   ]);
   await page.getByRole("button", { name: "Apri schermata.png" }).waitFor();
   await page.getByRole("button", { name: "Apri pagine.pdf" }).click();
-  await page.getByRole("img", { name: "Pagina 1 di 2" }).waitFor();
-  await page.getByRole("button", { name: "Avanti", exact: true }).click();
-  await page.getByRole("img", { name: "Pagina 2 di 2" }).waitFor();
+  await page
+    .getByRole("dialog", { name: "pagine.pdf" })
+    .locator("embedpdf-viewer")
+    .waitFor();
   await page.goBack();
   await page.getByRole("button", { name: "Apri schermata.png" }).click();
-  const picture = page.getByRole("img", { name: "Anteprima" });
+  const picture = page
+    .getByRole("dialog", { name: "schermata.png" })
+    .getByRole("img");
   await picture.waitFor();
   assert.ok(await picture.evaluate((element) => element.naturalWidth > 0));
 
@@ -556,6 +562,7 @@ try {
   // A temporary link opens one file without an account, where it is allowed.
   await page.goto(address("place=folder:" + materials));
   await show(/^TXT requisiti\.txt/);
+  await details();
   await file.getByRole("button", { name: "Sostituisci" }).waitFor();
   const links = tab("Link");
   assert.equal(await links.count(), 0);
@@ -563,6 +570,7 @@ try {
     "INSERT INTO workspace_external_storage(workspace_id) VALUES($1)";
   await owner.query(shares, [workspace]);
   await page.reload();
+  await details();
   await links.click();
   await owner.query(
     "UPDATE sessions SET authenticated_at=now()-interval '11 minutes' WHERE user_id=$1",
@@ -607,14 +615,20 @@ try {
   await talks.getByRole("button", { name: /^File\s*requisiti\.txt/ }).click();
   await talks.getByLabel("Scrivi un messaggio").fill("Ecco i requisiti");
   await talks.getByRole("button", { name: "Invia" }).click();
+  await talks
+    .getByRole("listitem")
+    .filter({ hasText: "Ecco i requisiti" })
+    .getByRole("button", { name: /requisiti\.txt/ })
+    .click();
+  const carriedFile = talks.getByRole("dialog", { name: "requisiti.txt" });
+  await carriedFile.getByText("Prima stesura").waitFor();
   const [carried] = await Promise.all([
     talks.waitForEvent("download"),
-    talks
-      .getByRole("listitem")
-      .filter({ hasText: "Ecco i requisiti" })
-      .getByRole("link", { name: /requisiti\.txt/ })
-      .click(),
+    carriedFile.getByRole("link", { name: "Scarica" }).click(),
   ]);
+  await check(talks, "messages-file");
+  await talks.keyboard.press("Escape");
+  await carriedFile.waitFor({ state: "detached" });
   assert.equal(await readFile(await carried.path(), "utf8"), "Prima stesura");
   await talks.close();
   // Neither a colleague outside the project nor another workspace has links.
@@ -649,6 +663,7 @@ try {
     [folder],
   );
   await page.reload();
+  await details();
   await file.getByRole("button", { name: "Sostituisci" }).waitFor();
   await links.waitFor({ state: "detached" });
   await owner.query(
@@ -664,6 +679,7 @@ try {
     (await reader.call("GET", base + "/search?q=stesura")).items.length;
   assert.equal(await found(), 0);
   await page.reload();
+  await details();
   await file.getByRole("button", { name: "Cerca anche nel testo" }).click();
   await file.getByText("La ricerca ora trova anche il testo").waitFor();
   assert.equal(await found(), 1);

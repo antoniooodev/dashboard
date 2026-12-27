@@ -14,19 +14,23 @@ import { NewTaskSheet } from "./task-form";
 export function CreateSheet({
   project: projectId,
   day,
+  parent,
   created,
 }: {
   project: string;
   day: string;
+  /** The task that the new one belongs to. */
+  parent?: string;
   created: (sheet: string) => void;
 }) {
   const { id, overview, projects, zone, refresh } = useWorkspace();
   const project = projects.get(projectId);
+  const whole = overview.tasks.find((task) => task.id === parent);
   const kinds = [
     ...(project && overview.modules.tasks
       ? ([["task", t("Tasks")]] as const)
       : []),
-    ...(overview.modules.calendar && (!project || project.can_manage)
+    ...(!whole && overview.modules.calendar && (!project || project.can_manage)
       ? ([["event", t("Event::outside")]] as const)
       : []),
   ];
@@ -51,6 +55,9 @@ export function CreateSheet({
       project_id: projectId,
       due: day,
       priority: "Media",
+      ...(whole && { parent_id: whole.id }),
+      // A part has the same audience as its whole.
+      ...(whole?.shared && { share_with_project: true }),
     };
     if (kind === "event") {
       const [starts, ends] = [start, end].map((time) =>
@@ -170,13 +177,17 @@ export function CreateSheet({
           )}
           <p className="quiet">
             {kind === "task"
-              ? t("The task is assigned to you.")
+              ? whole
+                ? t("It becomes a part of “{task}”, assigned to you.", {
+                    task: whole.title,
+                  })
+                : t("The task is assigned to you.")
               : project
                 ? t("The project group receives an invitation.")
                 : t("Only you see this event.")}
           </p>
           <Problem>{invalid || problem}</Problem>
-          {kind === "task" && (
+          {kind === "task" && !whole && (
             <p>
               <button
                 type="button"
@@ -204,7 +215,7 @@ export function CreateSheet({
               </ScreenLink>
             </p>
           )}
-          {overview.modules.finance && (
+          {!whole && overview.modules.finance && (
             <p>
               <ScreenLink
                 className="link"
@@ -216,7 +227,7 @@ export function CreateSheet({
               </ScreenLink>
             </p>
           )}
-          {overview.canScheduleMeeting && (
+          {!whole && overview.canScheduleMeeting && (
             <p>
               <ScreenLink
                 className="link"

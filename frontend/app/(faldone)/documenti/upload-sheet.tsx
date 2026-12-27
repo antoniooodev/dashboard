@@ -143,7 +143,9 @@ export function UploadSheet({
             <AreaObject name="documents" />
             <strong>{t("Drag files here")}</strong>
             <p className="quiet">
-              {t("TXT, MD, PNG, JPG or PDF, up to 10 MB each")}
+              {t(
+                "PDF, Word, Excel, PowerPoint, text and pictures, up to 10 MB each",
+              )}
             </p>
             <button
               type="button"

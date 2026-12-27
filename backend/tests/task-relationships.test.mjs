@@ -117,6 +117,135 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
   const create = (title, extra, actor, key) =>
     result(post(title, extra, actor, key), 201);
   await t.test(
+    "TASK-06 and PROJ-05 · the board gathers only what each reader can see",
+    async () => {
+      const board = (actor) => api(root + "/board", actor);
+      const find = ({ tasks }, id) => tasks.find((task) => task.id === id);
+      const parent = await create("Board parent");
+      const steps = [true, false].map((checked) => ({
+        id: randomUUID(),
+        text: "Step",
+        checked,
+      }));
+      const child = await create("Board child", {
+        parent_id: parent.id,
+        checklist: steps,
+      });
+      const waiting = await create("Board waiting");
+      assert.equal(
+        (
+          await api(
+            `${tasks}/${waiting.id}/relationships/dependencies`,
+            author,
+            "POST",
+            { task_id: child.id },
+          )
+        ).status,
+        204,
+      );
+      const shared = await create("Board shared", {
+        assignee_id: author.id,
+        share_with_project: true,
+      });
+      const note = await result(
+        api(root + "/notes", author, "POST", {
+          title: "Board private note",
+          content: "",
+          parent_id: null,
+          tags: [],
+        }),
+        201,
+      );
+      const linked = await api(`${tasks}/${shared.id}/links`, author, "POST", {
+        kind: "note",
+        resource_id: note.id,
+      });
+      assert.equal(linked.status, 204);
+      await provisioning.query(
+        `INSERT INTO workspace_modules(workspace_id,module) VALUES($1,'storage') ON CONFLICT DO NOTHING`,
+        [author.workspace],
+      );
+      const attach = async (filename, sharedWithTask) => {
+        const id = randomUUID();
+        await provisioning.query(
+          `INSERT INTO note_attachments(workspace_id,task_id,owner_id,id,filename,size_bytes,digest,ready,shared_with_task)
+           VALUES($1,$2,$3,$4,$5,7,$6,true,$7)`,
+          [
+            author.workspace,
+            shared.id,
+            author.id,
+            id,
+            filename,
+            "0".repeat(64),
+            sharedWithTask,
+          ],
+        );
+        return id;
+      };
+      const open = await attach("open.txt", true);
+      await attach("own.txt", false);
+
+      const own = await result(board(author));
+      assert.equal(own.complete, true);
+      assert.deepEqual(find(own, child.id).checklist, { total: 2, checked: 1 });
+      assert.equal(find(own, child.id).own, true);
+      const related = own.relations.map(({ kind, task_id, target_id }) =>
+        [kind, task_id, target_id].join(),
+      );
+      assert.ok(related.includes(["parent", child.id, parent.id].join()));
+      assert.ok(related.includes(["dependency", waiting.id, child.id].join()));
+      assert.equal(find(own, shared.id).materials, 3);
+      assert.deepEqual(
+        find(own, shared.id).links.map(({ kind, title }) => [kind, title]),
+        [["note", "Board private note"]],
+      );
+
+      // A lead reads the shared task and its shared file, and nothing private.
+      await provisioning.query(
+        "UPDATE projects SET lead_id=$3 WHERE workspace_id=$1 AND id=$2",
+        [author.workspace, project.id, peer.id],
+      );
+      const seen = await result(board(peer));
+      const task = find(seen, shared.id);
+      assert.equal(task.own, false);
+      assert.deepEqual(
+        task.files.map(({ id }) => id),
+        [open],
+      );
+      assert.deepEqual(task.links, []);
+      assert.equal(task.materials, 1);
+      for (const hidden of [parent, child, waiting])
+        assert.equal(find(seen, hidden.id), undefined);
+      assert.equal(
+        seen.relations.some(({ task_id }) => task_id === waiting.id),
+        false,
+      );
+
+      // Without its module no file is named, and other people see nothing.
+      await provisioning.query(
+        "DELETE FROM workspace_modules WHERE workspace_id=$1 AND module='storage'",
+        [author.workspace],
+      );
+      const bare = find(await result(board(author)), shared.id);
+      assert.deepEqual([bare.files, bare.materials], [[], 1]);
+      assert.equal((await board(outsider)).status, 403);
+      assert.equal((await board()).status, 401);
+      await provisioning.query(
+        "UPDATE memberships SET active=false WHERE workspace_id=$1 AND user_id=$2",
+        [author.workspace, peer.id],
+      );
+      assert.equal((await board(peer)).status, 403);
+      await provisioning.query(
+        "UPDATE memberships SET active=true WHERE workspace_id=$1 AND user_id=$2",
+        [author.workspace, peer.id],
+      );
+      await provisioning.query(
+        "UPDATE projects SET lead_id=$3 WHERE workspace_id=$1 AND id=$2",
+        [author.workspace, project.id, author.id],
+      );
+    },
+  );
+  await t.test(
     "TASK-08 · task workflows enforce live workspace transitions and revisions",
     async () => {
       const task = await create("Synthetic workflow task");

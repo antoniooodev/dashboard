@@ -127,8 +127,9 @@ async function scan(bytes: Buffer) {
 }
 /** Names that people give to files. The extension decides how bytes are checked. */
 export const libraryFilename =
-  /^[\p{L}\p{N} _().,&'+-]{1,114}\.(txt|png|jpe?g|pdf|md)$/iu;
-const attachmentFilename = /^[\p{L}\p{N} _().-]{1,116}\.(txt|png|pdf|md)$/iu;
+  /^[\p{L}\p{N} _().,&'+-]{1,114}\.(txt|csv|png|jpe?g|pdf|md|docx|xlsx|pptx)$/iu;
+const attachmentFilename =
+  /^[\p{L}\p{N} _().-]{1,114}\.(txt|csv|png|jpe?g|pdf|md|docx|xlsx|pptx)$/iu;
 
 function decodeFile(body: { filename: string; data: string }, library = false) {
   const limit = (library ? 10 : 2) * 1048576;

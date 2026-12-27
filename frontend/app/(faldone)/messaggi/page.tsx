@@ -12,6 +12,7 @@ import { WorkspaceSession, type Session } from "../session";
 import { SheetStack } from "../sheet-stack";
 import { ResourceSheet } from "../sheets";
 import {
+  beside,
   maximumSheets,
   splitSheet,
   useFocusReturn,
@@ -211,9 +212,9 @@ function Messages({
             <section
               className="panel threads"
               aria-label={t("Conversations")}
-              data-spine={(!wide && sheets.length > 0) || undefined}
+              data-spine={(!wide && beside(sheets) > 0) || undefined}
             >
-              {!wide && sheets.length > 0 ? (
+              {!wide && beside(sheets) > 0 ? (
                 <button
                   type="button"
                   className="spine"
@@ -263,7 +264,7 @@ function Messages({
               )}
             </section>
             <SheetStack {...{ sheets, context, open, keep, content }} />
-            {wide && thread && sheets.length === 0 && (
+            {wide && thread && beside(sheets) === 0 && (
               <aside
                 className="panel gather"
                 aria-label={t("In this conversation")}
@@ -274,7 +275,7 @@ function Messages({
             )}
           </main>
         )}
-        {(areas || (!chosen && sheets.length === 0)) && (
+        {(areas || (!chosen && beside(sheets) === 0)) && (
           <PhoneNav
             workspace={workspace}
             count={attention.data?.total ?? 0}

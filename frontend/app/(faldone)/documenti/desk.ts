@@ -285,7 +285,7 @@ export async function uploadFile(
   return target;
 }
 
-/** Makes a PDF of a note, beside it, and returns the sheet that edits it. */
+/** Makes a PDF of a note, beside it, and returns the sheet that shows it. */
 export async function makeNotePdf(
   workspace: string,
   { id, title }: { id: string; title: string },
@@ -310,7 +310,7 @@ export async function makeNotePdf(
     file,
     new File([bytes as BlobPart], (name || t("Untitled")) + ".pdf"),
   );
-  return { sheet: `file:${target}/${file}/edit`, lost };
+  return { sheet: `file:${target}/${file}`, lost };
 }
 
 /** A first heading that repeats the title of the note would show it twice. */

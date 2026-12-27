@@ -43,7 +43,7 @@ paths:
         schema: { type: string, format: uuid }
     put:
       operationId: uploadExpenseReceipt
-      description: Reserve an immutable receipt, scan its contents and publish it. The owner of an unsubmitted draft can retry with the same UUID and exact file. The receipt policy must be optional or required.
+      description: Reserve an immutable receipt, scan its contents and publish it. The owner of an unsubmitted draft can retry with the same UUID and exact file. A workspace without claim rules accepts receipts, and a receipt policy of none refuses them.
       requestBody:
         required: true
         content:
@@ -77,7 +77,7 @@ paths:
       description: Serve scanned, non-removed bytes after applying current receipt access. A receipt URL never confers access.
       responses:
         "200":
-          description: Downloadable attachment. PDF, PNG and plain text are accepted, up to 2 MiB.
+          description: Downloadable attachment. PDF, PNG, JPEG, plain text, CSV and Office documents without macros or passwords are accepted, up to 2 MiB.
           content:
             application/octet-stream:
               schema: { type: string, format: binary }
