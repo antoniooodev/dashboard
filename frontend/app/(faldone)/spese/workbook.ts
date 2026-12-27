@@ -152,7 +152,7 @@ const words = {
   charge:
     /(spedizion|trasport|consegna|imballo|corriere|contrassegno|commission|shipping|delivery|freight|postage|handling|\bfee\b|envio|transporte|porte|embalaje|gastos de|livraison|expedition|frais|versand|lieferung|fracht|porto\b|gebuhr|verpackung)/,
   discount:
-    /^(sconto|scontistica|discount|descuento|remise|rabatt|buono|coupon|voucher|abbuono)/,
+    /\b(sconto|scontistica|discount|descuento|remise|rabatt|buono|coupon|voucher|abbuono)/,
 };
 
 /** Keys of the usual categories, with words that tell them apart. */
@@ -449,11 +449,12 @@ export function readWorkbook(
       continue;
     }
     started = true;
-    const kind: LineKind = words.discount.test(label)
-      ? "discount"
-      : words.charge.test(label) && quantity === null
-        ? "charge"
-        : "item";
+    const kind: LineKind =
+      words.discount.test(label) && (quantity === null || last < 0)
+        ? "discount"
+        : words.charge.test(label) && quantity === null
+          ? "charge"
+          : "item";
     const rate = percent(number(cell(row, "rate")));
     const tax = number(cell(row, "tax"));
     const off = number(cell(row, "discount"));

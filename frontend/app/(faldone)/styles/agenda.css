@@ -511,6 +511,8 @@
 }
 .hour-day .appointment[data-short] {
   padding-block: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .hour-day .appointment > span:not(.visually-hidden, .hour-size) {

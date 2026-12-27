@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
+import { homedir } from "node:os";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { parseEnv } from "node:util";
@@ -195,11 +196,22 @@ const db = await startLocalDatabase(databaseDirectory, postgresPort, {
 });
 const children = [];
 let stopping = false;
+let storageStarted;
 async function stop(code = 0) {
   if (stopping) return;
   stopping = true;
   for (const child of children) child.kill();
   await db.stop();
+  if (storageStarted) {
+    await storageStarted;
+    // It takes several seconds, so it goes on after this process.
+    spawn("colima", ["stop", "--profile", storageProfile], {
+      detached: true,
+      stdio: "ignore",
+    })
+      .once("error", () => undefined)
+      .unref();
+  }
   process.exit(code);
 }
 function launch(args, environment = env, required = true, cwd = undefined) {
@@ -291,6 +303,51 @@ if (startVault) {
   });
   console.log("The Vault is starting and takes about a minute.");
 }
+// Files need object storage and an antivirus. A saved Colima profile can hold
+// both. It starts when nothing answers yet, and stops with the application.
+const storageProfile = savedAttachmentSettings.LOCAL_STORAGE_PROFILE;
+const storageContainers = (
+  savedAttachmentSettings.LOCAL_STORAGE_CONTAINERS ?? ""
+)
+  .split(",")
+  .filter(Boolean);
+if (
+  storageProfile &&
+  [storageProfile, ...storageContainers].every((name) =>
+    /^[a-z0-9][a-z0-9-]{0,60}$/.test(name),
+  ) &&
+  attachmentSettings.S3_ENDPOINT &&
+  new URL(attachmentSettings.S3_ENDPOINT).hostname === "127.0.0.1" &&
+  !(await portInUse(Number(new URL(attachmentSettings.S3_ENDPOINT).port)))
+) {
+  const run = (command, args, environment = process.env) =>
+    new Promise((resolve) => {
+      const child = spawn(command, args, { env: environment, stdio: "ignore" });
+      child.once("error", () => resolve(false));
+      child.once("exit", (code) => resolve(code === 0));
+    });
+  // The Docker context and the SSH settings of this computer stay as they are.
+  storageStarted = run("colima", [
+    "start",
+    "--profile",
+    storageProfile,
+    "--activate=false",
+    "--ssh-config=false",
+  ])
+    .then(
+      (started) =>
+        started &&
+        run("docker", ["start", ...storageContainers], {
+          ...process.env,
+          DOCKER_HOST: `unix://${homedir()}/.colima/${storageProfile}/docker.sock`,
+        }),
+    )
+    .then((started) => {
+      if (!started && !stopping)
+        console.warn("Files are off: the local storage did not start.");
+    });
+  console.log("The storage of files is starting and takes about a minute.");
+}
 // Calls need LiveKit. Use the copy on this computer when nothing answers yet.
 if (enableMeetingFixtures) {
   const sfu = new URL(meetingSettings.MEETINGS_SFU_URL);
@@ -358,6 +415,20 @@ launch(
 for (let attempt = 0; attempt < 100 && !stopping; attempt++) {
   if (await localApiReady(origin)) {
     console.log("Dashboard: " + origin);
+    // Somebody to write with and a desk that is not empty, on local data only.
+    if (env.DEMO_COLLEAGUE !== "0")
+      launch(
+        ["--disable-warning=ExperimentalWarning", "scripts/demo/colleague.mjs"],
+        {
+          PATH: process.env.PATH,
+          NODE_ENV: "development",
+          DEMO_ORIGIN: origin,
+          DEMO_API: apiOrigin,
+          DEMO_CHAT: env.CHAT_API_ORIGIN,
+          DEMO_DATABASE_PORT: String(postgresPort),
+        },
+        false,
+      );
     break;
   }
   if (attempt === 99) {

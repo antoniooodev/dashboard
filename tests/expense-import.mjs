@@ -9,7 +9,7 @@ import {
   signIn,
   watch,
 } from "./helpers/faldone.mjs";
-import { workbook } from "./helpers/workbook.mjs";
+import { workbook } from "../scripts/demo/workbook.mjs";
 
 const sheetType =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -60,6 +60,11 @@ try {
       buffer: Buffer.from(buffer),
     });
 
+  const download = page.waitForEvent("download");
+  await sheet
+    .getByRole("link", { name: "Scarica un ordine di esempio" })
+    .click();
+  assert.equal((await download).suggestedFilename(), "Ordine di esempio.xlsx");
   await choose("foto.png", "image/png", "no");
   await sheet.getByText("Scegli un file Excel o CSV.").waitFor();
   await choose("rotto.xlsx", sheetType, "non è un file di Excel");

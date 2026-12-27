@@ -1,5 +1,5 @@
 import type { PDFFont, PDFPage } from "@cantoo/pdf-lib";
-import { readMarkdown } from "../documenti/markdown";
+import { readMarkdown } from "../documenti/markdown.ts";
 
 const page = { width: 595, height: 842, side: 64, top: 70, bottom: 70 };
 const width = page.width - page.side * 2;

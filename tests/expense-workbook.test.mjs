@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 import {
   readDay,
@@ -167,4 +169,40 @@ test("impossible days are refused", () => {
   assert.equal(readDay("31/02/2026"), null);
   assert.equal(readDay("7.1.27"), "2027-01-07");
   assert.equal(readDay(45000), null);
+});
+
+test("the example order of every language is read in full", async () => {
+  const { default: readXlsxFile } = createRequire(
+    new URL("../frontend/package.json", import.meta.url),
+  )("read-excel-file/universal-single-thread");
+  for (const language of ["en", "it", "es", "fr", "de"]) {
+    const file = await readFile(
+      new URL(
+        `../frontend/public/examples/order-${language}.xlsx`,
+        import.meta.url,
+      ),
+    );
+    const sheets = await readXlsxFile(new Uint8Array(file).buffer);
+    const found = readWorkbook(
+      sheets.map(({ sheet, data }) => ({ name: sheet, rows: data })),
+    );
+    assert.equal(found.kind, "order", language);
+    assert.equal(found.order.amount, "1520.36", language);
+    assert.equal(found.order.supplier, "Officina Verdi", language);
+    assert.equal(found.order.day, "2026-12-14", language);
+    assert.deepEqual(found.order.mismatches, [], language);
+    assert.deepEqual(
+      found.order.lines.map(({ category }) => category),
+      [
+        "Hardware",
+        "Furniture",
+        "Office supplies",
+        "Software",
+        "Shipping and fees",
+        "Discounts",
+        "Taxes",
+      ],
+      language,
+    );
+  }
 });

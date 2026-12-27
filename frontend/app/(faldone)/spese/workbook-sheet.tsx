@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { request } from "../../model";
-import { decimalMark, type Message, msg, t } from "../../text";
+import { decimalMark, language, type Message, msg, t } from "../../text";
 import { AreaObject } from "../art";
 import { FileMark } from "../form-parts";
 import { decode, parseCsv } from "../magazzino/csv";
@@ -325,6 +325,18 @@ export function WorkbookSheet({
             }}
           />
         </label>
+        {!file && (
+          <p className="quiet">
+            {t("Do you want to see how it works?")}{" "}
+            <a
+              className="link"
+              href={`/examples/order-${language()}.xlsx`}
+              download={t("Example order") + ".xlsx"}
+            >
+              {t("Download an example order")}
+            </a>
+          </p>
+        )}
         {file && reading && order && (
           <>
             <div className="filters">
