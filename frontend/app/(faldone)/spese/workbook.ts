@@ -75,12 +75,20 @@ type Column =
   | "gross"
   | "day"
   | "currency"
-  | "supplier";
+  | "supplier"
+  | "income"
+  | "balance";
 
 /** Usual heads in every language of the interface, without accents. The first
  * match wins, so the narrow names come before the wide ones. */
 const heads: [Column, RegExp][] = [
   ["day", /^(data|date|fecha|datum|giorno|day|jour|tag|dia)\b/],
+  // Statements of an account: what comes in and what is left are not expenses.
+  [
+    "income",
+    /^(entrat|accredit|avere$|credit|deposit|money in|abonos?$|haber$|ingresos|recettes|haben$|einnahm|gutschrift)/,
+  ],
+  ["balance", /^(saldo|balance|solde|kontostand)/],
   ["currency", /^(valuta|currency|moneda|devise|wahrung|divisa)/],
   [
     "supplier",
@@ -88,7 +96,7 @@ const heads: [Column, RegExp][] = [
   ],
   [
     "code",
-    /^(cod(ice|\.|e|igo)?|sku|ref|rif|referen|art(icolo)?\.? ?(n|cod|nr)|artikel-?(nr|nummer)|item (no|n|code|id)|part|ean)/,
+    /^(cod(ice|\.|e|igo)?|sku|ref|rif|referen|art(icolo)?\.? ?(n|cod|nr)|artikel-?(nr|nummer)|item ?(#|(no|n|code|id)\b)|part|ean)/,
   ],
   [
     "category",
@@ -110,33 +118,43 @@ const heads: [Column, RegExp][] = [
     "tax",
     /^(iva|vat|tva|mwst|ust|imposta|imposte|tax|taxes|steuer|importe iva|importo iva|montant tva)/,
   ],
-  ["discount", /^(sc\.?$|sconto|discount|descuento|dto|remise|rabatt)/],
+  [
+    "discount",
+    /^(sc\.?$|sconto|disc\.?$|discount|descuento|dto|remise|rabatt)/,
+  ],
   [
     "price",
     /(prezzo|price|precio|prix|preis|costo unit|coste unit|cout unit|cost per|unit cost|unitario|unitaire|p\.? ?u\.?$|tariffa|rate per)/,
   ],
   [
     "net",
-    /^(importo|totale|total|amount|importe|montant|betrag|summe|gesamt|imponibile|netto|net|neto|subtotal|costo|coste|cost|cout|kosten|valore|spesa|line total|prix total)/,
+    /^(importo|totale|total|amount|importe|montant|betrag|summe|gesamt|imponibile|netto|net|neto|subtotal|uscit|addebit|dare$|debit|withdrawal|money out|cargos?$|debe$|gastos?$|depenses|soll$|ausgaben|costo|coste|cost|cout|kosten|valore|spesa|line total|prix total)/,
   ],
   [
     "description",
     /^(descri|prodotto|product|articolo|article|articulo|item|nome|name|nombre|nom|designation|libelle|bezeichnung|beschreibung|artikel|producto|produit|produkt|voce|concepto|causale|oggetto|service|servizio|motivo|dettagl|detail|spesa)/,
   ],
 ];
+const taxIncluded =
+  /((iva|vat|tva|mwst|ust|tax)\.? ?(incl|compr)|(incl|con|inkl)\S*\.? (iva|vat|tva|mwst|ust|tax)|ivat|ttc|brutto)/;
 function columnsOf(row: Cell[]) {
   const found: Partial<Record<Column, number>> = {};
   row.forEach((cell, at) => {
     if (typeof cell !== "string") return;
     const name = plain(cell);
     if (!name || name.length > 40) return;
-    // "Importo IVA" is a tax, "Prezzo totale" is a sum and not a unit price.
+    // "Importo IVA" is a tax, "Prezzo totale" is a sum and not a unit price,
+    // and "Prezzo IVA inclusa" is still the price of one.
+    const unit = /^(prezzo|price|precio|prix|preis|unit price)\b/.test(name);
     const column =
-      /^(prezzo|price|precio|prix|preis) (totale?|total|gesamt)/.test(name)
+      unit && /^\S+ (totale?|total|gesamt)/.test(name)
         ? "net"
-        : heads.find(
-            ([key, pattern]) => found[key] === undefined && pattern.test(name),
-          )?.[0];
+        : unit && taxIncluded.test(name) && found.price === undefined
+          ? "price"
+          : heads.find(
+              ([key, pattern]) =>
+                found[key] === undefined && pattern.test(name),
+            )?.[0];
     if (column) found[column] = at;
   });
   // "Totale" next to "Imponibile" holds the tax as well.
@@ -273,6 +291,16 @@ export function readWorkbook(
         : value;
   }
 
+  /** A quantity may carry its unit, as in "12 pz", and a price "35 €/h". */
+  const measure = (cell: Cell) =>
+    number(
+      typeof cell === "string"
+        ? cell
+            .replace(/\/ ?\p{L}+\.?$/u, "")
+            .replace(/(\d) ?\p{L}[\p{L}.²³]{0,7}$/u, "$1")
+        : cell,
+    );
+
   let best: {
     grid: Grid;
     at: number;
@@ -326,12 +354,12 @@ export function readWorkbook(
       const after = row.slice(at + 1).find((next) => next !== null) ?? null;
       const given = inside || after;
       if (
-        /^(fornitore|supplier|vendor|proveedor|fournisseur|lieferant)/.test(
+        /^(fornitore|ditta|supplier|vendor|proveedor|fournisseur|lieferant)\b/.test(
           label,
         )
       )
         supplier ||= textOf(given);
-      else if (/^(data|date|fecha|datum)\b/.test(label))
+      else if (/^((data|date|fecha|datum)\b|del$)/.test(label))
         day ??= readDay(given) ?? readDay(value);
       else if (
         /^(ordine|order|pedido|commande|bestellung|fattura|invoice|factura|facture|rechnung|preventivo|quote)/.test(
@@ -340,13 +368,28 @@ export function readWorkbook(
       )
         title ||= inside
           ? textOf(value)
-          : after !== null && !(after instanceof Date) && label.length < 24
+          : after !== null &&
+              !(after instanceof Date) &&
+              !/:\s*$/.test(textOf(after)) &&
+              label.length < 24
             ? `${textOf(value)} ${textOf(after)}`
             : textOf(value);
       else day ??= value instanceof Date ? readDay(value) : null;
     });
   for (const at of Object.values(columns))
     currency ??= currencyOf(grid.rows[headAt][at]);
+
+  /** A sheet may hold several tables, each with the same heads. */
+  const headAgain = (row: Cell[]) => {
+    const again = Object.entries(columnsOf(row));
+    return (
+      again.length > 2 &&
+      again.every(([key, at]) => columns[key as Column] === at)
+    );
+  };
+  const priceWithTax =
+    columns.price !== undefined &&
+    taxIncluded.test(plain(grid.rows[headAt][columns.price]));
 
   const lines: (Omit<Line, "amount"> & { cents: number })[] = [];
   const mismatches: Mismatch[] = [];
@@ -361,6 +404,10 @@ export function readWorkbook(
   }[] = [];
   let total: { row: number; cents: number } | null = null;
   let section = "";
+  if (grid.rows.slice(headAt + 1).some(headAgain)) {
+    const above = (grid.rows[headAt - 1] ?? []).filter((value) => value);
+    if (above.length === 1) section = textOf(above[0]).slice(0, 120);
+  }
   let started = false;
   const sum = (kinds?: LineKind[]) =>
     lines.reduce(
@@ -380,6 +427,7 @@ export function readWorkbook(
   for (const [at, row] of grid.rows.entries()) {
     if (at <= headAt || row.every((value) => value === null || value === ""))
       continue;
+    if (headAgain(row)) continue;
     const position = at + 1;
     for (const value of row) currency ??= currencyOf(value);
     const description = textOf(cell(row, "description"));
@@ -390,21 +438,28 @@ export function readWorkbook(
     const label = plain(description || firstWords);
     const net = number(cell(row, "net"));
     const gross = number(cell(row, "gross"));
-    const price = number(cell(row, "price"));
-    const quantity = number(cell(row, "quantity"));
+    const rate = percent(number(cell(row, "rate")));
+    const quantity = measure(cell(row, "quantity"));
+    const stated = measure(cell(row, "price"));
+    const price =
+      stated !== null && priceWithTax && rate
+        ? stated / (1 + rate / 100)
+        : stated;
     const numbers = row
       .map((value) => (value instanceof Date ? null : number(value)))
       .filter((value) => value !== null);
     const last = net ?? gross ?? numbers.at(-1) ?? null;
     const summary =
       quantity === null && price === null
-        ? words.subtotal.test(label)
-          ? "subtotal"
-          : words.tax.test(label)
-            ? "tax"
-            : words.total.test(label)
-              ? "total"
-              : null
+        ? words.total.test(label) && taxIncluded.test(label)
+          ? "total"
+          : words.subtotal.test(label)
+            ? "subtotal"
+            : words.tax.test(label)
+              ? "tax"
+              : words.total.test(label)
+                ? "total"
+                : null
         : null;
     if (summary && last !== null) {
       if (summary === "total") total = { row: position, cents: cents(last) };
@@ -432,7 +487,17 @@ export function readWorkbook(
       continue;
     }
     const name = description || textOf(firstWords);
+    if (net === null && columns.income !== undefined) {
+      if (name) skipped.push(position);
+      continue;
+    }
     if (last === null) {
+      // Words in lower case go on with the row above them.
+      const above = lines.at(-1);
+      if (name && above && numbers.length === 0 && /^\p{Ll}/u.test(name)) {
+        above.description = `${above.description} ${name}`.slice(0, 300);
+        continue;
+      }
       // A title on its own names the rows below it.
       if (name && columns.category === undefined && numbers.length === 0)
         section = name.slice(0, 120);
@@ -455,7 +520,6 @@ export function readWorkbook(
         : words.charge.test(label) && quantity === null
           ? "charge"
           : "item";
-    const rate = percent(number(cell(row, "rate")));
     const tax = number(cell(row, "tax"));
     const off = number(cell(row, "discount"));
     let expected =
@@ -543,17 +607,42 @@ export function readWorkbook(
   }));
   const taxSum = (all: { cents: number }[]) =>
     all.reduce((result, one) => result + one.cents, 0);
-  if (
-    statedTaxes.length &&
-    implied.length &&
-    !near(taxSum(statedTaxes), taxSum(implied), 2 + lines.length)
-  )
-    mismatches.push({
-      row: 0,
-      about: "tax",
-      found: written(taxSum(statedTaxes)),
-      expected: written(taxSum(implied)),
-    });
+  if (statedTaxes.length && implied.length) {
+    const stated = taxSum(statedTaxes);
+    // A discount on the whole order lowers the tax of every row, and shipping
+    // may be taxed at any of the rates or not at all.
+    const untaxed = (kind: LineKind) =>
+      lines.reduce(
+        (result, line) =>
+          line.kind === kind && line.tax_rate === null
+            ? result + line.cents
+            : result,
+        0,
+      );
+    const items = sum(["item"]);
+    const kept = items > 0 ? 1 + untaxed("discount") / items : 1;
+    const charges = untaxed("charge");
+    const possible = [1, kept].flatMap((share) => [
+      taxSum(implied) * share,
+      ...implied.map(
+        ({ rate }) =>
+          taxSum(implied) * share + (charges * Number(rate ?? 0)) / 100,
+      ),
+    ]);
+    if (!possible.some((value) => near(stated, value, 2 + lines.length)))
+      mismatches.push({
+        row: 0,
+        about: "tax",
+        found: written(stated),
+        expected: written(
+          Math.round(
+            possible.reduce((best, value) =>
+              Math.abs(value - stated) < Math.abs(best - stated) ? value : best,
+            ),
+          ),
+        ),
+      });
+  }
   let applied = statedTaxes.length ? statedTaxes : implied;
   // Prices may already hold the tax: then the total is what the rows say.
   if (

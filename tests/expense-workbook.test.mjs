@@ -206,3 +206,144 @@ test("the example order of every language is read in full", async () => {
     );
   }
 });
+
+test("the complex order of the demonstration holds together", async () => {
+  const { default: readBook } =
+    await import("../frontend/node_modules/read-excel-file/universal-single-thread/index.js");
+  const bytes = await readFile("scripts/demo/complex-order.xlsx");
+  const sheets = await readBook(new Uint8Array(bytes).buffer);
+  const { sheet, kind, order } = readWorkbook(
+    sheets.map(({ sheet: name, data }) => ({ name, rows: data })),
+  );
+  assert.deepEqual([sheet, kind], ["Ordine 2026-118", "order"]);
+  assert.equal(order.supplier, "Officina Meccanica Verdi S.r.l.");
+  assert.equal(order.amount, "31543.27");
+  assert.deepEqual(order.mismatches, []);
+  assert.deepEqual(
+    order.lines
+      .filter(({ kind }) => kind !== "item")
+      .map(({ kind, amount }) => [kind, amount]),
+    [
+      ["discount", "-538.33"],
+      ["charge", "380"],
+      ["tax", "3867.05"],
+      ["tax", "918.06"],
+    ],
+  );
+});
+
+test("several tables with the same heads make one order", () => {
+  const heads = ["Bezeichnung", "Menge", "Einzelpreis", "Rabatt %", "Gesamt"];
+  const { order } = read([
+    ["Bestellung Nr. 88"],
+    ["Materialien"],
+    heads,
+    ["Eichenplatte", 3, 210.5, 5, 599.93],
+    ["Zwischensumme", null, null, null, 599.93],
+    ["Dienstleistungen"],
+    heads,
+    ["Zuschnitt", 5, 38, null, 190],
+    ["Zwischensumme", null, null, null, 190],
+    ["Nettobetrag", null, null, null, 789.93],
+    ["MwSt. 19 %", null, null, null, 150.09],
+    ["Gesamtbetrag", null, null, null, 940.02],
+  ]);
+  assert.deepEqual(sums({ order }), [
+    ["item", "Materialien", "599.93"],
+    ["item", "Dienstleistungen", "190"],
+    ["tax", "Taxes", "150.09"],
+  ]);
+  assert.deepEqual(order.mismatches, []);
+});
+
+test("quantities with a unit and prices with the tax inside are read", () => {
+  const { order } = read([
+    ["Ditta", "Termoidraulica Rossi"],
+    ["del", "18/12/2026"],
+    [
+      "Articolo",
+      "Quantità",
+      "Prezzo IVA incl.",
+      "Aliquota IVA",
+      "Importo IVA incl.",
+    ],
+    ["Caldaia", "1 pz", "1.952,00 €", "22%", "1.952,00 €"],
+    ["   compresa di staffa"],
+    ["Reso valvola", "-1 pz", "24,40 €", "22%", "-24,40 €"],
+    ["Manodopera", "16 h", "35,20 €/h", "10%", "563,20 €"],
+    [null, null, null, "Totale IVA incl.", "2.490,80 €"],
+  ]);
+  assert.deepEqual(
+    [order.supplier, order.day],
+    ["Termoidraulica Rossi", "2026-12-18"],
+  );
+  assert.deepEqual(
+    order.lines.map(({ description, quantity, unit_price, amount }) => [
+      description,
+      quantity,
+      unit_price,
+      amount,
+    ]),
+    [
+      ["Caldaia compresa di staffa", "1", "1600", "1600"],
+      ["Reso valvola", null, "20", "-20"],
+      ["Manodopera", "16", "32", "512"],
+      ["", null, null, "347.6"],
+      ["", null, null, "51.2"],
+    ],
+  );
+  assert.equal(order.amount, "2490.8");
+  assert.deepEqual(order.mismatches, []);
+});
+
+test("a statement lists what goes out, and leaves out what comes in", () => {
+  const at = (day) => new Date(Date.UTC(2026, 11, day));
+  const { kind, list } = read([
+    [
+      "Data operazione",
+      "Data valuta",
+      "Descrizione",
+      "Entrate",
+      "Uscite",
+      "Saldo",
+    ],
+    [at(1), at(1), "Saldo iniziale", null, null, 5000],
+    [at(2), at(2), "Bolletta energia", null, 182.4, 4817.6],
+    [at(5), at(6), "Bonifico da cliente", 1200, null, 6017.6],
+    [at(9), at(9), "Carburante", null, 65, 5952.6],
+    [null, null, "Totale", 1200, 247.4, null],
+  ]);
+  assert.equal(kind, "list");
+  assert.deepEqual(
+    list.map(({ description, day, amount }) => [description, day, amount]),
+    [
+      ["Bolletta energia", "2026-12-02", "182.4"],
+      ["Carburante", "2026-12-09", "65"],
+    ],
+  );
+});
+
+test("an invoice in English keeps its columns apart", () => {
+  const { order } = read(
+    [
+      ["INVOICE INV-7781", "Date:", new Date(Date.UTC(2026, 10, 20))],
+      [
+        "Item #",
+        "Item description",
+        "Qty",
+        "Unit price",
+        "Disc.",
+        "Line total",
+      ],
+      ["A-1", "Standing desk", 2, "$499.00", "10%", "$898.20"],
+      [null, "TOTAL", null, null, null, "$898.20"],
+    ],
+    { decimalMark: "." },
+  );
+  assert.equal(order.title, "INVOICE INV-7781");
+  assert.deepEqual(
+    [order.lines[0].code, order.lines[0].description, order.currency],
+    ["A-1", "Standing desk", "USD"],
+  );
+  assert.deepEqual(order.mismatches, []);
+});
