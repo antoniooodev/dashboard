@@ -2861,10 +2861,10 @@ index f8bded1..8d77ea8 100644
    useEffect(() => {
 diff --git a/src/components/personal-vault/access-sheet.tsx b/src/components/personal-vault/access-sheet.tsx
 new file mode 100644
-index 0000000..0efec18
+index 0000000..7375079
 --- /dev/null
 +++ b/src/components/personal-vault/access-sheet.tsx
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,113 @@
 +"use client";
 +
 +import { useEffect, useRef, useState } from "react";
@@ -2878,6 +2878,7 @@ index 0000000..0efec18
 +import type { Phrase } from "./texts";
 +
 +const problems = {
++  refused: "The browser stopped the request before asking you. Click again, or try in Safari or Chrome. The master password keeps working.",
 +  known: "This device already opens the vault.",
 +  unfinished: "The device is known, but it can’t open the vault yet. Finish from the list.",
 +  unsupported: "This device recognises you, but it can’t keep the key of the vault. Try with a phone, or go on with the master password.",
@@ -2979,10 +2980,10 @@ index 0000000..0efec18
 +}
 diff --git a/src/components/personal-vault/access.ts b/src/components/personal-vault/access.ts
 new file mode 100644
-index 0000000..99556ed
+index 0000000..630a7e1
 --- /dev/null
 +++ b/src/components/personal-vault/access.ts
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,199 @@
 +"use client";
 +
 +import { useCallback, useEffect, useState } from "react";
@@ -3053,7 +3054,7 @@ index 0000000..99556ed
 +  return { devices, here, reload };
 +}
 +
-+export type Outcome = "done" | "cancelled" | "known" | "unfinished" | "unsupported" | "signIn" | "changed" | "failed";
++export type Outcome = "done" | "cancelled" | "refused" | "known" | "unfinished" | "unsupported" | "signIn" | "changed" | "failed";
 +type Vault = ReturnType<typeof useVault>;
 +
 +const outcomes: Record<string, Outcome> = {
@@ -3061,11 +3062,24 @@ index 0000000..99556ed
 +  AUTHENTICATION_CANCELLED: "cancelled",
 +  CREDENTIAL_ALREADY_REGISTERED: "known",
 +};
++/** Nobody closes a window of the browser this fast, so it never opened. */
++const reaction = 700;
 +async function attempt(work: () => Promise<Outcome>) {
 +  try {
 +    return await work();
 +  } catch (error) {
 +    return (error instanceof Error && outcomes[error.message]) || "failed";
++  }
++}
++/** Tells a refusal of the browser from the choice of a person. */
++async function ask<Answer>(ceremony: () => Promise<Answer>): Promise<Answer | "refused"> {
++  const start = performance.now();
++  try {
++    return await ceremony();
++  } catch (error) {
++    const cancelled = error instanceof Error && outcomes[error.message] === "cancelled";
++    if (cancelled && performance.now() - start < reaction) return "refused";
++    throw error;
 +  }
 +}
 +
@@ -3106,13 +3120,15 @@ index 0000000..99556ed
 +    const parsed = answer.ok ? readPasskeyOptions(await parseJsonBodyOnce(answer)) : null;
 +    if (!parsed) return "failed";
 +    const { options, challengeId, prfSalt } = parsed;
-+    const { responseJSON, prfOutput } = await startPasskeyRegistration({
++    const made = await ask(() => startPasskeyRegistration({
 +      ...options,
 +      authenticatorSelection: {
 +        ...(options.authenticatorSelection as object),
 +        authenticatorAttachment: where === "here" ? "platform" : "cross-platform",
 +      },
-+    }, prfSalt);
++    }, prfSalt));
++    if (made === "refused") return "refused";
++    const { responseJSON, prfOutput } = made;
 +    const { response, clientExtensionResults } = responseJSON as {
 +      response?: { transports?: string[] };
 +      clientExtensionResults?: { prf?: { enabled?: boolean } };
@@ -3146,7 +3162,9 @@ index 0000000..99556ed
 +    const body = answer.ok ? await parseJsonBodyOnce(answer) : null;
 +    const options = typeof body === "object" && body !== null && "options" in body ? body.options : null;
 +    if (typeof options !== "object" || options === null) return "failed";
-+    const { responseJSON, prfOutput } = await startPasskeyAuthentication(options as Record<string, unknown>);
++    const seen = await ask(() => startPasskeyAuthentication(options as Record<string, unknown>));
++    if (seen === "refused") return "refused";
++    const { responseJSON, prfOutput } = seen;
 +    if (!prfOutput) return "unsupported";
 +    const key = await wrapped(vault, prfOutput);
 +    if (!key) return "failed";
@@ -14660,10 +14678,10 @@ index 0000000..9c40134
 +export const Say = ({ phrase }: { phrase: Label }) => t(phrase);
 diff --git a/src/components/personal-vault/texts.ts b/src/components/personal-vault/texts.ts
 new file mode 100644
-index 0000000..b905c85
+index 0000000..bfd77e2
 --- /dev/null
 +++ b/src/components/personal-vault/texts.ts
-@@ -0,0 +1,883 @@
+@@ -0,0 +1,889 @@
 +import type { Language } from "./language";
 +
 +/** The English phrases of these screens in Italian, Spanish, French and German. */
@@ -15195,6 +15213,12 @@ index 0000000..b905c85
 +    "No ha cambiado nada. Puedes volver a intentarlo cuando quieras.",
 +    "Rien n’a changé. Vous pouvez réessayer quand vous voulez.",
 +    "Es hat sich nichts geändert. Du kannst es jederzeit noch einmal versuchen.",
++  ],
++  "The browser stopped the request before asking you. Click again, or try in Safari or Chrome. The master password keeps working.": [
++    "Il browser ha fermato la richiesta prima di chiedertelo. Premi di nuovo, oppure prova con Safari o Chrome. La password principale continua a funzionare.",
++    "El navegador ha parado la solicitud antes de preguntarte. Pulsa otra vez o prueba con Safari o Chrome. La contraseña principal sigue funcionando.",
++    "Le navigateur a arrêté la demande avant de vous la montrer. Cliquez de nouveau, ou essayez avec Safari ou Chrome. Le mot de passe principal fonctionne toujours.",
++    "Der Browser hat die Anfrage gestoppt, bevor er dich gefragt hat. Klicke noch einmal oder versuche es mit Safari oder Chrome. Das Hauptpasswort funktioniert weiterhin.",
 +  ],
 +  "This device already opens the vault.": [
 +    "Questo dispositivo apre già la cassaforte.",
@@ -16855,6 +16879,45 @@ index 4da1847..587a68e 100644
    /**
     * Raw tokens of the sessions the browser held under the configured session
     * cookie name when it reached an OAuth/OIDC callback — both CHIPS variants
+diff --git a/src/lib/auth/webauthn/webauthn-client.ts b/src/lib/auth/webauthn/webauthn-client.ts
+index f278450..8612346 100644
+--- a/src/lib/auth/webauthn/webauthn-client.ts
++++ b/src/lib/auth/webauthn/webauthn-client.ts
+@@ -371,6 +371,16 @@ export function abortInFlightCeremony(): void {
+   inFlightCeremonyAbort = null;
+ }
+ 
++/**
++ * The ceremony of the browser itself. Password managers replace it on
++ * `navigator.credentials`, refuse to create a passkey inside a frame, and
++ * cannot give the secret of the device that wraps the key of the vault.
++ */
++function browserCeremony<Name extends "create" | "get">(name: Name): CredentialsContainer[Name] {
++  const own = typeof CredentialsContainer === "undefined" ? undefined : CredentialsContainer.prototype[name];
++  return (own ?? navigator.credentials[name]).bind(navigator.credentials) as CredentialsContainer[Name];
++}
++
+ // ─── Registration ──────────────────────────────────────────
+ 
+ export interface PasskeyRegistrationResult {
+@@ -396,7 +406,7 @@ export async function startPasskeyRegistration(
+ 
+   let credential: PublicKeyCredential | null;
+   try {
+-    credential = (await navigator.credentials.create({
++    credential = (await browserCeremony("create")({
+       publicKey: publicKeyOptions,
+       signal: abort.signal,
+     })) as PublicKeyCredential | null;
+@@ -496,7 +506,7 @@ export async function startPasskeyAuthentication(
+ 
+   let credential: PublicKeyCredential | null;
+   try {
+-    credential = (await navigator.credentials.get({
++    credential = (await browserCeremony("get")({
+       publicKey: publicKeyOptions,
+       signal: abort.signal,
+     })) as PublicKeyCredential | null;
 diff --git a/src/lib/auth/webauthn/webauthn-server.ts b/src/lib/auth/webauthn/webauthn-server.ts
 index e90bc20..f9a520f 100644
 --- a/src/lib/auth/webauthn/webauthn-server.ts
