@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import { type Message, t } from "../text";
 import type { Emblem } from "./art";
+import { Icon } from "./icons";
 import { ScreenHead } from "./screen-head";
 
 /** Sections by group, each with its name. Areas may add their own details. */
@@ -91,6 +92,40 @@ export function PlaceChoice<Id extends string>({
   );
 }
 
+/** Leads back to the first page of an area, and to the sections beside. */
+export function SectionBar<Id extends string>({
+  home,
+  groups,
+  current,
+  choose,
+  back,
+}: Choice<Id> & { home: string; back: () => void }) {
+  const beside =
+    groups.find(([, list]) => list.some(([id]) => id === current))?.[1] ?? [];
+  return (
+    <nav className="section-bar" aria-label={t("Sections")}>
+      <button type="button" className="button" onClick={back}>
+        <Icon name="back" size={16} />
+        {home}
+      </button>
+      {beside.length > 1 && (
+        <div className="choices track">
+          {beside.map(([id, name]) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={id === current ? "page" : undefined}
+              onClick={() => choose(id)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+    </nav>
+  );
+}
+
 const Tabs = createContext<React.ReactNode>(null);
 /** Choices that every section of a group shows below its head. */
 export const SectionTabs = Tabs.Provider;
@@ -102,6 +137,7 @@ export function AreaSection({
   summary,
   actions,
   reading,
+  cards,
   children,
 }: {
   object: Emblem;
@@ -110,6 +146,8 @@ export function AreaSection({
   actions?: React.ReactNode;
   /** Plain text without controls takes the focus, so that the keys scroll it. */
   reading?: boolean;
+  /** Each form and list stands on its own card. */
+  cards?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -118,7 +156,10 @@ export function AreaSection({
         {actions}
       </ScreenHead>
       {useContext(Tabs)}
-      <div className="screen-body place" tabIndex={reading ? 0 : undefined}>
+      <div
+        className={"screen-body place" + (cards ? " cards" : "")}
+        tabIndex={reading ? 0 : undefined}
+      >
         {children}
       </div>
     </>

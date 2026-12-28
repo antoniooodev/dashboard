@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   check,
   finish,
+  openSection,
   origin,
   owner,
   problems,
@@ -60,10 +61,7 @@ try {
   const button = (scope, name) =>
     scope.getByRole("button", { name, exact: true });
   const section = async (label, title = label) => {
-    await button(
-      page.getByRole("navigation", { name: "Sezioni" }),
-      label,
-    ).click();
+    await openSection(page, "Il tuo account", label);
     await profile.getByRole("heading", { name: title, level: 1 }).waitFor();
   };
   const said = (text, scope = profile) =>
@@ -74,7 +72,10 @@ try {
   await page.goto(`${origin}/settimana?w=${workspace}`);
   await page.getByRole("button", { name: /^Profilo di/ }).click();
   await page.getByRole("link", { name: "Profilo e sicurezza" }).click();
-  await profile.getByRole("heading", { name: "Dati personali" }).waitFor();
+  await profile.getByRole("heading", { name: "Il tuo account" }).waitFor();
+  await profile.getByText("avvisi da leggere").waitFor();
+  await check(page, "profile-overview");
+  await section("Dati personali");
   assert.equal(
     await profile.getByLabel("Codice dell’account").inputValue(),
     lead.id,
@@ -387,12 +388,11 @@ try {
     .waitFor();
   await check(page, "profile-activity");
 
-  // Phones choose the section from a list.
+  // Phones move between the sections with the same bar.
   await page.setViewportSize({ width: 390, height: 844 });
-  await profile.getByLabel("Sezione").selectOption("devices");
-  await profile.getByRole("heading", { name: "Dispositivi" }).waitFor();
+  await section("Dispositivi");
   await check(page, "profile-phone-devices");
-  await profile.getByLabel("Sezione").selectOption("notices");
+  await section("Che cosa ricevere");
   await profile.getByLabel("Rimborsi").waitFor();
   await check(page, "profile-phone-notices");
 
@@ -422,17 +422,19 @@ try {
   const outside = await watch(guest.context);
   await outside.goto(origin + "/settimana");
   await outside.getByRole("link", { name: "Apri il tuo profilo" }).click();
-  await outside.getByRole("heading", { name: "Dati personali" }).waitFor();
+  await outside.getByRole("heading", { name: "Il tuo account" }).waitFor();
+  assert.equal(
+    await outside.getByRole("button", { name: "Email e browser" }).count(),
+    0,
+  );
+  await check(outside, "profile-guest-overview");
+  await openSection(outside, "Il tuo account", "Dati personali");
   assert.equal(
     await outside.getByLabel("Codice dell’account").inputValue(),
     guest.id,
   );
   await check(outside, "profile-guest");
-  assert.equal(
-    await outside.getByRole("button", { name: "Email e browser" }).count(),
-    0,
-  );
-  await outside.getByRole("button", { name: "Ricevuti" }).click();
+  await openSection(outside, "Il tuo account", "Ricevuti");
   await outside.getByText("Accesso", { exact: true }).first().waitFor();
   assert.equal(await outside.getByText("Revisione sintetica").count(), 0);
 

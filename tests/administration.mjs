@@ -4,6 +4,7 @@ import {
   check,
   finish,
   loaded,
+  openSection,
   origin,
   owner,
   problems,
@@ -67,10 +68,7 @@ try {
   const button = (scope, name) =>
     scope.getByRole("button", { name, exact: true });
   const section = async (label, title = label) => {
-    await button(
-      page.getByRole("navigation", { name: "Sezioni" }),
-      label,
-    ).click();
+    await openSection(page, "Amministrazione", label);
     await admin.getByRole("heading", { name: title, level: 1 }).waitFor();
   };
   const said = (scope, text) =>
@@ -84,7 +82,12 @@ try {
   await page.goto(`${origin}/settimana?w=${workspace}`);
   await button(page, "Studio Atlas").click();
   await page.getByRole("link", { name: "Amministrazione" }).click();
-  await admin.getByRole("heading", { name: "Persone", level: 1 }).waitFor();
+  await admin
+    .getByRole("heading", { name: "Amministrazione", level: 1 })
+    .waitFor();
+  await admin.getByText("con accesso attivo").waitFor();
+  await check(page, "administration-overview");
+  await section("Tutte le persone", "Persone");
 
   // Directory: counts, search and filters that survive a reload.
   await button(admin, "Tutti 4").waitFor();
@@ -295,7 +298,9 @@ try {
     ).status(),
     403,
   );
-  await page.goto(`${origin}/amministrazione?w=${workspace}&state=revoked`);
+  await page.goto(
+    `${origin}/amministrazione?w=${workspace}&section=people&state=revoked`,
+  );
   await admin.getByRole("button", { name: /Bea Sintetica/ }).click();
   await region("Bea Sintetica").getByText("Revocato").waitFor();
   assert.equal(
@@ -307,7 +312,7 @@ try {
   await close();
 
   // Logs tell what happened, and an old sign-in hides them.
-  await section("Accessi", "Registro degli accessi");
+  await section("Registro degli accessi");
   await admin
     .getByText("Lia Sintetica ha revocato l’accesso di Bea Sintetica")
     .waitFor();
@@ -316,7 +321,7 @@ try {
   await admin.getByLabel("Tipo di voce").selectOption("Sospensioni");
   await admin.getByText("ha revocato").waitFor({ state: "detached" });
   await admin.getByText("ha sospeso Ada Sintetica").waitFor();
-  await section("Impostazioni", "Registro delle impostazioni");
+  await section("Registro delle impostazioni");
   await admin.getByText("ha disattivato Calendario").waitFor();
   await admin.getByText("Da UTC a Europe/Rome").waitFor();
   await admin.getByText("Prima si chiamava Redazione").waitFor();
@@ -374,7 +379,7 @@ try {
      ) INSERT INTO memberships(workspace_id,user_id) SELECT $1,id FROM people`,
     [second],
   );
-  await page.goto(`${origin}/amministrazione?w=${second}`);
+  await page.goto(`${origin}/amministrazione?w=${second}&section=people`);
   const rows = admin
     .getByRole("list", { name: "Persone del workspace" })
     .getByRole("listitem");
@@ -409,12 +414,10 @@ try {
   );
   await other.goto(`${origin}/amministrazione?w=${workspace}&section=people`);
   await otherAdmin.getByRole("heading", { name: "Inviti", level: 1 }).waitFor();
-  assert.deepEqual(
-    await other
-      .getByRole("navigation", { name: "Sezioni" })
-      .getByRole("button")
-      .allTextContents(),
-    ["Inviti"],
+  // One section alone has no others beside it and no page before it.
+  assert.equal(
+    await other.getByRole("navigation", { name: "Sezioni" }).count(),
+    0,
   );
   assert.equal(
     (
@@ -432,22 +435,18 @@ try {
 
   // Dark theme and phone.
   await page.goto(`${origin}/amministrazione?w=${workspace}`);
-  await admin.getByText("Ada Sintetica").waitFor();
+  await admin.getByText("con accesso attivo").waitFor();
   await page.evaluate(() => (document.documentElement.dataset.theme = "dark"));
   await check(page, "administration-dark");
   await page.setViewportSize({ width: 390, height: 844 });
   await check(page, "administration-phone");
-  assert.ok(
-    (await admin.getByLabel("Sezione").boundingBox()).y <
-      (await admin.getByRole("heading", { level: 1 }).boundingBox()).y,
-  );
-  await admin.getByLabel("Sezione").selectOption("Moduli");
+  await section("Moduli");
   await module("Note").click();
   await check(page, "administration-phone-modules");
-  await admin.getByLabel("Sezione").selectOption("Team e reparti");
+  await section("Team e reparti");
   await button(admin, "Produzione").waitFor();
   await check(page, "administration-phone-teams");
-  await admin.getByLabel("Sezione").selectOption("Tutte le persone");
+  await section("Tutte le persone", "Persone");
   await admin.getByRole("button", { name: /Ada Sintetica/ }).click();
   await person.waitFor();
   await check(page, "administration-phone-person");

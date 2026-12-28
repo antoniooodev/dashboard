@@ -105,6 +105,25 @@ const themes: Record<ThemeChoice, Message> = {
   dark: msg("Dark"),
 };
 
+/** The theme belongs to the browser, so it changes at once. */
+export function ThemeChoices() {
+  const theme = useThemeChoice();
+  return (
+    <div className="choices track" role="group" aria-label={t("Theme")}>
+      {(Object.keys(themes) as ThemeChoice[]).map((choice) => (
+        <button
+          key={choice}
+          type="button"
+          aria-pressed={choice === theme}
+          onClick={() => chooseTheme(choice)}
+        >
+          {t(themes[choice])}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Personal() {
   const { profile } = useScreen();
   const { values, change, form, footer } = useProfileDraft(
@@ -113,7 +132,6 @@ export function Personal() {
       "Check the name and choose a time zone from the list, for example Europe/Rome.",
     ),
   );
-  const theme = useThemeChoice();
   const zones = useId();
   return (
     <AreaSection
@@ -122,6 +140,7 @@ export function Personal() {
       summary={t(
         "Calendar, due dates and reminders follow your time, only for you",
       )}
+      cards
     >
       <form {...form}>
         <label className="field">
@@ -172,22 +191,7 @@ export function Personal() {
       <section aria-labelledby="theme-title">
         <h2 id="theme-title">{t("Theme")}</h2>
         <p className="quiet">{t("It applies to this browser, right away.")}</p>
-        <div
-          className="choices track"
-          role="group"
-          aria-labelledby="theme-title"
-        >
-          {(Object.keys(themes) as ThemeChoice[]).map((choice) => (
-            <button
-              key={choice}
-              type="button"
-              aria-pressed={choice === theme}
-              onClick={() => chooseTheme(choice)}
-            >
-              {t(themes[choice])}
-            </button>
-          ))}
-        </div>
+        <ThemeChoices />
       </section>
       <section aria-labelledby="account-code-title">
         <h2 id="account-code-title">{t("Your code")}</h2>

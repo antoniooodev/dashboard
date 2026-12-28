@@ -51,6 +51,9 @@
 :root {
   /* Something waits. The objects of the menu use the same red. */
   --red: #cf2318;
+  /* Under way or running low, and finished or in order. */
+  --orange: #f0912a;
+  --green: #1f9d55;
   --yellow: #ffcc14;
   --yellow-2: #f0bb00;
   --yellow-3: #dba900;
@@ -1255,6 +1258,13 @@ input[type="checkbox"][role="switch"]:checked::after {
   }
   .screen-body {
     padding-inline: 24px;
+  }
+}
+
+/* The longest name of an area stays in one line on a phone. */
+@container panel (max-width: 420px) {
+  .screen-title h1 {
+    font-size: 28px;
   }
 }
 
