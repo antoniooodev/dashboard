@@ -25,7 +25,11 @@ const codeAhead = (part: Promise<unknown>) => void part.catch(() => undefined);
  * What each area reads first, in the order of the menu. These are the same
  * addresses that the screens ask for, and `pnpm test:instant` compares them.
  */
-function firstReads(workspace: string, { modules }: Overview, today: string) {
+function firstReads(
+  workspace: string,
+  { modules, warehouseLevel }: Overview,
+  today: string,
+) {
   const base = `workspaces/${workspace}`;
   const { days } = period("week", today);
   const month = monthDays(today.slice(0, 7));
@@ -42,6 +46,7 @@ function firstReads(workspace: string, { modules }: Overview, today: string) {
     [base + "/desk", modules.notes || modules.storage],
     [base + "/documents", modules.notes || modules.storage],
     [base + "/storage/folders", modules.storage],
+    [base + "/storage/transfers", modules.storage],
     [expenses + "?" + new URLSearchParams(month), modules.finance],
     [expenses + "/summary", modules.finance],
     [expenses + "/claim-options", modules.finance],
@@ -50,6 +55,13 @@ function firstReads(workspace: string, { modules }: Overview, today: string) {
     [expenses + "/report-access", modules.finance],
     [base + "/warehouse", modules.warehouse],
     [base + "/warehouse/articles", modules.warehouse],
+    [base + "/warehouse/places", modules.warehouse],
+    [base + "/warehouse/movements", modules.warehouse],
+    // Readers of the catalogue see no orders.
+    [
+      base + "/warehouse/orders",
+      modules.warehouse && warehouseLevel !== "read",
+    ],
     [base + "/teams", true],
     [
       `${base}/overview/reports?from=${addDays(today, -29)}&through=${today}&group=day`,
@@ -69,6 +81,7 @@ async function readMessages(workspace: string) {
   if (!first) return;
   await fetchAhead(`${threads}/${first}`, chatPrefix);
   await fetchAhead(`${threads}/${first}/resources`, chatPrefix);
+  await fetchAhead(`workspaces/${workspace}/calls?thread=${first}`);
 }
 
 /** What a sheet or a link reads first, when the pointer or the focus is on it. */

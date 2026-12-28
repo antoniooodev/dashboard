@@ -1262,9 +1262,10 @@ input[type="checkbox"][role="switch"]:checked::after {
 }
 
 /* The longest name of an area stays in one line on a phone. */
-@container panel (max-width: 420px) {
+/* Panels are no containers on phones, so the window decides. */
+@media (max-width: 440px) {
   .screen-title h1 {
-    font-size: 28px;
+    font-size: 27px;
   }
 }
 
