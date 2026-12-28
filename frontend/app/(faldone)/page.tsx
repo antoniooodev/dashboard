@@ -11,8 +11,8 @@ import {
   takeReturn,
 } from "../sign-in";
 import { t } from "../text";
+import { Door, InvitationField, MarkScene } from "./door";
 import { linkedScreen } from "./entry-link";
-import { LanguageChoice } from "./language-choice";
 import { isScreen } from "./screen-link";
 import { Problem } from "./sheet";
 
@@ -106,42 +106,39 @@ export default function EntryPage() {
     }
   }
   return (
-    <main className="front">
-      <img
-        className="front-mark"
-        src="/art/mark.webp"
-        alt=""
-        width={1200}
-        height={1200}
-      />
-      <div className="front-door">
-        <p className="front-name">Forma</p>
-        {entry === undefined ? (
-          <p role="status">{t("Opening your work…")}</p>
-        ) : entry === "failed" ? (
-          <>
-            <h1>{t("Couldn’t open Forma")}</h1>
-            <p role="alert">
-              {t("The service isn’t answering. Try again shortly.")}
-            </p>
-            <button
-              type="button"
-              className="button primary large"
-              onClick={() => location.reload()}
-            >
-              {t("Try again")}
-            </button>
-          </>
-        ) : (
-          <>
-            <h1>{t("Sign in to Forma")}</h1>
-            {partial && (
-              <p role="status">
-                {t(
-                  "You’ve left Forma, but the sign-in service isn’t answering and may keep your session open. On a shared computer, close the browser too.",
-                )}
-              </p>
+    <Door scene={<MarkScene />} language={typeof entry === "object"}>
+      {entry === undefined ? (
+        <p role="status">{t("Opening your work…")}</p>
+      ) : entry === "failed" ? (
+        <>
+          <h1>{t("Couldn’t open Forma")}</h1>
+          <p role="alert">
+            {t("The service isn’t answering. Try again shortly.")}
+          </p>
+          <button
+            type="button"
+            className="button primary large"
+            onClick={() => location.reload()}
+          >
+            {t("Try again")}
+          </button>
+        </>
+      ) : (
+        <>
+          <h1>{t("Sign in to Forma")}</h1>
+          <p>
+            {t(
+              "Projects, documents, messages, calls and your vault, in one place.",
             )}
+          </p>
+          {partial && (
+            <p role="status">
+              {t(
+                "You’ve left Forma, but the sign-in service isn’t answering and may keep your session open. On a shared computer, close the browser too.",
+              )}
+            </p>
+          )}
+          <div className="door-ways">
             <button
               type="button"
               className="button primary large"
@@ -150,18 +147,23 @@ export default function EntryPage() {
             >
               {t("Sign in")}
             </button>
-            {"mode" in entry && entry.mode.canRecoverAccount && (
-              <a className="link" href="/api/v1/auth/recovery">
-                {t("Forgot your password?")}
-              </a>
+            <InvitationField />
+          </div>
+          {"mode" in entry && entry.mode.canRecoverAccount && (
+            <a className="link" href="/api/v1/auth/recovery">
+              {t("Forgot your password?")}
+            </a>
+          )}
+          <Problem>
+            {problem ? t("Couldn’t start the sign-in. Try again.") : ""}
+          </Problem>
+          <p className="quiet">
+            {t(
+              "You enter a workspace by invitation, with your own account. Nobody shares a password.",
             )}
-            <Problem>
-              {problem ? t("Couldn’t start the sign-in. Try again.") : ""}
-            </Problem>
-            <LanguageChoice />
-          </>
-        )}
-      </div>
-    </main>
+          </p>
+        </>
+      )}
+    </Door>
   );
 }

@@ -4,6 +4,7 @@ import {
   check,
   finish,
   loaded,
+  newVisitor,
   openSection,
   origin,
   owner,
@@ -210,6 +211,21 @@ try {
   assert.ok(!page.url().includes(link.match(/[0-9a-f]{64}/)[0]));
   await admin.getByText(/In attesa, scade/).waitFor();
   await check(page, "administration-invitations");
+  // Whoever receives the link reads where it leads before the sign-in.
+  const outside = await newVisitor({ viewport: { width: 1440, height: 900 } });
+  const invited = await outside.newPage();
+  await invited.goto(link);
+  await invited
+    .getByRole("heading", { name: "Entra in Studio Atlas" })
+    .waitFor();
+  await invited.getByText("Accedi con n•••@example.test.").waitFor();
+  assert.ok(!(await invited.content()).includes("nuova@example.test"));
+  assert.equal(new URL(invited.url()).hash, "");
+  await check(invited, "administration-invited");
+  await invited.setViewportSize({ width: 390, height: 844 });
+  await check(invited, "administration-invited-phone");
+  await invited.getByRole("button", { name: "Accedi per accettare" }).click();
+  await invited.getByRole("alert").getByText("servizio di accesso").waitFor();
   await admin.getByLabel("Indirizzo email").fill("nuova@example.test");
   await button(admin, "Crea l’invito").click();
   await admin.getByRole("alert").getByText("già un invito").waitFor();
@@ -219,6 +235,12 @@ try {
   await button(admin, "Annulla l’invito").click();
   await said(admin, "non vale più");
   await admin.getByLabel("Link da mandare").waitFor({ state: "detached" });
+  await invited.goto("about:blank");
+  await invited.goto(link);
+  await invited
+    .getByRole("heading", { name: "Questo invito non vale più" })
+    .waitFor();
+  await outside.close();
   await admin
     .getByLabel("Stato dell’invito")
     .selectOption({ label: "Annullato" });

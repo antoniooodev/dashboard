@@ -75,6 +75,20 @@ try {
     401,
   );
   await check(leaving, "entry");
+  // An invitation also opens from here, with the link that the person received.
+  await leaving.getByRole("button", { name: "Ho un invito" }).click();
+  const pasted = leaving.getByLabel("Link d’invito");
+  await pasted.fill("https://example.test/invito");
+  await leaving.getByRole("button", { name: "Apri", exact: true }).click();
+  await leaving.getByText("Questo non è un link d’invito completo.").waitFor();
+  await check(leaving, "entry-invitation");
+  await pasted.fill(`${origin}/invito#${"0".repeat(64)}`);
+  await leaving.getByRole("button", { name: "Apri", exact: true }).click();
+  await leaving
+    .getByRole("heading", { name: "Questo invito non vale più" })
+    .waitFor();
+  await leaving.getByRole("link", { name: "Vai all’accesso" }).click();
+  await door.waitFor();
   await leaving.emulateMedia({ colorScheme: "dark" });
   await leaving.reload();
   await door.waitFor();
