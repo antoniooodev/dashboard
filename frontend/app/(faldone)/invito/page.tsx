@@ -4,7 +4,13 @@ import { useEffect, useState } from "react";
 import { ApiError, localEventDay, request } from "../../model";
 import { t } from "../../text";
 import { Solid } from "../art";
-import { Door, invitationSecret, MarkScene, SolidScene } from "../door";
+import {
+  Door,
+  InvitationField,
+  invitationSecret,
+  MarkScene,
+  SolidScene,
+} from "../door";
 import { useLinkSecret } from "../link-secret";
 import { Problem } from "../sheet";
 import { dayInSentence, timeLabel } from "../week";
@@ -70,12 +76,22 @@ export default function InvitationPage() {
   if (token === null)
     return (
       <Door scene={<SolidScene shape="envelope" />} secret={token}>
-        <h1>{t("The link isn’t complete")}</h1>
+        <h1>{t("Open your invitation")}</h1>
+        <p>{t("Paste the whole link, or type the code you were given.")}</p>
+        <InvitationField asked />
+      </Door>
+    );
+  // A mistyped code and one that ended give the same answer.
+  if (reading === "over" && token?.length === 8)
+    return (
+      <Door scene={<SolidScene shape="envelope" />} secret={token}>
+        <h1>{t("This code doesn’t open an invitation")}</h1>
         <p role="alert">
           {t(
-            "The link isn’t complete. Open it again from the message you received.",
+            "Check that you typed it right. A code lasts 24 hours and works once: the person who invited you can give you another one.",
           )}
         </p>
+        <InvitationField asked />
       </Door>
     );
   if (reading === "over")

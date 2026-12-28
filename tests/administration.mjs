@@ -210,6 +210,9 @@ try {
   assert.match(link, /[0-9a-f]{64}/);
   assert.ok(!page.url().includes(link.match(/[0-9a-f]{64}/)[0]));
   await admin.getByText(/In attesa, scade/).waitFor();
+  const shownCode = () => admin.locator(".invite-code strong").innerText();
+  const code = await shownCode();
+  assert.match(code, /^[0-9A-Z]{4}-[0-9A-Z]{4}$/);
   await check(page, "administration-invitations");
   // Whoever receives the link reads where it leads before the sign-in.
   const outside = await newVisitor({ viewport: { width: 1440, height: 900 } });
@@ -224,8 +227,16 @@ try {
   await check(invited, "administration-invited");
   await invited.setViewportSize({ width: 390, height: 844 });
   await check(invited, "administration-invited-phone");
-  await invited.getByRole("button", { name: "Accedi per accettare" }).click();
-  await invited.getByRole("alert").getByText("servizio di accesso").waitFor();
+  // The same invitation opens with its code, however it is typed.
+  const typeCode = async (value) => {
+    await invited.goto(origin + "/invito");
+    await invited.getByLabel("Link o codice d’invito").fill(value);
+    await invited.getByRole("button", { name: "Apri", exact: true }).click();
+  };
+  const join = invited.getByRole("heading", { name: "Entra in Studio Atlas" });
+  await typeCode(code.toLowerCase().replace("-", " "));
+  await join.waitFor();
+  assert.ok(!invited.url().includes(code.slice(0, 4)));
   await admin.getByLabel("Indirizzo email").fill("nuova@example.test");
   await button(admin, "Crea l’invito").click();
   await admin.getByRole("alert").getByText("già un invito").waitFor();
@@ -240,6 +251,25 @@ try {
   await invited
     .getByRole("heading", { name: "Questo invito non vale più" })
     .waitFor();
+  await typeCode(code);
+  await invited
+    .getByRole("heading", { name: "Questo codice non apre nessun invito" })
+    .waitFor();
+  await check(invited, "administration-wrong-code");
+  // The local copy has no sign-in service: accepting opens the workspace.
+  await admin.getByLabel("Indirizzo email").fill("altra@example.test");
+  await button(admin, "Crea l’invito").click();
+  await said(admin, "Invito pronto.");
+  await invited.getByLabel("Link o codice d’invito").fill(await shownCode());
+  await invited.getByRole("button", { name: "Apri", exact: true }).click();
+  await join.waitFor();
+  await invited.getByRole("button", { name: "Accedi per accettare" }).click();
+  await invited.waitForURL(/\/settimana\?.*w=/);
+  const account = await outside.request.get(origin + "/api/v1/me");
+  assert.deepEqual(
+    (await account.json()).workspaces.map(({ name }) => name),
+    ["Studio Atlas"],
+  );
   await outside.close();
   await admin
     .getByLabel("Stato dell’invito")

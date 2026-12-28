@@ -26,6 +26,7 @@ import * as oidc from "openid-client";
 import { currentUser, digest, pool, transaction } from "./database.js";
 import { createFixtures } from "./fixtures.js";
 import { invitationEmail } from "./invitation-email.js";
+import { invitationCode } from "./invitation-link.js";
 import { isLanguage } from "./languages.js";
 import { notificationEmailConfigured } from "./notification-providers.js";
 import { providerClaim, verifyProviderLogout } from "./oidc-logout.js";
@@ -251,10 +252,19 @@ async function startLogin(
   return { state, url };
 }
 
-function invitationDigest(body: { token?: unknown } | undefined) {
-  if (typeof body?.token !== "string" || !/^[0-9a-f]{64}$/.test(body.token))
-    throw new BadRequestException();
-  return digest(body.token);
+/** Reads the secret of a link, or the short code that stands for it. */
+async function invitationDigest(body: { token?: unknown } | undefined) {
+  if (typeof body?.token !== "string") throw new BadRequestException();
+  if (/^[0-9a-f]{64}$/.test(body.token)) return digest(body.token);
+  if (!invitationCode.test(body.token)) throw new BadRequestException();
+  const {
+    rows: [{ link }],
+  } = await pool.query<{ link: string | null }>(
+    "SELECT workspace_invitation_of_code($1) AS link",
+    [digest(body.token)],
+  );
+  if (!link) throw new ForbiddenException();
+  return link;
 }
 
 @Controller()
@@ -367,7 +377,7 @@ export class IdentityController {
     const {
       rows: [{ card }],
     } = await pool.query("SELECT read_workspace_invitation_card($1) AS card", [
-      invitationDigest(body),
+      await invitationDigest(body),
     ]);
     if (!card) throw new ForbiddenException();
     return card;
@@ -378,9 +388,9 @@ export class IdentityController {
     @Body() body: { token?: unknown },
     @Res({ passthrough: true }) res: Response,
   ) {
-    if (local || desktopStandalone) throw new NotFoundException();
+    if (desktopStandalone) throw new NotFoundException();
     await limitAuthFlow("invitation", req, res);
-    const invitation = invitationDigest(body);
+    const invitation = await invitationDigest(body);
     const {
       rows: [result],
     } = await pool.query(
@@ -388,6 +398,24 @@ export class IdentityController {
       [invitation],
     );
     if (!result.allowed) throw new ForbiddenException();
+    if (local) {
+      // Local development has no provider: the invitation makes the account.
+      const token = await transaction(async (db) => {
+        const {
+          rows: [{ id }],
+        } = await db.query<{ id: string | null }>(
+          "SELECT accept_local_invitation($1) AS id",
+          [invitation],
+        );
+        if (!id) throw new ForbiddenException();
+        return issue(db, id, req, Math.floor(Date.now() / 1000), true);
+      });
+      res.cookie(sessionCookie, token, {
+        ...cookieOptions,
+        maxAge: 8 * 3600000,
+      });
+      return { authorizationUrl: "/" };
+    }
     const { state, url } = await startLogin(true, { invitation });
     res.cookie(loginCookie, state, { ...cookieOptions, maxAge: 300000 });
     return { authorizationUrl: url.href };

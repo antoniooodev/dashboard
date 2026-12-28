@@ -6,7 +6,8 @@ import { AreaObject, Solid } from "./art";
 import { LanguageChoice } from "./language-choice";
 import { Problem } from "./sheet";
 
-export const invitationSecret = /^[0-9a-f]{64}$/;
+/** The secret of a link, or the short code that somebody reads out. */
+export const invitationSecret = /^(?:[0-9a-f]{64}|[0-9A-HJKMNP-TV-Z]{8})$/;
 
 const orbits = [
   ["calendar", "messages", "documents"],
@@ -85,13 +86,20 @@ export const SolidScene = ({
   shape: React.ComponentProps<typeof Solid>["shape"];
 }) => <Solid shape={shape} large />;
 
-/** Reads a pasted link, or only the secret that it ends with. */
-const secretOf = (text: string) =>
-  invitationSecret.exec(text.trim().split("#").at(-1) ?? "")?.[0];
+/** Reads a pasted link or a typed code, with the letters that codes avoid. */
+function secretOf(text: string) {
+  const end = text.trim().split("#").at(-1) ?? "";
+  const code = end
+    .toUpperCase()
+    .replace(/[\s-]/g, "")
+    .replaceAll("O", "0")
+    .replace(/[IL]/g, "1");
+  return [end, code].find((value) => invitationSecret.test(value));
+}
 
 /** For people who hold a link but opened the application by themselves. */
-export function InvitationField() {
-  const [open, setOpen] = useState(false);
+export function InvitationField({ asked = false }: { asked?: boolean }) {
+  const [open, setOpen] = useState(asked);
   const [problem, setProblem] = useState("");
   if (!open)
     return (
@@ -114,20 +122,20 @@ export function InvitationField() {
         else
           setProblem(
             t(
-              "This isn’t a whole invitation link. Copy it again from the message you received.",
+              "This isn’t a whole link or code. Check it against the one you received.",
             ),
           );
       }}
     >
       <label className="field">
-        {t("Invitation link")}
+        {t("Invitation link or code")}
         <input
           className="input"
           name="link"
           autoFocus
           autoComplete="off"
           spellCheck={false}
-          placeholder={t("Paste it here")}
+          placeholder={t("Paste it or type it here")}
           onChange={() => setProblem("")}
         />
       </label>

@@ -77,10 +77,10 @@ try {
   await check(leaving, "entry");
   // An invitation also opens from here, with the link that the person received.
   await leaving.getByRole("button", { name: "Ho un invito" }).click();
-  const pasted = leaving.getByLabel("Link d’invito");
+  const pasted = leaving.getByLabel("Link o codice d’invito");
   await pasted.fill("https://example.test/invito");
   await leaving.getByRole("button", { name: "Apri", exact: true }).click();
-  await leaving.getByText("Questo non è un link d’invito completo.").waitFor();
+  await leaving.getByText("Il link o il codice non è completo.").waitFor();
   await check(leaving, "entry-invitation");
   await pasted.fill(`${origin}/invito#${"0".repeat(64)}`);
   await leaving.getByRole("button", { name: "Apri", exact: true }).click();

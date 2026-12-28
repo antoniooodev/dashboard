@@ -37,6 +37,7 @@ interface InvitationPage {
 interface Issued {
   id: string;
   url: string;
+  code: string;
   email: string;
   queued: boolean;
 }
@@ -70,7 +71,12 @@ export function Invitations({
     setDone("");
     const sent = await run(
       () =>
-        request<{ id: string; url: string; delivery?: "queued" }>(path, {
+        request<{
+          id: string;
+          url: string;
+          code: string;
+          delivery?: "queued";
+        }>(path, {
           method: "POST",
           body: JSON.stringify({ email }),
         }),
@@ -80,8 +86,8 @@ export function Invitations({
       },
     );
     if (!sent) return;
-    const { id, url, delivery } = sent.value;
-    setIssued({ id, url, email, queued: delivery === "queued" });
+    const { id, url, code, delivery } = sent.value;
+    setIssued({ id, url, code, email, queued: delivery === "queued" });
     setEmail("");
   }
   async function cancel({ id, email }: Invitation) {
@@ -156,7 +162,17 @@ export function Invitations({
               </p>
             )}
           </div>
-          {issued && <LinkBox key={issued.id} url={issued.url} />}
+          {issued && (
+            <>
+              <LinkBox key={issued.id} url={issued.url} />
+              <p className="invite-code">
+                <span>{t("Or read out this code")}</span>{" "}
+                <strong>
+                  {issued.code.slice(0, 4)}-{issued.code.slice(4)}
+                </strong>
+              </p>
+            </>
+          )}
           <Problem>{problem}</Problem>
           {fresh && <FreshSignIn reason={t(freshReason)} confirmed={clear} />}
           <div className="filters">

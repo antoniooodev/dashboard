@@ -21,7 +21,11 @@ import { uuid } from "./creation.js";
 import { digest, inWorkspace } from "./database.js";
 import { membershipAdminEnabled, origin, session } from "./identity.js";
 import { invitationEmail } from "./invitation-email.js";
-import { invitationMailKey, invitationMailSecret } from "./invitation-link.js";
+import {
+  invitationMailKey,
+  invitationMailSecret,
+  newInvitationCode,
+} from "./invitation-link.js";
 
 const mailKey = invitationMailKey(process.env.INVITATION_MAIL_TOKEN_KEY);
 const invitationStatuses = [
@@ -136,13 +140,14 @@ export class WorkspaceInvitationsController {
           mailKey && nonce
             ? invitationMailSecret(mailKey, workspace, nonce)
             : randomBytes(32).toString("hex");
+        const code = newInvitationCode();
         const sessionDigest = digest(token);
         const {
           rows: [invite],
         } = await db
           .query(
-            "SELECT id,expires_at FROM issue_workspace_invitation($1,$2,$3,$4)",
-            [workspace, sessionDigest, email, digest(secret)],
+            "SELECT id,expires_at FROM issue_workspace_invitation($1,$2,$3,$4,$5)",
+            [workspace, sessionDigest, email, digest(secret), digest(code)],
           )
           .catch(invitationError);
         if (nonce)
@@ -158,6 +163,7 @@ export class WorkspaceInvitationsController {
           id: invite.id,
           expiresAt: invite.expires_at,
           url: origin + "/invito#" + secret,
+          code,
           ...(nonce ? { delivery: "queued" } : {}),
         };
       },
