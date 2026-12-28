@@ -2495,7 +2495,7 @@
   "The alerts stay in “Received”. Time in {zone}": "Die Hinweise bleiben unter „Erhalten“. Uhrzeit von {zone}",
   "The amount was changed after the import, so the lines differ.": "Der Betrag wurde nach dem Import geändert, daher weichen die Zeilen ab.",
   "The antivirus check isn’t active, so the photo can’t be changed for now.": "Der Virenscanner ist nicht aktiv, deshalb lässt sich das Foto vorerst nicht ändern.",
-  "The antivirus check isn’t answering. Try again shortly.": "Der Virenscanner antwortet nicht. Versuche es gleich noch einmal.",
+  "The antivirus check or the storage isn’t answering. Try again shortly.": "Der Virenscanner oder der Speicher antwortet nicht. Versuche es gleich noch einmal.",
   "The antivirus check isn’t available, so the logo wasn’t uploaded. Try again later.": "Der Virenscanner ist nicht verfügbar, deshalb wurde das Logo nicht hochgeladen. Versuche es später erneut.",
   "The blurred background isn’t available on this device.": "Der unscharfe Hintergrund ist auf diesem Gerät nicht verfügbar.",
   "The booking is already over.": "Die Buchung ist bereits beendet.",

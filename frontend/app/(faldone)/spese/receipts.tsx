@@ -32,7 +32,9 @@ const failures: Record<number, Message> = {
   ),
   409: msg("The file changed during the upload. Try again."),
   413: msg("The workspace has no space left."),
-  503: msg("The antivirus check isn’t answering. Try again shortly."),
+  503: msg(
+    "The antivirus check or the storage isn’t answering. Try again shortly.",
+  ),
 };
 
 export const useReceipts = (path: string) =>
