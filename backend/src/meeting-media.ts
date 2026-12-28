@@ -70,7 +70,7 @@ async function permitted({ meeting, media, cookieDigest, guest }: MediaAccess) {
   const query = {
     text: guest
       ? "SELECT meeting_guest_media_allowed($1,$2,$3) AS allowed"
-      : "SELECT meeting_media_allowed($1,$2,$3) AS allowed",
+      : "SELECT meeting_media_allowed($1,$2,$3) OR call_media_allowed($1,$2,$3) AS allowed",
     values: [meeting, media, cookieDigest],
     query_timeout: 2_000,
   };

@@ -16,7 +16,15 @@ test("DASH-02 and AC-03 · the menu counts the tasks and the next meeting of its
   const path = `workspaces/${w}/signals`;
   const read = async (actor) => (await api(actor, "GET", path)).body;
   const none = { waiting: 0, started: 0, done: 0, new: 0 };
-  assert.deepEqual(await read(anna), { tasks: none, meeting: null });
+  assert.deepEqual(await read(anna), {
+    tasks: none,
+    meeting: null,
+    events: { today: 0, next: null },
+    transfers: null,
+    expenses: null,
+    week: { planned: 0, done: 0 },
+    stock: null,
+  });
   assert.equal((await api(other, "GET", path)).status, 403);
   assert.equal((await api(other, "PUT", path + "/tasks")).status, 403);
 
@@ -42,6 +50,7 @@ test("DASH-02 and AC-03 · the menu counts the tasks and the next meeting of its
     done: 1,
     new: 2,
   });
+  assert.deepEqual((await read(anna)).week, { planned: 3, done: 1 });
   assert.deepEqual((await read(bruno)).tasks, none);
   assert.equal((await api(anna, "PUT", path + "/tasks")).status, 204);
   assert.equal((await read(anna)).tasks.new, 0);

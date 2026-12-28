@@ -43,7 +43,7 @@ async function unreadKeys(
 ) {
   const { rows } = await db.query<{ key: string }>(
     `WITH visible AS NOT MATERIALIZED (
-       SELECT source||':'||id AS key,occurred_at,is_read FROM (${visibleNotificationRows(true)}) inbox
+       SELECT source||':'||id AS key,occurred_at,is_read FROM (${visibleNotificationRows("$6")}) inbox
        UNION ALL
        SELECT 'reminder:'||id||':'||extract(epoch FROM starts_at),remind_at,false
        FROM (${pendingCalendarReminders}) reminders

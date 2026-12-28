@@ -127,11 +127,21 @@ async function scan(bytes: Buffer) {
 }
 /** Names that people give to files. The extension decides how bytes are checked. */
 export const libraryFilename =
-  /^[\p{L}\p{N} _().,&'+-]{1,114}\.(txt|csv|png|jpe?g|pdf|md|docx|xlsx|pptx)$/iu;
+  /^[\p{L}\p{N} _().,&'+-]{1,114}\.(txt|csv|png|jpe?g|pdf|md|docx|xlsx|pptx|zip)$/iu;
 const attachmentFilename =
   /^[\p{L}\p{N} _().-]{1,114}\.(txt|csv|png|jpe?g|pdf|md|docx|xlsx|pptx)$/iu;
 
-function decodeFile(body: { filename: string; data: string }, library = false) {
+/** Checked bytes with what the service keeps about them. */
+interface NewFile {
+  bytes: Buffer;
+  contentType: string;
+  digest: string;
+}
+
+function decodeFile(
+  body: { filename: string; data: string },
+  library = false,
+): NewFile {
   const limit = (library ? 10 : 2) * 1048576;
   if (
     typeof body?.filename !== "string" ||
@@ -159,7 +169,30 @@ function sendDownload(res: Response, file: { bytes: Buffer; name: string }) {
     .send(file.bytes);
 }
 
-async function readFileObject(
+/** The place of a library file in the object store. */
+export const libraryObject = (w: string, folder: string, object: string) =>
+  [w, "folders", folder, object].join("/").toLowerCase();
+
+/** Checks a file and stores it. */
+export async function storeFileObject(
+  key: string,
+  bytes: Buffer,
+  contentType: string,
+) {
+  await scan(bytes);
+  if (!storage) throw new ServiceUnavailableException();
+  await storage.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: bytes,
+      ContentType: contentType,
+    }),
+    { abortSignal: AbortSignal.timeout(15000) },
+  );
+}
+
+export async function readFileObject(
   key: string,
   row: { digest: string; filename: string },
 ) {
@@ -327,11 +360,19 @@ abstract class StoredFilesController {
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: { filename: string; data: string },
   ) {
-    const { bytes, contentType, digest } = decodeFile(
-      body,
-      this.module === "storage",
-    );
-    const token = session(req);
+    const file = decodeFile(body, this.module === "storage");
+    return this.store(session(req), w, page, id, body.filename, file);
+  }
+
+  /** Reserves the space, checks the file and stores it. A retry is harmless. */
+  async store(
+    token: string,
+    w: string,
+    page: string,
+    id: string,
+    filename: string,
+    { bytes, contentType, digest }: NewFile,
+  ) {
     const ready = await inWorkspace(token, w, this.module, async (db, user) => {
       if (!(await this.access(db, w, page, "upload")))
         throw new NotFoundException();
@@ -351,7 +392,7 @@ abstract class StoredFilesController {
           (this.module === "tasks" && existing.owner_id !== user) ||
           existing.trashed_at ||
           existing[this.parentColumn] !== page.toLowerCase() ||
-          existing.filename !== body.filename ||
+          existing.filename !== filename ||
           existing.digest !== digest
         )
           throw new ConflictException();
@@ -373,7 +414,7 @@ abstract class StoredFilesController {
           page,
           user,
           id,
-          body.filename,
+          filename,
           bytes.length,
           digest,
           this.module === "storage",
@@ -395,15 +436,10 @@ abstract class StoredFilesController {
         if (!row || row.replacement_for || row.digest !== digest)
           throw new ConflictException();
         if (row.ready) return;
-        await scan(bytes);
-        await storage!.send(
-          new PutObjectCommand({
-            Bucket: bucket,
-            Key: this.objectKey(w, page, row.object_id ?? id),
-            Body: bytes,
-            ContentType: contentType,
-          }),
-          { abortSignal: AbortSignal.timeout(15000) },
+        await storeFileObject(
+          this.objectKey(w, page, row.object_id ?? id),
+          bytes,
+          contentType,
         );
         await db.query(
           "UPDATE note_attachments SET ready=true,search_document=to_tsvector('simple',$3::text) WHERE workspace_id=$1 AND id=$2",
@@ -411,14 +447,14 @@ abstract class StoredFilesController {
             w,
             id,
             this.module === "storage"
-              ? await librarySearchText(db, w, page, body.filename, bytes)
+              ? await librarySearchText(db, w, page, filename, bytes)
               : null,
           ],
         );
       });
     return {
       id,
-      filename: body.filename,
+      filename,
       size_bytes: bytes.length,
       ready: true,
     };
@@ -1079,15 +1115,10 @@ export class FolderFilesController extends StoredFilesController {
           row.file_revision !== body.revision
         )
           throw new ConflictException();
-        await scan(bytes);
-        await storage!.send(
-          new PutObjectCommand({
-            Bucket: bucket,
-            Key: this.objectKey(w, folder, draft.object_id),
-            Body: bytes,
-            ContentType: contentType,
-          }),
-          { abortSignal: AbortSignal.timeout(15000) },
+        await storeFileObject(
+          this.objectKey(w, folder, draft.object_id),
+          bytes,
+          contentType,
         );
         // Keep the prior object recoverable under the workspace retention policy.
         await db.query(
