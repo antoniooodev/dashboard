@@ -66,8 +66,10 @@ export const words = {
       note: "Here is the material for Aurora. Accept it and it lands on your desk.",
     },
     called:
-      "I tried to call you: with the handset at the top of a chat you can call me too. I can’t talk for real, but you see how it works.",
-    busy: "I can’t answer by voice, I’m only simulated. With a real colleague the call would start now.",
+      "I tried to call you: with the handset at the top of a chat you can call me too, and I answer. My voice is recorded, but the call is real.",
+    busy: "I can’t answer right now: the hidden browser that gives me a voice is missing on this computer. With a real colleague the call would start.",
+    greeting:
+      "Hi, this is Giulia, the simulated colleague. If you hear me, the sound works. Now you can try your microphone, the camera and sharing the screen. Hang up whenever you like.",
     taken: "Thanks for the files, I accepted them. They are on my desk.",
     hello: "Hi! Good to hear from you. How is it going?",
     thanks: "You’re welcome! Write whenever you need.",
@@ -142,8 +144,10 @@ export const words = {
       note: "Ecco il materiale per Aurora. Accettalo e arriva sulla tua scrivania.",
     },
     called:
-      "Ho provato a chiamarti: con la cornetta in cima a una chat puoi chiamare anche me. Non posso parlare davvero, ma vedi come funziona.",
-    busy: "Non posso rispondere a voce, sono solo simulata. Con un collega vero la chiamata partirebbe adesso.",
+      "Ho provato a chiamarti: con la cornetta in cima a una chat puoi chiamare anche me, e ti rispondo. La mia voce è registrata, ma la chiamata è vera.",
+    busy: "Ora non riesco a rispondere: su questo computer manca il browser nascosto che mi dà la voce. Con un collega vero la chiamata partirebbe.",
+    greeting:
+      "Ciao, sono Giulia, la collega simulata. Se mi senti, l’audio funziona. Ora puoi provare il microfono, la videocamera e la condivisione dello schermo. Riaggancia quando vuoi.",
     taken: "Grazie per i file, li ho accettati. Sono sulla mia scrivania.",
     hello: "Ciao! Che bello sentirti. Come procede?",
     thanks: "Figurati! Scrivimi quando ti serve.",
@@ -215,8 +219,10 @@ export const words = {
       note: "Aquí tienes el material para Aurora. Acéptalo y llega a tu escritorio.",
     },
     called:
-      "He intentado llamarte: con el teléfono de la parte superior de un chat también puedes llamarme. No puedo hablar de verdad, pero ves cómo funciona.",
-    busy: "No puedo contestar por voz, solo soy simulada. Con un compañero real la llamada empezaría ahora.",
+      "He intentado llamarte: con el teléfono de la parte superior de un chat también puedes llamarme, y te contesto. Mi voz está grabada, pero la llamada es real.",
+    busy: "Ahora no puedo contestar: en este ordenador falta el navegador oculto que me da la voz. Con un compañero real la llamada empezaría.",
+    greeting:
+      "Hola, soy Giulia, la compañera simulada. Si me oyes, el sonido funciona. Ahora puedes probar el micrófono, la cámara y compartir la pantalla. Cuelga cuando quieras.",
     taken: "Gracias por los archivos, los he aceptado. Están en mi escritorio.",
     hello: "¡Hola! Qué bien leerte. ¿Cómo va todo?",
     thanks: "¡De nada! Escríbeme cuando lo necesites.",
@@ -293,8 +299,10 @@ export const words = {
       note: "Voici les documents pour Aurora. Acceptez-les et ils arrivent sur votre bureau.",
     },
     called:
-      "J’ai essayé de vous appeler : avec le combiné en haut d’une discussion, vous pouvez aussi m’appeler. Je ne peux pas vraiment parler, mais vous voyez comment ça marche.",
-    busy: "Je ne peux pas répondre de vive voix, je suis seulement simulée. Avec un vrai collègue, l’appel commencerait maintenant.",
+      "J’ai essayé de vous appeler : avec le combiné en haut d’une discussion, vous pouvez aussi m’appeler, et je réponds. Ma voix est enregistrée, mais l’appel est réel.",
+    busy: "Je ne peux pas répondre maintenant : il manque sur cet ordinateur le navigateur caché qui me donne une voix. Avec un vrai collègue, l’appel commencerait.",
+    greeting:
+      "Bonjour, ici Giulia, la collègue simulée. Si vous m’entendez, le son fonctionne. Vous pouvez maintenant essayer le micro, la caméra et le partage d’écran. Raccrochez quand vous voulez.",
     taken:
       "Merci pour les fichiers, je les ai acceptés. Ils sont sur mon bureau.",
     hello: "Bonjour ! Contente de vous lire. Comment ça avance ?",
@@ -375,8 +383,10 @@ export const words = {
       note: "Hier ist das Material für Aurora. Nimm es an, dann liegt es auf deinem Schreibtisch.",
     },
     called:
-      "Ich habe versucht, dich anzurufen: Mit dem Hörer oben in einem Chat kannst du auch mich anrufen. Ich kann nicht wirklich sprechen, aber du siehst, wie es geht.",
-    busy: "Ich kann nicht mit Stimme antworten, ich bin nur simuliert. Mit echten Kollegen würde das Gespräch jetzt beginnen.",
+      "Ich habe versucht, dich anzurufen: Mit dem Hörer oben in einem Chat kannst du auch mich anrufen, und ich gehe ran. Meine Stimme ist aufgenommen, aber der Anruf ist echt.",
+    busy: "Ich kann gerade nicht rangehen: Auf diesem Computer fehlt der versteckte Browser, der mir eine Stimme gibt. Mit echten Kollegen würde das Gespräch beginnen.",
+    greeting:
+      "Hallo, hier ist Giulia, die simulierte Kollegin. Wenn du mich hörst, funktioniert der Ton. Jetzt kannst du das Mikrofon, die Kamera und die Bildschirmfreigabe ausprobieren. Leg auf, wann du willst.",
     taken:
       "Danke für die Dateien, ich habe sie angenommen. Sie liegen auf meinem Schreibtisch.",
     hello: "Hallo! Schön, von dir zu hören. Wie läuft es?",

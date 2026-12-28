@@ -8,6 +8,7 @@ import pg from "pg";
 import readXlsxFile from "../../frontend/node_modules/read-excel-file/universal-single-thread/index.js";
 import { notePdf } from "../../frontend/app/(faldone)/pdf/note-pdf.ts";
 import { readWorkbook } from "../../frontend/app/(faldone)/spese/workbook.ts";
+import { speakIn } from "./voice.mjs";
 import { workbook } from "./workbook.mjs";
 import { answerTo, orderRows, words } from "./words.mjs";
 
@@ -63,6 +64,7 @@ async function person(id, hours) {
   };
   return {
     id,
+    token,
     call: (method, path, body) =>
       send(DEMO_API + "/api/v1/", method, path, body),
     create: (path, body) =>
@@ -420,13 +422,61 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
     );
     await say(thread, `@${rows[0].name} ${body}`, { mentions: [ownerId] });
   };
+  const speak = async () => words[(await speech()) ?? "en"];
+  const leaveCall = (id) =>
+    peer.call("POST", `${base}/calls/${id}/leave`).catch(() => null);
+  const speakOn = async (grant, video) =>
+    speakIn(grant, {
+      origin: DEMO_ORIGIN,
+      token: peer.token,
+      video,
+      text: (await speak()).greeting,
+      language: (await speech()) ?? "en",
+    });
+  /** Answers after a few rings. Without a browser it declines and says why. */
+  const takeCall = async ({ id, thread_id, video }) => {
+    await wait(1000);
+    const grant = await peer
+      .call("POST", `${base}/calls/${id}/join`)
+      .catch(() => null);
+    // The reader has hung up meanwhile.
+    if (!grant) return;
+    try {
+      await speakOn(grant, video);
+      await leaveCall(id);
+    } catch (error) {
+      console.warn("Demonstration: no voice. " + error.message);
+      await leaveCall(id);
+      if (thread_id === kept.thread)
+        await say(kept.thread, (await speak()).busy).catch(() => null);
+    }
+  };
+  /** Rings once, talks to who answers and gives up after a while. */
+  const callReader = async () => {
+    const id = randomUUID();
+    const grant = await peer
+      .call("POST", base + "/calls", {
+        id,
+        thread_id: kept.thread,
+        video: false,
+      })
+      .catch(() => null);
+    if (!grant) return;
+    const talk = speakOn(grant, false).catch(() => null);
+    await wait(ringing);
+    const { items } = await peer
+      .call("GET", base + "/calls")
+      .catch(() => ({ items: [] }));
+    if (items.some((one) => one.id === id && one.answered_at)) await talk;
+    await leaveCall(id);
+    await say(kept.thread, (await speak()).called).catch(() => null);
+  };
   /** Messages in a row that got no answer. Somebody busy is left alone. */
   let unanswered = 0;
   let turn = kept.said ?? 0;
   let next = Date.now() + (turn ? 60_000 : 6_000);
   let look = 0;
   let parcelTime = 0;
-  const speak = async () => words[(await speech()) ?? "en"];
   while (alive()) {
     if (Date.now() >= look) {
       look = Date.now() + 4_000;
@@ -436,13 +486,11 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
       const { items: calls } = await peer
         .call("GET", base + "/calls")
         .catch(() => ({ items: [] }));
-      for (const { id, thread_id, caller } of calls) {
+      for (const { id, thread_id, caller, video } of calls) {
         if (caller.id === peerId || kept.refused === id) continue;
         kept.refused = id;
-        await wait(5000);
-        await peer.call("POST", `${base}/calls/${id}/leave`);
-        if (thread_id === kept.thread)
-          await say(kept.thread, (await speak()).busy);
+        // A call lasts for a while, and the messages go on meanwhile.
+        void takeCall({ id, thread_id, video });
       }
     }
     if (turn >= 2 && !kept.parcel && Date.now() >= parcelTime) {
@@ -457,19 +505,7 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
     if (turn >= 3 && !kept.called) {
       kept.called = true;
       await remember();
-      const id = randomUUID();
-      const rings = await peer
-        .call("POST", base + "/calls", {
-          id,
-          thread_id: kept.thread,
-          video: false,
-        })
-        .catch(() => null);
-      if (rings) {
-        await wait(ringing);
-        await peer.call("POST", `${base}/calls/${id}/leave`).catch(() => null);
-        await say(kept.thread, (await speak()).called);
-      }
+      void callReader();
     }
     if (missing().length && tries < triesLimit && Date.now() >= again)
       await prepare();
