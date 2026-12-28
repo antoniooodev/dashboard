@@ -59,7 +59,9 @@ async function dashboard() {
       .find((candidate) => candidate.url().startsWith("http://127.0.0.1:"));
     if (page) {
       await page
-        .getByRole("link", { name: "Projects", exact: true })
+        .getByRole("navigation")
+        .getByRole("link", { name: /^Projects/ })
+        .first()
         .waitFor({ timeout: 60_000 });
       return page;
     }
@@ -153,7 +155,18 @@ try {
     (project) => project.name === "Progetto di collaudo Forma",
   );
   assert.ok(initial, "The starter project must be available");
-  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  // The board reads its own files, which the package has to carry.
+  await page
+    .frameLocator('iframe[src="/todotree"]')
+    .locator(".node")
+    .first()
+    .waitFor({ timeout: 60_000 });
+  // The menu entry also says when the next project ends.
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: /^Projects/ })
+    .first()
+    .click();
   await page.getByRole("link", { name: initial.name }).waitFor();
   const renamed = "Progetto locale modificato";
   const updated = await page.evaluate(
