@@ -273,8 +273,87 @@ try {
     chosen,
     "The form holds another password.",
   );
+  // The key of the temporary codes can be pasted as the site shows it.
+  await vault.getByLabel("Codice temporaneo").fill("JBSW Y3DP EHPK 3PXP");
+  await vault.locator(".one-time").waitFor();
   await button("Salva").click();
   await vault.getByText("Salvata e cifrata.").waitFor();
+  await button("Modifica").waitFor();
+  assert.match(
+    await vault.locator(".one-time strong").innerText(),
+    /^\d{3}\s?\d{3}$/,
+  );
+  await check(page, "vault-inside-code");
+
+  // Cards, identities, accounts, licenses and passkeys have their own fields.
+  for (const [choice, group, fields, listed] of [
+    [
+      "Una carta di pagamento",
+      "Carte",
+      {
+        "Numero della carta": "4242424242424241",
+        "Mese di scadenza": "09",
+        "Anno di scadenza": String(new Date().getFullYear() + 2),
+      },
+      "Visa •••• 4242",
+    ],
+    [
+      "Un’identità, con documento e indirizzo",
+      "Identità",
+      { Nome: "Elena", Cognome: "Riva", "Valido fino al": "2020-01-10" },
+      "Elena Riva",
+    ],
+    [
+      "Un conto bancario",
+      "Conti bancari",
+      { Banca: "Esempio", IBAN: "IT60X0542811101000000123456" },
+      "Esempio •••• 3456",
+    ],
+    [
+      "La licenza di un programma",
+      "Licenze",
+      { Programma: "Disegno", "Codice di licenza": "AAAA-0000" },
+      "Disegno",
+    ],
+    [
+      "Dove si trova una passkey",
+      "Passkey",
+      { Sito: "example.test", "Dove si trova": "Portatile" },
+      "example.test",
+    ],
+  ]) {
+    const title = `${marker} ${group}`;
+    await button("Nuova voce").click();
+    await button(choice).click();
+    await vault.getByLabel("Titolo", { exact: true }).fill(title);
+    for (const [label, value] of Object.entries(fields)) {
+      const field = vault.getByLabel(label, { exact: true });
+      if (await field.evaluate((element) => element.matches("select")))
+        await field.selectOption(value);
+      else await field.fill(value);
+    }
+    if (group === "Carte") {
+      await button("Salva").click();
+      await vault.getByText("Questo numero di carta non è valido").waitFor();
+      await vault
+        .getByLabel("Numero della carta", { exact: true })
+        .fill("4242424242424242");
+    }
+    await button("Salva").click();
+    await vault.getByText("Salvata e cifrata.").waitFor();
+    await button(group).click();
+    await vault
+      .getByRole("button", { name: `${title} ${listed}`, exact: true })
+      .click();
+    await button("Modifica").waitFor();
+    assert.equal(
+      await vault.getByText("È scaduta.").count(),
+      group === "Identità" ? 1 : 0,
+    );
+    await check(page, "vault-inside-" + group.split(" ")[0].toLowerCase());
+  }
+  assert.equal(await vault.locator('a[href$="/dashboard"]').count(), 0);
+  await button("Tutto").click();
 
   // Copies and imports stay on this screen. The copy can't be read without its
   // password.

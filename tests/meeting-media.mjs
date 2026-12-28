@@ -264,12 +264,9 @@ try {
   assert.deepEqual(
     problems.filter(
       // Recording storage is optional. Removed people and closed rooms lose
-      // their chat, minutes and connection. LiveKit first tries a newer
-      // signaling address, and logs lost connections with the room name.
+      // their chat, minutes and connection.
       (problem) =>
-        !/\/(?:recording|messages|minutes|meeting-guest)$|\/media\/rtc\b|\{room: forma-/.test(
-          problem,
-        ),
+        !/\/(?:recording|messages|minutes|meeting-guest)$/.test(problem),
     ),
     [],
   );

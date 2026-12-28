@@ -71,6 +71,15 @@ export const areas = {
     float d=length(q)-.92;d=smax(d,-p.y,.08);return U(r,vec2(d*.8,1.));`,
 };
 
+/** The items of the vault that no other picture covers. */
+export const items = {
+  card: `vec3 q=p-vec3(0,.82,0);q.xy=rot(.12)*q.xy;q.yz=rot(.2)*q.yz;vec2 r=vec2(box(q,vec3(1.08,.7,.075),.07),2.);r=U(r,vec2(box(q-vec3(0,.33,.02),vec3(1.082,.13,.066),.02),1.));r=U(r,vec2(box(q-vec3(-.66,-.16,.075),vec3(.2,.15,.03),.03),1.));for(int i=0;i<3;i++)r=U(r,vec2(length((q-vec3(.3+float(i)*.24,-.42,.08))*vec3(1.,1.,1.6))-.07,1.));
+    return r;`,
+  person: areas.profile,
+  bank: `vec2 r=vec2(box(p-vec3(0,.08,0),vec3(1.08,.08,.62),.04),1.);r=U(r,vec2(box(p-vec3(0,.22,0),vec3(.96,.07,.52),.04),1.));for(int i=0;i<4;i++)r=U(r,vec2(cyl(p-vec3(-.72+float(i)*.48,.68,.16),.13,.42,.04),1.));r=U(r,vec2(box(p-vec3(0,.68,-.2),vec3(.8,.42,.2),.03),2.));r=U(r,vec2(box(p-vec3(0,1.14,0),vec3(1.0,.07,.56),.04),1.));
+    vec3 q=p-vec3(0,1.2,0);r=U(r,vec2(ext(roof(q.xy,1.04,.56),q.z,.54,.05),2.));return r;`,
+};
+
 /** `width` is the size of the published picture; `w` and `h` that of the rendering. */
 export const scenes = {
   mark: {

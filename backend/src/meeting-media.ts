@@ -22,6 +22,15 @@ export const meetingsWorkerEnabled =
   process.env.MEETINGS_DURABLE_WORKER === "1";
 const root = "/api/v1/media";
 const verifyInterval = 2_500;
+/**
+ * People whose access ends are asked to leave, and are removed after this time.
+ * Cutting the connection at once looks like a fault, and the browser reconnects.
+ */
+const goodbye = 1_500;
+/** `SignalResponse { leave { reason: PARTICIPANT_REMOVED } }` of the LiveKit protocol. */
+const leave = Uint8Array.of(0x42, 0x02, 0x10, 0x04);
+const pause = (time: number) =>
+  new Promise((resolve) => setTimeout(resolve, time));
 const active = new Map<string, () => Promise<void>>();
 
 export async function provisionMeetingRoom(meeting: string) {
@@ -192,6 +201,7 @@ export function attachMeetingSignal(server: Server) {
           if (socket.destroyed) return peer.terminate();
           gateway.handleUpgrade(req, socket, head, (client) => {
             let checking = false;
+            let revoked = false;
             let lastSeen = performance.now();
             const forward = (
               to: WebSocket,
@@ -208,20 +218,23 @@ export function attachMeetingSignal(server: Server) {
               });
             };
             const verify = async () => {
-              if (checking) return;
+              if (checking || revoked) return;
               checking = true;
-              let authorizationUnavailable = false;
               try {
                 if (await permitted(access)) return;
               } catch {
-                authorizationUnavailable = true;
+                // Without an answer nobody keeps their access.
               } finally {
                 checking = false;
               }
+              revoked = true;
+              if (client.readyState === WebSocket.OPEN) client.send(leave);
+              await Promise.race([
+                evictMeetingParticipant(access.meeting, access.media),
+                pause(goodbye * 2),
+              ]);
               client.close(4003, "Meeting access revoked");
               peer.terminate();
-              if (!meetingsWorkerEnabled || authorizationUnavailable)
-                await evictMeetingParticipant(access.meeting, access.media);
             };
             const interval = setInterval(() => {
               if (performance.now() - lastSeen > 30_000)
@@ -274,8 +287,7 @@ async function retryRoomChange(operation: () => Promise<unknown>) {
       return true;
     } catch (error) {
       if (missingLiveKitResource(error)) return true;
-      if (attempt < 2)
-        await new Promise((resolve) => setTimeout(resolve, 1_000));
+      if (attempt < 2) await pause(1_000);
     }
   }
   return false;
@@ -283,6 +295,7 @@ async function retryRoomChange(operation: () => Promise<unknown>) {
 
 export async function evictMeetingParticipant(meeting: string, media: string) {
   const service = rooms;
+  await pause(goodbye);
   if (
     service &&
     !(await retryRoomChange(() =>
@@ -294,6 +307,7 @@ export async function evictMeetingParticipant(meeting: string, media: string) {
 
 export async function closeMeetingRoom(meeting: string) {
   const service = rooms;
+  await pause(goodbye);
   if (
     service &&
     !(await retryRoomChange(() => service.deleteRoom(meetingRoomName(meeting))))
