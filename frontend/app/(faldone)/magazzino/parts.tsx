@@ -9,7 +9,9 @@ import {
   amount,
   articleShape,
   readNumber,
+  unitLabel,
   stateOf,
+  toneOf,
   typed,
   useStock,
   type Article,
@@ -38,7 +40,7 @@ export function ArticleSolid({
 export function LevelBar({ item }: { item: Article }) {
   const top = Math.max(item.free, item.minimum * 1.8, 1);
   return (
-    <span className="level" aria-hidden="true">
+    <span className="level" data-tone={toneOf(item)} aria-hidden="true">
       <i style={{ width: `${(Math.max(item.free, 0) / top) * 100}%` }} />
       {item.minimum > 0 && (
         <b style={{ left: `${(item.minimum / top) * 100}%` }} />
@@ -99,6 +101,51 @@ export function ArticleRow({
         {amount(item.free)}
         <span className="visually-hidden"> {t("available::many")}</span>
       </span>
+    </button>
+  );
+}
+
+/** One article as a card: what it is, how much is left and where it stands. */
+export function ArticleCard({
+  item,
+  current,
+  choose,
+  opens,
+}: {
+  item: FoundArticle;
+  current?: boolean;
+  choose: () => void;
+  opens: string;
+}) {
+  return (
+    <button
+      type="button"
+      className="stock-card"
+      data-tone={toneOf(item)}
+      data-opens={opens}
+      aria-current={current ? "true" : undefined}
+      onClick={choose}
+    >
+      <span className="stock-card-top">
+        <ArticleSolid item={item} />
+        <span className="stock-state">{stateOf(item)}</span>
+      </span>
+      <span className="stock-text">
+        <strong>
+          <Marked item={item} />
+        </strong>
+        <span>{[item.place, item.code].filter(Boolean).join(" · ")}</span>
+        {item.reason && <span>{t(reasons[item.reason])}</span>}
+      </span>
+      <span className="stock-left">
+        <span>
+          <strong>{amount(item.free)}</strong> {unitLabel(item.unit, item.free)}
+        </span>
+        {item.minimum > 0 && (
+          <span>{t("minimum {amount}", { amount: amount(item.minimum) })}</span>
+        )}
+      </span>
+      <LevelBar item={item} />
     </button>
   );
 }

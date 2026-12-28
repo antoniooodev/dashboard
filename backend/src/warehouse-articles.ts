@@ -175,13 +175,17 @@ export class WarehouseController {
         shelves: string[];
         role_admin: boolean;
         reviews: number;
+        arriving: number;
+        moved: number;
       }>(
         `SELECT count(*)::int AS places,
            count(*) FILTER (WHERE EXISTS(SELECT FROM stock_balances b
              WHERE (b.workspace_id,b.place_id)=(p.workspace_id,p.id) AND b.quantity>0))::int AS occupied,
            coalesce(array_agg(DISTINCT p.shelf ORDER BY p.shelf),'{}') AS shelves,
            stock_role_admin($1) AS role_admin,
-           (SELECT count(*)::int FROM stock_counts c WHERE c.workspace_id=$1 AND c.status='review') AS reviews
+           (SELECT count(*)::int FROM stock_counts c WHERE c.workspace_id=$1 AND c.status='review') AS reviews,
+           (SELECT count(*)::int FROM stock_orders o WHERE o.workspace_id=$1 AND o.closed_at IS NULL) AS arriving,
+           (SELECT count(*)::int FROM stock_movements m WHERE m.workspace_id=$1 AND m.occurred_at>now()-interval '7 days') AS moved
          FROM stock_places p WHERE p.workspace_id=$1`,
         [workspace],
       );
@@ -190,7 +194,7 @@ export class WarehouseController {
         [...new Set(snapshot.articles.map((article) => article[key]))]
           .filter(Boolean)
           .sort((a, b) => a.localeCompare(b, "en"));
-      const { reviews, ...counts } = rows[0]!;
+      const { reviews, arriving, ...counts } = rows[0]!;
       return {
         level,
         ...counts,
@@ -199,6 +203,8 @@ export class WarehouseController {
         suppliers: used("supplier"),
         units: used("unit"),
         reviews: level === "manage" ? reviews : 0,
+        // Orders belong to the people who work in the warehouse.
+        arriving: level === "read" ? 0 : arriving,
         reorder:
           level === "manage"
             ? {

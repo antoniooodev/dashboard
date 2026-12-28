@@ -201,65 +201,77 @@ export function Movements({
             <span>{t("Quantity")}</span>
             <span />
           </div>
-          <ul className="movements">
-            {items.map((movement) => {
-              const day = localEventDay(movement.occurred_at, zone);
-              const when = `${nearDayLabel(day, today)}, ${timeLabel(movement.occurred_at, zone)}`;
-              return (
-                <li
-                  key={movement.id}
-                  data-reversed={movement.reversed || undefined}
-                >
-                  <ArticleSolid item={movement.item} />
-                  <button
-                    type="button"
-                    className="movement-name"
-                    data-opens={articleSheet(movement.item.id, "storia")}
-                    onClick={() =>
-                      open(articleSheet(movement.item.id, "storia"))
-                    }
-                  >
-                    <strong>{movement.item.name}</strong>
-                  </button>
-                  <span className="movement-kind">
-                    {t(kindLabels[movement.kind])}
-                    {movement.reversed && ", " + t("undone")}
-                  </span>
-                  <span className="movement-place">
-                    {movementPlace(movement)}
-                  </span>
-                  <span className="movement-why">
-                    {motive(movement)}
-                    {movement.note && <small>{movement.note}</small>}
-                  </span>
-                  <span className="movement-who">
-                    <span>
-                      {movement.own
-                        ? t("You")
-                        : (movement.actor?.name ?? t("Former member"))}
-                    </span>
-                    <time dateTime={movement.occurred_at}>{when}</time>
-                  </span>
-                  <span className="stock-number">{change(movement)}</span>
-                  {reversible(movement) ? (
-                    <IconButton
-                      icon="undo"
-                      label={t("Undo {kind} of {article}", {
-                        kind: lowered(t(kindLabels[movement.kind])),
-                        article: movement.item.name,
-                      })}
-                      onClick={() => reversal.setAsked(movement.id)}
-                    />
-                  ) : (
-                    <span className="movement-end" />
-                  )}
-                  {reversal.asked === movement.id && (
-                    <ReversalQuestion movement={movement} reversal={reversal} />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {[
+            ...Map.groupBy(items, ({ occurred_at }) =>
+              localEventDay(occurred_at, zone),
+            ),
+          ].map(([day, moved]) => (
+            <section key={day} className="movement-day">
+              <h3>{nearDayLabel(day, today)}</h3>
+              <ul className="movements">
+                {moved.map((movement) => {
+                  return (
+                    <li
+                      key={movement.id}
+                      data-reversed={movement.reversed || undefined}
+                    >
+                      <ArticleSolid item={movement.item} />
+                      <button
+                        type="button"
+                        className="movement-name"
+                        data-opens={articleSheet(movement.item.id, "storia")}
+                        onClick={() =>
+                          open(articleSheet(movement.item.id, "storia"))
+                        }
+                      >
+                        <strong>{movement.item.name}</strong>
+                      </button>
+                      <span className="movement-kind" data-kind={movement.kind}>
+                        {t(kindLabels[movement.kind])}
+                        {movement.reversed && ", " + t("undone")}
+                      </span>
+                      <span className="movement-place">
+                        {movementPlace(movement)}
+                      </span>
+                      <span className="movement-why">
+                        {motive(movement)}
+                        {movement.note && <small>{movement.note}</small>}
+                      </span>
+                      <span className="movement-who">
+                        <span>
+                          {movement.own
+                            ? t("You")
+                            : (movement.actor?.name ?? t("Former member"))}
+                        </span>
+                        <time dateTime={movement.occurred_at}>
+                          {timeLabel(movement.occurred_at, zone)}
+                        </time>
+                      </span>
+                      <span className="stock-number">{change(movement)}</span>
+                      {reversible(movement) ? (
+                        <IconButton
+                          icon="undo"
+                          label={t("Undo {kind} of {article}", {
+                            kind: lowered(t(kindLabels[movement.kind])),
+                            article: movement.item.name,
+                          })}
+                          onClick={() => reversal.setAsked(movement.id)}
+                        />
+                      ) : (
+                        <span className="movement-end" />
+                      )}
+                      {reversal.asked === movement.id && (
+                        <ReversalQuestion
+                          movement={movement}
+                          reversal={reversal}
+                        />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
           {pager}
           <p className="quiet stock-foot">
             {t(
