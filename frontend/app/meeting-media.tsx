@@ -131,6 +131,9 @@ export function useMeetingMedia({
     const room = new Room({
       adaptiveStream: true,
       dynacast: true,
+      // The service forwards the address of two connections, so the library
+      // must not try the one of a single connection first.
+      singlePeerConnection: false,
       ...(keyProvider && worker && { encryption: { keyProvider, worker } }),
     });
     roomRef.current = room;
@@ -235,30 +238,35 @@ export function useMeetingMedia({
       }
       if (!disposed) await room.connect(grant.url, grant.token);
     }
-    void connect()
-      .then(() => {
-        if (disposed) return void room.disconnect();
-        setPhase("connected");
-        update();
-        void refreshDevices();
-        const { microphone, camera } = initial.current;
-        const local = room.localParticipant;
-        void Promise.all([
-          microphone && local.setMicrophoneEnabled(true),
-          camera && local.setCameraEnabled(true),
-        ]).then(refreshDevices, () => {
-          if (!disposed)
-            setError(t("Check the device permissions in the browser."));
+    const open = () =>
+      connect()
+        .then(() => {
+          if (disposed) return void room.disconnect();
+          setPhase("connected");
+          update();
+          void refreshDevices();
+          const { microphone, camera } = initial.current;
+          const local = room.localParticipant;
+          void Promise.all([
+            microphone && local.setMicrophoneEnabled(true),
+            camera && local.setCameraEnabled(true),
+          ]).then(refreshDevices, () => {
+            if (!disposed)
+              setError(t("Check the device permissions in the browser."));
+          });
+        })
+        .catch(() => {
+          if (!disposed) {
+            setError(t("Audio and video connection failed."));
+            setPhase("disconnected");
+          }
         });
-      })
-      .catch(() => {
-        if (!disposed) {
-          setError(t("Audio and video connection failed."));
-          setPhase("disconnected");
-        }
-      });
+    // Effects run twice in development. Waiting for a moment keeps the first
+    // run from opening a connection that it drops at once.
+    const opening = setTimeout(() => void open());
     return () => {
       disposed = true;
+      clearTimeout(opening);
       roomRef.current = null;
       navigator.mediaDevices?.removeEventListener(
         "devicechange",

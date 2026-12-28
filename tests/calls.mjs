@@ -19,12 +19,16 @@ const devices = await chromium.launch({
     "--use-fake-ui-for-media-stream",
   ],
 });
-async function person(session, options = {}) {
-  const context = await devices.newContext({
+// Most people have not allowed the microphone yet when they call.
+const cautious = await chromium.launch({
+  channel: "chromium",
+  args: ["--use-fake-device-for-media-stream"],
+});
+async function person(session, browser = devices) {
+  const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     storageState: await session.context.storageState(),
-    permissions: ["microphone", "camera"],
-    ...options,
+    permissions: browser === devices ? ["microphone", "camera"] : [],
   });
   context.setDefaultTimeout(12_000);
   return watch(context);
@@ -143,16 +147,30 @@ try {
     .waitFor();
   await shot(first, "history");
   await check(first, "past calls");
-  assert.deepEqual(
-    problems.filter(
-      // LiveKit first tries a newer address, and logs lost connections.
-      (problem) =>
-        !/\/media\/rtc\b|\{room: forma-|User-Initiated Abort/.test(problem),
-    ),
-    [],
-  );
+
+  // Without the permission the call still connects, and says what is missing.
+  await first.close();
+  const careful = await person(caller, cautious);
+  await careful.goto(`${origin}/messaggi?w=${w}&thread=${thread}`);
+  await careful.getByRole("button", { name: "Chiamata", exact: true }).click();
+  const silent = careful.getByRole("region", {
+    name: "Chiamata con Bruno Conti",
+  });
+  await silent.getByText("Chiamata in corso…").waitFor();
+  await silent
+    .getByText("Verifica i permessi del dispositivo nel browser.")
+    .waitFor();
+  await ring.getByRole("button", { name: "Rispondi", exact: true }).click();
+  await silent.locator(".elapsed").waitFor();
+  await shot(careful, "without-permission");
+  await silent.getByRole("button", { name: "Riaggancia" }).click();
+  await silent.waitFor({ state: "detached" });
+  await theirs.waitFor({ state: "detached" });
+  await careful.waitForTimeout(1000);
+  // Development shows every one of these to the reader, so none may appear.
+  assert.deepEqual(problems, []);
   console.log("The calls passed.");
 } finally {
-  await devices.close();
+  await Promise.all([devices.close(), cautious.close()]);
   await finish();
 }

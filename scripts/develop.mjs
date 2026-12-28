@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -201,6 +202,17 @@ async function stop(code = 0) {
   if (stopping) return;
   stopping = true;
   for (const child of children) child.kill();
+  const alive = () =>
+    children.filter(
+      ({ exitCode, signalCode }) => exitCode === null && !signalCode,
+    );
+  await Promise.race([
+    Promise.all(alive().map((child) => once(child, "exit"))),
+    wait(5_000),
+  ]);
+  // The media server waits for its calls to end. If it stayed, the next start
+  // would find its port taken and leave the calls without a server.
+  for (const child of alive()) child.kill("SIGKILL");
   await db.stop();
   if (storageStarted) {
     await storageStarted;
@@ -361,7 +373,15 @@ if (enableMeetingFixtures) {
         "--config-body=" +
           JSON.stringify({
             port: sfuPort,
-            rtc: { tcp_port: sfuPort + 1, udp_port: sfuPort + 2 },
+            rtc: {
+              tcp_port: sfuPort + 1,
+              udp_port: sfuPort + 2,
+              // Without these the server announces the loopback address and
+              // listens only on the network. Then a browser that has not yet
+              // allowed the microphone cannot connect.
+              enable_loopback_candidate: true,
+              interfaces: { includes: ["lo0", "lo"] },
+            },
             logging: { level: "warn" },
           }),
       ],

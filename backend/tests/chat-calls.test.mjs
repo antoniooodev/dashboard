@@ -179,5 +179,9 @@ test("CHAT-05, MEET-02 and AC-03 · people call each other from their conversati
   available = false;
   assert.equal((await start(anna, group)).status, 503);
   assert.deepEqual(await going(carla), []);
-  assert.ok(rooms.includes("CreateRoom") && rooms.includes("DeleteRoom"));
+  assert.ok(rooms.includes("CreateRoom"));
+  // The room closes a moment after the call, once everyone had time to leave.
+  for (let wait = 0; wait < 40 && !rooms.includes("DeleteRoom"); wait++)
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(rooms.includes("DeleteRoom"));
 });
