@@ -12,4 +12,5 @@ output/
 *.tsbuildinfo
 frontend/next-env.d.ts
 *.md
+!/README.md
 *.markdown
