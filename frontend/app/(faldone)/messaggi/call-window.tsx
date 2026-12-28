@@ -38,6 +38,12 @@ const personStates: Partial<Record<CallPerson["state"], () => string>> = {
 function useDrag() {
   const box = useRef<HTMLElement>(null);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  // A page that changes size could leave it outside, so it goes back.
+  useEffect(() => {
+    const back = () => setOffset({ x: 0, y: 0 });
+    addEventListener("resize", back);
+    return () => removeEventListener("resize", back);
+  }, []);
   function onPointerDown(event: React.PointerEvent<HTMLElement>) {
     const node = box.current;
     if (!node || event.button || (event.target as Element).closest("button"))

@@ -92,6 +92,13 @@ try {
   await second.mouse.up();
   const after = await theirs.boundingBox();
   assert.ok(after.x < before.x - 300 && after.y > before.y + 100, "It moves.");
+  // A page that becomes smaller keeps it in sight.
+  const size = second.viewportSize();
+  await second.setViewportSize({ width: 390, height: 844 });
+  await second.waitForTimeout(400);
+  const narrow = await theirs.boundingBox();
+  assert.ok(narrow.x >= 0 && narrow.x + narrow.width <= 390, "It stays.");
+  await second.setViewportSize(size);
   await theirs.getByRole("button", { name: "Riempi la pagina" }).click();
   await second.waitForTimeout(300);
   await shot(second, "full");

@@ -4,7 +4,7 @@
   z-index: 31;
   top: 18px;
   left: 50%;
-  width: min(460px, 100% - 24px);
+  width: min(500px, 100% - 24px);
   padding: 14px 16px;
   display: flex;
   align-items: center;
