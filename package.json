@@ -66,5 +66,5 @@
     "prettier": "3.10.1",
     "semver": "7.8.6"
   },
-  "packageManager": "pnpm@12.4.1"
+  "packageManager": "pnpm@12.10.0"
 }
