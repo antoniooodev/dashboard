@@ -27,7 +27,12 @@ export class TaskWorkflowController {
       revision >= 2147483647 ||
       !Array.isArray(blocked) ||
       blocked.length > 30 ||
-      blocked.some((value) => typeof value !== "string" || value.length > 23)
+      blocked.some(
+        (value) =>
+          typeof value !== "string" ||
+          value.length > 23 ||
+          value.includes("\0"),
+      )
     )
       throw new HttpException("Invalid task workflow", 400);
     const token = session(req);

@@ -130,9 +130,15 @@ export class TaskBoardController {
       revision >= 2147483647
     )
       throw new BadRequestException("Invalid board layout");
-    const text = JSON.stringify(content);
+    // The database keeps no NUL, and half of a cut emoji is not text either.
+    const text = JSON.stringify(content, (key, value) => {
+      const words = typeof value === "string" ? key + value : key;
+      if (/[\0\p{Surrogate}]/u.test(words))
+        throw new BadRequestException("Invalid board layout");
+      return value;
+    });
     // The database measures its own spacing, so the room here is smaller.
-    if (Buffer.byteLength(text) > layoutLimit || text.includes("\\u0000"))
+    if (Buffer.byteLength(text) > layoutLimit)
       throw new BadRequestException("Invalid board layout");
     return inWorkspace(
       session(req),

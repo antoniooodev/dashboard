@@ -277,6 +277,23 @@ test("FILE-02/04/05/06, NOTE-03 and AC-03 · the desk nests folders, moves files
   );
   assert.equal(rows[0].clear, true);
   assert.equal((await api(bruno, "GET", moved)).status, 404);
+
+  // Who may edit a restricted folder still cannot take its files elsewhere.
+  const vetted = await folder(anna, "Vetted", {
+    scope: "workspace",
+    access_mode: "edit",
+    classification: "restricted",
+  });
+  const kept = `${base}storage/folders/${hidden}/files/${file}/place`;
+  await ok(anna, "PATCH", kept, { folder_id: vetted });
+  const own = await folder(bruno, "Mine");
+  const out = `${base}storage/folders/${vetted}/files/${file}/place`;
+  assert.equal(
+    (await api(bruno, "PATCH", out, { folder_id: own })).status,
+    403,
+  );
+  await ok(bruno, "PATCH", out, { filename: "renamed.txt" });
+  await ok(anna, "PATCH", out, { folder_id: ground });
 });
 
 test("FIN-01 · the lines of an expense add up to its amount and stay with their author", async (t) => {

@@ -83,7 +83,9 @@ export const uploadMessages = {
     "File refused: the content doesn’t match the type, or the antivirus blocked it.",
   ),
   413: msg("The workspace has no space left."),
-  503: msg("The antivirus check isn’t answering. Try again shortly."),
+  503: msg(
+    "The antivirus check or the storage isn’t answering. Try again shortly.",
+  ),
 };
 const megabyte = 1024 * 1024;
 

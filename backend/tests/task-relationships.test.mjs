@@ -160,6 +160,8 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
         [content, -1],
         [content, 1.5],
         [{ text: "\u0000" }, 2],
+        [{ text: "\ud800" }, 2],
+        [{ "\ud800": 1 }, 2],
         [{ text: "x".repeat(1_000_000) }, 2],
       ])
         assert.ok(
@@ -788,6 +790,15 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
         ).status,
         400,
       );
+      const cut = base + "/" + randomUUID();
+      const { fields } = await result(
+        api(cut, author, "PUT", {
+          name: "Cut emoji",
+          fields: { title: "Cut emoji", content: "End \ud83d" },
+        }),
+      );
+      assert.equal(fields.content, "End \ufffd");
+      assert.equal((await api(cut, author, "DELETE")).status, 204);
       const note = await result(
         api(root + "/notes", author, "POST", saved.fields),
         201,

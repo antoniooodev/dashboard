@@ -23,7 +23,9 @@ const failures: Record<number, Message> = {
   403: msg("You can no longer upload to this folder."),
   404: msg("You can no longer upload to this folder."),
   413: msg("The workspace has no space left."),
-  503: msg("The antivirus check isn’t answering. Try again shortly."),
+  503: msg(
+    "The antivirus check or the storage isn’t answering. Try again shortly.",
+  ),
 };
 
 export function UploadSheet({

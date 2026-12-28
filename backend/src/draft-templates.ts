@@ -68,7 +68,15 @@ function templateValues(
   const name = field(body, "name", 160);
   if (/[\p{Cc}\p{Surrogate}]/u.test(name))
     throw new BadRequestException("Invalid template name");
-  return { name, fields: JSON.stringify(definition(kind, body?.fields)) };
+  // A cut emoji becomes the replacement character, as it does in a saved page.
+  const fields = JSON.stringify(
+    definition(kind, body?.fields),
+    (_key, value) =>
+      typeof value === "string"
+        ? value.replace(/\p{Surrogate}/gu, "\ufffd")
+        : value,
+  );
+  return { name, fields };
 }
 
 async function requireTemplateSize(db: PoolClient, fields: string) {

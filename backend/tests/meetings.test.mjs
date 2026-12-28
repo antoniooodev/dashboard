@@ -323,6 +323,15 @@ test("MEET-01–05, CAL-04 and AC-06 · internal meeting scheduling and live adm
   assert.equal((await result(send(event, guest))).title, revised.title);
   assert.equal((await result(send(path, guest))).response, "accepted");
   await result(send(path, host, "PUT", { ...body, revision: 1 }), 409);
+  // The calendar of the database has no year zero.
+  await result(
+    send(path, host, "PUT", {
+      ...body,
+      starts_at: "0000-01-01T00:00:00.000Z",
+      revision: 2,
+    }),
+    400,
+  );
   const rescheduled = await result(
     send(path, host, "PUT", {
       ...body,

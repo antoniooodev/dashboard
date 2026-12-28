@@ -488,6 +488,18 @@ export async function startLocalDatabase(
          WHERE m.workspace_id=workspace_settings_audit_readers.workspace_id AND m.user_id=app_user_id()
            AND m.may_create_projects AND i.issuer='local-development' AND w.name='Studio Atlas'))`,
     );
+    // Stands for the provider, which local development does not have. The name
+    // comes from the invited address.
+    await db.query(`
+      CREATE OR REPLACE FUNCTION accept_local_invitation(secret_digest text) RETURNS uuid
+      LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+        SELECT public.accept_workspace_invitation(secret_digest,'local-development',gen_random_uuid()::text,
+          i.recipient_email,initcap(translate(split_part(i.recipient_email,'@',1),'._-+','    ')))
+        FROM public.workspace_invitations i WHERE i.token_digest=secret_digest
+      $$;
+      REVOKE ALL ON FUNCTION accept_local_invitation(text) FROM PUBLIC;
+      GRANT EXECUTE ON FUNCTION accept_local_invitation(text) TO dashboard_runtime;
+    `);
     if (enableMeetingWorker) {
       if (!/^[a-f0-9]{64}$/.test(keys.meetingsWorker))
         throw new Error("Invalid local worker configuration");

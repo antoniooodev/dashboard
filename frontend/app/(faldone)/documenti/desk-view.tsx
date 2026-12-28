@@ -233,7 +233,10 @@ export function DeskView({
         for (const item of allowed)
           moved.push(await moveItem(workspace, item, target));
       },
-      { 422: msg("A folder can’t go inside itself, or that deep.") },
+      {
+        403: msg("Restricted files stay in restricted folders."),
+        422: msg("A folder can’t go inside itself, or that deep."),
+      },
     );
     if (!done) {
       setLeaving(new Set());

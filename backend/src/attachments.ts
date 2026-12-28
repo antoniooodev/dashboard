@@ -178,6 +178,15 @@ function sendDownload(res: Response, file: { bytes: Buffer; name: string }) {
 export const libraryObject = (w: string, folder: string, object: string) =>
   [w, "folders", folder, object].join("/").toLowerCase();
 
+/** A storage that fails or cannot be reached is not a fault of the request. */
+function storageError(error: unknown): never {
+  console.warn(
+    "The file storage failed: " +
+      (error instanceof Error ? error.name : "unknown error"),
+  );
+  throw new ServiceUnavailableException("Storage unavailable");
+}
+
 /** Checks a file and stores it. */
 export async function storeFileObject(
   key: string,
@@ -186,15 +195,17 @@ export async function storeFileObject(
 ) {
   await scan(bytes);
   if (!storage) throw new ServiceUnavailableException();
-  await storage.send(
-    new PutObjectCommand({
-      Bucket: bucket,
-      Key: key,
-      Body: bytes,
-      ContentType: contentType,
-    }),
-    { abortSignal: AbortSignal.timeout(15000) },
-  );
+  await storage
+    .send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: bytes,
+        ContentType: contentType,
+      }),
+      { abortSignal: AbortSignal.timeout(15000) },
+    )
+    .catch(storageError);
 }
 
 export async function readFileObject(
@@ -202,11 +213,12 @@ export async function readFileObject(
   row: { digest: string; filename: string },
 ) {
   if (!storage) throw new ServiceUnavailableException();
-  const object = await storage.send(
-    new GetObjectCommand({ Bucket: bucket, Key: key }),
-    { abortSignal: AbortSignal.timeout(15000) },
-  );
-  const bytes = Buffer.from(await object.Body!.transformToByteArray());
+  const bytes = await storage
+    .send(new GetObjectCommand({ Bucket: bucket, Key: key }), {
+      abortSignal: AbortSignal.timeout(15000),
+    })
+    .then(async ({ Body }) => Buffer.from(await Body!.transformToByteArray()))
+    .catch(storageError);
   if (createHash("sha256").update(bytes).digest("hex") !== row.digest)
     throw new ServiceUnavailableException();
   return { bytes, name: row.filename };
@@ -547,17 +559,19 @@ abstract class StoredFilesController {
         )
       ).rows[0];
       if (removed) {
-        await storage!.send(
-          new DeleteObjectCommand({
-            Bucket: bucket,
-            Key: this.objectKey(
-              w,
-              removed.stored_under ?? page,
-              removed.object_id ?? id,
-            ),
-          }),
-          { abortSignal: AbortSignal.timeout(15000) },
-        );
+        await storage!
+          .send(
+            new DeleteObjectCommand({
+              Bucket: bucket,
+              Key: this.objectKey(
+                w,
+                removed.stored_under ?? page,
+                removed.object_id ?? id,
+              ),
+            }),
+            { abortSignal: AbortSignal.timeout(15000) },
+          )
+          .catch(storageError);
       }
       return { id };
     });
@@ -614,17 +628,19 @@ abstract class StoredFilesController {
         if (!row) return { id };
         if (!row.eligible)
           throw new ConflictException("Retention policy prevents deletion");
-        await storage!.send(
-          new DeleteObjectCommand({
-            Bucket: bucket,
-            Key: this.objectKey(
-              w,
-              row.stored_under ?? page,
-              row.object_id ?? id,
-            ),
-          }),
-          { abortSignal: AbortSignal.timeout(15000) },
-        );
+        await storage!
+          .send(
+            new DeleteObjectCommand({
+              Bucket: bucket,
+              Key: this.objectKey(
+                w,
+                row.stored_under ?? page,
+                row.object_id ?? id,
+              ),
+            }),
+            { abortSignal: AbortSignal.timeout(15000) },
+          )
+          .catch(storageError);
         await db.query(
           `WITH removed AS (
              DELETE FROM note_attachments

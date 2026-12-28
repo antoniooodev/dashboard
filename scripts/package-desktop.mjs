@@ -268,6 +268,7 @@ for (const [platform, arch] of targets) {
     "backend/migrations",
     "frontend/.next",
     "frontend/public",
+    "frontend/todotree",
     "frontend/next.config.mjs",
     "scripts/desktop-standalone.mjs",
     "backend/scripts/migrate-release.mjs",

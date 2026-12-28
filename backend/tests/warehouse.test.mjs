@@ -326,6 +326,8 @@ test("Warehouse", async (t) => {
       });
     assert.equal((await reserve(7)).status, 422);
     assert.equal((await reserve(1, "2020-01-01")).status, 400);
+    // The calendar of the database has no year zero.
+    assert.equal((await reserve(1, "0000-01-01")).status, 400);
     assert.equal((await reserve(5)).status, 201);
     const taken = await find("IMB-0002");
     assert.deepEqual([taken.hand, taken.held, taken.free], [6, 5, 1]);

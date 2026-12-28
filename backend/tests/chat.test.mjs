@@ -1513,6 +1513,9 @@ test("P1 §16 · workspace chat scopes conversations, notifications and streams 
       assert.equal(edited.thread.content_revision, revision + 1);
 
       const pin = one + "/pin";
+      const loose = one.replace(/\d+$/, "1e0");
+      assert.equal((await chat(loose, owner, "DELETE")).status, 400);
+      assert.equal((await chat(loose + "/pin", owner, "PUT")).status, 400);
       assert.equal((await chat(pin, uninvited, "PUT")).status, 404);
       assert.equal((await chat(pin, otherTenant, "PUT")).status, 403);
       assert.equal((await chat(pin, peer, "PUT")).status, 204);

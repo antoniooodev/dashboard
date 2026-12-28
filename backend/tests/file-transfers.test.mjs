@@ -385,6 +385,17 @@ test("FILE-01/02/04, NOTE-03 and AC-03 · files are packed, unpacked and sent to
     }),
     403,
   );
+  const { id: secretNote } = await ok(anna, "POST", base + "notes", {
+    title: "Salaries",
+    content: "Synthetic",
+  });
+  await ok(anna, "PUT", `${base}desk/notes/${secretNote}`, {
+    folder_id: secret,
+  });
+  assert.equal(
+    await status(anna, "POST", transfers, send({ notes: [secretNote] })),
+    403,
+  );
   await owner.query("INSERT INTO chat_contact_blocks VALUES($1,$2,$3,1,true)", [
     w,
     carla.id,

@@ -93,6 +93,72 @@ async function accounts() {
   return rows;
 }
 
+// DEMO-2026, as the entry page reads it.
+const invitationCode = createHash("sha256").update("DEM02026").digest("hex");
+let invited = null;
+/**
+ * Keeps one invitation open with a fixed code, so that a second person can join
+ * the workspace in use. A new window that signs in by itself does not take the
+ * invitation away from somebody who is at work.
+ */
+async function keepInvitation() {
+  const { rows } = await pool.query(
+    `SELECT g.workspace_id AS workspace,g.operator_id AS owner,
+       max(s.last_active_at)>now()-interval '3 minutes' AS busy
+     FROM workspace_membership_lifecycle_grants g
+     JOIN workspaces w ON w.id=g.workspace_id AND w.name='Studio Atlas' AND w.active
+     JOIN identities o ON o.id=g.operator_id AND o.issuer='local-development'
+     JOIN sessions s ON s.user_id=o.id AND s.expires_at>now()
+       AND s.browser_family NOT IN ('Other','Unknown')
+     GROUP BY 1,2 ORDER BY max(s.last_active_at) DESC LIMIT 50`,
+  );
+  const place =
+    rows.find(({ workspace, busy }) => busy && workspace === invited) ??
+    rows[0];
+  if (!place) return;
+  invited = place.workspace;
+  await pool.query(
+    `UPDATE workspace_invitations SET cancelled_at=now()
+     WHERE code_digest=$1 AND accepted_at IS NULL AND cancelled_at IS NULL
+       AND (workspace_id<>$2 OR expires_at<now()+interval '1 hour')`,
+    [invitationCode, place.workspace],
+  );
+  await pool.query(
+    `INSERT INTO workspace_invitations(workspace_id,issuer_id,recipient_email,token_digest,code_digest)
+     SELECT $2,$3,'guest.demo@example.test',$4,$1
+     WHERE NOT EXISTS (SELECT FROM workspace_invitations
+       WHERE code_digest=$1 AND accepted_at IS NULL AND cancelled_at IS NULL)`,
+    [
+      invitationCode,
+      place.workspace,
+      place.owner,
+      createHash("sha256").update(randomBytes(32)).digest("hex"),
+    ],
+  );
+  const { rows: guests } = await pool.query(
+    `SELECT i.accepted_by AS id,p.id AS project FROM workspace_invitations i
+     JOIN projects p ON p.workspace_id=i.workspace_id AND p.name='Portale clienti'
+     WHERE i.workspace_id=$1 AND i.code_digest=$2 AND i.accepted_by IS NOT NULL
+       AND NOT EXISTS (SELECT FROM project_members m
+         WHERE m.workspace_id=p.workspace_id AND m.project_id=p.id AND m.user_id=i.accepted_by)`,
+    [place.workspace, invitationCode],
+  );
+  if (!guests.length) return;
+  const owner = await person(place.owner, 1);
+  try {
+    for (const { id, project } of guests) {
+      const path = `workspaces/${place.workspace}/projects/${project}`;
+      const { version } = await owner.call("GET", path + "/team");
+      await owner.call("PUT", `${path}/members/${id}`, {
+        role: "member",
+        version,
+      });
+    }
+  } finally {
+    await owner.leave();
+  }
+}
+
 const folder = (person, base, title, parent = null) => {
   const id = randomUUID();
   return person
@@ -564,6 +630,9 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
 
 const present = new Map();
 for (;;) {
+  await keepInvitation().catch((error) => {
+    if (present.size) console.warn("Demonstration: " + error.message);
+  });
   try {
     const active = new Set();
     for (const account of await accounts()) {

@@ -60,7 +60,9 @@ export function ArchivePage({
     const unpacked = await run(() => unpack(workspace, folder, file.id), {
       400: msg("Nothing in this archive can be kept here."),
       413: msg("The workspace has no space left."),
-      503: msg("The antivirus check isn’t answering. Try again shortly."),
+      503: msg(
+        "The antivirus check or the storage isn’t answering. Try again shortly.",
+      ),
     });
     if (!unpacked) return;
     const { folder_id, count, left } = unpacked.value;

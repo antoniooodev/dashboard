@@ -113,7 +113,8 @@ try {
 
   // An invitation says at once that it is over.
   await visit("/invito");
-  await door.getByText("Il link non è completo.").waitFor();
+  await door.getByRole("heading", { name: "Apri il tuo invito" }).waitFor();
+  await door.getByLabel("Link o codice d’invito").waitFor();
   await visit("/invito#" + secret);
   await door.getByRole("alert").getByText("Un invito dura 24 ore").waitFor();
   await check(door, "guests-invito");

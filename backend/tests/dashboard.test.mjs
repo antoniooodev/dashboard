@@ -6417,7 +6417,7 @@ test("DASH-03 / §5.12 P0 · metrics follow current workload, civil dates and st
     email: "metric-invite@example.invalid",
   });
   assert.equal(invitation.status, 201);
-  const { id: pendingId, url: inviteUrl } = await invitation.json();
+  const { id: pendingId, url: inviteUrl, code } = await invitation.json();
   assert.equal((await getOverview(owner)).metrics.pendingInvitations, 1);
   // The holder of the link reads who invites them and where, before signing in.
   const card = (token) => api("auth/invitation/details", "", "POST", { token });
@@ -6431,11 +6431,40 @@ test("DASH-03 / §5.12 P0 · metrics follow current workload, civil dates and st
   assert.equal(told.email, "m•••@example.invalid");
   assert.equal((await card("0".repeat(64))).status, 403);
   assert.equal((await card("short")).status, 400);
+  // The short code opens the same invitation as the link.
+  assert.match(code, /^[0-9A-HJKMNP-TV-Z]{8}$/);
+  const read = await card(code);
+  assert.equal(read.status, 200);
+  assert.deepEqual(await read.json(), { ...told, expiresAt });
+  assert.equal((await card("00000000")).status, 403);
+  assert.equal((await card(code.toLowerCase() + "i")).status, 400);
   assert.equal(
     (await api(inviteRoute + "/" + pendingId, owner, "DELETE")).status,
     204,
   );
   assert.equal((await card(secret)).status, 403);
+  assert.equal((await card(code)).status, 403);
+  // Local development has no provider, so the invitation makes the account.
+  const accept = (token) => api("auth/invitation", "", "POST", { token });
+  const second = await api(inviteRoute, owner, "POST", {
+    email: "ada.newcomer@example.invalid",
+  });
+  const { code: usable, url: usableUrl } = await second.json();
+  assert.equal((await accept(code)).status, 403);
+  const accepted = await accept(usable);
+  assert.equal(accepted.status, 201);
+  assert.deepEqual(await accepted.json(), { authorizationUrl: "/" });
+  const newcomer = accepted.headers.get("set-cookie").split(";")[0];
+  const joined = await (await api("me", newcomer)).json();
+  assert.equal(joined.name, "Ada Newcomer");
+  assert.deepEqual(
+    joined.workspaces.map(({ id }) => id),
+    [home.id],
+  );
+  assert.equal((await api(inviteRoute, newcomer)).status, 403);
+  // It works once, by either way.
+  assert.equal((await accept(usable)).status, 403);
+  assert.equal((await accept(new URL(usableUrl).hash.slice(1))).status, 403);
   assert.equal((await getOverview(owner)).metrics.pendingInvitations, 0);
   const { dueFrom, dueThrough } = baseline.metrics.tasks;
   const shift = (day, days) => {
@@ -7973,8 +8002,9 @@ test("AUTH-02 / ADM-01/02 · invitation issuance, listing and cancellation stay 
     true,
   );
   assert.equal(
-    (await api("auth/invitation", null, "POST", { token: secret })).status,
-    404,
+    (await api("auth/invitation", null, "POST", { token: "0".repeat(64) }))
+      .status,
+    403,
   );
   const listing = await (await api(route, operator)).json();
   assert.equal(listing.pending, 1);

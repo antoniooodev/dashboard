@@ -1,4 +1,12 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomInt } from "node:crypto";
+
+// Without I, L, O and U, which people misread or misspell.
+const codeAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+export const invitationCode = /^[0-9A-HJKMNP-TV-Z]{8}$/;
+
+/** Forty random bits. Guesses are limited and the invitation lasts one day. */
+export const newInvitationCode = () =>
+  Array.from({ length: 8 }, () => codeAlphabet[randomInt(32)]).join("");
 
 export function invitationMailKey(value: string | undefined) {
   if (value === undefined) return null;

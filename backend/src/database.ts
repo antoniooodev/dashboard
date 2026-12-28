@@ -40,16 +40,21 @@ export async function transaction<T>(
   operation: (db: PoolClient) => Promise<T>,
 ): Promise<T> {
   const db = await pool.connect();
+  let broken: Error | undefined;
   try {
     await db.query("BEGIN");
     const value = await operation(db);
     await db.query("COMMIT");
     return value;
   } catch (error) {
-    await db.query("ROLLBACK");
+    // On a lost connection the rollback fails too. The first error says why, and
+    // the pool must not lend this connection again.
+    await db.query("ROLLBACK").catch((lost: Error) => {
+      broken = lost;
+    });
     throw error;
   } finally {
-    db.release();
+    db.release(broken);
   }
 }
 
