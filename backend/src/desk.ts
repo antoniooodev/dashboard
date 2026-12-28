@@ -224,14 +224,19 @@ export class DeskController {
         (typeof filename !== "string" || !libraryFilename.test(filename)))
     )
       throw new BadRequestException();
-    return inWorkspace(session(req), w, "storage", async (db) => {
+    return inWorkspace(session(req), w, "storage", async (db, user) => {
       const {
         rows: [allowed],
-      } = await db.query<{ both: boolean }>(
-        "SELECT can_access_folder($1,$2,true) AND can_access_folder($1,$3,true) AS both",
-        [w, folder, target],
+      } = await db.query<{ both: boolean; kept: boolean }>(
+        `SELECT can_access_folder($1,$2,true) AND can_access_folder($1,$3,true) AS both,
+           EXISTS(SELECT FROM storage_folders f JOIN storage_folders t ON t.workspace_id=f.workspace_id AND t.id=$3
+             WHERE f.workspace_id=$1 AND f.id=$2 AND f.classification='restricted'
+               AND t.classification<>'restricted' AND f.owner_id<>$4) AS kept`,
+        [w, folder, target, user],
       );
       if (!allowed.both) throw new NotFoundException();
+      // Only the person who classifies the folder takes files out of it.
+      if (allowed.kept) throw new ForbiddenException();
       const {
         rows: [file],
       } = await db.query<{ filename: string }>(

@@ -118,9 +118,11 @@ export async function readSelection(
         content: string;
         blocks: Parameters<typeof noteFile>[0]["blocks"];
         folder_id: string | null;
+        classification: Classification | null;
       }>(
-        `SELECT n.id,n.title,n.content,n.blocks,l.folder_id FROM visible_note_pages n
+        `SELECT n.id,n.title,n.content,n.blocks,l.folder_id,f.classification FROM visible_note_pages n
          LEFT JOIN note_folders l ON (l.workspace_id,l.page_id)=(n.workspace_id,n.id)
+         LEFT JOIN storage_folders f ON (f.workspace_id,f.id)=(l.workspace_id,l.folder_id)
          WHERE n.workspace_id=$1 AND NOT n.archived AND (n.id=ANY($2) OR l.folder_id=ANY($3))
          ORDER BY lower(n.title),n.id LIMIT $4`,
         [w, notes, [...paths.keys()], fileLimit + 1],
@@ -157,7 +159,12 @@ export async function readSelection(
   if (!found.length) throw new BadRequestException("The folders are empty");
   const classification =
     classes[
-      Math.max(0, ...stored.map((file) => classes.indexOf(file.classification)))
+      Math.max(
+        0,
+        ...[...stored, ...pages].map(({ classification }) =>
+          classes.indexOf(classification ?? "internal"),
+        ),
+      )
     ];
   return { files: found, classification };
 }
