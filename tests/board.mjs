@@ -422,6 +422,38 @@ try {
   await queue.getByText("1 in attesa").waitFor();
   await page.goto(origin + "/settimana?w=" + workspace);
 
+  // The bar of the board has one shape in every style of ToDoTree.
+  await node("Portale clienti").waitFor();
+  const shapes = await tree.locator("#rail").evaluate((rail) => {
+    const root = document.documentElement;
+    const first = root.dataset.style;
+    const found = [
+      "forma",
+      "studio",
+      "glass",
+      "minimal",
+      "bold",
+      "blueprint",
+      "brutal",
+    ].map((style) => {
+      root.dataset.style = style;
+      const { width, height } = rail.getBoundingClientRect();
+      const { borderRadius, borderWidth } = getComputedStyle(rail);
+      const button = rail.querySelector(".ri").getBoundingClientRect();
+      return [
+        width,
+        height,
+        borderRadius,
+        borderWidth,
+        button.width,
+        button.height,
+      ].join();
+    });
+    root.dataset.style = first;
+    return found;
+  });
+  assert.equal(new Set(shapes).size, 1, shapes.join(" | "));
+
   // The dark theme keeps the same cards.
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
   await node("Portale clienti").waitFor();

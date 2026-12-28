@@ -20,6 +20,8 @@
     "test:board": "node tests/board.mjs",
     "test:messages": "node tests/messages.mjs",
     "test:chat-window": "node tests/chat-window.mjs",
+    "test:calls": "node tests/calls.mjs",
+    "test:transfers": "node tests/transfers.mjs",
     "test:meetings": "node tests/meetings.mjs",
     "test:project": "node tests/project.mjs",
     "test:documents": "node tests/documents.mjs",
