@@ -70,10 +70,11 @@ export function fileSheet(downloadPath = "") {
 const kinds = "txt|csv|png|jpe?g|pdf|docx|xlsx|pptx";
 /** Notes, tasks and expenses do not accept Markdown files. */
 const attachmentName = new RegExp(`\\.(${kinds})$`, "i");
-const libraryName = new RegExp(`\\.(md|${kinds})$`, "i");
+const libraryName = new RegExp(`\\.(md|zip|${kinds})$`, "i");
 export const acceptedAttachments =
   ".txt,.csv,.png,.jpg,.jpeg,.pdf,.docx,.xlsx,.pptx";
-export const acceptedFiles = ".md," + acceptedAttachments;
+export const acceptedFiles = ".md,.zip," + acceptedAttachments;
+export const isArchive = (filename: string) => /\.zip$/i.test(filename);
 /** The search can look inside these. */
 export const isSearchable = (filename: string) =>
   /\.(txt|md|csv|pdf|docx|xlsx|pptx)$/i.test(filename);
@@ -93,11 +94,15 @@ export function fileProblem(file: File, attachment = false) {
       "Old Office files and files with macros can’t be uploaded. Save the file as DOCX, XLSX or PPTX.",
     );
   if (!(attachment ? attachmentName : libraryName).test(file.name))
-    return t(
-      "You can upload PDF, Word, Excel, PowerPoint, CSV, text, PNG and JPG files.",
-    );
+    return attachment
+      ? t(
+          "You can upload PDF, Word, Excel, PowerPoint, CSV, text, PNG and JPG files.",
+        )
+      : t(
+          "You can upload PDF, Word, Excel, PowerPoint, CSV, text, PNG, JPG and ZIP files.",
+        );
   if (!file.size) return t("The file is empty.");
-  const size = attachment ? 2 : 10;
+  const size = attachment ? 2 : isArchive(file.name) ? 25 : 10;
   if (file.size > size * megabyte)
     return t("The file is larger than {size} MB.", { size });
   if (file.name.length > 120)

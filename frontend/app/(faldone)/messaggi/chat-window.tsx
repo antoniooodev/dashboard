@@ -21,6 +21,7 @@ import { showSheets, splitSheet } from "../shelf";
 import { ScreenProvider, type WorkspaceContext } from "../workspace";
 import { useChat, type ThreadSummary } from "./chat";
 import { Conversation } from "./conversation";
+import { PhoneProvider } from "./phone";
 import { noteChatChange, useChatSignals } from "./signals";
 import {
   preview,
@@ -89,15 +90,19 @@ export function ChatWindowProvider({
   const value = useMemo(() => ({ arrive, waiting }), [arrive, waiting]);
   return (
     <Context.Provider value={value}>
-      {children}
-      {place?.overview.modules.chat && (
-        <ChatWindow
-          key={place.workspace}
-          place={place}
-          present={present}
-          count={setWaiting}
-        />
-      )}
+      <PhoneProvider
+        workspace={place?.overview.modules.chat ? place.workspace : null}
+      >
+        {children}
+        {place?.overview.modules.chat && (
+          <ChatWindow
+            key={place.workspace}
+            place={place}
+            present={present}
+            count={setWaiting}
+          />
+        )}
+      </PhoneProvider>
     </Context.Provider>
   );
 }

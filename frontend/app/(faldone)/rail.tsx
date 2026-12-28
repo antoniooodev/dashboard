@@ -4,7 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { Overview, Profile } from "../model";
 import { msg, t } from "../text";
-import { AreaObject, type Area } from "./art";
+import { AreaObject, ProjectSolid, type Area } from "./art";
+import { Bell } from "./bell";
 import { CreateButton, CreateMenu } from "./create-menu";
 import { Finder } from "./finder";
 import { Icon } from "./icons";
@@ -135,7 +136,11 @@ function AreaLabel({
 }) {
   return (
     <>
-      <AreaObject name={area} tone={signal?.tone} />
+      {signal?.project ? (
+        <ProjectSolid project={signal.project} />
+      ) : (
+        <AreaObject name={area} tone={signal?.tone} />
+      )}
       {label}
       {signal && (
         <>
@@ -200,12 +205,6 @@ function AccountItems({ workspace }: { workspace: string }) {
     <>
       <ScreenLink className="menu-item" href={profileScreen(workspace)}>
         {t("Profile and security")}
-      </ScreenLink>
-      <ScreenLink
-        className="menu-item"
-        href={profileScreen(workspace, { section: "inbox" })}
-      >
-        {t("Alerts received")}
       </ScreenLink>
       <SignOut className="menu-item divided" />
     </>
@@ -312,6 +311,7 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
           </SearchLink>
           <CreateButton />
           <ThemeButton />
+          <Bell overview={overview} />
           <button type="button" className="avatar" popoverTarget="account-menu">
             <Face
               person={{

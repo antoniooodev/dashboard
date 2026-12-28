@@ -557,7 +557,7 @@ const deviceLabels = {
   camera: [msg("Video"), msg("Turn off the video"), msg("Turn on the video")],
 } as const;
 
-function DeviceButton({
+export function DeviceButton({
   kind,
   media,
   bare,
@@ -638,15 +638,18 @@ export function MediaTools({
   media,
   options,
   toggleOptions,
+  bare,
 }: {
   media: RoomMedia;
   options: boolean;
   toggleOptions: () => void;
+  /** Icons alone, where the names have no room. */
+  bare?: boolean;
 }) {
   return (
     <>
-      <DeviceButton kind="microphone" media={media} />
-      <DeviceButton kind="camera" media={media} />
+      <DeviceButton kind="microphone" media={media} bare={bare} />
+      <DeviceButton kind="camera" media={media} bare={bare} />
       <button
         type="button"
         className="tool"
@@ -656,7 +659,7 @@ export function MediaTools({
         onClick={() => void media.toggle("screen")}
       >
         <Icon name="screen" size={22} />
-        <span>{t("Screen")}</span>
+        {!bare && <span>{t("Screen")}</span>}
       </button>
       <button
         type="button"
@@ -666,7 +669,7 @@ export function MediaTools({
         onClick={toggleOptions}
       >
         <Icon name="options" size={20} />
-        <span>{t("Options")}</span>
+        {!bare && <span>{t("Options")}</span>}
       </button>
     </>
   );

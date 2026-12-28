@@ -1,8 +1,19 @@
 import { useRef, useState } from "react";
-import { displayDay, request, type Overview } from "../../model";
-import { type Message, msg, t } from "../../text";
-import { EmblemObject, type Emblem } from "../art";
+import { displayDay, type Overview } from "../../model";
+import { msg, t } from "../../text";
+import { EmblemObject } from "../art";
 import { SectionStatus } from "../amministrazione/parts";
+import {
+  noticeKinds,
+  noticeTarget,
+  noticeTitle,
+  readNotice,
+  sourceLabels,
+  sourceObjects,
+  type Notice,
+  type NoticePage,
+  type Source,
+} from "../notices";
 import { AreaSection } from "../places";
 import { usePages } from "../pages";
 import { useMoment } from "../piattaforma/parts";
@@ -10,86 +21,6 @@ import { ScreenLink } from "../screen-link";
 import { Problem } from "../sheet";
 import { useAction, useScreen } from "../workspace";
 
-type Source =
-  | "calendar"
-  | "assignment"
-  | "deadline"
-  | "finance"
-  | "storage"
-  | "chat"
-  | "notes"
-  | "security";
-export interface Notice {
-  source: Source;
-  id: string;
-  kind: string;
-  occurred_at: string | null;
-  is_read: boolean;
-  /** Account notices name no resource. */
-  resource_id?: string;
-  title?: string;
-  due?: string | null;
-  message_sequence?: number;
-}
-export interface NoticePage {
-  items: Notice[];
-  next: string | null;
-}
-const kinds: Record<string, Message> = {
-  invitation: msg("Invitation"),
-  updated: msg("Event changed"),
-  cancelled: msg("Event cancelled"),
-  assigned: msg("Task assigned"),
-  due: msg("Due today"),
-  overdue: msg("Past due"),
-  expense_submitted: msg("To review"),
-  expense_approved: msg("Approved"),
-  expense_rejected: msg("Refused"),
-  expense_cancelled: msg("Cancelled::expense"),
-  expense_reimbursed: msg("Reimbursed"),
-  storage_warning: msg("Almost used up"),
-  storage_full: msg("Used up"),
-  chat_message: msg("Message"),
-  chat_mention: msg("You were mentioned in a message"),
-  note_mention: msg("You were mentioned in a note"),
-};
-export type AccountEvent = keyof typeof accountEvents;
-const accountEvents = {
-  signed_in: msg("Sign-in::alert"),
-  signed_out: msg("Sign-out"),
-  session_revoked: msg("Device signed out"),
-  new_browser: msg("Sign-in from a new kind of browser"),
-  sign_in_burst: msg("Many sign-ins in a short time"),
-};
-export const accountEvent = (kind: string) =>
-  t(accountEvents[kind as AccountEvent] ?? msg("Account event"));
-const sourceLabels: Record<Source, Message> = {
-  calendar: msg("Events"),
-  assignment: msg("Assigned tasks"),
-  deadline: msg("Due dates"),
-  finance: msg("Reimbursements"),
-  storage: msg("Space for files"),
-  chat: msg("Messages"),
-  notes: msg("Notes"),
-  security: msg("Account security"),
-};
-const sourceObjects: Record<Source, Emblem> = {
-  calendar: "calendar",
-  assignment: "tasks",
-  deadline: "hourglass",
-  finance: "expenses",
-  storage: "documents",
-  chat: "messages",
-  notes: "book",
-  security: "key",
-};
-const sheets: Partial<Record<Source, string>> = {
-  calendar: "event",
-  assignment: "task",
-  deadline: "task",
-  finance: "claim",
-  notes: "note",
-};
 export const securityNotices = "me/notifications/security";
 
 /** Everything received. What waits for a decision is also in the queue. */
@@ -118,6 +49,8 @@ export function Inbox({
     finance: modules?.finance,
     storage: modules?.storage,
     chat: modules?.chat,
+    calls: modules?.chat,
+    transfers: modules?.storage,
     notes: modules?.notes,
     security: true,
   };
@@ -141,17 +74,9 @@ export function Inbox({
   );
   async function markRead(notice: Notice) {
     setDone("");
-    const saved = await run(
-      () =>
-        request(
-          notice.source === "calendar"
-            ? `workspaces/${workspace}/calendar/notifications/${notice.id}/read`
-            : `me/notifications/${notice.source}/${notice.id}/read` +
-                (personal ? "" : "?workspace=" + workspace),
-          { method: "PUT" },
-        ),
-      { 404: msg("The alert is no longer available.") },
-    );
+    const saved = await run(() => readNotice(notice, workspace), {
+      404: msg("The alert is no longer available."),
+    });
     if (!saved) return;
     setDone(t("Marked as read."));
     // The button leaves the page with its notice.
@@ -239,11 +164,6 @@ export function Inbox({
   );
 }
 
-const noticeTitle = ({ source, kind, title }: Notice) =>
-  source === "security"
-    ? accountEvent(kind)
-    : (title ?? t(sourceLabels[source]));
-
 function NoticeText({
   notice,
   workspace,
@@ -253,10 +173,11 @@ function NoticeText({
 }) {
   const { open } = useScreen();
   const moment = useMoment();
-  const { source, resource_id: resource } = notice;
+  const { source } = notice;
   const facts = [
     !notice.is_read && t("Unread"),
-    source !== "security" && t(kinds[notice.kind] ?? sourceLabels[source]),
+    source !== "security" &&
+      t(noticeKinds[notice.kind] ?? sourceLabels[source]),
     notice.due
       ? displayDay(notice.due)
       : notice.occurred_at && moment(notice.occurred_at),
@@ -267,36 +188,23 @@ function NoticeText({
       <span>{facts.join(" · ")}</span>
     </>
   );
-  const sheet = sheets[source];
-  if (sheet && resource)
+  const { sheet, href } = noticeTarget(notice, workspace);
+  if (sheet)
     return (
       <button
         type="button"
         className="settings-open"
-        data-opens={`${sheet}:${resource}`}
-        onClick={() => open(`${sheet}:${resource}`)}
+        data-opens={sheet}
+        onClick={() => open(sheet)}
       >
         {text}
       </button>
     );
-  if (!workspace || source === "security") return <div>{text}</div>;
-  return (
-    <ScreenLink
-      className="settings-open"
-      href={
-        source === "chat" && resource
-          ? "/messaggi?" +
-            new URLSearchParams({
-              w: workspace,
-              thread: resource,
-              ...(notice.message_sequence && {
-                message: String(notice.message_sequence),
-              }),
-            })
-          : "/documenti?w=" + workspace
-      }
-    >
+  return href ? (
+    <ScreenLink className="settings-open" href={href}>
       {text}
     </ScreenLink>
+  ) : (
+    <div>{text}</div>
   );
 }

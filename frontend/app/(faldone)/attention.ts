@@ -41,6 +41,13 @@ export interface Attention {
   work_logs: Group<WorkLog>;
   claims: Group<Claim>;
   counts: Group<CountReview>;
+  /** Files that people sent, until the reader accepts them. */
+  transfers: Group<{
+    id: string;
+    sender: string;
+    message: string;
+    items: { name: string; size: number }[];
+  }>;
 }
 
 /** Everything that waits for the reader's own decision. */

@@ -7,6 +7,7 @@ import { t } from "../../text";
 import { extensionOf } from "../documenti/desk";
 import {
   fileProblem,
+  isArchive,
   isSearchable,
   readFile,
   sizeLabel,
@@ -14,11 +15,13 @@ import {
   type Folder,
   type StoredFile,
 } from "../documenti/files";
+import { sendSheet } from "../documenti/transfers";
 import { Icon } from "../icons";
 import { Reader, ReaderNotice } from "../reader/reader";
 import { Problem, SheetStatus, useSheetFrame } from "../sheet";
 import { fullDayLabel } from "../week";
 import { useAction, useResource, useWorkspace } from "../workspace";
+import { ArchivePage } from "./archive-page";
 import { FileLinks, useFileLinks } from "./file-links";
 
 function Versions({
@@ -130,7 +133,7 @@ export function FileSheet({
   folder: string;
   id: string;
 }) {
-  const { id: workspace, projects, revision, refresh } = useWorkspace();
+  const { id: workspace, projects, revision, refresh, open } = useWorkspace();
   const { close } = useSheetFrame();
   const base = `workspaces/${workspace}/storage/folders`;
   const directory = useResource<{ folders: Folder[] }>(base, revision);
@@ -243,6 +246,16 @@ export function FileSheet({
         <Problem>{problem}</Problem>
       </ReaderNotice>
     );
+  if (isArchive(file.filename))
+    return (
+      <ArchivePage
+        file={file}
+        folder={folderId}
+        place={place}
+        writable={folder.writable}
+        project={project}
+      />
+    );
   const tabs = [
     ["facts", t("File")],
     ...(folder.writable ? ([["versions", t("Versions")]] as const) : []),
@@ -317,6 +330,18 @@ export function FileSheet({
                     </button>
                   </div>
                 )}
+              {folder.classification !== "restricted" && (
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => open(sendSheet([{ kind: "file", id }]))}
+                  >
+                    <Icon name="send" size={18} />
+                    {t("Send to…")}
+                  </button>
+                </div>
+              )}
               {folder.writable && (
                 <div className="actions">
                   <button

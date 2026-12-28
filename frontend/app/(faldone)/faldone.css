@@ -589,6 +589,11 @@ input[type="checkbox"][role="switch"]:checked::after {
   object-fit: cover;
 }
 
+/* In the menu, the solid of a project stands where an object would. */
+:is(.rail-area, .tile-link) > .solid {
+  width: 38px;
+}
+
 /* Shell */
 /* A meeting stays beside the screen, so the window belongs to both. */
 .app {
@@ -1545,7 +1550,7 @@ input[type="checkbox"][role="switch"]:checked::after {
     font-size: 12px;
     text-align: center;
   }
-  .rail-area .object {
+  .rail-area > :is(.object, .solid) {
     width: 40px;
   }
   .rail-area.apart {

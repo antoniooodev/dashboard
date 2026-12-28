@@ -13,11 +13,11 @@ import { FreshSignIn, Problem } from "../sheet";
 import { useAction, useResource, useScreen } from "../workspace";
 import {
   accountEvent,
-  securityNotices,
   type AccountEvent,
   type Notice,
   type NoticePage,
-} from "./inbox";
+} from "../notices";
+import { securityNotices } from "./inbox";
 
 interface AccountSession {
   id: string;
