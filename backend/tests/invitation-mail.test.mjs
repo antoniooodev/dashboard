@@ -265,8 +265,10 @@ test("AUTH-02 · invitation outbox delivers to SMTP with scoped retries and stat
   }
   assert.ok(delivered);
   assert.equal(sink.messages.at(-1)?.recipient, "scheduled@example.invalid");
-  assert.equal(
-    (await fetch("http://127.0.0.1:24913/internal/health/ready")).status,
-    200,
-  );
+  // The worker is ready once its first round ends, just after the delivery.
+  const ready = () =>
+    fetch("http://127.0.0.1:24913/internal/health/ready").then((r) => r.status);
+  for (let attempt = 0; attempt < 20 && (await ready()) !== 200; attempt++)
+    await wait(100);
+  assert.equal(await ready(), 200);
 });
