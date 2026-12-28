@@ -5007,6 +5007,438 @@ XXd+?o30sXDl}3WOzZHr}XO{v1H`s-n
 literal 0
 HcmV?d00001
 
+diff --git a/src/components/personal-vault/art/bank-light.webp b/src/components/personal-vault/art/bank-light.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..6618c81f7b019d1638163375c33f28f00b6cf7dd
+GIT binary patch
+literal 10338
+zcmV-oD4o|*Nk&FmC;$LgMM6+kP&il$0000G0000N0RR^P06|PpNM9KM01?K3+(wck
+zDd@l1t>?r$A|{~!zU8ZOxiW1;M=8^mXkX=GcFXNHp_^EFI`eo?->7?Sns&TGG+dpG
+zPMae$4>R+&`5XCwDjzJ}9~wQL^rq#DKGn5OwbOVbhtWlfilC?Tl+v*z0c_(o>MW=E
+z|BE94q$paRTZo8|XxmN|MoEA?FRiHHOuxVb0^s+X*8gWnNVt#?E+ix*q@khVLW$I1
+zu_#(Zsk_LiWvJ}PZjP?F3mzN}-Ob5Rk#0E8)#C*Z4u=zQ$Ye4R&)CX}babNU;^^^$
+zqZ5lFRVpcY!~69-&pS<<*ZXt-JWoVGlw_x>bPi|;AzWV=blne_{}%rGPhbD(O9nak
+zKP2!ZR-e1MHU1wCg}<=zZ&ib*4$QaT<e1S<3NCv4`>Fx>UAN~y5EebVE=?JjKMh3x
+zg8*;OU#?IRb8UQYYkjBr>t;NC{94tp;{DT$oOU#PRcCy8C)Su*E<f$E>G%j7HBWrQ
+zrJ7MMAMXk|?D+I#c5tB7KV-~^hfDUWbf|!!YuoT+V`iv+`&7Vw{rgt#H3NbfvvzfJ
+z(ryESRe!o%H5$V4-{<SMaM;jz=U;vN+GC?poIKxUo1J)8pS@c(8p!EeYwYg6#|#33
+zbw3#m=flCc(-w>!GYJU%?XM11jalH-$xe^%kAh=nP5q0l0)o=4Z`TIxYcdk(-a9g7
+z%pQM!C$8@+)iJZ*7JTYYqtnK$a^hH<jyiPI4V5>O*_X2OKlAz6lrh_^URds^X9FFY
+zvvAb)YaA4M&szorry&0Ef`>ZB^vmf&*t{j{JyM?3OC!dd;pF~SCw^N2dGP4yHg<BT
+zWw5+yn6^Kkb$Y3X+E#~Nis@SeoHEu&D6s4uQ<`HO{f%EMv$T3I&E4zah(ELUr#UAv
+z^X=`ad5#(28mSKYLbCc5nOD@q;yKCtM=B;9^|!ha9Q`}8+rJy1qY^VuU3|tvjuj3K
+zygGK&f2AU=1N{ch@4h)%Gv+X-$6ocr3j=Ou)4xt9q+p8%dxSV`9PEzuoSZb~JgWy<
+zQCqahRQI%0d9~@%fAW+E0UREG`^Iw*ji%sGrx)!F#+S--UtwYi$O6Qk!0(AJ-8wvN
+zGz+ghuU-*T%_ks76Gx6_TeQHtCH3rn^{lvQP`kY|r$p-9c<uoj^05}!!JmeIh`fI4
+zM%8F8PJG_w0-KK%cu|_9YUr6AmA3j}q8D_I6y6!RQ!|>5Q^U`=(ZwPzO0$h|@>kYT
+z=#E_-e;S)Knv%6U+f;jtYlbrArZOE34}OOy)%*37(ZoEGaiQT=B01)+GY8l4Ls-$-
+z%%M{MaLs6HPJg!|0Ct0NgQj!VpdJkT(!tN=Osw2FQZ<^LwW|YhxKkJpl;&Vv3eV!Q
+zptibo!(nqqssoM>wmBU%n#iGpnJ6;)9r-uU-KrUy;QcdQ*e?JsPv`%JA{6+#fP%YY
+z&+uJCBb>g{2Y`sKDpH!3QpbUrxcj-fj@^1xGxWk=cKC_;5O&*dfE7j$<%fVT@vM30
+z(-0q@>Tp?zblqBZY8?pC8Ln)(R5kR(+QroYVkdEKyBzA|-3d1>vwH8<s-Z8A{Wfm7
+zn3it2r9e1yFMRgznxQpL{2@<XRNXoUrMK8DcX`{{apQViJ+s0|w1%DaIwzqeGm%`K
+z`$zAa78jHsHwGw2Xs2~)luydE`^#Ua3{A3j=cCv>*of?<&mj_?`M}QUZ`pWh+R!O$
+zUoUhy=*Y5zMt-_|tn0nY(}r&OQ(pit#EsSDWQ_~Xmes%ixn^jX6I)X1l(OilhZAm$
+zr!;W<7emv0@P`WMmPlO&1$WoZ3wLXVwmEg~X)kgiC+pB$-AArIFtpC<)qx<jnALcj
+z?#RFTtMSK%?peF{ahOoSriZ`Y9sd00(VAfoyj1d#>Z4*ZTG=^f*axqzC6sgaAj$5o
+zK?_O$R=3~DI%&f>_T}Mu^5fH!hOKbo$U-+cOFMaxj1E4s7x2`@HOK|XxmkJRO~Y<j
+z`}f;8v^+Y*FV+nE;e!KF$Lu+Apmpa}!;V-RTIz+nweblD7u<2#uqR&K7{$^70&!E}
+zN1Fowx;uwm9_muVb_Je1mYEe}2WId)+XDZiNOXFlvFn0uVR*F<&d~}5`oKIjZBsbk
+z<!<<cW|&pcz&)G7UQ?c(Bq)4h(w-ux9nM)nz?ofVFHh8L2UBn1Cu7Cnfw;0O`uCo^
+zGG#N<`F;zOX&DaWx;N}ObF*q6xV*B_Wk=8=*l=s-+Fjq;#3(m87;-dPO;hAUfp~uX
+z{ww--`*2UxVvm-bo#-XF$<EZXzrQkmzgp9_$MI(!4bMQg?HOS2!hyrz{_{>%%if1U
+zi`Y0q&Uz1wE4u9ULs#^R`zIE<>Oom6Nf!|o4(`w{#s~9eo{d!H^N3O~d;7KfO!>_e
+zyz*+pjs_%q%pLILc}}yq(i?QvzfXH)+7ROE)hkAe9&jqvyEvtpojAaPxK`@4s|SZ-
+zXfzgK7ppUim~6tfl_5)~^y%Z~)~Le?33pn?wI}&EJjEDp53yy7wfR`6I`TruDHf=8
+zrFTB6<qQHWi^esH$7fghoFp4=ycOj|fGWYLj5Xxaxk2<mhl|)-)c#8-rH5>Bf2v=H
+z_N2-8eUCm&xtuDwEX2x|7BrAtB2JR!5iQ2n17Vk7jY|YK@G*n%s653kaTYFW(8tgU
+z53qnV7mY9HPu8A5V_=KW_LcskC3Al2M7HP$P{KhmlI1%ATnWU1Z#}I$+!@TdNX{6g
+zqrxFgsZGnC&>U`Vj#2vvw8i!IBp}MN!I4x%9Avb0@D5EK(j4{&2#r%nkvK3#Mtw3Y
+zF03*70alFf*BoBQeu!$a;Dk~5?IAX%qPD;Xjo6^(u)$Ra;R(yZ@C&4DbkV+DB;8Em
+z4>gBg3%KbK?r+MhvspM5<vI$1t(wCM;xKSs4ijpTO?C-Jorm1NS#zkM%c@@2HRP~_
+zRhMG4hUZnyJ?zP=J;ZguNfj!(NU=Rkit8}o=c{^qq1g)SxGuMi!(?=xBu-;h5@r^b
+z^$+#-*PdCmb42RP&c>M}lEN3flh`DtvS;nRX1EFu(v6G>_9#1HKzpDJpJ)|OK@^R2
+z6drmO_K2IG(c2fOqZtp9#DoWraAQN$IwH!N5wLR_Y7ftVr*3EsLn*L#Ogopy%q-Rw
+zmW_*SN1GnwB|#6HrJieA!#7DFBXh<Ba*%SO3%z)Ii0$(zc8@mUO~3MIIuQqZ2Z5+!
+zfw_3F<IPV2Ej(1_uJ4;LP^zRuG4tHP@PHB)1gh)GjMZd;h2hGB7K}1i{-(Fb8&MA;
+z;ED&$LJZ1wtFa0gV#&j9yd)(rS1xD`dm<PSEU{{Y;YJd;t1|M3uUedi+s|kX+e5I9
+zI+>WRc3KxI;+EqXI1Uz)7r-ZNC$xq)gC1)_fwHOXhHKpL_UEaGKCco)BzsJ2=ns0l
+zbqbb_iw4WFE_hi)kSFnR`jFPJE}-_2h&5b9rK7TaG9`IHR_)McA@~%9<G<G$R{Om^
+z5n&+}aD;X-bK~KF-~t?M>hu(l{mj1TKCS&xNsr&>XP?*a<5|-LDy1$Zmy@srU82Nb
+zvjl9V(wocR9<9COT;T`wF%($v#pV`Z`|jY_L~5zg47BqJ3;UHVV1Rjt&i;aJd}%-g
+z?H+LUfMbK)YJjQ~sx=d8FR~Q|z9~guo6i1%?b_l%Py!MR1pRbkuZXcIrd^xJ46_%~
+z$13}223WRC>g+3?u27H#(rk*|!elsFlB>obEujvM?}(JGVo>Cb360^>qHsu<8CQwg
+zQ~m%j098qaA;gNT_pw+?3^XF4*Y9Wy7b=l(By2JmRtlmi?1mr<2b?_sULO$sLbeLB
+zFsmF2#Mk{$)fmonMA-x@MI^*w;*9n41ZpvvGFkS+9AFXQpg^sZj^3TtnWIzXn3<S4
+z9AOrbun4HaR!i7bK`Ks}`LRU+j13Y{DcrK@uAw&`YmdcaQIR;u7&Hw>l%OiXzz;(O
+z0Cza+haQ6t-TeZvmB1t+&OCYgv7tHqrId)pA!ASx0oO9JqTy_O!K+rtH^V_5Sj4(M
+z8q?o53Hysl=2U`_LgGq++$i@z#mDW&nt*!L3GgXF$WV6EH#+<xcd(F7i4u}=RmCjo
+zdgcg#2y&)rUWpsGp}NGHuq-+Di=jjA%%#m_DnvMuWH#LaAeRA<$eaNtJWe8=PoORs
+z0Jbd5oZUXE$q!ApWhKKYPAdvvGNF1>DFhPiYITi)tY%b(5?Dr7oqM3kubpaJTC>t(
+zmP{d&PBAk~(HL-{RxlNJ;sJu1<zWOu9FA7@J<#Wu$ZzH(n=`9a(~QY<CMA-Hn*xV%
+zB67mjys3b)vR1MP=lVx=`YG~24l*mPs!AkdDwCYR&cMpkFmOaX2&DgH&w)pVM)B*b
+zd2U0BR#2r3QUVhyV#A6q9NEt(f{ZMD&m8A<id!3tc}O$0nM-L=2~?_82nLlV8mESa
+z3pk35JazV-p;wN*P~w6VSqk|!W?{(zD{}>Hf*}R3pvA`D$L7j#IV9l)-&76F;vXBz
+zCE@lG7a25fQ*KP9iZ3MwRsq2kXji0wXB#ZoI>gcEs)lay`0~;IO1WLJ#9YWTGZfM(
+z05Pjo1&vKpewFz+0H5%1e4C+VP7Mvdu%c^0Sqa5_o2Z+j33H|9uGo;U+#a|LSi-qj
+z;_0)7u2~&B_5S)NyXKcm1!)rnPQjH4@iBYcGsPqef#=YIZMO`q^X~VDwr%JtaUM9!
+zn2sTUVFNIULa%@rJM)_}4-M_};ngE6OGRLlNvnh-Cl7$50ifp}z*lJTAI7E)JK*DE
+z0Mcq2C*v4C2#_1FAPQ!V4U9ZAY=V>BrDEIcAOZz(lfQ8Ge$B8At}hosbp{j|!__EI
+z&riMn%v*O2J7I5Gsj||NPFZ5c|3@V3!mG|s8McBIWz$JptGO@%18tvo7QnuqA8Ura
+z;QbeRItp#DVH`R#;cgs;661q*lX>c&=l<|^Uq`kj0~g2=O;-0fpxjC0g}8cW^z7aZ
+zooN*}DR==KRWxX1PZ;mSwFfswj`gOZ;gACGI`cfEDRaccTREyX*C)({zu_1WrT*A>
+zGrm+X7k*#E7oa-)zOA9wsbFSh33FMpJFvyxuqX^`2)Quq?XSHVO_gDpT305oyKiS0
+zFDWRmFqfLr`JJ8NA9-AE7)B-gpZnRy@I%h@3alNCgK)Y1oga-%OxcvnGua>=G!?tt
+zo=~R!g#(vvJ+vdm(R2XSHyjKe{RG14Lig)OzQ0kmo%z|;sNdJ<^^7t-USBYh%ym4y
+z_1Mt3tth51bb>O@<%57nsG&$aQ|wy*{;^B;@hG+S!<t0MT)3<}*B-W23YbEwb$<8r
+z?|pu4${uiKLnZ>D#@ZP`^@`sV!m(r~-_f)2qqDcC^^aTqnP}K7%r4ycZD%MFji*}j
+zl~o&detBcETGKgx=}*NX!GLKA^9cbL5`z*7n?fd6UcCC1edqsuuc~d_e>)wIhJt=-
+z>Tx7Yyx0Rm*c6iKY<_<C+RX<p{yZ_Q=ln?~Zt9>lwlgm3&0YW~BhgqQ)sibM>{<Wz
+z;fp^%sOdNFZ%;%cp#WSTA?X4l_`@WSIG#vlvib6&Ctuic^y1hf&AtOZw9qsPnQc%$
+zDM<7&wu(qh63V>TvG~cCb{zTk7mW^aQ=czM$C1Zb!$>kA5{)D-rg^T^(e>2Eoqrvk
+z&}2{3XP0CW(QwHB502Q!D9C}%ln6RA8J7g7m7?7B<V)KR4gET$zu~`n-pr;hpmfI8
+z!sP`?AtVA*G9~G3YreE#$x|D*9UH#=KyO!aZD@HW8IJ&+h#yuN0NIEMCB&4#sSLNa
+z70Q*Rz5O2^AG)Elx!aYeGAY#;(lwv~a6$|qAtHoex^8VNmMhD8U-`&XOx84&UjR7-
+z0&IhJP!a`nl4v9*5>Eg(8P4YNg>q+i@4%kp-`~*Dw03M$TPm)M2#;;V&BR}xV-a=+
+zgmfm|B4$sea_92ifnCRk#&u(Uduz$`KpQn7aZ!~(sYEC!1E_3~tmN8?rTGh&^=;by
+z*@#w#xVt+`=~N6D;e1+xpk+dxF-VD&NQODvl5Nf9OFVzc(;MGAI($bLLBqtJLOKz*
+z$bG~`|8XdC5yr|m>{HU*l3~?6&n0vCU(^5IiIMS14JhvazL-g>3_K9%6}0%)GQ_xB
+z0YQ{X3{q>Ztx#;Azp%S+VAmJJH=BK0TRl*Q9bykA`U!N8KF$>pB*X}%s04+4q14{7
+zXhq+^?k_IgeALYOiw-h7q1;NWrXr|E5!e|NlAHhuD<scKvAp+<!IMASZq^`t`gAu6
+zm<aE449r$v{!k+ALWK$<8Q=y8ZTVuUteU^^@rmJkO^L6c%z}Ukz1O5_n-;JSDq(^y
+z<BDctGYNp?vSwl~wyWlSZ+vp{a`OcZL%ppa*E#KIH6P_(83Y7WDkY2*I37cHL^iEN
+zvN;iD4w_fG*9`1D-dwNRYr|_mEs~LL4zB1<Sp<rK5C@SG-x0yUpTXUUv_ipDEL`3<
+zu=CXDuanbFk}q#i8OfwIlhiz30X+)QBS;F&CX|6Gz@DH17fQ_L7`OKIy{CV?HQ5Zf
+z*53ki{3kXYb7t^ecNi&SxDUll8j7tT2^Un%P+rj0v+j+-QzN(L{IvGhO<B5DRCEo}
+zJ)+n$ND8VFnlq;a_JIwg%~TYnoy(OaJ!?0AdU|AT{}sah?W!Y?6KHM0EMsma8i^?i
+zGZ2V@pP94LBCRG(A(t<jJ(cHI%;vw{_r;GBa~2PFmdIL})Vx640#@v2_{am!N0^wZ
+zfdpM=gc)=u%nU}jf=IDcmIYla)@}LZ^grh25I6O4*}~gu?S%-rEv%U6E+SE+5IFRw
+zg&6roC6PRX=I!N<&hE9Z?>aGhZ_Wh`llx0>ib~4;1$T;Euus_HmZ%hDbLJ#+-GZWT
+zU@lxL6yb%ua_t+tPhY+BaC$D~qm@JqXC$?j1Oz3(jMGpzMG!{`iWg8Q#qho;d1fwf
+zso1VA<W<jY{^ZQ)FOTL-?TJOnScJ$x&s4k?1HUC??K+u)b9@|1fe{W4amu`%I~FYM
+zS^ws~Go#~kBWO6Y6h17i=YhsEAc$D;L%|jjmMC<Mnv;`!tN<gNC`DN+i+k2@*?;=S
+zIS@1qFH1zj&_B-4ltGQ4%Qam9bw@<spm~yt7+P3F)WcTJwdLS#Q8k}mS+eT6t)HG6
+zy*InK{50?nvxCUb3))y|gGwT(yC`%`+!k5b>;}>lB*$%%&oLL!@V{uq`YroTU!BDv
+zZftFm$b`3NsS6_55g8`Hc<hJIo`LI_FuE%$s$fc)X3>NeMd8JQ>ZV-j?i<)~{HNIo
+z8fyPs7gx~|dx&tUnUYKpf|LZ!3<YJ*!h~B<&4qyhYThEiRE=_Z9BXoUVRvu;j#HP%
+zCu@z)*ZPy;kf|m8H>Y4uAo^GdxOtGiEt(4S3J_E!IR%J@IiQdn9fx;z_x11mV)({n
+zX}hsG1wT9n8K7AOE9WpyOx+YMqD*WqaWp~U1bTacZjkV5R;J);Zm)E&e&NGoLk)bP
+zJh3$c!U8qrgK1@{e?UaBf`tMaV1)n$x-|+K<zP_7D0l!jNOa1UIu@_m`2LZLw;B^P
+z$c_wQCh>2Og}Y<ZoKSEO5B_uv&R8LmWIVN%3^P7sad6d^pWoTD;jKTMzuy4ez6|_G
+zJ>`AuWO_?<!vunF9~0)V8&V-0W9B$&nxJO4j30|IXW`8tSL|5U_xir!$r<KDZO{z8
+zPv%fqA$vlZ8F~r^pj&~A;JYJn7l0=%bBZMimXa1>1~-LlsnWf6&$r|CPir6lH4lO%
+z#=YG^F~HCU#2jCkv1{tqNCx8Ylx2=75~r;YK~^G(nQF;*Eb9C8!q~mK6pv0-;1{H1
+zzC=Qxc$l#{>c)r7IcPEEM~p^97!w>Bj-!E(JVcU6XG@*ycb}<ahB9?_iQiX`bP*Uq
+zNth{xV7EjSi&zAl)FlniTj3cnmdLbL`rbQv`JtZZ;_^Ct-o?oxE{mRoV=%<bgsIpC
+z=%(fSmN+(bl364gPc7)(`q{NA#^?&aRjhO!6*qEP5B|fOqxc9@{!US)c#aShNq`cA
+zGZ{Gu3C?j2CrZovKfeP%+UfRFf%SDH{=l!NITce0qo(-26QBRa)v-E20kH}}#`MAW
+z&*7Gifv?8z9A5%HG@y1jMMNwV`Yi`fSQekX1aI4z19V&=82(JJ2zh*c3_Ag4SK^E!
+zV3svlN|T;vdZaySZG3*KW8j%_gy&`k8>J4slk#&ZrT*p$jy-i$iB}%4j+vsU<%gqM
+z7pzkwnJ}O=t_PiQu+-JfB$i09Cz@_R7qS(RI{e+#LFF+lGYYNbc935rbmcERx=tv+
+z`b;tG1WK?G;MtQdIU{-8Bt^zLH|e>!17Z0My~p^3;-gTH?S~`JZIzACr^jcyj-8Sx
+zZZ}qPskU)pgoE$h#43OzXVo_Exp#T~rX4dU?qTqo7!P3S*vlxXeUkIWGXjYlV*7${
+zxvM_|=}ndD+*b<Co4vYM<k_@+)6(SP%)@nfeO{NJ9&HtD{f{^f09H^qAk+>30B~Rc
+zodGHs0T=;3RVb20qoSlCC(=o<fC`CeZoY3002!uMs11F>|A6~!>CH(O;MmjP9r(xc
+zKk(aI^a=S-_8u-Yl>XWN&(x>;C#x^^UP=Ei|4ILg+!y&r_0Rjhw*Je1U_FMvbIP?f
+z(l%6y8!AMNl_EyUkt1bDk+P&n*z+7yaOri4O}id7(l%6wse^s_Ko{h^1Tq;f;0wgu
+z2}q9u)YH=DtIwyq!!`f@6qEc<zcQ2+Z#Wm6oVi&K!Kzu8dy?n#=GNc`{Q7#W*Ry8y
+zh@k)f_L(^~#hu(u`~<xu_R^`AWWRa_6O*XRG(A&HGaSo5)K&sT907&1C_Loo+UxgD
+z=JLR!GhJkvZt%)%WEEu4p=8u!R$HiT-H8d<($Xv^5y1xV>bu+EI2I@tQ{lWUg2Vke
+z^kX6NTJvdrz|1gKw~8N#qoT|eU9!r1H#=(+k}aR{!pB~!l=R?VQM0NUJpb>2amqec
+zTtqGQUI|J#sfF(Yxt~MO@enafAYv<3H`&lg>YU{8;gDZC6w$3hh?Q*()3=87F5L)m
+zLzr$-*zL%`D&l2KF1=*;WpOq+j+yXVMiQAIF4`Ui`dYU!5Qfluzz`spOZ{)bt;ZGR
+zbjZe0YV+2*LdZgO2JJ5{F_D=bk0m90ccDsD>S}c{DB8m!`I<ANN7Xi6oA@f5<4VMC
+zUL%z7bTq4Qm^PP-fV64cg}bph^YNpmYH=8Dg8aW2HVx<C@YJ;M#CU2l3Fo;hVu@vz
+zRO{=hx|?goNR-U@?!+elvB%Lv4>toQ6TWZ_stM2C<SFdeZi-UOHLVUr2+}OfNYPYL
+z#UP(*^@Rczsp~+l9iQe{2yn7R*kv}TIn<4u->B{y3>zJF3W*NV`aZ`tldHGhc;+up
+zc@+Cb^UncJ<&~n+;4&-!2AJ*Q91GaG-97aTxYB3NK45yT&xVdOFytT8BN1B=Rd#vn
+z90@&qO}jBsq~DY0(vhxC%vYn|7wi>YeLdsGwTMV{P+Uz5<w%jTq)6FQo9ikz0092>
+zn*aa+00cMNS9A9@k27#aFDLnV{-ml%e*(F!Q33gqq=zd8{=a1IL-wU*VV2$a$*!bL
+zTRX%Vo0<VTk83(3NH;qJWJ9>KHl6?!e8f9+b!mChA$g%zjT-f{p4~Vid#?=tWtwN)
+z=Em5N{iwTmD5q?hN(O&cX&`ez-Zmuwg+RuMMHc+e3K83uD|^P2Kb0+XCv5wA+_p*#
+z=sxLflc{Yu&;R?(Y`CL}bl`~1YpD*Ep|32C;u%6kFs?;VHt`PmnSj3aV5hDu2lSNR
+zMN&N%-Kus7L|6c!p%<cehs%_MXfNFK+wE26;Nl))F;iFd3eiGQ&p~WC2KpI0k2QEF
+z<@_Lz7YD`8oIJ_%nCt2^i@VLN7R)vjcT(le)#mI{PqkTA@#p%I!-+jr)e(E-i948{
+zDWyb`tGd5%){yM-w``&YTN7!xY+<nJL$MX+!R*8b?X)L)?WcM@gwzoEsy^_PWbHE#
+zCegf~e6n1X-L$arT-A4>Cm37X27jpTPv8Hog`c{<MWiWA5XDkAtJbVyuJj!ZfrCZ%
+zm_KMqy3!j}Y-U-_`*;YtvB(C!nmO$ds?%o=Iu-TB&Bl{f5c~b+dox-q*ZJKnFQRDC
+z4;18o=sGBLt>Q@y?!`av{T?MYlYV{)n=0w~V+0?>rK!M%EN9Gb)86M<7ffyGDj1&_
+z=rw9VNEra#T&{E^{cf1<*qpkiGQU`e#Kt%=_;$AYcSz}@2vN+mt59T3f%B6#XI%jH
+zr*y$J={{0_6a$6~PBaVeLtPR)Zj{(ZwpBv;6zw3l4Q5_nVkx#`0RmFd>G{k_q>vS5
+zI|Mq~z4&(!mSUk}D$4WQ@tc_yojEJp`|^Kp(Gk(Jy9X)Ns^>F~J*c1t^em)DBlnaN
+zrYT=GcRBmC;&>1HtYg5UeyOi0X-Vg5DSD4lSNmR>tYa6BFJ3+zlksspRK5*)*>aW|
+zk2~(RGJ0TF;sYoAbO=F&s?N#ONcpzXGd5~#okwsj6@!N$PQVq24g_b$zHT%o<WdrD
+z>><Jx3)&~Z;?!VA_Z>^l>%rZ})g<i{ZvJd7iF%!Nl%^NS=|zt!y^KlHLf<eOu9)|_
+zBhhz(A+A_BKbxW%aYo5he38rTxj0nV-mp)kr?+X#kf{}8vpTfKHl|1kDRRIn(eqo2
+z!+yp~;-6$^NQ{zLo}2Tkn-O;P9RS_c;;}F=8cdM80wRRsKiUtANW^nI<N3zMxiwvM
+z4Zy+LnVM0hzR<@JqyKNc#9cV!lNfxKlJAV!6;%hWb>O1$otDJ>bB=E84v#A=O?lRd
+z&++z{Tb`YoFu5pnc9p8RG=g^thtL6y2)SN#sSMLI<Vu4pA|n2iO9!C(XR-Tv^op&E
+zL?2M};9$YpkpnJRF!<W~7hQRlTnYoV81W=P|0DuKalqbWK2`JCcmtM^H7VAw*&Yv0
+znhJrAiit&Z3m&&Vva))M9@Y|-hOW!|uE%C?gJB2o-0UXEO8aPDUINt_Sx@x8K7!C`
+zwv=#D*gZ`DkU9>7v$nDHJf6s?M^sdq(<gW(ZdC8ds_TpXEQ5oe6PY^&?8|zs_Gg{z
+z(7{%b`+eozYMEr^LV@<`+jdnKhVppo+qyOYgr^BDydX|dj-h|hrmpG|w7sp;^yXv@
+z_4+*Me<Q&9Vab?N@09nBI#Fod4%R|zT<yXCpr{1nR!w8xvcp!^0B*vnDtu`@#j~b{
+zu9TC|<@<A=d-^&BmgI5C6fd&_yELyQCVPrI8ldCmq5HHdyUV%AlHXrMG~dI|%)yvi
+zxYDaV=Zf|?9*<!umvxu#_+m+EM<7ag<9Xk!rv41Ac@-^Q?vGd{-5@6AVSZS%4k`sl
+z@7F>A;fM-2*%i~exZEgp;@4NKCC+m5K7S^Lc;|t(rDV|_ek9v*je&JQH%YXWjIECE
+zsvNxjO+04=z0E)2rp^dD`nTnPAsWnpt;rl$OXJl$JC{=LDPkVH`i6>3PknllB@}xN
+ztr)SrvFyc@jGL(U+WRScPTN@zjp4a<_UI%O7rrL7R7{V4bFu=voU3@L<|a10GyLTC
+zS{xek=Rc;<VrY^@#xfRE|JrG)x;ZtLm5;N%f7yk&e-@q1q~kfYu`o+G57j>?sbrc3
+zK3(;;7GsDWdn4w+gIuIuDHEPhIIyBc89{+rOlJ$JWp{%QP&0NHDcy2$mWELhr`b-<
+zCYEY6KYJayc$@R?jroZd%QoFNw`X8U;KXm7tlt{q`<Fj^VDhXKkOmTc03Ri>WTKBr
+z@{aPApZ!s!-|ac(MltLGVIw?WCw0A{xy~SUrX`)}y)gfcZFIT(6qUXM{0sitevtN9
+z>`}`X%bWO3=$+ueTs-npmb2ec%}%#$kTUnDIX4KXaavG;++F{_*gDOy9I@jYK~ct{
+zhF`z%jHM4`S&HY%R}*I5G&r&nX6Q*^KjHUI8#FPh<1X6!LuRYkm+}Z#_sZ~mSbo1H
+zmeHVUxB>^5Kgeiz;y-QG+6h2%u|I~+w}PLuLU&{`aG!-$>qE)cU=r$O!RA@ogkA<K
+zE|qk3-*U98fQeFoaoN+JD6kZ4=i11q5QzX|Ac&_z75PM$_U4}4fdVF^&hM%DJdIP}
+zb^~|-V{~*FbRgLGUGOrJt!8QWJ5}z#_M&*qTuO|S?pu@mZRPV!r42=pWJHsNOP$mE
+zqT*g;^&M=AV;#u+mjc<Uy^Lq49gfDD4cw!RrtAax2_m%kS^W1T_erM{n}isKY8Sqv
+zR@`QFY<hGLGOy!tXR$B1*e~DqTk%Edk^X-*q2fjYcI*YHC9~L?8m<B2yddXFXLGTR
+z+f9>|xw~U8AViW7f%vBsJ!ba<-dk$#z1A|$SiW=yyYt-@O&AkRo8yJ8qYOr~B;Woq
+zesQZ7bf|A=A3xLTyDXbpPrpGc6@5}-<*||_3_rXOK67$qev{rjbst_k_}KK6da7Y3
+zrCj26xAE-sk|qp<Zr!-IY(m_*3su}r&cdj@ZhqIq{?<QkfzU5K*wk2sZY_DZF%BhY
+z)wX(m9MGqBZ9rCRfnCRu=|@3Nz+Q;)YXlVu=n|LB+$C=%ovRw*AgfA=6AHzz3>`i%
+z=kH^nW)r1{i($F670v6^ytOi3f|fJIk^CDF4CD$Be7}?L4?G)o;3o<z7@H}&7R|B$
+zL5nG!5BJtfnp#k-WzABqylg=d-q{3(VEPIoqo7~6dWn7+)FrBaVrn-7Q=whNl^>7}
+zNI7TA;(&mPUf946-M^p9ip(tKncX*3WbsR47B320D4C3jwx4upNQT0$v+z3k*9^3%
+zJ9`?mXif9aZw`=3(1hAuH9DCC7Xq0PgD&+(p<)b2f-emDkRQ}Aa9DX45isRr*1TXT
+z^+R;XM}lqXekIGWL4Cl-1GP4{_%n>aY<`oO)ylq>2rPa_1pb(SVq*Qat{pSO;7k!*
+zPiwfQApYBHk`p2~{vQh*P=SmOA)^H$NBGWRM29)l)TJc%MQfOR2K21oLVuYw$;zBB
+z_@GIKCns}}ldS$=>Q3N%=I8O#i-#ddj9B{{>SJV<Iajtnk`XB)jugGR|JZxkf^Hxf
+zq{M|UOh$F985>`|RoBkuvXXE<@~m41gRETats?V&2D~LeB7B<4RXC3d$(BxkR-ZT{
+z$<&ww?7$9@u7&5{jlMw59*px?jLoKHN3ehW5e#vuIh(8W>~;SA|M`ft^3US{2@#oo
+zW95~YN7~2>ZAaOehKd@CPVivlJ7~DWfFjO08TpAV#QCq|%Ry~|1tYOY)f;;nk-KZn
+zSgnS_KiXJe=m*c&;h0A-<wf4mf=&SUC`FSI#iHY(cpW++L`-N_X#Iz7{h;spoP;9*
+zV>J@lu@dQj$(@_-;uJ747cgI9{iL7ffhvjMIpYJtb***12Gh8D;^k`oHpb8ZB_GNP
+z<5_wD%8d2Ik9vgynOi5gMexDhtd%jORxu{ClkMU@{$26j=yX-}U~Qv-000000Gg^I
+A*Z=?k
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/components/personal-vault/art/bank.webp b/src/components/personal-vault/art/bank.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..846c32d7ce2664a5e48d7e02bde39711aa0b10b2
+GIT binary patch
+literal 11112
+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
+
+literal 0
+HcmV?d00001
+
 diff --git a/src/components/personal-vault/art/box-light.webp b/src/components/personal-vault/art/box-light.webp
 new file mode 100644
 index 0000000000000000000000000000000000000000..1e232edd640c20c6059f8336ebd4835dbb00d0a3
@@ -5336,6 +5768,449 @@ zu)r@9;-aFD4H`MsIKU#2b!mf5eINpwTWl|PiGqerJ7Aa;C!g@<=WVe@0S}zh?P!|U
 zUxSIp1+nER7u{#=kkGNAnlq6*_4!%KNbr7eGPX1<DF<lNSV!o+e^2pg;Aa8q8c8)8
 z8tCYAJO(5qkPbNC**1%^b&wXzQtZ0GA^G=kbVpV~rQ|RGN-I=3oMJMKWl@rOckVYV
 S*cJUZ-_RIq>;M1&00019MQIxV
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/components/personal-vault/art/card-light.webp b/src/components/personal-vault/art/card-light.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..90abd871b196fe0e5c75e55e156f5de4a967dfcf
+GIT binary patch
+literal 10582
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/components/personal-vault/art/card.webp b/src/components/personal-vault/art/card.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..913a61e977a1abffb0d4e73b9718631d32797aa8
+GIT binary patch
+literal 11468
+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
 
 literal 0
 HcmV?d00001
@@ -7263,6 +8138,399 @@ zyL_bY;Ci@T5Es9>!X9kpc5!yBJQl+c+=r6Vn0XE-Nqv=54e55aPN&INU0<g73@@L!
 z@Qumjc-}(8Emx-dsxc*FGmW5sUMxncGX)Hv)$9#-4xGC2_1KYy7O-MizS)5vBn%wy
 z`H@J9nxg1WNZYbR=-VT}Z(rFi(RXy6g+w%BO1m7HDsWn^t8+wWqU*95hh&jopqVmS
 OcL1dv4c0th0000S(=2xY
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/components/personal-vault/art/person-light.webp b/src/components/personal-vault/art/person-light.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..524a1ba24ab9a87e3f29bc1d5934dd7445781d70
+GIT binary patch
+literal 9296
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/components/personal-vault/art/person.webp b/src/components/personal-vault/art/person.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..e30f25d34745ce7f864cfff2cb61a2503c8ed410
+GIT binary patch
+literal 10144
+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
+OSOI0;zkL7z0000Y-S9;K
 
 literal 0
 HcmV?d00001
@@ -10427,10 +11695,10 @@ HcmV?d00001
 
 diff --git a/src/components/personal-vault/cassaforte.tsx b/src/components/personal-vault/cassaforte.tsx
 new file mode 100644
-index 0000000..899625d
+index 0000000..842c1fc
 --- /dev/null
 +++ b/src/components/personal-vault/cassaforte.tsx
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,336 @@
 +"use client";
 +
 +import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10457,8 +11725,15 @@ index 0000000..899625d
 +  login: "Logins",
 +  note: "Secure notes",
 +  key: "API and SSH keys",
++  card: "Cards",
++  identity: "Identities",
++  bank: "Bank accounts",
++  license: "Licenses",
++  passkey: "Passkeys",
 +  fix: "To fix",
 +} as const satisfies Record<string, Phrase>;
++/** These appear among the collections once something of theirs is in the vault. */
++const OCCASIONAL: readonly EntryKind[] = ["card", "identity", "bank", "license", "passkey"];
 +type Group = keyof typeof GROUPS | "archive" | "trash" | `folder:${string}`;
 +type Pane =
 +  | { name: "none" | "generator" | "settings" | "choose" }
@@ -10470,27 +11745,34 @@ index 0000000..899625d
 +  ["login", "A login, with user and password"],
 +  ["note", "A note, or some recovery codes"],
 +  ["key", "An API or SSH key"],
++  ["card", "A payment card"],
++  ["identity", "An identity, with its document and address"],
++  ["bank", "A bank account"],
++  ["license", "A software license"],
++  ["passkey", "Where a passkey is kept"],
 +] as const;
 +const countOf = (count: number) => (count === 1 ? t("1 item, only yours") : t("{count} items, only yours", { count }));
 +
-+const OTHER_TYPES = {
-+  CREDIT_CARD: "Card", IDENTITY: "Identity", PASSKEY: "Passkey", BANK_ACCOUNT: "Bank account", SOFTWARE_LICENSE: "License",
-+} as const satisfies Record<string, Phrase>;
++const ending = (name: string | null, digits: string | null) => [name, digits && "•••• " + digits].filter(Boolean).join(" ");
 +
 +function subtitle(entry: VaultEntry) {
-+  const kind = kindOf(entry.entryType);
-+  if (kind === "note") return t("Secure note");
-+  if (kind === "key") return entry.keyType ? t("SSH key {type}", { type: entry.keyType }) : t("Key");
-+  if (kind === "login") return entry.username || entry.urlHost || t("No user");
-+  return t(OTHER_TYPES[entry.entryType as keyof typeof OTHER_TYPES] ?? "Other");
++  switch (kindOf(entry.entryType)) {
++    case "login": return entry.username || entry.urlHost || t("No user");
++    case "note": return t("Secure note");
++    case "key": return entry.keyType ? t("SSH key {type}", { type: entry.keyType }) : t("Key");
++    case "card": return ending(entry.brand === "Other" ? null : entry.brand, entry.lastFour) || t("Card");
++    case "identity": return entry.fullName || t("Identity");
++    case "bank": return ending(entry.bankName, entry.accountNumberLast4) || t("Bank account");
++    case "license": return entry.softwareName || entry.licensee || t("License");
++    case "passkey": return entry.username || entry.relyingPartyId || t("Passkey");
++  }
 +}
 +
 +function belongs(entry: VaultEntry, group: Group, needsFix: boolean) {
 +  if (group === "favorites") return entry.isFavorite;
 +  if (group === "fix") return needsFix;
-+  if (group === "login" || group === "note" || group === "key") return kindOf(entry.entryType) === group;
 +  if (group.startsWith("folder:")) return entry.folderId === group.slice(7);
-+  return true;
++  return group in GROUPS && group !== "all" ? kindOf(entry.entryType) === group : true;
 +}
 +
 +/** This browser said no to the offer of opening the vault without the password. */
@@ -10509,7 +11791,7 @@ index 0000000..899625d
 +  const [renewed, setRenewed] = useState(false);
 +  const dirty = useRef(false);
 +  const scope: Scope = group === "archive" || group === "trash" ? group : "active";
-+  const { contents, fixes, problem, reload } = useVaultContents(scope);
++  const { contents, fixes, kinds, problem, reload } = useVaultContents(scope);
 +  const adapter = usePersonalVaultListAdapter();
 +  const minutes = autoLockMinutes || VAULT_AUTO_LOCK_DEFAULT;
 +
@@ -10535,7 +11817,7 @@ index 0000000..899625d
 +  const needle = query.trim().toLocaleLowerCase(language());
 +  const shown = contents?.entries.filter((entry) =>
 +    belongs(entry, group, contents.findings.has(entry.id)) &&
-+    [entry.title, entry.username, entry.urlHost, ...entry.tags.map(({ name }) => name)]
++    [entry.title, entry.username, entry.urlHost, subtitle(entry), ...entry.tags.map(({ name }) => name)]
 +      .some((text) => text?.toLocaleLowerCase(language()).includes(needle)));
 +  const current = pane.name === "entry" ? contents?.entries.find(({ id }) => id === pane.id) : undefined;
 +
@@ -10596,7 +11878,8 @@ index 0000000..899625d
 +        </header>
 +        <nav className="groups" aria-label={t("Collections")}>
 +          <ul>
-+            {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((name) => tab(name, t(GROUPS[name]), name === "fix" ? fixes : 0))}
++            {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).filter((name) =>
++              name === group || !OCCASIONAL.includes(name as EntryKind) || kinds.has(name as EntryKind)).map((name) => tab(name, t(GROUPS[name]), name === "fix" ? fixes : 0))}
 +            {contents?.folders.map(({ id, name }) => tab(`folder:${id}`, name))}
 +            {tab("archive", t("Archive"))}
 +            {tab("trash", t("Trash"))}
@@ -10671,7 +11954,7 @@ index 0000000..899625d
 +                <li key={entry.id}>
 +                  <button type="button" className="row" aria-current={current?.id === entry.id ? "true" : undefined}
 +                    onClick={() => open({ name: "entry", id: entry.id })}>
-+                    <Solid name={SOLIDS[kindOf(entry.entryType) as EntryKind] ?? "box"} />
++                    <Solid name={SOLIDS[kindOf(entry.entryType)]} />
 +                    <span className="names"><strong>{entry.title}</strong><span>{subtitle(entry)}</span></span>
 +                    {finding && <span className="flag">{finding.weak ? t("Weak") : t("Repeated")}</span>}
 +                  </button>
@@ -10752,36 +12035,159 @@ index 0000000..899625d
 +    </>
 +  );
 +}
+diff --git a/src/components/personal-vault/details.tsx b/src/components/personal-vault/details.tsx
+new file mode 100644
+index 0000000..1e29282
+--- /dev/null
++++ b/src/components/personal-vault/details.tsx
+@@ -0,0 +1,108 @@
++"use client";
++
++import { CARD_BRANDS, formatCardNumber, normalizeCardNumber } from "@/lib/ui/credit-card";
++import type { FullEntryData } from "@/types/entry";
++import { ACCOUNTS, brandOf, DETAILS, type Detail, type DetailKind, type Details } from "./fields";
++import { language, t } from "./text";
++
++const YEARS_AHEAD = 20;
++const months = Array.from({ length: 12 }, (_, month) => String(month + 1).padStart(2, "0"));
++const locale = () => (language() === "en" ? "en-GB" : language());
++const today = () => new Date().toISOString().slice(0, 10);
++
++/** A stored value as people read it. */
++export function readable({ input }: Detail, value: string) {
++  if (input === "date" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
++    return new Intl.DateTimeFormat(locale(), { dateStyle: "long", timeZone: "UTC" }).format(new Date(value));
++  }
++  return input === "account" && value in ACCOUNTS ? t(ACCOUNTS[value as keyof typeof ACCOUNTS]) : value;
++}
++
++/** Whether its last day has passed. A card is good until its month ends. */
++export function hasEnded(kind: DetailKind, data: FullEntryData) {
++  if (kind === "card") {
++    return Boolean(data.expiryMonth && data.expiryYear) && `${data.expiryYear}-${data.expiryMonth}` < today().slice(0, 7);
++  }
++  const end = DETAILS[kind].find(({ ends }) => ends);
++  const day = end && data[end.name];
++  return Boolean(day) && day! < today();
++}
++
++/** The card as it looks in a wallet, without its whole number. */
++export function CardPicture({ title, data }: { title: string; data: Pick<FullEntryData, "cardNumber" | "cardholderName" | "brand" | "expiryMonth" | "expiryYear"> }) {
++  const last = normalizeCardNumber(data.cardNumber ?? "").slice(-4);
++  const { expiryMonth = "", expiryYear = "" } = data;
++  return (
++    <div className="plastic" aria-hidden="true">
++      <span>{title}</span>
++      <b>{brandOf(data)}</b>
++      <i />
++      <strong>•••• •••• •••• {last || "••••"}</strong>
++      <span>{data.cardholderName}</span>
++      <span>{expiryMonth || expiryYear ? `${expiryMonth || "••"}/${expiryYear?.slice(-2) || "••"}` : ""}</span>
++    </div>
++  );
++}
++
++function Input({ detail, id, value, brand, onChange }: {
++  detail: Detail;
++  id: string;
++  value: string;
++  brand: string;
++  onChange: (value: string) => void;
++}) {
++  const { input, secret } = detail;
++  const common = { id, className: "input", value, onChange: (event: { target: { value: string } }) => onChange(event.target.value) };
++  if (input === "month" || input === "year" || input === "brand" || input === "account") {
++    const first = new Date().getFullYear();
++    const values: readonly string[] = input === "month" ? months
++      : input === "brand" ? CARD_BRANDS
++      : input === "account" ? Object.keys(ACCOUNTS)
++      : Array.from({ length: YEARS_AHEAD }, (_, year) => String(first + year));
++    return (
++      <select {...common}>
++        <option value="">{input === "brand" && brand ? t("From the number: {brand}", { brand }) : "—"}</option>
++        {/* A stored value outside the list, such as a past year, must survive an edit. */}
++        {[...(value && !values.includes(value) ? [value] : []), ...values].map((option) => (
++          <option key={option} value={option}>{option === "Other" ? t("Other") : readable(detail, option)}</option>
++        ))}
++      </select>
++    );
++  }
++  if (input === "number") {
++    return <input {...common} className="input mono" inputMode="numeric" autoComplete="off" maxLength={24}
++      onChange={(event) => onChange(formatCardNumber(event.target.value))} />;
++  }
++  return <input {...common} className={secret ? "input mono" : "input"} type={input ?? "text"} autoComplete="off" spellCheck={false} maxLength={2000}
++    inputMode={detail.name === "cvv" ? "numeric" : undefined} />;
++}
++
++export function DetailFields({ kind, title, values, initial, bound, onChange }: {
++  kind: DetailKind;
++  title: string;
++  values: Details;
++  initial: Details;
++  /** The entry holds a working passkey. */
++  bound: boolean;
++  onChange: (values: Details) => void;
++}) {
++  const shown = DETAILS[kind].filter((detail) => !(detail.rare && !initial[detail.name]) && !(detail.bound && bound));
++  return (
++    <>
++      {kind === "card" && <CardPicture title={title} data={values} />}
++      <div className="detail-fields">
++        {shown.map((detail) => {
++          const id = "entry-" + detail.name;
++          return [
++            detail.group && <h3 key={detail.group}>{t(detail.group)}</h3>,
++            <div key={id} className="field" data-half={detail.half}>
++              <label htmlFor={id}>{t(detail.label)}</label>
++              <Input detail={detail} id={id} value={values[detail.name] ?? ""} brand={brandOf({ cardNumber: values.cardNumber })}
++                onChange={(value) => onChange({ ...values, [detail.name]: value })} />
++            </div>,
++          ];
++        })}
++      </div>
++    </>
++  );
++}
 diff --git a/src/components/personal-vault/entry-form.tsx b/src/components/personal-vault/entry-form.tsx
 new file mode 100644
-index 0000000..b910bcb
+index 0000000..099af1a
 --- /dev/null
 +++ b/src/components/personal-vault/entry-form.tsx
-@@ -0,0 +1,281 @@
+@@ -0,0 +1,308 @@
 +"use client";
 +
 +import { useEffect, useRef, useState, type FormEvent } from "react";
-+import { ENTRY_TYPE } from "@/lib/constants";
++import { API_PATH, ENTRY_TYPE, type EntryTypeValue } from "@/lib/constants";
 +import { DEFAULT_GENERATOR_SETTINGS, type GeneratorSettings } from "@/lib/generator/generator-prefs";
 +import { parseSshPrivateKey } from "@/lib/format/ssh-key";
 +import { ENTRY_SNIPPET_MAX } from "@/lib/validations/common";
 +import { toTagNameColor } from "@/lib/vault/entry-form-helpers";
-+import type { EntryCustomField } from "@/lib/vault/entry-form-types";
++import type { EntryCustomField, EntryTotp } from "@/lib/vault/entry-form-types";
 +import { buildPasswordHistory, buildPersonalEntryPayload } from "@/lib/vault/personal-entry-payload";
 +import { savePersonalEntry } from "@/lib/vault/personal-entry-save";
 +import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
 +import { useVault } from "@/lib/vault/vault-context";
-+import { API_PATH } from "@/lib/constants";
++import { DetailFields } from "./details";
++import { detailParts, detailProblem, detailsOf, isDetail, type Details } from "./fields";
 +import { Generator, TypedStrength } from "./generator";
++import { OneTimeCodeField } from "./one-time-code";
 +import { Head, Icon, Solid, SOLIDS } from "./parts";
 +import { IconButton } from "./secret";
 +import { t } from "./text";
++import type { Phrase } from "./texts";
 +import type { Category, EntryKind, OpenedEntry } from "./vault-data";
 +
-+const TYPES = { login: ENTRY_TYPE.LOGIN, note: ENTRY_TYPE.SECURE_NOTE, key: ENTRY_TYPE.SSH_KEY } as const;
-+const NAMES = { login: "New login", note: "New secure note", key: "New key" } as const;
++const TYPES = {
++  login: ENTRY_TYPE.LOGIN, note: ENTRY_TYPE.SECURE_NOTE, key: ENTRY_TYPE.SSH_KEY, card: ENTRY_TYPE.CREDIT_CARD,
++  identity: ENTRY_TYPE.IDENTITY, bank: ENTRY_TYPE.BANK_ACCOUNT, license: ENTRY_TYPE.SOFTWARE_LICENSE, passkey: ENTRY_TYPE.PASSKEY,
++} as const satisfies Record<EntryKind, EntryTypeValue>;
++const NAMES = {
++  login: "New login", note: "New secure note", key: "New key", card: "New card", identity: "New identity",
++  bank: "New bank account", license: "New license", passkey: "New passkey",
++} as const satisfies Record<EntryKind, Phrase>;
 +
-+export interface Draft {
++interface Draft {
 +  title: string;
 +  username: string;
 +  password: string;
@@ -10789,11 +12195,13 @@ index 0000000..b910bcb
 +  notes: string;
 +  content: string;
 +  key: string;
++  totp: EntryTotp | null;
++  details: Details;
 +  folderId: string;
 +  confirm: boolean;
 +}
 +
-+function draftOf(entry: OpenedEntry | null, password: string): Draft {
++function draftOf(kind: EntryKind, entry: OpenedEntry | null, password: string): Draft {
 +  const data = entry?.data;
 +  return {
 +    title: data?.title ?? "",
@@ -10803,13 +12211,15 @@ index 0000000..b910bcb
 +    notes: data?.notes ?? "",
 +    content: data?.content ?? "",
 +    key: data?.privateKey ?? "",
++    totp: data?.totp ?? null,
++    details: detailsOf(kind, data),
 +    folderId: entry?.folderId ?? "",
 +    confirm: entry?.requireReprompt ?? false,
 +  };
 +}
 +
 +/** A bare host becomes an https address, so its site name can be read. */
-+export function siteAddress(value: string) {
++function siteAddress(value: string) {
 +  const text = value.trim();
 +  return !text || /^[a-z][a-z\d+.-]*:/i.test(text) ? text : "https://" + text;
 +}
@@ -10831,7 +12241,7 @@ index 0000000..b910bcb
 +      selectedTags,
 +      generatorSettings: (data?.generatorSettings as GeneratorSettings | undefined) ?? DEFAULT_GENERATOR_SETTINGS,
 +      customFields: (data?.customFields ?? []) as EntryCustomField[],
-+      totp: data?.totp ?? null,
++      totp: draft.totp,
 +      requireReprompt: draft.confirm,
 +      travelSafe,
 +      existingHistory: buildPasswordHistory(
@@ -10847,6 +12257,13 @@ index 0000000..b910bcb
 +        title, snippet: draft.confirm ? "" : draft.content.slice(0, ENTRY_SNIPPET_MAX), tags,
 +        requireReprompt: draft.confirm, travelSafe,
 +      }),
++    };
++  }
++  if (isDetail(kind)) {
++    const { full, overview } = detailParts(kind, draft.details);
++    return {
++      fullBlob: JSON.stringify({ ...data, title, ...full, notes: draft.notes || null, tags, travelSafe }),
++      overviewBlob: JSON.stringify({ title, ...overview, tags, requireReprompt: draft.confirm, travelSafe }),
 +    };
 +  }
 +  const changed = draft.key !== (data?.privateKey ?? "");
@@ -10881,8 +12298,8 @@ index 0000000..b910bcb
 +}) {
 +  const { encryptionKey, userId, getKeyVersion } = useVault();
 +  const categories = usePersonalCategoryClient();
-+  const [initial] = useState(() => draftOf(entry, ""));
-+  const [draft, setDraft] = useState(() => draftOf(entry, password));
++  const [initial] = useState(() => draftOf(kind, entry, ""));
++  const [draft, setDraft] = useState(() => draftOf(kind, entry, password));
 +  const [generating, setGenerating] = useState(generate);
 +  // What the generator replaces, so that the reader can have it back.
 +  const [before, setBefore] = useState(generate ? initial.password : "");
@@ -10906,7 +12323,7 @@ index 0000000..b910bcb
 +  }, [dirty, onDirty]);
 +  useEffect(() => () => onDirty(false), [onDirty]);
 +
-+  const bind = (name: Exclude<keyof Draft, "confirm">) => ({
++  const bind = (name: Exclude<keyof Draft, "confirm" | "totp" | "details">) => ({
 +    value: draft[name],
 +    onChange: (event: { target: { value: string } }) => setDraft((current) => ({ ...current, [name]: event.target.value })),
 +  });
@@ -10930,6 +12347,8 @@ index 0000000..b910bcb
 +  async function submit(event: FormEvent) {
 +    event.preventDefault();
 +    if (!encryptionKey || !userId || busy) return;
++    const wrong = isDetail(kind) && detailProblem(kind, draft.details);
++    if (wrong) return setProblem(t(wrong));
 +    setBusy(true);
 +    setProblem("");
 +    try {
@@ -10994,6 +12413,7 @@ index 0000000..b910bcb
 +            )}
 +          </div>
 +          <label className="field">{t("Site")}<input className="input" inputMode="url" placeholder={t("example.com")} {...bind("url")} /></label>
++          <OneTimeCodeField totp={draft.totp} onChange={(totp) => setDraft((current) => ({ ...current, totp }))} />
 +        </>
 +      )}
 +      {kind === "note" && (
@@ -11004,6 +12424,10 @@ index 0000000..b910bcb
 +          {t("API key or SSH private key")}
 +          <textarea className="input mono" rows={7} required spellCheck={false} {...bind("key")} />
 +        </label>
++      )}
++      {isDetail(kind) && (
++        <DetailFields kind={kind} title={draft.title} values={draft.details} initial={initial.details}
++          bound={Boolean(entry?.data.passkeyPrivateKeyJwk)} onChange={(details) => { setProblem(""); setDraft((current) => ({ ...current, details })); }} />
 +      )}
 +      {kind !== "note" && <label className="field">{t("Notes")}<textarea className="input" rows={3} {...bind("notes")} /></label>}
 +      <div className="field">
@@ -11041,19 +12465,21 @@ index 0000000..b910bcb
 +}
 diff --git a/src/components/personal-vault/entry-view.tsx b/src/components/personal-vault/entry-view.tsx
 new file mode 100644
-index 0000000..4ea016f
+index 0000000..79ff582
 --- /dev/null
 +++ b/src/components/personal-vault/entry-view.tsx
-@@ -0,0 +1,272 @@
+@@ -0,0 +1,294 @@
 +"use client";
 +
 +import { useEffect, useRef, useState } from "react";
-+import { Link } from "@/i18n/navigation";
 +import { REVEAL_TIMEOUT_MS } from "@/lib/constants";
 +import type { CredentialFinding } from "@/lib/security/personal-security-report";
 +import { usePersonalCategoryClient } from "@/lib/vault/personal-category-client";
 +import type { FullEntryData } from "@/types/entry";
++import { CardPicture, hasEnded, readable } from "./details";
 +import { EntryForm } from "./entry-form";
++import { DETAILS, isDetail } from "./fields";
++import { OneTimeCode } from "./one-time-code";
 +import { Head, Icon, SOLIDS } from "./parts";
 +import { ConfirmMaster, CopyButton, Secret } from "./secret";
 +import { language, t } from "./text";
@@ -11063,7 +12489,10 @@ index 0000000..4ea016f
 +  type Category, type EntryKind, type OpenedEntry, type SavedVersion, type Scope, type VaultEntry,
 +} from "./vault-data";
 +
-+const KIND_NAMES = { login: "Login", note: "Secure note", key: "Key" } as const satisfies Record<EntryKind, Phrase>;
++const KIND_NAMES = {
++  login: "Login", note: "Secure note", key: "Key", card: "Card", identity: "Identity", bank: "Bank account",
++  license: "License", passkey: "Passkey",
++} as const satisfies Record<EntryKind, Phrase>;
 +const moment = (value: string) =>
 +  new Intl.DateTimeFormat(language() === "en" ? "en-GB" : language(), {
 +    day: "numeric", month: "long", hour: "2-digit", minute: "2-digit",
@@ -11087,7 +12516,25 @@ index 0000000..4ea016f
 +  );
 +}
 +
-+function Facts({ data, onStatus }: { data: FullEntryData; onStatus: (text: string) => void }) {
++function Facts({ kind, data, onStatus }: { kind: EntryKind; data: FullEntryData; onStatus: (text: string) => void }) {
++  if (isDetail(kind)) {
++    return (
++      <dl className="facts">
++        {DETAILS[kind].map((detail) => {
++          const { name, secret } = detail;
++          const label = name === "expiryMonth" && data.expiryYear ? "Valid until" : detail.label;
++          // The month and the year of a card read as one date.
++          if (name === "expiryYear" && data.expiryMonth) return null;
++          const value = name === "expiryMonth" && data.expiryYear ? `${data.expiryMonth}/${data.expiryYear}` : data[name];
++          if (!value) return null;
++          return secret
++            ? <Secret key={name} name={t(label)} value={value} onStatus={onStatus} />
++            : <Plain key={name} name={t(label)} value={readable(detail, value)} onStatus={onStatus} />;
++        })}
++        {data.notes && <div className="fact"><dt>{t("Notes")}</dt><dd><span className="notes">{data.notes}</span></dd></div>}
++      </dl>
++    );
++  }
 +  const plain: [string, string | null | undefined][] = [
 +    [t("User"), data.username], [t("Site"), data.url], [t("Fingerprint"), data.fingerprint], [t("Public key"), data.publicKey],
 +  ];
@@ -11107,7 +12554,7 @@ index 0000000..4ea016f
 +  );
 +}
 +
-+function Versions({ id, onRestored, onStatus }: { id: string; onRestored: () => void; onStatus: (text: string) => void }) {
++function Versions({ id, kind, onRestored, onStatus }: { id: string; kind: EntryKind; onRestored: () => void; onStatus: (text: string) => void }) {
 +  const access = useVaultAccess();
 +  const [versions, setVersions] = useState<SavedVersion[] | null>(null);
 +  const [opened, setOpened] = useState<{ id: string; data: FullEntryData } | null>(null);
@@ -11152,7 +12599,7 @@ index 0000000..4ea016f
 +              </button>
 +              <button type="button" className="button" onClick={() => void restore(version)}>{t("Restore")}</button>
 +            </span>
-+            {opened?.id === version.id && <Facts data={opened.data} onStatus={onStatus} />}
++            {opened?.id === version.id && <Facts kind={kind} data={opened.data} onStatus={onStatus} />}
 +          </li>
 +        ))}
 +      </ul>
@@ -11212,14 +12659,13 @@ index 0000000..4ea016f
 +  const { id, updatedAt } = entry;
 +
 +  useEffect(() => {
-+    if (!kind) return;
 +    const controller = new AbortController();
 +    openEntry(id, access, fetchCategory, controller.signal).then(
 +      (value) => { setOpened(value); setProblem(""); },
 +      () => { if (!controller.signal.aborted) setProblem(t("Couldn’t open this item. Try again.")); },
 +    );
 +    return () => controller.abort();
-+  }, [id, kind, updatedAt, access, fetchCategory]);
++  }, [id, updatedAt, access, fetchCategory]);
 +  // The list is out of sight on a phone, so the title takes the focus there.
 +  useEffect(() => {
 +    if (matchMedia("(max-width: 980px)").matches) heading.current?.focus();
@@ -11240,7 +12686,7 @@ index 0000000..4ea016f
 +    }
 +  }
 +
-+  if (mode && opened && kind) {
++  if (mode && opened) {
 +    return (
 +      <EntryForm kind={kind} entry={opened} folders={folders} generate={mode === "renew"} onDirty={onDirty}
 +        onCancel={() => setMode("")} onSaved={(savedId, conflicting) => { setMode(""); onSaved(savedId, conflicting); }} />
@@ -11249,7 +12695,7 @@ index 0000000..4ea016f
 +  const shared = finding?.sharedWith.map((other) => titles.get(other)).filter(Boolean).join(", ");
 +  return (
 +    <article className="sheet" aria-labelledby="entry-title">
-+      <Head id="entry-title" kind={t(kind ? KIND_NAMES[kind] : "Other")} title={entry.title} solid={kind ? SOLIDS[kind] : "box"} heading={heading} />
++      <Head id="entry-title" kind={t(KIND_NAMES[kind])} title={entry.title} solid={SOLIDS[kind]} heading={heading} />
 +      {conflict && (
 +        <p className="notice" role="status">
 +          {t("While you were writing, this item changed elsewhere. Here is the version that arrived first. Yours is saved below, among the previous versions.")}
@@ -11266,17 +12712,17 @@ index 0000000..4ea016f
 +          </button>
 +        </div>
 +      )}
-+      {!kind && (
-+        <p>{t("This kind of item still opens in the previous interface.")} <Link className="link" href="/dashboard">{t("Open it there")}</Link></p>
-+      )}
-+      {kind && !opened && !problem && <p role="status">{t("Decrypting…")}</p>}
-+      {opened && <Facts data={opened.data} onStatus={setStatus} />}
-+      {opened?.data.totp && <p className="hint">{t("The temporary code of this item is still read in the previous interface.")}</p>}
++      {!opened && !problem && <p role="status">{t("Decrypting…")}</p>}
++      {opened && isDetail(kind) && hasEnded(kind, opened.data) && <p className="notice">{t("It has expired.")}</p>}
++      {opened && kind === "card" && <CardPicture title={entry.title} data={opened.data} />}
++      {opened?.data.totp && <OneTimeCode totp={opened.data.totp} onStatus={setStatus} />}
++      {opened && <Facts kind={kind} data={opened.data} onStatus={setStatus} />}
++      {opened?.data.passkeyPrivateKeyJwk && <p className="hint">{t("The secret part of this passkey stays encrypted and is never shown.")}</p>}
 +      {entry.tags.length > 0 && <p className="hint">{t("Tags: {names}", { names: entry.tags.map(({ name }) => name).join(", ") })}</p>}
 +      <p role="status" className="status">{status}</p>
 +      {problem && <p role="alert" className="problem">{problem}</p>}
 +      {/* Shown once the content is in place, so that no button moves under the pointer. */}
-+      {(opened || problem || !kind) && scope !== "trash" && (
++      {(opened || problem) && scope !== "trash" && (
 +        <div className="actions more">
 +          {scope === "active" && (
 +            <button type="button" className="button" disabled={busy} aria-pressed={entry.isFavorite} onClick={() => void run(actions.favorite)}>
@@ -11299,7 +12745,7 @@ index 0000000..4ea016f
 +        </div>
 +      )}
 +      {versions && opened && scope !== "trash" && (
-+        <Versions key={updatedAt} id={id} onStatus={setStatus} onRestored={() => onSaved(id, false)} />
++        <Versions key={updatedAt} id={id} kind={kind} onStatus={setStatus} onRestored={() => onSaved(id, false)} />
 +      )}
 +      {scope === "trash" ? !purging && (
 +        <footer className="sheet-foot">
@@ -11316,6 +12762,148 @@ index 0000000..4ea016f
 +      )}
 +    </article>
 +  );
++}
+diff --git a/src/components/personal-vault/fields.ts b/src/components/personal-vault/fields.ts
+new file mode 100644
+index 0000000..b7b52f3
+--- /dev/null
++++ b/src/components/personal-vault/fields.ts
+@@ -0,0 +1,136 @@
++import { composeIdentityNameLabel } from "@/lib/constants/identity-fields";
++import { detectCardBrand, getCardNumberValidation, normalizeCardBrand, normalizeCardNumber } from "@/lib/ui/credit-card";
++import type { FullEntryData } from "@/types/entry";
++import type { Label } from "./texts";
++import type { EntryKind } from "./vault-data";
++
++/** The kinds that are a list of named fields. The others have a form of their own. */
++export type DetailKind = Exclude<EntryKind, "login" | "note" | "key">;
++type DetailName = {
++  [Name in keyof FullEntryData]-?: FullEntryData[Name] extends string | null | undefined ? Name : never;
++}[keyof FullEntryData];
++
++export interface Detail {
++  name: DetailName;
++  label: Label;
++  input?: "number" | "date" | "email" | "tel" | "brand" | "month" | "year" | "account";
++  /** Two of these share a line. */
++  half?: true;
++  secret?: true;
++  /** The date after which it no longer works. */
++  ends?: true;
++  /** Asked for only where an entry already has it. */
++  rare?: true;
++  /** Fixed once the entry holds the passkey itself, which would stop working. */
++  bound?: true;
++  /** The heading that starts here. */
++  group?: Label;
++}
++
++export const DETAILS: Record<DetailKind, readonly Detail[]> = {
++  card: [
++    { name: "cardNumber", label: "Card number", input: "number", secret: true },
++    { name: "cardholderName", label: "Name on the card" },
++    { name: "expiryMonth", label: "Expires in month", input: "month", half: true },
++    { name: "expiryYear", label: "Expires in year", input: "year", half: true },
++    { name: "cvv", label: "Security code", half: true, secret: true },
++    { name: "brand", label: "Network", input: "brand", half: true },
++  ],
++  identity: [
++    { name: "fullName", label: "Full name", rare: true },
++    { name: "givenName", label: "First name", half: true },
++    { name: "familyName", label: "Last name", half: true },
++    { name: "middleName", label: "Middle name", half: true },
++    { name: "familyNameKana", label: "Last name, kana", half: true, rare: true },
++    { name: "givenNameKana", label: "First name, kana", half: true, rare: true },
++    { name: "dateOfBirth", label: "Date of birth", input: "date", half: true },
++    { name: "nationality", label: "Nationality", half: true },
++    { name: "email", label: "Email", input: "email", half: true },
++    { name: "phone", label: "Phone number", input: "tel", half: true },
++    { name: "idNumber", label: "Document number", secret: true, group: "Document" },
++    { name: "issueDate", label: "Issued on", input: "date", half: true },
++    { name: "expiryDate", label: "Valid until", input: "date", half: true, ends: true },
++    { name: "address", label: "Full address", rare: true },
++    { name: "addressLine1", label: "Street and number", group: "Address" },
++    { name: "addressLine2", label: "Apartment, floor, care of" },
++    { name: "postalCode", label: "Postcode", half: true },
++    { name: "city", label: "City", half: true },
++    { name: "state", label: "Province or state", half: true },
++    { name: "country", label: "Country", half: true },
++  ],
++  bank: [
++    { name: "bankName", label: "Bank", half: true },
++    { name: "accountType", label: "Type of account", input: "account", half: true },
++    { name: "accountHolderName", label: "Account holder" },
++    { name: "iban", label: "IBAN", secret: true },
++    { name: "swiftBic", label: "BIC or SWIFT", half: true },
++    { name: "branchName", label: "Branch", half: true },
++    { name: "accountNumber", label: "Account number", half: true, secret: true },
++    { name: "routingNumber", label: "Bank code", half: true },
++  ],
++  license: [
++    { name: "softwareName", label: "Program", half: true },
++    { name: "version", label: "Version", half: true },
++    { name: "licenseKey", label: "License key", secret: true },
++    { name: "licensee", label: "Registered to", half: true },
++    { name: "email", label: "Email", input: "email", half: true },
++    { name: "purchaseDate", label: "Bought on", input: "date", half: true },
++    { name: "expirationDate", label: "Valid until", input: "date", half: true, ends: true },
++  ],
++  passkey: [
++    { name: "relyingPartyName", label: "Service", half: true },
++    { name: "relyingPartyId", label: "Site", half: true, bound: true },
++    { name: "username", label: "User or email" },
++    { name: "deviceInfo", label: "Where it is", half: true },
++    { name: "creationDate", label: "Created on", input: "date", half: true },
++    { name: "credentialId", label: "Identifier", bound: true },
++  ],
++};
++export const isDetail = (kind: EntryKind): kind is DetailKind => kind in DETAILS;
++
++export const ACCOUNTS = { checking: "Current account", savings: "Savings account", other: "Other" } as const satisfies Record<string, Label>;
++
++export type Details = Partial<Record<DetailName, string>>;
++export const detailsOf = (kind: EntryKind, data?: FullEntryData): Details =>
++  isDetail(kind) ? Object.fromEntries(DETAILS[kind].map(({ name }) => [name, data?.[name] ?? ""])) : {};
++
++/** The network chosen by the reader, or else the one that the number shows. */
++export const brandOf = ({ brand, cardNumber }: Pick<FullEntryData, "brand" | "cardNumber">) =>
++  normalizeCardBrand(brand) || detectCardBrand(normalizeCardNumber(cardNumber ?? ""));
++
++/** What keeps these values from being saved. */
++export function detailProblem(kind: DetailKind, values: Details): Label | null {
++  if (kind === "card") {
++    const { lengthValid, luhnValid } = getCardNumberValidation(values.cardNumber ?? "", brandOf(values));
++    return lengthValid && luhnValid ? null : "This isn’t a valid card number: check the digits.";
++  }
++  if (values.dateOfBirth && values.dateOfBirth > new Date().toISOString().slice(0, 10)) return "The date of birth is in the future.";
++  const start = values.issueDate || values.purchaseDate;
++  const end = values.expiryDate || values.expirationDate;
++  return start && end && start >= end ? "The end date comes before the start date." : null;
++}
++
++/** The values to encrypt, and the few of them that the list may show. */
++export function detailParts(kind: DetailKind, values: Details) {
++  const full = Object.fromEntries(DETAILS[kind].map(({ name }) => [name, values[name]?.trim() || null])) as Partial<
++    Record<DetailName, string | null>
++  >;
++  if (kind === "card") {
++    full.cardNumber = normalizeCardNumber(full.cardNumber ?? "") || null;
++    full.brand = brandOf(full) || null;
++    const { cardholderName, brand, cardNumber } = full;
++    return { full, overview: { cardholderName, brand, lastFour: cardNumber?.slice(-4) ?? null } };
++  }
++  if (kind === "identity") {
++    const { fullName, givenName, familyName, email, idNumber } = full;
++    return { full, overview: {
++      fullName: composeIdentityNameLabel(fullName, givenName, familyName), email, idNumberLast4: idNumber?.slice(-4) ?? null,
++    } };
++  }
++  if (kind === "bank") {
++    const digits = (full.accountNumber || full.iban || "").replace(/\D/g, "");
++    return { full, overview: { bankName: full.bankName, accountNumberLast4: digits.length >= 4 ? digits.slice(-4) : null } };
++  }
++  if (kind === "license") return { full, overview: { softwareName: full.softwareName, licensee: full.licensee } };
++  return { full, overview: { relyingPartyId: full.relyingPartyId, username: full.username } };
 +}
 diff --git a/src/components/personal-vault/frame.tsx b/src/components/personal-vault/frame.tsx
 new file mode 100644
@@ -11831,12 +13419,140 @@ index 0000000..c9f7b0e
 +export type Theme = "light" | "dark";
 +export const isTheme = (value: unknown): value is Theme => value === "light" || value === "dark";
 +export const themeCookie = "forma-theme";
+diff --git a/src/components/personal-vault/one-time-code.tsx b/src/components/personal-vault/one-time-code.tsx
+new file mode 100644
+index 0000000..ecd1be7
+--- /dev/null
++++ b/src/components/personal-vault/one-time-code.tsx
+@@ -0,0 +1,122 @@
++"use client";
++
++import { Secret, TOTP } from "otpauth";
++import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
++import { TOTP_ALGORITHM } from "@/lib/constants";
++import { parseOtpauthUri, scanImageForQR } from "@/lib/ui/qr-scanner-client";
++import { MAX_IMAGE_DIMENSION } from "@/lib/validations/common";
++import type { EntryTotp } from "@/lib/vault/entry-form-types";
++import { Icon } from "./parts";
++import { CopyButton } from "./secret";
++import { t } from "./text";
++
++const SHORTEST_KEY = 16;
++
++/** Undefined when the key cannot give any code. */
++function generatorOf({ secret, algorithm = TOTP_ALGORITHM.SHA1, digits = 6, period = 30 }: EntryTotp) {
++  try {
++    const generator = new TOTP({ secret: Secret.fromBase32(secret), algorithm, digits, period });
++    generator.generate();
++    return generator;
++  } catch {
++    return undefined;
++  }
++}
++
++/** Reads the address of a QR code or the key that a site shows beside it. */
++function readKey(text: string): EntryTotp | null {
++  const value = text.trim();
++  const found = parseOtpauthUri(value) ?? { secret: value.replace(/[\s\-_.]/g, "").toUpperCase() };
++  return found.secret.length >= SHORTEST_KEY && generatorOf(found) ? found : null;
++}
++
++async function readPicture(file: File): Promise<EntryTotp | null> {
++  const picture = await createImageBitmap(file);
++  try {
++    const { width, height } = picture;
++    if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) return null;
++    const canvas = document.createElement("canvas");
++    canvas.width = width;
++    canvas.height = height;
++    const context = canvas.getContext("2d")!;
++    context.drawImage(picture, 0, 0);
++    const text = scanImageForQR(context.getImageData(0, 0, width, height));
++    return text ? readKey(text) : null;
++  } finally {
++    picture.close();
++  }
++}
++
++/** The code of this moment, with the time it has left. */
++export function OneTimeCode({ totp, onStatus }: { totp: EntryTotp; onStatus: (text: string) => void }) {
++  const generator = useMemo(() => generatorOf(totp), [totp]);
++  const [now, setNow] = useState(() => Date.now());
++  useEffect(() => {
++    const timer = setInterval(() => setNow(Date.now()), 500);
++    return () => clearInterval(timer);
++  }, []);
++  if (!generator) return <p className="problem">{t("The key of the temporary code isn’t valid.")}</p>;
++  const left = generator.period - (Math.floor(now / 1000) % generator.period);
++  const code = generator.generate({ timestamp: now });
++  const middle = Math.ceil(code.length / 2);
++  return (
++    <div className="one-time" data-ending={left <= 5 || undefined}>
++      <span>{t("Temporary code")}</span>
++      <strong><span>{code.slice(0, middle)}</span><span>{code.slice(middle)}</span></strong>
++      <svg className="time-left" viewBox="0 0 44 44" aria-hidden="true">
++        <circle cx="22" cy="22" r="19" />
++        <circle cx="22" cy="22" r="19" pathLength={1} strokeDasharray={`${left / generator.period} 1`} />
++        <text x="22" y="22">{left}</text>
++      </svg>
++      <CopyButton name={t("Temporary code")} value={code} onStatus={onStatus} />
++    </div>
++  );
++}
++
++export function OneTimeCodeField({ totp, onChange }: { totp: EntryTotp | null; onChange: (totp: EntryTotp | null) => void }) {
++  const [text, setText] = useState("");
++  const [status, setStatus] = useState("");
++  const [problem, setProblem] = useState("");
++  const file = useRef<HTMLInputElement>(null);
++
++  function type(event: ChangeEvent<HTMLInputElement>) {
++    const { value } = event.target;
++    const found = readKey(value);
++    setText(found ? "" : value);
++    setProblem("");
++    event.target.setCustomValidity(found || !value.trim() ? "" : t("Paste the whole key that the site gives you."));
++    if (found) onChange(found);
++  }
++  async function scan(event: ChangeEvent<HTMLInputElement>) {
++    const picture = event.target.files?.[0];
++    // The same picture can be chosen again.
++    event.target.value = "";
++    if (!picture) return;
++    const found = await readPicture(picture).catch(() => null);
++    setProblem(found ? "" : t("There’s no QR code for temporary codes in this picture."));
++    if (found) { setText(""); onChange(found); }
++  }
++
++  if (totp) {
++    return (
++      <div className="field">
++        <OneTimeCode totp={totp} onStatus={setStatus} />
++        <p role="status" className="hint">{status || t("The site asks for this code after the password.")}</p>
++        <button type="button" className="button" onClick={() => { setStatus(""); onChange(null); }}>{t("Remove the temporary code")}</button>
++      </div>
++    );
++  }
++  return (
++    <div className="field">
++      <label htmlFor="entry-code">{t("Temporary code")}</label>
++      <span className="unlock">
++        <input id="entry-code" className="input" autoComplete="off" spellCheck={false} aria-describedby="entry-code-help"
++          placeholder={t("Key given by the site")} value={text} onChange={type} />
++        <button type="button" className="button" onClick={() => file.current?.click()}><Icon name="upload" />{t("QR picture")}</button>
++        <input ref={file} type="file" accept="image/*" hidden aria-label={t("QR picture")} onChange={(event) => void scan(event)} />
++      </span>
++      <p id="entry-code-help" className="hint">{t("Paste the key, or choose a picture of the QR code. It is read here and never sent anywhere.")}</p>
++      {problem && <p role="alert" className="problem">{problem}</p>}
++    </div>
++  );
++}
 diff --git a/src/components/personal-vault/parts.tsx b/src/components/personal-vault/parts.tsx
 new file mode 100644
-index 0000000..536954f
+index 0000000..f95ada7
 --- /dev/null
 +++ b/src/components/personal-vault/parts.tsx
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,56 @@
 +import type { ReactNode, Ref } from "react";
 +import type { EntryKind } from "./vault-data";
 +
@@ -11868,8 +13584,10 @@ index 0000000..536954f
 +}
 +
 +/** A picture rendered in advance. It only repeats what the words beside it say. */
-+export type Picture = "safe" | "safe-large" | "globe" | "envelope" | "laptop" | "key" | "box" | "die" | "phone";
-+export const SOLIDS: Record<EntryKind, Picture> = { login: "globe", note: "envelope", key: "laptop" };
++export type Picture = "safe" | "safe-large" | "globe" | "envelope" | "laptop" | "key" | "box" | "die" | "phone" | "card" | "person" | "bank";
++export const SOLIDS: Record<EntryKind, Picture> = {
++  login: "globe", note: "envelope", key: "laptop", card: "card", identity: "person", bank: "bank", license: "box", passkey: "key",
++};
 +export const Solid = ({ name }: { name: Picture }) => <span className="solid" data-solid={name} aria-hidden="true" />;
 +
 +/** The top of a sheet: what it is, its title and its solid. */
@@ -11893,10 +13611,10 @@ index 0000000..536954f
 +}
 diff --git a/src/components/personal-vault/personal-vault.css b/src/components/personal-vault/personal-vault.css
 new file mode 100644
-index 0000000..d223a0f
+index 0000000..42a4e41
 --- /dev/null
 +++ b/src/components/personal-vault/personal-vault.css
-@@ -0,0 +1,443 @@
+@@ -0,0 +1,478 @@
 +/*
 + * Cassaforte: the type, controls and solids of the workspace, in its theme.
 + * Yellow always means that the reader has a decision to take.
@@ -11979,6 +13697,9 @@ index 0000000..d223a0f
 +.personal-vault [data-solid="box"] { background-image: url("./art/box-light.webp"); }
 +.personal-vault [data-solid="die"] { background-image: url("./art/die-light.webp"); }
 +.personal-vault [data-solid="phone"] { background-image: url("./art/phone-light.webp"); }
++.personal-vault [data-solid="card"] { background-image: url("./art/card-light.webp"); }
++.personal-vault [data-solid="person"] { background-image: url("./art/person-light.webp"); }
++.personal-vault [data-solid="bank"] { background-image: url("./art/bank-light.webp"); }
 +[data-theme="dark"] [data-solid="safe"] { background-image: url("./art/safe.webp"); }
 +[data-theme="dark"] [data-solid="safe-large"] { background-image: url("./art/safe-large.webp"); }
 +[data-theme="dark"] [data-solid="globe"] { background-image: url("./art/globe.webp"); }
@@ -11988,6 +13709,9 @@ index 0000000..d223a0f
 +[data-theme="dark"] [data-solid="box"] { background-image: url("./art/box.webp"); }
 +[data-theme="dark"] [data-solid="die"] { background-image: url("./art/die.webp"); }
 +[data-theme="dark"] [data-solid="phone"] { background-image: url("./art/phone.webp"); }
++[data-theme="dark"] [data-solid="card"] { background-image: url("./art/card.webp"); }
++[data-theme="dark"] [data-solid="person"] { background-image: url("./art/person.webp"); }
++[data-theme="dark"] [data-solid="bank"] { background-image: url("./art/bank.webp"); }
 +
 +/* Controls. */
 +.personal-vault .button {
@@ -12238,6 +13962,34 @@ index 0000000..d223a0f
 +.personal-vault .characters > [data-kind="digit"] { background: var(--ink); color: var(--paper); }
 +.personal-vault .characters > [data-kind="symbol"] { background: var(--symbol); color: var(--paper); }
 +.personal-vault .phrase { padding: 18px; border-radius: 20px; background: var(--sunk); font: 600 22px/1.4 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
++/* Named fields, two on a line where they are short. */
++.personal-vault .detail-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
++.personal-vault .detail-fields > :not([data-half]) { grid-column: 1 / -1; }
++.personal-vault .detail-fields > h3 { margin-top: 12px; font-size: 19px; font-weight: 560; letter-spacing: -0.015em; }
++
++/* A payment card, as it looks in a wallet. It stays dark in both themes. */
++.personal-vault .sheet > .plastic {
++  width: min(360px, calc(100% - 40px)); aspect-ratio: 1.586; padding: 22px 24px 20px;
++  display: grid; grid-template: auto 1fr auto auto / minmax(0, 1fr) auto; align-items: end; gap: 10px 16px;
++  border-radius: 20px; background: linear-gradient(140deg, #34363c, #17181b 58%); color: #fdfdfc; box-shadow: var(--shadow);
++}
++.personal-vault .plastic > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.personal-vault .plastic > span:first-child { align-self: start; font-weight: 600; }
++.personal-vault .plastic b { align-self: start; font-weight: 700; }
++.personal-vault .plastic i { grid-column: 1 / -1; width: 44px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #e9e8e5, #a5a8af); }
++.personal-vault .plastic strong { grid-column: 1 / -1; font-size: 20px; font-weight: 560; font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
++.personal-vault .plastic > span { min-height: 1.42em; font-size: 14px; }
++
++/* The code of this moment and the time it has left. */
++.personal-vault .one-time { padding: 16px 12px 16px 22px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px 10px; border-radius: 22px; background: var(--sunk); }
++.personal-vault .one-time > span { grid-column: 1; color: var(--muted); font-size: 14px; font-weight: 450; }
++.personal-vault .one-time > strong { grid-column: 1; display: flex; gap: 0.3em; font-size: 36px; font-weight: 560; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
++.personal-vault .one-time > .time-left { grid-area: 1 / 2 / 3 / 3; width: 44px; }
++.personal-vault .one-time > .square { grid-area: 1 / 3 / 3 / 4; }
++.personal-vault .time-left circle { fill: none; stroke: var(--line); stroke-width: 4; transform: rotate(-90deg); transform-origin: center; }
++.personal-vault .time-left circle + circle { stroke: var(--ink); }
++.personal-vault .time-left text { fill: var(--ink); font-size: 14px; font-weight: 620; font-variant-numeric: tabular-nums; text-anchor: middle; dominant-baseline: central; }
++
 +.personal-vault .unlock { display: flex; gap: 8px; }
 +.personal-vault .unlock .input { flex: 1; }
 +.personal-vault .unlock .button { min-height: 52px; border-radius: 26px; }
@@ -12319,6 +14071,7 @@ index 0000000..d223a0f
 +  .personal-vault .sheet-head > :is(h2:not(.visually-hidden), .title-input) { max-width: calc(100% - 116px); }
 +  .personal-vault .title-input { font-size: clamp(22px, 6.2vw, 30px); }
 +  .personal-vault .choose { grid-template-columns: minmax(0, 1fr); }
++  .personal-vault .detail-fields { gap: 16px 10px; }
 +  .personal-vault .choose button { padding: 6px 18px 6px 8px; display: flex; align-items: center; gap: 10px; }
 +  .personal-vault .choose .solid { width: 84px; margin: 0; }
 +  .personal-vault .reminder:has(+ [data-pane="detail"]) { display: none; }
@@ -12867,7 +14620,7 @@ index 0000000..14cf248
 +}
 diff --git a/src/components/personal-vault/text.tsx b/src/components/personal-vault/text.tsx
 new file mode 100644
-index 0000000..cc681e4
+index 0000000..9c40134
 --- /dev/null
 +++ b/src/components/personal-vault/text.tsx
 @@ -0,0 +1,34 @@
@@ -12875,7 +14628,7 @@ index 0000000..cc681e4
 +
 +import { createContext, use, type ReactNode } from "react";
 +import type { Language } from "./language";
-+import { phraseIn, type Phrase } from "./texts";
++import { phraseIn, type Label, type Phrase } from "./texts";
 +
 +const LanguageContext = createContext<Language>("en");
 +let current: Language | undefined;
@@ -12904,13 +14657,13 @@ index 0000000..cc681e4
 +}
 +
 +/** The same for the parts that the server renders. */
-+export const Say = ({ phrase }: { phrase: Exclude<Phrase, `${string}{${string}`> }) => t(phrase);
++export const Say = ({ phrase }: { phrase: Label }) => t(phrase);
 diff --git a/src/components/personal-vault/texts.ts b/src/components/personal-vault/texts.ts
 new file mode 100644
-index 0000000..0736d19
+index 0000000..b905c85
 --- /dev/null
 +++ b/src/components/personal-vault/texts.ts
-@@ -0,0 +1,811 @@
+@@ -0,0 +1,883 @@
 +import type { Language } from "./language";
 +
 +/** The English phrases of these screens in Italian, Spanish, French and German. */
@@ -13187,15 +14940,7 @@ index 0000000..0736d19
 +  "It’s easy to guess.": ["È facile da indovinare.", "Es fácil de adivinar.", "Il est facile à deviner.", "Es ist leicht zu erraten."],
 +  "It’s the same as {titles}.": ["È la stessa di {titles}.", "Es la misma que {titles}.", "C’est le même que {titles}.", "Es ist dasselbe wie bei {titles}."],
 +  "Create a new one": ["Creane una nuova", "Crear una nueva", "En créer un nouveau", "Neues erstellen"],
-+  "This kind of item still opens in the previous interface.": ["Questo tipo di voce si apre ancora nell’interfaccia precedente.", "Este tipo de elemento todavía se abre en la interfaz anterior.", "Ce type d’élément s’ouvre encore dans l’interface précédente.", "Diese Art von Eintrag öffnet sich noch in der früheren Oberfläche."],
-+  "Open it there": ["Aprila lì", "Abrirlo allí", "L’ouvrir là-bas", "Dort öffnen"],
 +  "Decrypting…": ["Decifro…", "Descifrando…", "Déchiffrement…", "Wird entschlüsselt …"],
-+  "The temporary code of this item is still read in the previous interface.": [
-+    "Il codice temporaneo di questa voce si legge ancora nell’interfaccia precedente.",
-+    "El código temporal de este elemento todavía se lee en la interfaz anterior.",
-+    "Le code temporaire de cet élément se lit encore dans l’interface précédente.",
-+    "Den Einmalcode dieses Eintrags siehst du noch in der früheren Oberfläche.",
-+  ],
 +  "Tags: {names}": ["Etichette: {names}", "Etiquetas: {names}", "Étiquettes : {names}", "Tags: {names}"],
 +  Favorite: ["Preferita", "Favorito", "Favori", "Favorit"],
 +  "Take out of the archive": ["Togli dall’archivio", "Sacar del archivo", "Sortir des archives", "Aus dem Archiv holen"],
@@ -13714,20 +15459,100 @@ index 0000000..0736d19
 +  ],
 +  "Encrypting again…": ["Cifro di nuovo…", "Cifrando de nuevo…", "Nouveau chiffrement…", "Erneute Verschlüsselung …"],
 +  "Renew the key": ["Rinnova la chiave", "Renovar la clave", "Renouveler la clé", "Schlüssel erneuern"],
++
++  Cards: ["Carte", "Tarjetas", "Cartes", "Karten"],
++  Identities: ["Identità", "Identidades", "Identités", "Identitäten"],
++  "Bank accounts": ["Conti bancari", "Cuentas bancarias", "Comptes bancaires", "Bankkonten"],
++  Licenses: ["Licenze", "Licencias", "Licences", "Lizenzen"],
++  Passkeys: ["Passkey", "Llaves de acceso", "Clés d’accès", "Passkeys"],
++  "A payment card": ["Una carta di pagamento", "Una tarjeta de pago", "Une carte de paiement", "Eine Zahlungskarte"],
++  "An identity, with its document and address": ["Un’identità, con documento e indirizzo", "Una identidad, con documento y dirección", "Une identité, avec document et adresse", "Eine Identität mit Ausweis und Adresse"],
++  "A bank account": ["Un conto bancario", "Una cuenta bancaria", "Un compte bancaire", "Ein Bankkonto"],
++  "A software license": ["La licenza di un programma", "La licencia de un programa", "La licence d’un logiciel", "Eine Softwarelizenz"],
++  "Where a passkey is kept": ["Dove si trova una passkey", "Dónde está una llave de acceso", "Où se trouve une clé d’accès", "Wo ein Passkey liegt"],
++  "New card": ["Nuova carta", "Nueva tarjeta", "Nouvelle carte", "Neue Karte"],
++  "New identity": ["Nuova identità", "Nueva identidad", "Nouvelle identité", "Neue Identität"],
++  "New bank account": ["Nuovo conto bancario", "Nueva cuenta bancaria", "Nouveau compte bancaire", "Neues Bankkonto"],
++  "New license": ["Nuova licenza", "Nueva licencia", "Nouvelle licence", "Neue Lizenz"],
++  "New passkey": ["Nuova passkey", "Nueva llave de acceso", "Nouvelle clé d’accès", "Neuer Passkey"],
++  "Card number": ["Numero della carta", "Número de la tarjeta", "Numéro de la carte", "Kartennummer"],
++  "Name on the card": ["Nome sulla carta", "Nombre en la tarjeta", "Nom sur la carte", "Name auf der Karte"],
++  "Expires in month": ["Mese di scadenza", "Mes de caducidad", "Mois d’expiration", "Ablaufmonat"],
++  "Expires in year": ["Anno di scadenza", "Año de caducidad", "Année d’expiration", "Ablaufjahr"],
++  "Security code": ["Codice di sicurezza", "Código de seguridad", "Code de sécurité", "Prüfnummer"],
++  Network: ["Circuito", "Red", "Réseau", "Kartentyp"],
++  "From the number: {brand}": ["Dal numero: {brand}", "Según el número: {brand}", "D’après le numéro : {brand}", "Laut Nummer: {brand}"],
++  "Full name": ["Nome completo", "Nombre completo", "Nom complet", "Vollständiger Name"],
++  "First name": ["Nome", "Nombre", "Prénom", "Vorname"],
++  "Last name": ["Cognome", "Apellidos", "Nom", "Nachname"],
++  "Middle name": ["Secondo nome", "Segundo nombre", "Deuxième prénom", "Zweiter Vorname"],
++  "Last name, kana": ["Cognome in kana", "Apellidos en kana", "Nom en kana", "Nachname in Kana"],
++  "First name, kana": ["Nome in kana", "Nombre en kana", "Prénom en kana", "Vorname in Kana"],
++  "Date of birth": ["Data di nascita", "Fecha de nacimiento", "Date de naissance", "Geburtsdatum"],
++  Nationality: ["Cittadinanza", "Nacionalidad", "Nationalité", "Staatsangehörigkeit"],
++  Email: ["Email", "Correo", "E-mail", "E-Mail"],
++  "Phone number": ["Telefono", "Teléfono", "Téléphone", "Telefon"],
++  Document: ["Documento", "Documento", "Document", "Ausweis"],
++  "Document number": ["Numero del documento", "Número del documento", "Numéro du document", "Ausweisnummer"],
++  "Issued on": ["Rilasciato il", "Expedido el", "Délivré le", "Ausgestellt am"],
++  "Valid until": ["Valido fino al", "Válido hasta", "Valable jusqu’au", "Gültig bis"],
++  Address: ["Indirizzo", "Dirección", "Adresse", "Adresse"],
++  "Full address": ["Indirizzo completo", "Dirección completa", "Adresse complète", "Vollständige Adresse"],
++  "Street and number": ["Via e numero", "Calle y número", "Rue et numéro", "Straße und Hausnummer"],
++  "Apartment, floor, care of": ["Interno, piano, presso", "Piso, puerta, a la atención de", "Appartement, étage, chez", "Wohnung, Etage, c/o"],
++  Postcode: ["CAP", "Código postal", "Code postal", "Postleitzahl"],
++  City: ["Città", "Ciudad", "Ville", "Ort"],
++  "Province or state": ["Provincia o stato", "Provincia o estado", "Département ou région", "Bundesland"],
++  Country: ["Paese", "País", "Pays", "Land"],
++  Bank: ["Banca", "Banco", "Banque", "Bank"],
++  "Type of account": ["Tipo di conto", "Tipo de cuenta", "Type de compte", "Kontoart"],
++  "Current account": ["Conto corrente", "Cuenta corriente", "Compte courant", "Girokonto"],
++  "Savings account": ["Conto di risparmio", "Cuenta de ahorro", "Compte d’épargne", "Sparkonto"],
++  "Account holder": ["Intestatario", "Titular", "Titulaire", "Kontoinhaber"],
++  IBAN: ["IBAN", "IBAN", "IBAN", "IBAN"],
++  "BIC or SWIFT": ["BIC o SWIFT", "BIC o SWIFT", "BIC ou SWIFT", "BIC oder SWIFT"],
++  Branch: ["Filiale", "Sucursal", "Agence", "Filiale"],
++  "Account number": ["Numero del conto", "Número de cuenta", "Numéro de compte", "Kontonummer"],
++  "Bank code": ["Codice della banca", "Código del banco", "Code de la banque", "Bankleitzahl"],
++  Program: ["Programma", "Programa", "Logiciel", "Programm"],
++  Version: ["Versione", "Versión", "Version", "Version"],
++  "License key": ["Codice di licenza", "Clave de licencia", "Clé de licence", "Lizenzschlüssel"],
++  "Registered to": ["Intestata a", "Registrada a nombre de", "Enregistrée au nom de", "Registriert auf"],
++  "Bought on": ["Comprata il", "Comprada el", "Achetée le", "Gekauft am"],
++  Service: ["Servizio", "Servicio", "Service", "Dienst"],
++  "Where it is": ["Dove si trova", "Dónde está", "Où elle se trouve", "Wo er liegt"],
++  "Created on": ["Creata il", "Creada el", "Créée le", "Erstellt am"],
++  Identifier: ["Identificativo", "Identificador", "Identifiant technique", "Kennung"],
++  "This isn’t a valid card number: check the digits.": ["Questo numero di carta non è valido: controlla le cifre.", "Este número de tarjeta no es válido: revisa las cifras.", "Ce numéro de carte n’est pas valable : vérifiez les chiffres.", "Diese Kartennummer ist ungültig: Prüfe die Ziffern."],
++  "The date of birth is in the future.": ["La data di nascita è nel futuro.", "La fecha de nacimiento está en el futuro.", "La date de naissance est dans le futur.", "Das Geburtsdatum liegt in der Zukunft."],
++  "The end date comes before the start date.": ["La data di fine viene prima di quella di inizio.", "La fecha de fin es anterior a la de inicio.", "La date de fin précède la date de début.", "Das Enddatum liegt vor dem Anfangsdatum."],
++  "It has expired.": ["È scaduta.", "Ha caducado.", "La date de validité est dépassée.", "Das Gültigkeitsdatum ist abgelaufen."],
++  "The secret part of this passkey stays encrypted and is never shown.": ["La parte segreta di questa passkey resta cifrata e non viene mai mostrata.", "La parte secreta de esta llave de acceso sigue cifrada y nunca se muestra.", "La partie secrète de cette clé d’accès reste chiffrée et n’est jamais affichée.", "Der geheime Teil dieses Passkeys bleibt verschlüsselt und wird nie angezeigt."],
++  "Temporary code": ["Codice temporaneo", "Código temporal", "Code temporaire", "Einmalcode"],
++  "The key of the temporary code isn’t valid.": ["La chiave del codice temporaneo non è valida.", "La clave del código temporal no es válida.", "La clé du code temporaire n’est pas valable.", "Der Schlüssel des Einmalcodes ist ungültig."],
++  "Paste the whole key that the site gives you.": ["Incolla tutta la chiave che ti dà il sito.", "Pega toda la clave que te da el sitio.", "Collez toute la clé que donne le site.", "Füge den ganzen Schlüssel ein, den die Website anzeigt."],
++  "There’s no QR code for temporary codes in this picture.": ["In questa immagine non c’è un codice QR per i codici temporanei.", "En esta imagen no hay un código QR para códigos temporales.", "Cette image ne contient pas de code QR pour les codes temporaires.", "Dieses Bild enthält keinen QR-Code für Einmalcodes."],
++  "The site asks for this code after the password.": ["Il sito chiede questo codice dopo la password.", "El sitio pide este código después de la contraseña.", "Le site demande ce code après le mot de passe.", "Die Website fragt nach dem Passwort nach diesem Code."],
++  "Remove the temporary code": ["Togli il codice temporaneo", "Quitar el código temporal", "Retirer le code temporaire", "Einmalcode entfernen"],
++  "Key given by the site": ["Chiave data dal sito", "Clave que da el sitio", "Clé donnée par le site", "Schlüssel von der Website"],
++  "QR picture": ["Immagine QR", "Imagen QR", "Image du QR", "QR-Bild"],
++  "Paste the key, or choose a picture of the QR code. It is read here and never sent anywhere.": ["Incolla la chiave o scegli un’immagine del codice QR. Viene letta qui e non viene mai inviata.", "Pega la clave o elige una imagen del código QR. Se lee aquí y nunca se envía.", "Collez la clé ou choisissez une image du code QR. Elle est lue ici et n’est jamais envoyée.", "Füge den Schlüssel ein oder wähle ein Bild des QR-Codes. Es wird hier gelesen und nie gesendet."],
 +} as const satisfies Record<string, readonly [it: string, es: string, fr: string, de: string]>;
 +
 +/** An English phrase of these screens, which is also its key. */
 +export type Phrase = keyof typeof texts;
++/** A phrase that needs no values. */
++export type Label = Exclude<Phrase, `${string}{${string}`>;
 +
 +const columns = { it: 0, es: 1, fr: 2, de: 3 } as const;
 +export const phraseIn = (language: Language, phrase: Phrase): string =>
 +  language === "en" ? phrase : texts[phrase][columns[language]];
 diff --git a/src/components/personal-vault/transfer.tsx b/src/components/personal-vault/transfer.tsx
 new file mode 100644
-index 0000000..722f61d
+index 0000000..dd69a67
 --- /dev/null
 +++ b/src/components/personal-vault/transfer.tsx
-@@ -0,0 +1,341 @@
+@@ -0,0 +1,340 @@
 +"use client";
 +
 +import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -13930,10 +15755,9 @@ index 0000000..722f61d
 +        </p>
 +        <ul className="found" tabIndex={0} aria-label={t("Items in the file")}>
 +          {entries.slice(0, 200).map((entry, index) => {
-+            const kind = kindOf(entry.entryType);
 +            return (
 +              <li key={index}>
-+                <Solid name={kind ? SOLIDS[kind] : "box"} />
++                <Solid name={SOLIDS[kindOf(entry.entryType)]} />
 +                <span className="names"><strong>{nameOf(entry)}</strong>{entry.username && <span>{entry.username}</span>}</span>
 +              </li>
 +            );
@@ -14071,10 +15895,10 @@ index 0000000..722f61d
 +}
 diff --git a/src/components/personal-vault/vault-data.ts b/src/components/personal-vault/vault-data.ts
 new file mode 100644
-index 0000000..ffc99ac
+index 0000000..9db384c
 --- /dev/null
 +++ b/src/components/personal-vault/vault-data.ts
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,202 @@
 +"use client";
 +
 +import { useCallback, useEffect, useMemo, useState } from "react";
@@ -14092,7 +15916,7 @@ index 0000000..ffc99ac
 +import { language } from "./text";
 +
 +export type Scope = "active" | "archive" | "trash";
-+export type EntryKind = "login" | "note" | "key";
++export type EntryKind = "login" | "note" | "key" | "card" | "identity" | "bank" | "license" | "passkey";
 +export interface Category {
 +  id: string;
 +  name: string;
@@ -14106,15 +15930,17 @@ index 0000000..ffc99ac
 +  userId: string;
 +}
 +
-+const KINDS: Partial<Record<EntryTypeValue, EntryKind>> = {
++const KINDS: Record<EntryTypeValue, EntryKind> = {
 +  [ENTRY_TYPE.LOGIN]: "login",
 +  [ENTRY_TYPE.SECURE_NOTE]: "note",
 +  [ENTRY_TYPE.SSH_KEY]: "key",
++  [ENTRY_TYPE.CREDIT_CARD]: "card",
++  [ENTRY_TYPE.IDENTITY]: "identity",
++  [ENTRY_TYPE.BANK_ACCOUNT]: "bank",
++  [ENTRY_TYPE.SOFTWARE_LICENSE]: "license",
++  [ENTRY_TYPE.PASSKEY]: "passkey",
 +};
-+/** Undefined for the entry types that only the previous interface can edit. */
-+export function kindOf(type: EntryTypeValue) {
-+  return KINDS[type];
-+}
++export const kindOf = (type: EntryTypeValue) => KINDS[type];
 +
 +export class SessionEndedError extends Error {}
 +
@@ -14166,6 +15992,7 @@ index 0000000..ffc99ac
 +  const [version, setVersion] = useState(0);
 +  // Kept while the archive or the bin is open, where passwords are not checked.
 +  const [fixes, setFixes] = useState(0);
++  const [kinds, setKinds] = useState<ReadonlySet<EntryKind>>(new Set());
 +
 +  useEffect(() => {
 +    const controller = new AbortController();
@@ -14199,7 +16026,10 @@ index 0000000..ffc99ac
 +        skipped: report.skipped,
 +        folders: folders.sort((a, b) => a.name.localeCompare(b.name, language())),
 +      });
-+      if (scope === "active") setFixes(report.findings.length);
++      if (scope === "active") {
++        setFixes(report.findings.length);
++        setKinds(new Set(entries.map(({ entryType }) => kindOf(entryType))));
++      }
 +      setProblem("");
 +    }
 +    load().catch((error: unknown) => {
@@ -14209,7 +16039,7 @@ index 0000000..ffc99ac
 +  }, [access, categories, scope, version]);
 +
 +  const reload = useCallback(() => setVersion((value) => value + 1), []);
-+  return { contents: contents?.scope === scope ? contents : null, fixes, problem, reload };
++  return { contents: contents?.scope === scope ? contents : null, fixes, kinds, problem, reload };
 +}
 +
 +export interface OpenedEntry {

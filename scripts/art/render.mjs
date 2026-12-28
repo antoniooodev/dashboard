@@ -1,7 +1,7 @@
 // Renders the pictures in `frontend/public/art` with a small path tracer in a
 // headless browser. The application only ever loads the finished pictures.
 //
-//   node scripts/art/render.mjs [shapes|areas|signals|desk|scenes|turns] [name]
+//   node scripts/art/render.mjs [shapes|areas|signals|desk|items|scenes|turns] [name]
 //
 // It needs a GPU and `cwebp`. A full run takes about ten minutes.
 import { execFile } from "node:child_process";
@@ -11,12 +11,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { chromium } from "playwright";
-import { areas, desk, scenes, signals } from "./objects.mjs";
+import { areas, desk, items, scenes, signals } from "./objects.mjs";
 import { helpers, shapes, turning } from "./shapes.mjs";
 
 const art = fileURLToPath(
   new URL("../../frontend/public/art/", import.meta.url),
 );
+/** The Vault is a service of its own and keeps its pictures. */
+const vault =
+  "../../../.local/vault-preview/engine/src/components/personal-vault/art/";
 const convert = promisify(execFile);
 const light = { c1: "#e9e8e5", c2: "#17181b", c3: "#8d8f94", c4: "#ffcc14" };
 const dark = {
@@ -93,6 +96,20 @@ const sets = {
     h: 400,
     files: [["desk/" + name, 280, 86]],
   })),
+  // The Vault keeps the plaster light in both themes.
+  items: Object.entries(items).flatMap(([name, map]) =>
+    [
+      ["-light", light],
+      ["", { ...light, shade: dark.shade }],
+    ].map(([ending, colors]) => ({
+      name,
+      map,
+      ...colors,
+      w: 320,
+      h: 320,
+      files: [[vault + name + ending, 280, 84]],
+    })),
+  ),
   scenes: Object.entries(scenes).map(([name, scene]) => ({
     name,
     ...light,
