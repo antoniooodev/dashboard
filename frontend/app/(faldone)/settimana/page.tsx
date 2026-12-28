@@ -138,7 +138,7 @@ function Screen({
     hasCalendar ? boardEvents(workspace, today) : null,
     revision,
   );
-  const attention = useAttention(workspace, revision);
+  const attention = useAttention(workspace, revision, overview.modules.chat);
   // What colleagues add takes its place on the board without a reload.
   useWhileSeen(refresh);
   const events = useMemo(() => calendar.data ?? [], [calendar.data]);
