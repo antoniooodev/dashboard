@@ -170,7 +170,7 @@ export function AccessRegister(choice: Choice) {
   );
 }
 
-type SettingsEvent = {
+export type SettingsEvent = {
   actor_name: string | null;
   target_name: string | null;
   occurred_at: string;
@@ -217,7 +217,7 @@ const settingObjects: Record<SettingsEvent["source"], Emblem> = {
 const people = (count: number) =>
   count === 1 ? t("1 person") : t("{count} people", { count });
 
-function describeSetting(event: SettingsEvent): Omit<Entry, "object"> {
+export function describeSetting(event: SettingsEvent): Omit<Entry, "object"> {
   const who = event.actor_name ?? t(nobody);
   const at = event.occurred_at;
   switch (event.source) {

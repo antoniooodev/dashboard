@@ -191,6 +191,7 @@ export type Area =
   | "chats"
   | "meetings"
   | "vault"
+  | "bell"
   | "search"
   | "administration"
   | "people"

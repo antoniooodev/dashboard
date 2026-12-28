@@ -1,5 +1,6 @@
 import type { CalendarEvent } from "../model";
 import { t } from "../text";
+import { useChatSignals } from "./messaggi/signals";
 import type { Claim } from "./sheets/claim-sheet";
 import { useKept } from "./workspace";
 
@@ -41,11 +42,30 @@ export interface Attention {
   work_logs: Group<WorkLog>;
   claims: Group<Claim>;
   counts: Group<CountReview>;
+  /** Files that people sent, until the reader accepts them. */
+  transfers: Group<{
+    id: string;
+    sender: string;
+    message: string;
+    items: { name: string; size: number }[];
+  }>;
 }
 
-/** Everything that waits for the reader's own decision. */
-export const useAttention = (workspace: string, revision: number) =>
-  useKept<Attention>(`workspaces/${workspace}/attention`, revision);
+/**
+ * Everything that waits for the reader's own decision. With `live` it follows
+ * the signals of the workspace, which need its messages to be on.
+ */
+export function useAttention(
+  workspace: string,
+  revision: number,
+  live = false,
+) {
+  const signals = useChatSignals(live ? workspace : null);
+  return useKept<Attention>(
+    `workspaces/${workspace}/attention`,
+    revision + signals.revision,
+  );
+}
 
 export function durationLabel(minutes: number) {
   const hours = Math.floor(minutes / 60);

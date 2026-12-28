@@ -164,3 +164,20 @@ export async function finish() {
   await browser.close();
   await owner.end();
 }
+
+/** Opens a section from the ones beside it or from the first page of its area. */
+export async function openSection(page, home, label) {
+  const bar = page.getByRole("navigation", { name: "Sezioni" });
+  const beside = bar.getByRole("button", { name: label, exact: true });
+  if (await beside.count()) return beside.click();
+  if (await bar.count())
+    await bar.getByRole("button", { name: home, exact: true }).click();
+  const card = page.getByRole("region", { name: label, exact: true });
+  const row = page
+    .locator(".hub-links button")
+    .filter({ has: page.getByText(label, { exact: true }) });
+  await row
+    .or(card.getByRole("button", { name: "Gestisci" }))
+    .first()
+    .click();
+}

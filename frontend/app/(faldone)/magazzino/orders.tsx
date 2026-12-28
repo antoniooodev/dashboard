@@ -80,7 +80,13 @@ export function OrdersSection() {
   );
 }
 
-function OrderList({ orders, none }: { orders: Order[]; none?: string }) {
+export function OrderList({
+  orders,
+  none,
+}: {
+  orders: Order[];
+  none?: string;
+}) {
   const { open, today } = useWorkspace();
   if (!orders.length) return none ? <p className="quiet">{none}</p> : null;
   return (
@@ -213,7 +219,10 @@ function Proposals({ proposals }: { proposals: Proposal[] }) {
         )}
         {named.map(({ supplier, lines }) => (
           <section key={supplier} aria-label={supplier}>
-            <h2>{supplier}</h2>
+            <h2>
+              {supplier}
+              <span>{plural(lines.length, t("item"), t("items"))}</span>
+            </h2>
             <ul>
               {lines.map((line) => {
                 const { on, quantity } = of(line);
@@ -282,7 +291,7 @@ function Proposals({ proposals }: { proposals: Proposal[] }) {
                     aria-label={t("Choose the supplier of {name}", {
                       name: item.name,
                     })}
-                    onClick={() => open(articleSheet(item.id, t("suppliers")))}
+                    onClick={() => open(articleSheet(item.id, "fornitori"))}
                   >
                     {t("Choose")}
                   </button>

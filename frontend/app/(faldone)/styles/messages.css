@@ -476,6 +476,27 @@
 .conversation {
   position: relative;
 }
+/* The name comes first where the tools would push it aside. */
+.chat-head h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-head h2 .person-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container panel (max-width: 820px) {
+  .chat-head .presence {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .chat-head .presence > span:last-child {
+    display: none;
+  }
+}
 .chat-search {
   position: absolute;
   z-index: 4;
@@ -676,6 +697,14 @@
   }
 }
 @media (max-width: 820px) {
+  .chat-head .presence {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .chat-head .presence > span:last-child {
+    display: none;
+  }
   /* Messages show the list or one conversation. */
   .panel.threads {
     flex: 1 1 0;

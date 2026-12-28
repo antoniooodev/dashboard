@@ -1,6 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import { crc32 } from "node:zlib";
 import { officeKind, validOffice, type OfficeKind } from "./office-archive.js";
+import { readZip } from "./zip-archive.js";
 
 const officeTypes: Record<OfficeKind, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -105,6 +106,10 @@ export function attachmentContentType(
   if (/\.jpe?g$/.test(name)) {
     if (validJpeg(bytes)) return "image/jpeg";
     throw new BadRequestException("Invalid JPEG file");
+  }
+  if (library && name.endsWith(".zip")) {
+    if (readZip(bytes)) return "application/zip";
+    throw new BadRequestException("Invalid archive");
   }
   const office = officeKind(name);
   if (office) {

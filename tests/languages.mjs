@@ -232,12 +232,21 @@ async function walk(language) {
     if (depth === 0) {
       await page.setViewportSize({ width: 1440, height: 900 });
       const tabs = page.locator(
-        "nav.places button, nav.choices button, nav.section-tabs button",
+        "nav.places button, nav.choices button, nav.section-tabs button, nav.ledger-tabs button, nav.section-bar .track button",
       );
       for (let index = 0; index < (await tabs.count()); index++) {
         await tabs.nth(index).click();
         await page.waitForTimeout(60);
         enqueue(page.url(), depth);
+      }
+      // The first page of an area leaves the screen when a section opens.
+      const rows = page.locator(".hub-links button");
+      for (let index = 0; index < (await rows.count()); index++) {
+        await rows.nth(index).click();
+        await page.locator("nav.section-bar").waitFor();
+        enqueue(page.url(), depth);
+        await page.goBack();
+        await rows.first().waitFor();
       }
     }
   }

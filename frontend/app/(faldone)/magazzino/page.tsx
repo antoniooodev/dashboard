@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { localEventDay } from "../../model";
-import { lowered, msg, t } from "../../text";
+import { lowered, msg, t, type Message } from "../../text";
 import { useAttention } from "../attention";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
@@ -28,11 +28,13 @@ import {
 import { Articles } from "./articles";
 import { CountsSection } from "./counts";
 import {
+  amount,
   plural,
   stockSheet,
   useRights,
   useStock,
   type WarehouseOverview,
+  type WarehouseSection,
 } from "./model";
 import {
   movementGroups,
@@ -50,12 +52,27 @@ const sections = {
   movimenti: msg("Movements"),
   ordini: msg("Orders"),
   conte: msg("Counts"),
-} as const;
-type Section = keyof typeof sections;
+} as const satisfies Record<WarehouseSection, Message>;
+
+/** What each section holds now, so the reader knows before going there. */
+const figures: Record<
+  WarehouseSection,
+  (overview: WarehouseOverview) => string
+> = {
+  "": ({ articles }) => amount(articles),
+  posti: ({ places, occupied }) =>
+    t("{count} free", { count: places - occupied }),
+  movimenti: ({ moved }) => t("{count} in 7 days", { count: moved }),
+  ordini: ({ arriving }) => t("{count} arriving", { count: arriving }),
+  conte: ({ reviews }) =>
+    reviews
+      ? t("{count} to decide", { count: reviews })
+      : t("nothing to decide"),
+};
 
 interface Change extends Partial<MovementFilters> {
   workspace?: string;
-  section?: Section;
+  section?: WarehouseSection;
   query?: string;
   sheets?: string[];
 }
@@ -91,7 +108,7 @@ function useWarehouseAddress() {
   const days = parameters.get("days") ?? "30";
   return {
     workspace: parameters.get("w"),
-    section: (section in sections ? section : "") as Section,
+    section: (section in sections ? section : "") as WarehouseSection,
     query: (parameters.get("q") ?? "").slice(0, 160),
     filters: {
       kind: (kind in movementGroups ? kind : "") as MovementGroup,
@@ -246,7 +263,7 @@ function Section({ address, stale }: { address: Address; stale: boolean }) {
     </button>
   );
   const heads: Record<
-    Section,
+    WarehouseSection,
     { title: string; summary?: string; actions?: React.ReactNode }
   > = {
     "": {
@@ -300,16 +317,19 @@ function Section({ address, stale }: { address: Address; stale: boolean }) {
       <div className="screen-body stock">
         <nav
           ref={bar}
-          className="choices track"
+          className="ledger-tabs"
           aria-label={t("Warehouse sections")}
         >
-          {(Object.keys(sections) as Section[])
+          {(Object.keys(sections) as WarehouseSection[])
             .filter((name) => moves || (name !== "ordini" && name !== "conte"))
             .map((name) => (
               <button
                 key={name}
                 type="button"
                 aria-current={name === section ? "page" : undefined}
+                data-waits={
+                  (name === "conte" && data && data.reviews > 0) || undefined
+                }
                 onClick={() =>
                   // The text belongs to the two sections that search.
                   go({
@@ -318,13 +338,8 @@ function Section({ address, stale }: { address: Address; stale: boolean }) {
                   })
                 }
               >
-                {t(sections[name])}
-                {name === "conte" && data && data.reviews > 0 && (
-                  <span className="ledger-count">
-                    {data.reviews}
-                    <span className="visually-hidden"> {t("to decide")}</span>
-                  </span>
-                )}
+                <span>{t(sections[name])}</span>
+                {data && <span>{figures[name](data)}</span>}
               </button>
             ))}
         </nav>
@@ -333,7 +348,7 @@ function Section({ address, stale }: { address: Address; stale: boolean }) {
           <Articles
             {...search}
             overview={data}
-            show={() => go({ section: "ordini", query: "" })}
+            show={(name) => go({ section: name, query: "" })}
           />
         )}
         {section === "posti" && <Shelves {...search} />}

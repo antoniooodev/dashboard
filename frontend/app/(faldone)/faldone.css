@@ -51,6 +51,9 @@
 :root {
   /* Something waits. The objects of the menu use the same red. */
   --red: #cf2318;
+  /* Under way or running low, and finished or in order. */
+  --orange: #f0912a;
+  --green: #1f9d55;
   --yellow: #ffcc14;
   --yellow-2: #f0bb00;
   --yellow-3: #dba900;
@@ -587,6 +590,11 @@ input[type="checkbox"][role="switch"]:checked::after {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* In the menu, the solid of a project stands where an object would. */
+:is(.rail-area, .tile-link) > .solid {
+  width: 38px;
 }
 
 /* Shell */
@@ -1253,6 +1261,14 @@ input[type="checkbox"][role="switch"]:checked::after {
   }
 }
 
+/* The longest name of an area stays in one line on a phone. */
+/* Panels are no containers on phones, so the window decides. */
+@media (max-width: 440px) {
+  .screen-title h1 {
+    font-size: 27px;
+  }
+}
+
 .steps li + li,
 .linked > li + li {
   border-top: 1px solid var(--line);
@@ -1545,7 +1561,7 @@ input[type="checkbox"][role="switch"]:checked::after {
     font-size: 12px;
     text-align: center;
   }
-  .rail-area .object {
+  .rail-area > :is(.object, .solid) {
     width: 40px;
   }
   .rail-area.apart {

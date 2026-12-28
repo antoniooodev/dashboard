@@ -182,3 +182,82 @@
     max-width: none;
   }
 }
+
+/* What travels from one person to another, or lies in an archive. */
+.parcel {
+  display: grid;
+  gap: 2px;
+}
+.parcel li {
+  min-height: 56px;
+  padding: 4px 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.parcel li > div {
+  min-width: 0;
+}
+.parcel :is(strong, div > span) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.parcel strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.parcel div > span {
+  color: var(--muted);
+}
+.parcel-sheet {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+}
+.parcel-state {
+  padding: 10px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  border-radius: var(--chip);
+  background: var(--sunk);
+}
+.parcel-state strong {
+  font-weight: 600;
+}
+.parcel-words {
+  padding-left: 16px;
+  border-left: 3px solid var(--line);
+  font-size: 17px;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.archive-page {
+  overflow-y: auto;
+}
+.archive-list,
+.archive-done {
+  width: min(680px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 24px 0;
+}
+.archive-list section {
+  margin-top: 14px;
+  padding: 10px 20px;
+  border-radius: var(--card);
+  background: var(--paper);
+}
+.archive-list h3 {
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.archive-done {
+  padding-bottom: 0;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}

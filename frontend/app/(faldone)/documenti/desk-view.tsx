@@ -41,7 +41,14 @@ import {
   type Positions,
 } from "./desk-layout";
 import { DeskMenu, type MenuEntry } from "./desk-menu";
-import { fileProblem, uploadMessages } from "./files";
+import { acceptedFiles, fileProblem, isArchive, uploadMessages } from "./files";
+import {
+  compress,
+  leftOut,
+  sendSheet,
+  unpack,
+  useTransfers,
+} from "./transfers";
 import { noteTitle } from "../note/model";
 
 const cellWidth = 128;
@@ -106,7 +113,14 @@ export function DeskView({
   enter: (folder: string | null) => void;
   openTrash: () => void;
 }) {
-  const { id: workspace, overview, projects, refresh, open } = useWorkspace();
+  const {
+    id: workspace,
+    overview,
+    projects,
+    revision,
+    refresh,
+    open,
+  } = useWorkspace();
   const { notes, storage } = overview.modules;
   const path = useMemo(() => pathTo(desk.folders, place), [desk, place]);
   const here = path.at(-1) ?? null;
@@ -165,6 +179,9 @@ export function DeskView({
     null,
   );
   const { run, busy, problem, clear } = useAction(refresh);
+  const received = (
+    useTransfers(storage ? workspace : null, revision).data?.items ?? []
+  ).filter(({ own, status }) => !own && status === "sent").length;
   const [refused, setRefused] = useState("");
   const [sending, setSending] = useState(0);
   const [incoming, setIncoming] = useState(false);
@@ -411,6 +428,37 @@ export function DeskView({
     );
     if (made) open(made.value.sheet);
   }
+  async function pack(on: DeskItem[]) {
+    setNote(null);
+    const made = await run(() => compress(workspace, on, place), {
+      400: msg("There is nothing to pack in what you chose."),
+      403: msg("Restricted files stay in restricted folders."),
+      413: msg("It’s too much at once, or the workspace has no space left."),
+      503: uploadMessages[503],
+    });
+    if (!made) return;
+    setSelected(new Set([made.value.id]));
+    say(t("“{name}” is ready.", { name: made.value.filename }));
+  }
+  async function unpackHere(item: DeskItem & { kind: "file" }) {
+    setNote(null);
+    const made = await run(
+      () => unpack(workspace, item.file.folder_id, item.id),
+      {
+        400: msg("Nothing in this archive can be kept here."),
+        413: uploadMessages[413],
+        503: uploadMessages[503],
+      },
+    );
+    if (!made) return;
+    setSelected(new Set([made.value.folder_id]));
+    say(
+      [
+        t("“{name}” is unpacked.", { name: item.name }),
+        leftOut(made.value.left),
+      ].join(" "),
+    );
+  }
   function itemMenu(on: DeskItem[], at: { x: number; y: number }) {
     const [item] = on;
     const one = on.length === 1;
@@ -450,6 +498,36 @@ export function DeskView({
           : []),
         ...(storage
           ? [
+              {
+                id: "send",
+                label: t("Send to…"),
+                icon: "send" as const,
+                apart: true,
+                // The address of the window has room for this many.
+                disabled: on.length > 40,
+                run: () => open(sendSheet(on)),
+              },
+              ...(one && item.kind === "file" && isArchive(item.name)
+                ? [
+                    {
+                      id: "unpack",
+                      label: t("Unpack here"),
+                      icon: "archive" as const,
+                      disabled: !mayAdd || busy,
+                      run: () => void unpackHere(item),
+                    },
+                  ]
+                : [
+                    {
+                      id: "compress",
+                      label: one
+                        ? t("Compress")
+                        : t("Compress {count} items", { count: on.length }),
+                      icon: "archive" as const,
+                      disabled: !mayAdd || busy,
+                      run: () => void pack(on),
+                    },
+                  ]),
               {
                 id: "move",
                 label: t("Move to…"),
@@ -804,6 +882,23 @@ export function DeskView({
           <button
             type="button"
             className="desk-trash"
+            data-opens="transfers:"
+            onClick={() => open("transfers:")}
+          >
+            <Icon name="swap" />
+            <span>{t("Sent and received")}</span>
+            {received > 0 && (
+              <span className="unread">
+                {received}
+                <span className="visually-hidden"> {t("to accept")}</span>
+              </span>
+            )}
+          </button>
+        )}
+        {storage && (
+          <button
+            type="button"
+            className="desk-trash"
             data-drop={trash}
             data-over={dropped(trash)}
             onClick={openTrash}
@@ -1010,7 +1105,7 @@ export function DeskView({
         hidden
         multiple
         aria-label={t("Files for this place")}
-        accept=".txt,.md,.markdown,.png,.jpg,.jpeg,.pdf"
+        accept={storage ? ".markdown," + acceptedFiles : ".md,.markdown"}
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = "";

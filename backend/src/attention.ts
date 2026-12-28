@@ -82,9 +82,24 @@ export class AttentionController {
               [workspace, pageSize],
             )
           : none;
+        const transfers = modules.storage
+          ? await page(
+              `SELECT count(*) OVER()::int AS total,jsonb_build_object(
+                 'id',t.id,'sender',i.name,'message',t.message,'items',t.items) AS item
+               FROM file_transfers t JOIN identities i ON i.id=t.sender_id
+               WHERE t.workspace_id=$1 AND t.recipient_id=$2 AND t.status='sent'
+               ORDER BY t.sent_at,t.id LIMIT $3`,
+              [workspace, user, pageSize],
+            )
+          : none;
         return {
           total:
-            invitations.total + workLogs.total + claims.total + counts.total,
+            invitations.total +
+            workLogs.total +
+            claims.total +
+            counts.total +
+            transfers.total,
+          transfers,
           invitations,
           work_logs: workLogs,
           claims,

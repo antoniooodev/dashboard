@@ -120,8 +120,14 @@ export interface WarehouseOverview {
   suppliers: string[];
   units: string[];
   reviews: number;
+  /** Orders on their way. */
+  arriving: number;
+  /** Movements of the last seven days. */
+  moved: number;
   reorder: { articles: number; suppliers: number } | null;
 }
+/** The sections as the address names them. */
+export type WarehouseSection = "" | "posti" | "movimenti" | "ordini" | "conte";
 export type MovementKind =
   "in" | "out" | "move" | "loan" | "return" | "correct";
 export interface Movement {
@@ -283,6 +289,9 @@ export const measure = (value: number, unit: string) =>
 export const plural = (count: number, one: string, many: string) =>
   `${amount(count)} ${count === 1 ? one : many}`;
 
+/** Too little and nothing at all look different before anybody reads. */
+export const toneOf = ({ free, minimum }: Article) =>
+  free <= 0 ? "out" : free < minimum ? "low" : undefined;
 /** What the reader has to know first about the stock of an article. */
 export function stateOf({ free, coming, minimum, lent }: Article) {
   const arriving =

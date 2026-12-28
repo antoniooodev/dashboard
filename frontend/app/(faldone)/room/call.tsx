@@ -37,6 +37,8 @@ interface Calls {
   active: string | null;
   join: (call: Call) => void;
   restore: () => void;
+  /** Leaves without a word, because a call begins. */
+  quit: () => void;
 }
 const Context = createContext<Calls | null>(null);
 
@@ -52,6 +54,32 @@ function leave({ workspace, meeting }: Call) {
   }).catch(() => {
     // The service also ends a session when its connection closes.
   });
+}
+
+/** Leaving the page would end the conversation, so it asks first. */
+export function useKeepPage(busy: boolean) {
+  useEffect(() => {
+    if (!busy) return;
+    // Pages outside the application shell replace the page, so they open
+    // beside the call. Reloading asks first.
+    function keep(event: MouseEvent) {
+      const link =
+        event.target instanceof Element && event.target.closest("a[href]");
+      if (!(link instanceof HTMLAnchorElement)) return;
+      if (link.target || link.hasAttribute("download")) return;
+      const url = new URL(link.href);
+      if (url.origin === location.origin && isScreen(url.pathname)) return;
+      link.target = "_blank";
+      setTimeout(() => link.removeAttribute("target"));
+    }
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    document.addEventListener("click", keep);
+    window.addEventListener("beforeunload", ask);
+    return () => {
+      document.removeEventListener("click", keep);
+      window.removeEventListener("beforeunload", ask);
+    };
+  }, [busy]);
 }
 
 /**
@@ -77,27 +105,10 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   );
   const restore = useCallback(() => setSmall(false), []);
 
-  useEffect(() => {
-    if (!call) return;
-    // Pages outside the application shell replace the page, so they open
-    // beside the call. Reloading asks first.
-    function keep(event: MouseEvent) {
-      const link =
-        event.target instanceof Element && event.target.closest("a[href]");
-      if (!(link instanceof HTMLAnchorElement)) return;
-      if (link.target || link.hasAttribute("download")) return;
-      const url = new URL(link.href);
-      if (url.origin === location.origin && isScreen(url.pathname)) return;
-      link.target = "_blank";
-      setTimeout(() => link.removeAttribute("target"));
-    }
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
-    document.addEventListener("click", keep);
-    window.addEventListener("beforeunload", ask);
-    return () => {
-      document.removeEventListener("click", keep);
-      window.removeEventListener("beforeunload", ask);
-    };
+  useKeepPage(call !== null);
+  const quit = useCallback(() => {
+    if (call) leave(call);
+    setCall(null);
   }, [call]);
 
   function close(reason: string) {
@@ -130,8 +141,8 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
 
   const active = call?.meeting.id ?? null;
   const calls = useMemo(
-    () => ({ active, join, restore }),
-    [active, join, restore],
+    () => ({ active, join, restore, quit }),
+    [active, join, restore, quit],
   );
   return (
     <Context.Provider value={calls}>
@@ -151,18 +162,27 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
           />
         )}
       </div>
-      {notice && (
-        <div className="call-notice" role="status">
-          <p>{notice}</p>
-          <button
-            type="button"
-            className="button"
-            onClick={() => setNotice("")}
-          >
-            {t("Got it")}
-          </button>
-        </div>
-      )}
+      <CallNotice text={notice} close={() => setNotice("")} />
     </Context.Provider>
+  );
+}
+
+/** Why a call or a meeting ended, or did not begin. */
+export function CallNotice({
+  text,
+  close,
+}: {
+  text: string;
+  close: () => void;
+}) {
+  return (
+    text && (
+      <div className="call-notice" role="status">
+        <p>{text}</p>
+        <button type="button" className="button" onClick={close}>
+          {t("Got it")}
+        </button>
+      </div>
+    )
   );
 }

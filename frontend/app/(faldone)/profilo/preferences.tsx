@@ -124,6 +124,7 @@ export function NoticeChoices() {
   const minutes = values.event_reminder_minutes;
   return (
     <AreaSection
+      cards
       object="megaphone"
       title={t("What to receive")}
       summary={t(
@@ -207,7 +208,7 @@ export function NoticeChoices() {
   );
 }
 
-interface Delivery {
+export interface Delivery {
   email_available: boolean;
   verified_email: boolean;
   email_mode: "off" | "instant" | "digest";
@@ -237,6 +238,7 @@ export function DeliveryChoices() {
   const name = profile.workspaces.find(({ id }) => id === workspace)?.name;
   return (
     <AreaSection
+      cards
       object="envelope"
       title={t("Email and browser")}
       summary={t(

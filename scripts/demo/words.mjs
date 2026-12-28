@@ -53,6 +53,22 @@ export const words = {
       "I moved two tasks forward. If you finish yours, the check mark in the menu turns green.",
       "Point at a message to answer it, react to it or pin it. With @ you call somebody by name.",
     ],
+    parcel: {
+      name: "Material for Aurora",
+      text: [
+        "Texts for the home page",
+        "Where to start\n\nA portal that answers before the customer asks.\n\n## Three promises\n\n- Every invoice in one place\n- Help within a day\n- No password to remember",
+      ],
+      questions: [
+        "Questions for the kickoff",
+        "1. Who approves the texts?\n2. When do the logos arrive?\n3. How many people try it first?",
+      ],
+      note: "Here is the material for Aurora. Accept it and it lands on your desk.",
+    },
+    called:
+      "I tried to call you: with the handset at the top of a chat you can call me too. I can’t talk for real, but you see how it works.",
+    busy: "I can’t answer by voice, I’m only simulated. With a real colleague the call would start now.",
+    taken: "Thanks for the files, I accepted them. They are on my desk.",
     hello: "Hi! Good to hear from you. How is it going?",
     thanks: "You’re welcome! Write whenever you need.",
     file: "Got it. You’ll find everything in Documents, in the Clients folder.",
@@ -113,6 +129,22 @@ export const words = {
       "Ho mandato avanti due attività. Se finisci le tue, la spunta nel menu diventa verde.",
       "Passa sopra un messaggio per rispondere, reagire o fissarlo. Con @ chiami qualcuno per nome.",
     ],
+    parcel: {
+      name: "Materiale per Aurora",
+      text: [
+        "Testi per la pagina iniziale",
+        "Da dove partire\n\nUn portale che risponde prima che il cliente chieda.\n\n## Tre promesse\n\n- Ogni fattura in un posto solo\n- Assistenza entro un giorno\n- Nessuna password da ricordare",
+      ],
+      questions: [
+        "Domande per il primo incontro",
+        "1. Chi approva i testi?\n2. Quando arrivano i loghi?\n3. Quante persone lo provano per prime?",
+      ],
+      note: "Ecco il materiale per Aurora. Accettalo e arriva sulla tua scrivania.",
+    },
+    called:
+      "Ho provato a chiamarti: con la cornetta in cima a una chat puoi chiamare anche me. Non posso parlare davvero, ma vedi come funziona.",
+    busy: "Non posso rispondere a voce, sono solo simulata. Con un collega vero la chiamata partirebbe adesso.",
+    taken: "Grazie per i file, li ho accettati. Sono sulla mia scrivania.",
     hello: "Ciao! Che bello sentirti. Come procede?",
     thanks: "Figurati! Scrivimi quando ti serve.",
     file: "Ricevuto. Trovi tutto in Documenti, nella cartella Clienti.",
@@ -170,6 +202,22 @@ export const words = {
       "He avanzado dos tareas. Si terminas las tuyas, la marca del menú se pone verde.",
       "Pasa por encima de un mensaje para responder, reaccionar o fijarlo. Con @ llamas a alguien por su nombre.",
     ],
+    parcel: {
+      name: "Material para Aurora",
+      text: [
+        "Textos para la página de inicio",
+        "Por dónde empezar\n\nUn portal que responde antes de que el cliente pregunte.\n\n## Tres promesas\n\n- Todas las facturas en un solo lugar\n- Ayuda en un día\n- Ninguna contraseña que recordar",
+      ],
+      questions: [
+        "Preguntas para la primera reunión",
+        "1. ¿Quién aprueba los textos?\n2. ¿Cuándo llegan los logotipos?\n3. ¿Cuántas personas lo prueban primero?",
+      ],
+      note: "Aquí tienes el material para Aurora. Acéptalo y llega a tu escritorio.",
+    },
+    called:
+      "He intentado llamarte: con el teléfono de la parte superior de un chat también puedes llamarme. No puedo hablar de verdad, pero ves cómo funciona.",
+    busy: "No puedo contestar por voz, solo soy simulada. Con un compañero real la llamada empezaría ahora.",
+    taken: "Gracias por los archivos, los he aceptado. Están en mi escritorio.",
     hello: "¡Hola! Qué bien leerte. ¿Cómo va todo?",
     thanks: "¡De nada! Escríbeme cuando lo necesites.",
     file: "Recibido. Lo tienes todo en Documentos, en la carpeta Clientes.",
@@ -232,6 +280,23 @@ export const words = {
       "J’ai fait avancer deux tâches. Si vous terminez les vôtres, la coche du menu devient verte.",
       "Passez sur un message pour y répondre, réagir ou l’épingler. Avec @, vous appelez quelqu’un par son nom.",
     ],
+    parcel: {
+      name: "Documents pour Aurora",
+      text: [
+        "Textes pour la page d’accueil",
+        "Par où commencer\n\nUn portail qui répond avant que le client ne demande.\n\n## Trois promesses\n\n- Toutes les factures au même endroit\n- De l’aide en un jour\n- Aucun mot de passe à retenir",
+      ],
+      questions: [
+        "Questions pour la première réunion",
+        "1. Qui valide les textes ?\n2. Quand arrivent les logos ?\n3. Combien de personnes l’essaient d’abord ?",
+      ],
+      note: "Voici les documents pour Aurora. Acceptez-les et ils arrivent sur votre bureau.",
+    },
+    called:
+      "J’ai essayé de vous appeler : avec le combiné en haut d’une discussion, vous pouvez aussi m’appeler. Je ne peux pas vraiment parler, mais vous voyez comment ça marche.",
+    busy: "Je ne peux pas répondre de vive voix, je suis seulement simulée. Avec un vrai collègue, l’appel commencerait maintenant.",
+    taken:
+      "Merci pour les fichiers, je les ai acceptés. Ils sont sur mon bureau.",
     hello: "Bonjour ! Contente de vous lire. Comment ça avance ?",
     thanks: "Je vous en prie ! Écrivez quand vous voulez.",
     file: "Bien reçu. Tout est dans Documents, dans le dossier Clients.",
@@ -297,6 +362,23 @@ export const words = {
       "Ich habe zwei Aufgaben vorangebracht. Wenn du deine beendest, wird das Häkchen im Menü grün.",
       "Zeig auf eine Nachricht, um zu antworten, zu reagieren oder sie anzuheften. Mit @ rufst du jemanden beim Namen.",
     ],
+    parcel: {
+      name: "Material für Aurora",
+      text: [
+        "Texte für die Startseite",
+        "Womit wir anfangen\n\nEin Portal, das antwortet, bevor der Kunde fragt.\n\n## Drei Versprechen\n\n- Alle Rechnungen an einem Ort\n- Hilfe innerhalb eines Tages\n- Kein Passwort zum Merken",
+      ],
+      questions: [
+        "Fragen für das erste Treffen",
+        "1. Wer gibt die Texte frei?\n2. Wann kommen die Logos?\n3. Wie viele Personen testen zuerst?",
+      ],
+      note: "Hier ist das Material für Aurora. Nimm es an, dann liegt es auf deinem Schreibtisch.",
+    },
+    called:
+      "Ich habe versucht, dich anzurufen: Mit dem Hörer oben in einem Chat kannst du auch mich anrufen. Ich kann nicht wirklich sprechen, aber du siehst, wie es geht.",
+    busy: "Ich kann nicht mit Stimme antworten, ich bin nur simuliert. Mit echten Kollegen würde das Gespräch jetzt beginnen.",
+    taken:
+      "Danke für die Dateien, ich habe sie angenommen. Sie liegen auf meinem Schreibtisch.",
     hello: "Hallo! Schön, von dir zu hören. Wie läuft es?",
     thanks: "Gern! Schreib, wann immer du etwas brauchst.",
     file: "Angekommen. Du findest alles in Dokumente, im Ordner Kunden.",

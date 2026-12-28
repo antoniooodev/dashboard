@@ -426,6 +426,9 @@ test("Warehouse", async (t) => {
       assert.deepEqual(created.numbers, [1, 2]);
       assert.deepEqual((await ok("/orders", manager)).proposals, []);
       const { orders } = await ok("/orders", mover);
+      // Readers of the catalogue learn nothing about the orders.
+      assert.equal((await ok("", mover)).arriving, orders.length);
+      assert.equal((await ok("", viewer)).arriving, 0);
       const order = orders.find(({ supplier }) => supplier === "Elettro Po");
       assert.equal(order.lines[0].unit_cost, 9.5);
       assert.equal((await find("ELE-0001")).coming, 8);

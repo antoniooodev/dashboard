@@ -18,6 +18,8 @@ import "./styles/warehouse.css";
 import "./styles/messages.css";
 import "./styles/chat-window.css";
 import "./styles/meetings.css";
+import "./styles/calls.css";
+import "./styles/notifications.css";
 import "./styles/search.css";
 import "./styles/administration.css";
 import "./styles/profile.css";

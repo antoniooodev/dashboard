@@ -11,8 +11,10 @@ import { FileSheet } from "./file-sheet";
 import { NoteSheet } from "./note-sheet";
 import { PersonSheet } from "./person-sheet";
 import { ReceiptSheet } from "./receipt-sheet";
+import { SendSheet } from "./send-sheet";
 import { TaskEditSheet } from "./task-form";
 import { TaskSheet } from "./task-sheet";
+import { TransferSheet, TransfersSheet } from "./transfer-sheet";
 
 /** The warehouse has many sheets, and most screens never open one. */
 const WarehouseSheet = dynamic(() => import("../magazzino/sheets"));
@@ -46,6 +48,9 @@ export function ResourceSheet({
   if (kind === "claim") return <ClaimSheet id={id} />;
   if (kind === "expense") return <ExpenseSheet id={id} />;
   if (kind === "person") return <PersonSheet id={id} />;
+  if (kind === "send") return <SendSheet key={id} id={id} />;
+  if (kind === "transfer") return <TransferSheet id={id} />;
+  if (kind === "transfers") return <TransfersSheet />;
   if (kind === "file") {
     const [folder, file] = id.split("/");
     return <FileSheet key={id} folder={folder} id={file ?? ""} />;

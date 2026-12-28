@@ -5,13 +5,16 @@ import {
   type ProjectDetails,
   type TaskStatus,
 } from "../../model";
-import { lowered, msg, t } from "../../text";
+import { msg, t } from "../../text";
 import { TurningSolid } from "../art";
 import { Icon } from "../icons";
 import { ScreenLink } from "../screen-link";
-import { fullDayLabel } from "../week";
+import { fullDayLabel, sentence } from "../week";
 import { useKept, useWorkspace } from "../workspace";
+import { Face } from "../person";
+import { Ring } from "../ring";
 import { Contents, type ProjectOverview } from "./contents";
+import { daysBetween, dueLabel, openTasks, timeLeft } from "./portfolio";
 import { projectCode } from "./project-list";
 import { Schedule } from "./schedule";
 import { Stale } from "./stale";
@@ -108,88 +111,155 @@ export function ProjectView({
   const facts = details.data;
   const sheet = `new:${project.id}/${today}`;
 
+  const next = openTasks(overview, project.id);
+  const time = timeLeft({ ...project, ...facts }, today);
+  const share = progress.total ? progress.completed / progress.total : 0;
+  const from = facts?.starts_on;
+  const elapsed =
+    from && facts.ends_on && facts.ends_on > from
+      ? daysBetween(from, today) / daysBetween(from, facts.ends_on)
+      : null;
+
   return (
-    <div className="project-scroll">
+    <div className="project-scroll" data-color={project.color}>
       <header ref={stage} className="project-head">
-        <button type="button" className="button project-back" onClick={back}>
-          <Icon name="back" size={16} />
-          {t("All projects")}
-        </button>
-        <h1>{project.name}</h1>
-        <p>
-          {[
-            projectCode(project),
-            lowered(t(projectStatusLabels[project.status])),
-            facts && period(facts),
-          ]
-            .filter(Boolean)
-            .join(", ")
-            .replace(/^\p{L}/u, (letter) => letter.toUpperCase())}
-        </p>
-        {facts && (
+        <div className="project-bar">
+          <button type="button" className="button project-back" onClick={back}>
+            <Icon name="back" size={16} />
+            {t("All projects")}
+          </button>
+          <div className="actions">
+            {hasTasks && (
+              <ScreenLink
+                className="button"
+                href={
+                  "/numeri?" +
+                  new URLSearchParams({ w: workspace, project: project.id })
+                }
+              >
+                {t("Numbers")}
+              </ScreenLink>
+            )}
+            {facts?.can_edit && (
+              <SheetButton sheet="project-edit:">{t("Edit")}</SheetButton>
+            )}
+            {hasTasks && (
+              <button
+                type="button"
+                className="button primary"
+                data-opens={sheet}
+                onClick={() => open(sheet)}
+              >
+                <Icon name="plus" size={18} />
+                {t("Add")}
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="project-title">
           <p>
-            {facts.lead_name
-              ? t("Led by {name}.", { name: facts.lead_name })
-              : t("No lead.")}
-            {facts.workspace_team &&
-              " " + t("Team {name}.", { name: facts.workspace_team.name })}
+            <span className="project-state" data-state={project.status}>
+              {t(projectStatusLabels[project.status])}
+            </span>
+            {[projectCode(project), project.category]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
-        )}
+          <h1>{project.name}</h1>
+          {facts?.description && (
+            <p className="project-description">{facts.description}</p>
+          )}
+        </div>
         <TurningSolid project={project} stage={stage} />
       </header>
-      <div className="project-summary">
-        {hasTasks && progress.total > 0 && (
-          <div className="total">
-            <p>
-              <strong>{progress.completed}</strong>{" "}
-              <span>
-                {t("of {total} tasks done", { total: progress.total })}
-              </span>
-            </p>
+      <div className="project-tiles">
+        {hasTasks && (
+          <section className="tile-box" aria-label={t("Progress")}>
+            <h2>{t("Progress")}</h2>
+            <div className="tile-ring">
+              <Ring share={share}>
+                {t("{share}%", { share: Math.round(share * 100) })}
+              </Ring>
+              <p>
+                {progress.total
+                  ? t("{completed} of {total} tasks done", progress)
+                  : t("No tasks")}
+              </p>
+            </div>
+          </section>
+        )}
+        <section className="tile-box" aria-label={t("Time")}>
+          <h2>{t("Time")}</h2>
+          <p className="tile-figure" data-late={time?.late || undefined}>
+            {time ? (
+              <>
+                <strong>{time.figure}</strong> {time.words}
+              </>
+            ) : (
+              t("No end date.")
+            )}
+          </p>
+          {elapsed !== null && (
             <span className="bar" aria-hidden="true">
               <span
-                style={{
-                  width: (progress.completed / progress.total) * 100 + "%",
-                }}
+                style={{ width: Math.min(1, Math.max(0, elapsed)) * 100 + "%" }}
               />
             </span>
-          </div>
+          )}
+          <p className="quiet">{facts && sentence(period(facts))}</p>
+          <SheetButton sheet="project-plan:">{t("Plan")}</SheetButton>
+        </section>
+        {hasTasks && (
+          <section className="tile-box" aria-label={t("Next steps")}>
+            <h2>{t("Next steps")}</h2>
+            {next.length ? (
+              <ul className="tile-steps">
+                {next.slice(0, 3).map((task) => (
+                  <li key={task.id}>
+                    <button
+                      type="button"
+                      data-opens={"task:" + task.id}
+                      onClick={() => open("task:" + task.id)}
+                    >
+                      <strong>{task.title}</strong>
+                      <span
+                        className="due"
+                        data-late={task.due < today || undefined}
+                      >
+                        {dueLabel(task, today)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="quiet">{t("Nothing is open here for you.")}</p>
+            )}
+          </section>
         )}
-        <div className="actions">
-          {facts?.can_edit && (
-            <SheetButton sheet="project-edit:">{t("Edit")}</SheetButton>
+        <section className="tile-box" aria-label={t("Who works on it")}>
+          <h2>{t("Who works on it")}</h2>
+          {facts?.lead_name ? (
+            <p className="tile-person">
+              <Face person={{ name: facts.lead_name }} workspace={workspace} />
+              <span>
+                <strong>{facts.lead_name}</strong>
+                <span>{t("Lead")}</span>
+              </span>
+            </p>
+          ) : (
+            facts && <p>{t("No lead.")}</p>
+          )}
+          {facts?.workspace_team && (
+            <p className="quiet">
+              {t("Team {name}.", { name: facts.workspace_team.name })}
+            </p>
           )}
           {project.can_manage && (
             <SheetButton sheet="project-people:">{t("People")}</SheetButton>
           )}
-          <SheetButton sheet="project-plan:">{t("Plan")}</SheetButton>
-          {hasTasks && (
-            <ScreenLink
-              className="button"
-              href={
-                "/numeri?" +
-                new URLSearchParams({ w: workspace, project: project.id })
-              }
-            >
-              {t("Numbers")}
-            </ScreenLink>
-          )}
-          {hasTasks && (
-            <button
-              type="button"
-              className="button primary"
-              data-opens={sheet}
-              onClick={() => open(sheet)}
-            >
-              <Icon name="plus" size={18} />
-              {t("Add")}
-            </button>
-          )}
-        </div>
+        </section>
       </div>
-      {facts?.description && (
-        <p className="project-description">{facts.description}</p>
-      )}
       <div className="project-body">
         <section aria-label={t(views[view])}>
           {hasTasks && (

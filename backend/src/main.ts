@@ -35,6 +35,9 @@ import {
   AttachmentController,
   TaskFilesController,
 } from "./attachments.js";
+import { ArchivesController } from "./archives.js";
+import { TransfersController } from "./transfers.js";
+import { CallsController } from "./calls.js";
 import { TaskCommentsController } from "./task-comments.js";
 import { NoteCommentsController } from "./note-comments.js";
 import { NotesController } from "./notes.js";
@@ -174,6 +177,9 @@ import { pool } from "./database.js";
     SharedFileDownloadController,
     StorageFoldersController,
     DeskController,
+    ArchivesController,
+    TransfersController,
+    CallsController,
     StorageUsageController,
     StorageQuotaController,
     MemberDirectoryController,
@@ -263,7 +269,8 @@ app.use(
   (req: Request, res: Response, next: NextFunction) =>
     parseAttachmentBody(req, res, next),
 );
-const parseLibraryBody = json({ limit: "15mb" });
+// An archive of 25 MB grows by a third on the way.
+const parseLibraryBody = json({ limit: "35mb" });
 app.use(
   "/api/v1/workspaces/:workspace/storage/folders/:page/files/:id",
   (req: Request, res: Response, next: NextFunction) =>

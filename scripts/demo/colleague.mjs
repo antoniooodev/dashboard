@@ -319,6 +319,40 @@ const steps = {
   },
 };
 
+/** Two files in one archive, which the reader accepts or refuses. */
+async function sendParcel(peer, base, reader, own) {
+  const { name: title, text, questions, note } = own.parcel;
+  const from = await folder(peer, base, title);
+  const { bytes } = await notePdf(...text);
+  const files = [
+    await upload(peer, filesOf(base, from), text[0] + ".pdf", bytes),
+    await upload(
+      peer,
+      filesOf(base, from),
+      questions[0] + ".txt",
+      Buffer.from(questions[1]),
+    ),
+  ];
+  await peer.call("POST", base + "/storage/transfers", {
+    id: randomUUID(),
+    recipient_id: reader,
+    message: note,
+    archive: title + ".zip",
+    files,
+  });
+}
+/** Files for the simulated colleague are welcome. */
+async function acceptFiles(peer, base) {
+  const { items } = await peer.call("GET", base + "/storage/transfers");
+  const waiting = items.filter(({ own, status }) => !own && status === "sent");
+  for (const { id, items: files } of waiting)
+    await peer.call("POST", `${base}/storage/transfers/${id}/accept`, {
+      name: files[0].name.slice(0, 100),
+    });
+  return waiting.length > 0;
+}
+const ringing = 14_000;
+
 /** Prepares a workspace, then writes and answers until the account goes away. */
 async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
   const base = "workspaces/" + workspace;
@@ -390,7 +424,53 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
   let unanswered = 0;
   let turn = kept.said ?? 0;
   let next = Date.now() + (turn ? 60_000 : 6_000);
+  let look = 0;
+  let parcelTime = 0;
+  const speak = async () => words[(await speech()) ?? "en"];
   while (alive()) {
+    if (Date.now() >= look) {
+      look = Date.now() + 4_000;
+      // The storage and the calls can be off. The messages go on without them.
+      if (await acceptFiles(peer, base).catch(() => false))
+        await say(kept.thread, (await speak()).taken);
+      const { items: calls } = await peer
+        .call("GET", base + "/calls")
+        .catch(() => ({ items: [] }));
+      for (const { id, thread_id, caller } of calls) {
+        if (caller.id === peerId || kept.refused === id) continue;
+        kept.refused = id;
+        await wait(5000);
+        await peer.call("POST", `${base}/calls/${id}/leave`);
+        if (thread_id === kept.thread)
+          await say(kept.thread, (await speak()).busy);
+      }
+    }
+    if (turn >= 2 && !kept.parcel && Date.now() >= parcelTime) {
+      // The storage starts late, so a parcel that stays here tries again.
+      parcelTime = Date.now() + 30_000;
+      kept.parcel = await sendParcel(peer, base, ownerId, await speak()).then(
+        () => true,
+        () => false,
+      );
+      await remember();
+    }
+    if (turn >= 3 && !kept.called) {
+      kept.called = true;
+      await remember();
+      const id = randomUUID();
+      const rings = await peer
+        .call("POST", base + "/calls", {
+          id,
+          thread_id: kept.thread,
+          video: false,
+        })
+        .catch(() => null);
+      if (rings) {
+        await wait(ringing);
+        await peer.call("POST", `${base}/calls/${id}/leave`).catch(() => null);
+        await say(kept.thread, (await speak()).called);
+      }
+    }
     if (missing().length && tries < triesLimit && Date.now() >= again)
       await prepare();
     const { items } = await peer.chat("GET", base + "/threads");

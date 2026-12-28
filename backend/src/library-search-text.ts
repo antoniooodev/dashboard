@@ -35,6 +35,18 @@ function pdfText(bytes: Buffer): Promise<string | null> {
   });
 }
 
+/** The words of a file for the search, or nothing for pictures and archives. */
+export async function fileText(filename: string, bytes: Buffer) {
+  const office = officeKind(filename);
+  if (office) return officeText(office, bytes, lengthLimit);
+  if (/\.pdf$/i.test(filename)) return pdfText(bytes);
+  if (!isLibraryText(filename)) return null;
+  return bytes
+    .toString("utf8")
+    .slice(0, lengthLimit)
+    .replace(/[\uD800-\uDBFF]$/u, "");
+}
+
 export async function librarySearchText(
   db: PoolClient,
   workspace: string,
@@ -47,12 +59,5 @@ export async function librarySearchText(
     "SELECT 1 FROM storage_folders WHERE workspace_id=$1 AND id=$2 AND classification<>'restricted'",
     [workspace, folder],
   );
-  if (!rows.length) return null;
-  const office = officeKind(filename);
-  if (office) return officeText(office, bytes, lengthLimit);
-  if (!isLibraryText(filename)) return pdfText(bytes);
-  return bytes
-    .toString("utf8")
-    .slice(0, lengthLimit)
-    .replace(/[\uD800-\uDBFF]$/u, "");
+  return rows.length ? fileText(filename, bytes) : null;
 }

@@ -98,6 +98,18 @@ function parseRevisionNumber(value: unknown) {
   return Number(value);
 }
 
+/** A note as a Markdown file, under its title. */
+export const noteFile = (note: {
+  title: string;
+  content: string;
+  blocks: Parameters<typeof noteMarkdown>[0] | null;
+}) =>
+  "# " +
+  note.title +
+  "\n\n" +
+  (note.blocks ? noteMarkdown(note.blocks) : note.content) +
+  "\n";
+
 @Controller("workspaces/:workspace/notes")
 export class NotesController {
   @Get() list(
@@ -323,12 +335,7 @@ export class NotesController {
         };
       return {
         filename: filename + ".md",
-        markdown:
-          "# " +
-          note.title +
-          "\n\n" +
-          (note.blocks ? noteMarkdown(note.blocks) : note.content) +
-          "\n",
+        markdown: noteFile(note),
       };
     });
   }

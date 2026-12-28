@@ -144,7 +144,7 @@ export function UploadSheet({
             <strong>{t("Drag files here")}</strong>
             <p className="quiet">
               {t(
-                "PDF, Word, Excel, PowerPoint, text and pictures, up to 10 MB each",
+                "PDF, Word, Excel, PowerPoint, text and pictures up to 10 MB, ZIP up to 25 MB",
               )}
             </p>
             <button

@@ -95,24 +95,26 @@ export function DeskMenu({
       onKeyDown={move}
     >
       {head}
-      {entries.map(({ id, label, icon, keys, disabled, apart, depth, run }) => (
-        <button
-          key={id}
-          type="button"
-          role="menuitem"
-          data-apart={apart || undefined}
-          disabled={disabled}
-          style={depth ? { paddingInlineStart: 12 + depth * 16 } : undefined}
-          onClick={() => {
-            close();
-            run();
-          }}
-        >
-          {icon && <Icon name={icon} size={18} />}
-          <span>{label}</span>
-          {keys && <kbd aria-hidden="true">{keys}</kbd>}
-        </button>
-      ))}
+      {entries.map(
+        ({ id, label, icon, keys, disabled, apart, depth, run }, index) => (
+          <button
+            key={id}
+            type="button"
+            role="menuitem"
+            data-apart={(apart && index > 0) || undefined}
+            disabled={disabled}
+            style={depth ? { paddingInlineStart: 12 + depth * 16 } : undefined}
+            onClick={() => {
+              close();
+              run();
+            }}
+          >
+            {icon && <Icon name={icon} size={18} />}
+            <span>{label}</span>
+            {keys && <kbd aria-hidden="true">{keys}</kbd>}
+          </button>
+        ),
+      )}
     </div>
   );
 }

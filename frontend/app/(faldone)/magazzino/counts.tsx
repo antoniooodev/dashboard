@@ -95,7 +95,9 @@ function ShelfCard({ shelf }: { shelf: Shelf }) {
   }
   const near = (day: string) => dayInSentence(day, today);
   const by =
-    running?.by?.id === profile.account_id ? "tu" : (running?.by?.name ?? "");
+    running?.by?.id === profile.account_id
+      ? t("you")
+      : (running?.by?.name ?? "");
   const state = running
     ? running.status === "review"
       ? t("Counted, differences to decide")
@@ -113,7 +115,7 @@ function ShelfCard({ shelf }: { shelf: Shelf }) {
       ? t("Continue")
       : t("View::verb");
   return (
-    <li>
+    <li data-look={running ? "running" : due_on <= today ? "due" : undefined}>
       <h2>{shelfName(shelf.shelf, shelf.rack)}</h2>
       <p className="quiet">
         {plural(shelf.places, t("location"), t("locations"))},{" "}

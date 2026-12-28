@@ -13,8 +13,10 @@ import {
   type ArticlePage,
   type SearchFilter,
   type WarehouseOverview,
+  type WarehouseSection,
 } from "./model";
-import { ArticleRow } from "./parts";
+import { Glance } from "./glance";
+import { ArticleCard } from "./parts";
 
 const stateNames = {
   reorder: msg("to reorder"),
@@ -116,7 +118,7 @@ export function Articles({
   text: string;
   setText: (text: string) => void;
   current: string | undefined;
-  show: (section: "orders") => void;
+  show: (section: WarehouseSection) => void;
 }) {
   const { open } = useWorkspace();
   const { moves, manages } = useRights();
@@ -127,7 +129,6 @@ export function Articles({
     "after",
     t("Show more items"),
   );
-  const reorder = overview?.reorder;
   if (overview?.articles === 0)
     return (
       <div className="empty">
@@ -178,6 +179,7 @@ export function Articles({
           />
         )}
       </SearchField>
+      {!query && overview && <Glance overview={overview} show={show} />}
       <div className="filters">
         <div className="choices" role="group" aria-label={t("Show only")}>
           {shortcuts.map((state) => {
@@ -218,35 +220,6 @@ export function Articles({
           )}
         </span>
       </div>
-      {!query && reorder && reorder.articles > 0 && (
-        <section className="decision stock-decision">
-          <div>
-            <h2>
-              {t("{items} to reorder", {
-                items: plural(reorder.articles, t("item"), t("items")),
-              })}
-            </h2>
-            <p>
-              {reorder.suppliers
-                ? t("The proposals for {items} are ready.", {
-                    items: plural(
-                      reorder.suppliers,
-                      t("supplier"),
-                      t("suppliers"),
-                    ),
-                  })
-                : t("The supplier is missing: choose it to prepare the order.")}
-            </p>
-          </div>
-          <button
-            type="button"
-            className="button primary"
-            onClick={() => show("orders")}
-          >
-            {t("Check the orders")}
-          </button>
-        </section>
-      )}
       {!data ? (
         error === undefined ? (
           <p role="status">{t("Searching…")}</p>
@@ -266,10 +239,10 @@ export function Articles({
             <h2 className="stock-title">{t("Most used")}</h2>
           )}
           {items.length > 0 ? (
-            <ul className="stock-list">
+            <ul className="stock-cards">
               {items.map((item) => (
                 <li key={item.id}>
-                  <ArticleRow
+                  <ArticleCard
                     item={item}
                     current={current?.startsWith(articleSheet(item.id))}
                     opens={articleSheet(item.id)}

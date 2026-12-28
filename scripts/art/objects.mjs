@@ -53,6 +53,11 @@ export const areas = {
     r=U(r,vec2(tor(w,.28,.055),2.));r=U(r,vec2(cylz(w,.1,.1,.04),2.));
     for(int i=0;i<3;i++){vec3 k=w;k.xy=rot(float(i)*PI/3.+.3)*k.xy;r=U(r,vec2(cap(k,vec3(-.28,0,0),vec3(.28,0,0),.035),2.));}
     r=U(r,vec2(min(cyl(p-vec3(-.58,.07,0),.14,.07,.03),cyl(p-vec3(.58,.07,0),.14,.07,.03)),2.));return r;`,
+  bell: `vec3 q=p-vec3(0,.16,0);q.xy=rot(.14)*q.xy;q.yz=rot(.08)*q.yz;float l=length(q.xz);
+    float w=.4+.44*pow(clamp((1.2-q.y)/1.05,0.,1.),2.);float d=smax(l-w,abs(q.y-.68)-.54,.12)*.62;
+    d=smin(d,(length((q-vec3(0,1.08,0))*vec3(1.,1.05,1.))-.4)*.9,.16);vec2 r=vec2(d,1.);
+    r=U(r,vec2(length(vec2(l-.84,q.y-.16))-.085,1.));r=U(r,vec2(length(q-vec3(0,1.6,0))-.14,2.));
+    return U(r,vec2(length(q-vec3(0,.02,0))-.24,2.));`,
   search: `vec3 q=p-vec3(-.12,1.1,0);q.yz=rot(.1)*q.yz;vec2 r=vec2(tor(q,.56,.15),1.);
     r=U(r,vec2(cylz(q,.5,.03,.02),3.));
     return U(r,vec2(cap(q,vec3(.52,-.52,0),vec3(.94,-.94,0),.17),2.));`,
@@ -117,6 +122,12 @@ export const signals = {
   messages: ["red"],
   meetings: ["green"],
   tasks: ["red", "orange", "green"],
+  calendar: ["orange", "green"],
+  documents: ["red", "orange"],
+  expenses: ["red", "orange"],
+  warehouse: ["red", "orange", "green"],
+  vault: ["green"],
+  bell: ["red"],
 };
 
 const folder = (sheets) => `vec3 q=p-vec3(0,.8,0);q.yz=rot(.1)*q.yz;

@@ -2,12 +2,12 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
-import { localEventDay, type Overview } from "../../model";
+import { localEventDay, type Overview as WorkspaceOverview } from "../../model";
 import { msg, t } from "../../text";
 import { AreaObject } from "../art";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
-import { PlaceChoice, Places, readGroups } from "../places";
+import { readGroups, SectionBar, SectionTabs } from "../places";
 import { Stale } from "../progetti/stale";
 import { Areas, Rail, useAreas } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
@@ -24,6 +24,7 @@ import { ScreenProvider, type WorkspaceContext } from "../workspace";
 import { HandoverSheet } from "./handover-sheet";
 import { Invitations } from "./invitations";
 import { MemberSheet } from "./member-sheet";
+import { Overview } from "./overview";
 import { People, type PeopleFilters } from "./people";
 import { AccessRegister, SettingsRegister } from "./register";
 import { Modules, Publishers, TimeZone } from "./settings";
@@ -52,14 +53,14 @@ const groups = [
   [
     msg("Log"),
     [
-      ["access-log", msg("Access::log"), "canReadMembershipAudit"],
-      ["settings-log", msg("Settings"), "canReadWorkspaceSettingsAudit"],
+      ["access-log", msg("Access log"), "canReadMembershipAudit"],
+      ["settings-log", msg("Settings log"), "canReadWorkspaceSettingsAudit"],
     ],
   ],
 ] as const;
-type Section = (typeof groups)[number][1][number][0];
+export type AdministrationSection = (typeof groups)[number][1][number][0];
 
-const allowedGroups = (overview: Overview) =>
+const allowedGroups = (overview: WorkspaceOverview) =>
   groups
     .map(
       ([title, sections]) =>
@@ -163,9 +164,12 @@ function Administration({
   const zone = profile.timezone;
   const available = allowedGroups(overview);
   const sections = available.flatMap(([, list]) => list);
-  const section: Section | undefined = (sections.find(
-    ([id]) => id === address.section,
-  ) ?? sections[0])?.[0];
+  // One section alone needs no page before it.
+  const section: AdministrationSection | undefined = (
+    sections.length === 1
+      ? sections[0]
+      : sections.find(([id]) => id === address.section)
+  )?.[0];
   const open = (sheet: string, after = -1) =>
     go({
       sheets: [...sheets.slice(0, after + 1), sheet].slice(-maximumSheets),
@@ -200,7 +204,7 @@ function Administration({
       return <DepartmentSheet key={id} {...{ id, created }} />;
     return <ResourceSheet kind={kind} id={id} />;
   }
-  const choose = (next: Section) =>
+  const choose = (next: AdministrationSection | "") =>
     go({ section: next, ...noFilters, sheets: [] });
   const filter = {
     value: address.state,
@@ -217,23 +221,15 @@ function Administration({
           />
         ) : (
           <main className="shelf">
-            {section && (
-              <Places
-                groups={readGroups(available)}
-                current={section}
-                choose={choose}
-              />
-            )}
             <AreaPanel label={t("Administration")} key={section}>
-              {section && (
-                <PlaceChoice
-                  groups={readGroups(available)}
-                  current={section}
+              {stale && <Stale retry={refresh} />}
+              {!section && sections.length > 0 && (
+                <Overview
+                  allowed={new Set(sections.map(([id]) => id))}
                   choose={choose}
                 />
               )}
-              {stale && <Stale retry={refresh} />}
-              {!section && (
+              {!sections.length && (
                 <div className="empty">
                   <AreaObject name="administration" />
                   <p role="status">
@@ -243,27 +239,41 @@ function Administration({
                   </p>
                 </div>
               )}
-              {section === "people" && (
-                <People
-                  filters={address}
-                  change={(filters) => go(filters, true)}
-                  invite={
-                    overview.canManageInvitations
-                      ? () => choose("invitations")
-                      : undefined
-                  }
-                />
-              )}
-              {section === "invitations" && (
-                <Invitations state={address.state} change={filter.change} />
-              )}
-              {section === "teams" && <Teams />}
-              {section === "modules" && <Modules />}
-              {section === "publishers" && <Publishers />}
-              {section === "timezone" && <TimeZone />}
-              {section === "workflow" && <Workflow />}
-              {section === "access-log" && <AccessRegister {...filter} />}
-              {section === "settings-log" && <SettingsRegister {...filter} />}
+              <SectionTabs
+                value={
+                  sections.length > 1 && (
+                    <SectionBar
+                      home={t("Administration")}
+                      groups={readGroups(available)}
+                      current={section}
+                      choose={choose}
+                      back={() => choose("")}
+                    />
+                  )
+                }
+              >
+                {section === "people" && (
+                  <People
+                    filters={address}
+                    change={(filters) => go(filters, true)}
+                    invite={
+                      overview.canManageInvitations
+                        ? () => choose("invitations")
+                        : undefined
+                    }
+                  />
+                )}
+                {section === "invitations" && (
+                  <Invitations state={address.state} change={filter.change} />
+                )}
+                {section === "teams" && <Teams />}
+                {section === "modules" && <Modules />}
+                {section === "publishers" && <Publishers />}
+                {section === "timezone" && <TimeZone />}
+                {section === "workflow" && <Workflow />}
+                {section === "access-log" && <AccessRegister {...filter} />}
+                {section === "settings-log" && <SettingsRegister {...filter} />}
+              </SectionTabs>
             </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>

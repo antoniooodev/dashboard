@@ -13,11 +13,11 @@ import { FreshSignIn, Problem } from "../sheet";
 import { useAction, useResource, useScreen } from "../workspace";
 import {
   accountEvent,
-  securityNotices,
   type AccountEvent,
   type Notice,
   type NoticePage,
-} from "./inbox";
+} from "../notices";
+import { securityNotices } from "./inbox";
 
 interface AccountSession {
   id: string;
@@ -26,7 +26,7 @@ interface AccountSession {
   expires_at: string;
   current: boolean;
 }
-interface Security {
+export interface Security {
   canManageCredentials: boolean;
   canEnrollPasskey?: true;
   canChangeRecoveryEmail?: true;
@@ -105,6 +105,7 @@ export function Credentials() {
   }
   return (
     <AreaSection
+      cards
       object="key"
       title={t("Sign-in")}
       summary={t("How you sign in to your account")}
@@ -202,6 +203,7 @@ export function Devices() {
   }
   return (
     <AreaSection
+      cards
       object="laptop"
       title={t("Devices")}
       summary={t(

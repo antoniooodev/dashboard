@@ -3,11 +3,15 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useAccountLanguage } from "../../language";
-import { localEventDay, type Overview, type Profile } from "../../model";
+import {
+  localEventDay,
+  type Overview as WorkspaceOverview,
+  type Profile,
+} from "../../model";
 import { msg, t } from "../../text";
 import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
-import { PlaceChoice, Places, readGroups } from "../places";
+import { readGroups, SectionBar, SectionTabs } from "../places";
 import { PlainRail } from "../plain-rail";
 import { Stale } from "../progetti/stale";
 import { Areas, Rail, useAreas } from "../rail";
@@ -30,6 +34,7 @@ import {
 import { CardSection } from "./card";
 import { FigureSheet } from "./figure-sheet";
 import { Inbox } from "./inbox";
+import { Overview } from "./overview";
 import { Personal } from "./personal";
 import { DeliveryChoices, NoticeChoices } from "./preferences";
 import { AccountActivity, Credentials, Devices } from "./security";
@@ -59,7 +64,7 @@ const groups = [
     ],
   ],
 ] as const;
-type Section = (typeof groups)[number][1][number][0];
+export type ProfileSection = (typeof groups)[number][1][number][0];
 
 /** The address holds the section, the notice filters and the open sheets. */
 function useProfileAddress() {
@@ -121,7 +126,7 @@ export default function ProfilePage() {
   const workspace = (
     workspaces?.find(({ id }) => id === wanted) ?? workspaces?.[0]
   )?.id;
-  const overview = useKept<Overview>(
+  const overview = useKept<WorkspaceOverview>(
     workspace ? `workspaces/${workspace}/overview` : null,
     revision,
   );
@@ -189,7 +194,7 @@ function ProfileScreen({
   address,
 }: {
   profile: Profile;
-  place: { workspace: string; overview: Overview } | null;
+  place: { workspace: string; overview: WorkspaceOverview } | null;
   stale: boolean;
   revision: number;
   refresh: () => void;
@@ -205,10 +210,9 @@ function ProfileScreen({
         list.filter(([id]) => place || !["delivery", "card"].includes(id)),
       ] as const,
   );
-  const section: Section =
-    available
-      .flatMap(([, list]) => list)
-      .find(([id]) => id === address.section)?.[0] ?? "personal";
+  const section: ProfileSection | undefined = available
+    .flatMap(([, list]) => list)
+    .find(([id]) => id === address.section)?.[0];
   const open = (sheet: string, after = -1) =>
     go({
       sheets: [...sheets.slice(0, after + 1), sheet].slice(-maximumSheets),
@@ -247,7 +251,7 @@ function ProfileScreen({
     // The other sheets show resources of the workspace.
     return place && <ResourceSheet kind={kind} id={id} />;
   }
-  const choose = (next: Section) =>
+  const choose = (next: ProfileSection | "") =>
     go({ section: next, source: "", unread: false, sheets: [] });
   const rail = place && { profile, ...place, current: "profile" as const };
   return (
@@ -268,34 +272,39 @@ function ProfileScreen({
           <Areas {...rail} />
         ) : (
           <main className="shelf">
-            <Places
-              groups={readGroups(available)}
-              current={section}
-              choose={choose}
-            />
             <AreaPanel label={t("Profile")} key={section}>
-              <PlaceChoice
-                groups={readGroups(available)}
-                current={section}
-                choose={choose}
-              />
               {stale && <Stale retry={refresh} />}
-              {section === "personal" && <Personal />}
-              {section === "card" && <CardSection />}
-              {section === "inbox" && (
-                <Inbox
-                  workspace={place?.workspace}
-                  modules={place?.overview.modules}
-                  source={address.source}
-                  unread={address.unread}
-                  change={(filters) => go(filters, true)}
-                />
+              {!section && (
+                <Overview workspace={place?.workspace} choose={choose} />
               )}
-              {section === "notices" && <NoticeChoices />}
-              {section === "delivery" && <DeliveryChoices />}
-              {section === "access" && <Credentials />}
-              {section === "devices" && <Devices />}
-              {section === "activity" && <AccountActivity />}
+              <SectionTabs
+                value={
+                  <SectionBar
+                    home={t("Your account")}
+                    groups={readGroups(available)}
+                    current={section}
+                    choose={choose}
+                    back={() => choose("")}
+                  />
+                }
+              >
+                {section === "personal" && <Personal />}
+                {section === "card" && <CardSection />}
+                {section === "inbox" && (
+                  <Inbox
+                    workspace={place?.workspace}
+                    modules={place?.overview.modules}
+                    source={address.source}
+                    unread={address.unread}
+                    change={(filters) => go(filters, true)}
+                  />
+                )}
+                {section === "notices" && <NoticeChoices />}
+                {section === "delivery" && <DeliveryChoices />}
+                {section === "access" && <Credentials />}
+                {section === "devices" && <Devices />}
+                {section === "activity" && <AccountActivity />}
+              </SectionTabs>
             </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>

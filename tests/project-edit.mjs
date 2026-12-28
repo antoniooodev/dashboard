@@ -91,7 +91,11 @@ try {
   await edit.getByLabel("Al", { exact: true }).fill(addDays(today, 60));
   await save.click();
   await status("Dettagli del progetto", "Salvato.");
-  await project.getByText(/FARO-1, attivo, dal/).waitFor();
+  await project.getByText(/FARO-1/).waitFor();
+  await project
+    .getByRole("region", { name: "Tempo" })
+    .getByText(/^Dal .+ al /)
+    .waitFor();
   await check(page, "project-edit");
   // The project becomes a template for the next ones, and can be removed.
   await edit.getByLabel("Nome del modello").fill("Fari");

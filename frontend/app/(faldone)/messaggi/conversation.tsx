@@ -17,7 +17,7 @@ import { personSheet } from "../person";
 import { meetingScreen, ScreenLink } from "../screen-link";
 import { Problem, SheetStatus } from "../sheet";
 import { signIn } from "../../sign-in";
-import { useAction, useWorkspace } from "../workspace";
+import { useAction, useKept, useWorkspace } from "../workspace";
 import {
   chatPrefix,
   chatRequest,
@@ -27,6 +27,9 @@ import {
 } from "./chat";
 import { ThreadPicture, UnreadCount } from "./thread-list";
 import { ChatSearch, Pins } from "./chat-tools";
+import { CallBanner, CallButtons, PastCall } from "./call-parts";
+import { callLimit, type CallItem, type CallList } from "./calls";
+import { usePhone } from "./phone";
 import { Composer, type Writing } from "./composer";
 import { MessageItem } from "./message-item";
 
@@ -40,6 +43,11 @@ function firstUnread(messages: Message[], unread: number) {
     if (!message.own && !message.removed && --left === 0) return message.seq;
   return null;
 }
+
+const isCall = (entry: Message | CallItem): entry is CallItem =>
+  "started_at" in entry;
+const entryTime = (entry: Message | CallItem) =>
+  isCall(entry) ? entry.started_at : entry.sent_at;
 
 /** Changes when something that was already sent changes. */
 const pageVersion = (page: MessagePage | undefined) =>
@@ -128,6 +136,21 @@ export function Conversation({
       ]),
     ).values(),
   ].sort((first, second) => first.seq - second.seq);
+
+  // Past calls sit between the messages. The older ones wait for their pages.
+  const phone = usePhone();
+  const past = useKept<CallList>(
+    phone.enabled ? `workspaces/${workspace}/calls?thread=${id}` : null,
+    revision,
+  ).data?.items;
+  const oldest = messages[0]?.sent_at;
+  const calls = (past ?? [])
+    .filter(({ started_at }) => !anchor && (!next || started_at > oldest))
+    .reverse();
+  const entries: (Message | CallItem)[] = [...messages, ...calls].sort(
+    (first, second) =>
+      Date.parse(entryTime(first)) - Date.parse(entryTime(second)),
+  );
 
   // What was new stays marked while the reader is here, also once it is read.
   const [fresh, setFresh] = useState<number | null | undefined>(undefined);
@@ -232,6 +255,11 @@ export function Conversation({
   const peer = shared
     ? undefined
     : known.find((person) => person.id !== profile.account_id);
+  const callable =
+    phone.enabled &&
+    canExchange &&
+    known.length > 1 &&
+    known.length <= callLimit;
   let previous: Message | undefined;
   let day = "";
   return (
@@ -270,6 +298,7 @@ export function Conversation({
                 : (peer?.title ?? t("Direct message"))}
           </p>
         </div>
+        {callable && <CallButtons thread={thread} narrow={Boolean(frame)} />}
         {frame ? (
           frame.controls
         ) : (
@@ -277,7 +306,7 @@ export function Conversation({
             {thread.presence_available && canExchange && (
               <button
                 type="button"
-                className="button"
+                className="button presence"
                 aria-label={t("Show that I’m here")}
                 aria-pressed={presence.sharing}
                 disabled={presence.starting}
@@ -291,13 +320,13 @@ export function Conversation({
             {overview.canScheduleMeeting && (
               <ScreenLink
                 className="square bare desktop-only"
-                aria-label={t("Meeting")}
-                title={t("Meeting")}
+                aria-label={t("Plan a meeting")}
+                title={t("Plan a meeting")}
                 href={meetingScreen(workspace, {
                   sheet: "new:" + (thread.project_id ?? ""),
                 })}
               >
-                <Icon name="camera" />
+                <Icon name="calendar" />
               </ScreenLink>
             )}
             <IconButton
@@ -324,6 +353,7 @@ export function Conversation({
           close={() => setSearching(false)}
         />
       )}
+      <CallBanner thread={thread} />
       <Pins pins={thread.pins ?? []} reach={show} />
       {!live && (
         <p className="chat-notice" role="status">
@@ -375,7 +405,7 @@ export function Conversation({
             </button>
           )}
           <Problem>{paging.problem}</Problem>
-          {messages.length === 0 && (
+          {entries.length === 0 && (
             <div className="empty">
               <AreaObject name="messages" />
               <p>{t("No messages. Write the first one.")}</p>
@@ -383,9 +413,25 @@ export function Conversation({
           )}
         </div>
         <ol data-color={color}>
-          {messages.map((message) => {
-            const sentDay = localEventDay(message.sent_at, zone);
+          {entries.map((message) => {
+            const sentDay = localEventDay(entryTime(message), zone);
             const newDay = sentDay !== day;
+            if (isCall(message)) {
+              day = sentDay;
+              previous = undefined;
+              return (
+                <PastCall
+                  key={message.id}
+                  call={message}
+                  day={newDay ? sentDay : null}
+                  again={
+                    callable
+                      ? () => phone.call(thread, message.video)
+                      : undefined
+                  }
+                />
+              );
+            }
             const first =
               newDay ||
               message.seq === fresh ||

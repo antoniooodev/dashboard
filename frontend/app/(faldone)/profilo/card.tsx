@@ -10,7 +10,7 @@ import { AreaSection } from "../places";
 import { Problem } from "../sheet";
 import { useAction, useResource, useWorkspace } from "../workspace";
 
-interface OwnCard {
+export interface OwnCard {
   title: string;
   about: string;
   photo: number | null;
