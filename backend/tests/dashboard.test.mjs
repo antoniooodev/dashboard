@@ -6417,12 +6417,25 @@ test("DASH-03 / §5.12 P0 · metrics follow current workload, civil dates and st
     email: "metric-invite@example.invalid",
   });
   assert.equal(invitation.status, 201);
-  const pendingId = (await invitation.json()).id;
+  const { id: pendingId, url: inviteUrl } = await invitation.json();
   assert.equal((await getOverview(owner)).metrics.pendingInvitations, 1);
+  // The holder of the link reads who invites them and where, before signing in.
+  const card = (token) => api("auth/invitation/details", "", "POST", { token });
+  const secret = new URL(inviteUrl).hash.slice(1);
+  const details = await card(secret);
+  assert.equal(details.status, 200);
+  const { expiresAt, ...told } = await details.json();
+  assert.ok(new Date(expiresAt) > new Date());
+  assert.deepEqual(Object.keys(told).sort(), ["email", "inviter", "workspace"]);
+  assert.equal(told.workspace, home.name);
+  assert.equal(told.email, "m•••@example.invalid");
+  assert.equal((await card("0".repeat(64))).status, 403);
+  assert.equal((await card("short")).status, 400);
   assert.equal(
     (await api(inviteRoute + "/" + pendingId, owner, "DELETE")).status,
     204,
   );
+  assert.equal((await card(secret)).status, 403);
   assert.equal((await getOverview(owner)).metrics.pendingInvitations, 0);
   const { dueFrom, dueThrough } = baseline.metrics.tasks;
   const shift = (day, days) => {

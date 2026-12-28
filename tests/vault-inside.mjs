@@ -61,6 +61,15 @@ await page.addInitScript(() => {
         void window.heardByWorkspace(JSON.stringify(data));
     });
 });
+// A password manager of the browser takes over new passkeys and refuses them in
+// a frame. The vault asks the browser itself, so its own requests still work.
+await page.addInitScript(() => {
+  if (window === top || !navigator.credentials) return;
+  const refuse = () =>
+    Promise.reject(new DOMException("Refused in a frame", "NotAllowedError"));
+  navigator.credentials.create = refuse;
+  navigator.credentials.get = refuse;
+});
 page.on("request", (request) => {
   const sent = request.url() + (request.postData() ?? "");
   if ([marker, passphrase].some((secret) => sent.includes(secret)))

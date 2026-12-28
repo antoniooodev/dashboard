@@ -5,6 +5,7 @@ import { useAccountLanguage } from "../language";
 import type { Overview, Profile } from "../model";
 import { t } from "../text";
 import { useFeedRefresh } from "./agenda/feeds";
+import { Door, InvitationField, SolidScene } from "./door";
 import { ScreenLink } from "./screen-link";
 import { SignOut } from "./sign-out";
 import { useKept } from "./workspace";
@@ -58,16 +59,21 @@ export function WorkspaceSession({
 
   if (profile.data && !workspace)
     return (
-      <main className="notice-page">
+      <Door scene={<SolidScene shape="building" />}>
         <h1>{t("No workspace")}</h1>
-        <p>{t("You aren’t in an active workspace yet.")}</p>
-        <div className="actions">
-          <ScreenLink className="button" href="/profilo">
+        <p>
+          {t(
+            "You aren’t in an active workspace yet. Whoever manages it can invite you.",
+          )}
+        </p>
+        <div className="door-ways">
+          <InvitationField />
+          <ScreenLink className="button large" href="/profilo">
             {t("Open your profile")}
           </ScreenLink>
-          <SignOut className="button" />
+          <SignOut className="button large" />
         </div>
-      </main>
+      </Door>
     );
   if (profile.data && workspace && overview.data)
     return children({

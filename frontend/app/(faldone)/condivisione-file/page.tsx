@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { t } from "../../text";
-import { LanguageChoice } from "../language-choice";
+import { Door, SolidScene } from "../door";
 import { useLinkSecret } from "../link-secret";
 import { Problem } from "../sheet";
 
@@ -69,7 +69,7 @@ export default function SharedFilePage() {
     }
   }
   return (
-    <main className="notice-page">
+    <Door scene={<SolidScene shape="box" />} secret={secret}>
       <h1>{t("A file for you")}</h1>
       {secret === undefined ? (
         <p role="status">{t("Reading the link…")}</p>
@@ -100,7 +100,6 @@ export default function SharedFilePage() {
         {saved && <p>{t("You downloaded {saved}.", { saved })}</p>}
       </div>
       <Problem>{problem}</Problem>
-      <LanguageChoice secret={secret} />
-    </main>
+    </Door>
   );
 }

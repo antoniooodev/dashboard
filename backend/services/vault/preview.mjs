@@ -424,12 +424,32 @@ try {
     },
   );
   await ready(origin + "/api/health/ready", web);
-  // The first request compiles a page. Do it before a person has to wait.
+  // The first request compiles a page. Do it before a person has to wait. The
+  // screens of the vault answer only to a session, which the open preview gives.
+  const visit = (path, options) =>
+    fetch(origin + path, { signal: AbortSignal.timeout(30_000), ...options });
   await Promise.allSettled(
-    ["/en/auth/signin", "/api/auth/session", "/api/vault/status"].map((path) =>
-      fetch(origin + path, { signal: AbortSignal.timeout(30_000) }),
-    ),
+    ["/en/auth/signin", "/api/auth/session"].map((path) => visit(path)),
   );
+  const session = await visit("/api/auth/local-vault", {
+    method: "POST",
+    headers: { Origin: origin },
+  }).catch(() => null);
+  const cookie = session?.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
+  if (cookie)
+    await Promise.allSettled(
+      [
+        "/en/dashboard/cassaforte",
+        "/api/vault/status",
+        "/api/vault/unlock/data",
+        "/api/webauthn/credentials",
+        "/api/passwords",
+        "/api/folders",
+      ].map((path) => visit(path, { headers: { Cookie: cookie } })),
+    );
   await writeFile(
     resolve(".local/vault-preview.env"),
     `PERSONAL_VAULT_PREVIEW_ORIGIN=${origin}\n`,

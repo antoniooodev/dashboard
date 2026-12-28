@@ -111,8 +111,14 @@ try {
   assert.equal(await entry.evaluate(() => sessionStorage.length), 0);
   await newcomer.close();
 
+  // An invitation says at once that it is over.
+  await visit("/invito");
+  await door.getByText("Il link non è completo.").waitFor();
+  await visit("/invito#" + secret);
+  await door.getByRole("alert").getByText("Un invito dura 24 ore").waitFor();
+  await check(door, "guests-invito");
+
   for (const [path, button, refused] of [
-    ["/invito", "Accedi per accettare", secret],
     [
       "/condivisione-file",
       "Scarica file",

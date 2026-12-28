@@ -5,8 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RoomGrant } from "../../meeting-media";
 import { ApiError, request } from "../../model";
 import { t } from "../../text";
+import { Door, SolidScene } from "../door";
 import { Icon } from "../icons";
-import { LanguageChoice } from "../language-choice";
 import { useLinkSecret } from "../link-secret";
 
 const GuestRoom = dynamic(
@@ -119,7 +119,11 @@ export default function GuestMeetingPage() {
       />
     );
   return (
-    <main className="notice-page">
+    // The invitation works once, so it returns only while it is unused.
+    <Door
+      scene={<SolidScene shape="headphones" />}
+      secret={step === "offline" ? secret : null}
+    >
       <h1>
         {step === "left"
           ? t("You’ve left the room")
@@ -188,8 +192,6 @@ export default function GuestMeetingPage() {
           {step === "left" ? t("Back to the door") : t("Try again")}
         </button>
       )}
-      {/* The invitation works once, so it returns only while it is unused. */}
-      <LanguageChoice secret={step === "offline" ? secret : null} />
-    </main>
+    </Door>
   );
 }
