@@ -24,12 +24,7 @@ import { uuid } from "./creation.js";
 import { inWorkspace } from "./database.js";
 import { readSelection, selection, uniquePaths } from "./file-selection.js";
 import { session } from "./identity.js";
-import {
-  archiveLimit,
-  readZip,
-  writeZip,
-  zipContent,
-} from "./zip-archive.js";
+import { archiveLimit, readZip, writeZip, zipContent } from "./zip-archive.js";
 
 const unpackedFiles = 200;
 const fileLimit = 10 * 1048576;

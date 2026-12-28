@@ -94,7 +94,9 @@ try {
   await opened.getByRole("button", { name: "Scompatta qui" }).click();
   await first.getByRole("heading", { level: 1, name: "Archivio" }).waitFor();
   await icon(first, "Verbale.txt").waitFor();
-  await desk(first).getByRole("button", { name: /^Torna a/ }).click();
+  await desk(first)
+    .getByRole("button", { name: /^Torna a/ })
+    .click();
   await icon(first, name).waitFor();
 
   // The file leaves as a request, which the other person reads on any screen.

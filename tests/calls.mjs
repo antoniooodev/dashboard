@@ -118,7 +118,7 @@ try {
     .locator(".past-call", { hasText: "Nessuno ha risposto" })
     .waitFor();
   await second
-    .getByRole("button", { name: /^Notifiche, .*da leggere/ })
+    .getByRole("button", { name: /^Notifiche, \d+ da guardare/ })
     .click();
   const notices = second.getByRole("dialog", { name: "Notifiche" });
   await notices.getByText("Chiamata persa").waitFor();
