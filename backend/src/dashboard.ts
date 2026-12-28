@@ -21,6 +21,7 @@ import type { Request } from "express";
 import { Temporal } from "@js-temporal/polyfill";
 import { randomUUID } from "node:crypto";
 import { reserveCreation, uuid } from "./creation.js";
+import { expectedVersion } from "./calendar.js";
 import { digest, inWorkspace } from "./database.js";
 import { membershipAdminEnabled, session } from "./identity.js";
 import { directoryCountColumns } from "./member-directory.js";
@@ -839,7 +840,7 @@ export class DashboardController {
       milestone,
       estimatedMinutes,
     } = taskFields(body);
-    if (!Number.isSafeInteger(body.version)) throw new BadRequestException();
+    expectedVersion(body.version);
     return inWorkspace(session(req), workspace, "tasks", async (db) => {
       if (
         !(

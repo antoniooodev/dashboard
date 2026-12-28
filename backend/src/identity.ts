@@ -678,6 +678,7 @@ export class IdentityController {
       typeof body?.name !== "string" ||
       !body.name.trim() ||
       body.name.trim().length > 80 ||
+      body.name.includes("\0") ||
       typeof body.timezone !== "string" ||
       body.timezone.length > 80 ||
       (body.event_reminders !== undefined &&
@@ -700,7 +701,8 @@ export class IdentityController {
         (typeof body.avatar_color !== "string" ||
           !["violet", "blue", "teal", "amber"].includes(body.avatar_color))) ||
       !Number.isSafeInteger(body.version) ||
-      (body.version ?? -1) < 0
+      (body.version ?? -1) < 0 ||
+      (body.version ?? 0) >= 2147483647
     )
       throw new BadRequestException();
     const quiet = body.event_quiet_hours;

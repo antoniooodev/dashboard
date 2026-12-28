@@ -360,6 +360,11 @@ test("P1 governance through pooled runtime and independently scoped operators", 
         api(featurePath, lead, "PUT", { revision: 0, enabled: false }),
       );
       assert.equal((await api(entry, guest)).status, 404);
+      const unknown = featurePath.replace("project_guests", "%00");
+      await result(
+        api(unknown, lead, "PUT", { revision: 1, enabled: true }),
+        400,
+      );
       await result(
         api(featurePath, lead, "PUT", { revision: 1, enabled: true }),
       );

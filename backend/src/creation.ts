@@ -6,7 +6,12 @@ import { digest } from "./database.js";
 export function field(body: unknown, key: string, limit: number) {
   const value =
     body && typeof body === "object" ? Reflect.get(body, key) : null;
-  if (typeof value !== "string" || !value.trim() || value.trim().length > limit)
+  if (
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.trim().length > limit ||
+    value.includes("\0")
+  )
     throw new BadRequestException();
   return value.trim();
 }

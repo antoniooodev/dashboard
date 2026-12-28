@@ -112,6 +112,7 @@ export class WorkspaceModuleAdministrationController {
   ) {
     const { enabled, revision } = input ?? {};
     if (
+      feature.includes("\0") ||
       typeof enabled !== "boolean" ||
       typeof revision !== "number" ||
       !Number.isInteger(revision) ||

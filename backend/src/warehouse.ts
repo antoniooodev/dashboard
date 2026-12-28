@@ -158,7 +158,7 @@ export function reader(body: unknown) {
       const value = text(key, 10);
       if (!value) return null;
       if (
-        !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+        !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value) ||
         Number.isNaN(Date.parse(value)) ||
         new Date(value).toISOString().slice(0, 10) !== value
       )

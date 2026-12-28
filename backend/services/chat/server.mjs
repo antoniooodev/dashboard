@@ -390,6 +390,9 @@ app.get(prefix + "/threads/:thread/resources", async (req, res) => {
 const linkKinds = ["task", "note", "meeting"];
 const validSequence = (value) =>
   Number.isInteger(value) && value > 0 && value <= 2147483647;
+/** In an address only plain digits count: the database refuses "1e3". */
+const sequenceInPath = (text) =>
+  /^[1-9]\d{0,9}$/.test(text) && validSequence(Number(text));
 app.post(prefix + "/threads/:thread/messages", async (req, res) => {
   const {
     id,
@@ -448,8 +451,7 @@ app.all(
     const { thread, sequence, kind, resource } = req.params;
     if (!["PUT", "DELETE"].includes(req.method)) return res.sendStatus(405);
     if (
-      !/^[1-9]\d{0,9}$/.test(sequence) ||
-      Number(sequence) > 2147483647 ||
+      !sequenceInPath(sequence) ||
       !linkKinds.includes(kind) ||
       !uuid.test(resource)
     )
@@ -466,7 +468,7 @@ app.all(
 app.all(prefix + "/threads/:thread/messages/:sequence", async (req, res) => {
   const { thread, sequence } = req.params;
   if (!["PUT", "DELETE"].includes(req.method)) return res.sendStatus(405);
-  if (!validSequence(Number(sequence))) return res.sendStatus(400);
+  if (!sequenceInPath(sequence)) return res.sendStatus(400);
   if (req.method === "DELETE")
     await chat(
       req,
@@ -496,7 +498,7 @@ app.all(
   async (req, res) => {
     const { thread, sequence } = req.params;
     if (!["PUT", "DELETE"].includes(req.method)) return res.sendStatus(405);
-    if (!validSequence(Number(sequence))) return res.sendStatus(400);
+    if (!sequenceInPath(sequence)) return res.sendStatus(400);
     await chat(req, res, "SELECT set_chat_pin($1,$2,$3,$4,$5) AS result", [
       thread,
       sequence,
@@ -566,8 +568,7 @@ app.put(
   prefix + "/threads/:thread/messages/:sequence/moderation",
   async (req, res) => {
     const { sequence } = req.params;
-    if (!/^[1-9]\d{0,9}$/.test(sequence) || Number(sequence) > 2147483647)
-      return res.sendStatus(400);
+    if (!sequenceInPath(sequence)) return res.sendStatus(400);
     await chat(
       req,
       res,
