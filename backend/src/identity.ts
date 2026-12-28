@@ -251,6 +251,12 @@ async function startLogin(
   return { state, url };
 }
 
+function invitationDigest(body: { token?: unknown } | undefined) {
+  if (typeof body?.token !== "string" || !/^[0-9a-f]{64}$/.test(body.token))
+    throw new BadRequestException();
+  return digest(body.token);
+}
+
 @Controller()
 export class IdentityController {
   @Get("auth/mode") mode() {
@@ -349,6 +355,24 @@ export class IdentityController {
       .redirect(url.href);
   }
 
+  /** Who invites whom and where, for the holder of a link that still works. */
+  @Post("auth/invitation/details")
+  @HttpCode(200)
+  async invitationDetails(
+    @Req() req: Request,
+    @Body() body: { token?: unknown },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await limitAuthFlow("invitation", req, res);
+    const {
+      rows: [{ card }],
+    } = await pool.query("SELECT read_workspace_invitation_card($1) AS card", [
+      invitationDigest(body),
+    ]);
+    if (!card) throw new ForbiddenException();
+    return card;
+  }
+
   @Post("auth/invitation") async invitationLogin(
     @Req() req: Request,
     @Body() body: { token?: unknown },
@@ -356,9 +380,7 @@ export class IdentityController {
   ) {
     if (local || desktopStandalone) throw new NotFoundException();
     await limitAuthFlow("invitation", req, res);
-    if (typeof body?.token !== "string" || !/^[0-9a-f]{64}$/.test(body.token))
-      throw new BadRequestException();
-    const invitation = digest(body.token);
+    const invitation = invitationDigest(body);
     const {
       rows: [result],
     } = await pool.query(
