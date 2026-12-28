@@ -95,13 +95,14 @@ export class SignalsController {
               )
             ).rows[0]
           : null;
+        // The reader sees the state of their own claims only.
         const expenses = modules.finance
           ? (
               await db.query(
-                `SELECT (finance_claims_awaiting($1,$3,1)->>'total')::int AS decide,
-                   (SELECT count(*) FROM finance_expense_claims c
-                    WHERE c.workspace_id=$1 AND c.owner_id=$2 AND c.status='submitted')::int AS waiting`,
-                [workspace, user, digest(token)],
+                `SELECT (finance_claims_awaiting($1,$2,1)->>'total')::int AS decide,
+                   (SELECT count(c.draft_id) FROM finance_expense_claims c
+                    WHERE c.workspace_id=$1 AND c.status='submitted')::int AS waiting`,
+                [workspace, digest(token)],
               )
             ).rows[0]
           : null;

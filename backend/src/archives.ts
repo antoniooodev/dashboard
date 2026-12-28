@@ -24,9 +24,13 @@ import { uuid } from "./creation.js";
 import { inWorkspace } from "./database.js";
 import { readSelection, selection, uniquePaths } from "./file-selection.js";
 import { session } from "./identity.js";
-import { readZip, writeZip, zipContent } from "./zip-archive.js";
+import {
+  archiveLimit,
+  readZip,
+  writeZip,
+  zipContent,
+} from "./zip-archive.js";
 
-export const archiveLimit = 25 * 1048576;
 const unpackedFiles = 200;
 const fileLimit = 10 * 1048576;
 const files = new FolderFilesController();

@@ -38,6 +38,7 @@ import {
 } from "./library-search-text.js";
 import { uuid } from "./creation.js";
 import { session } from "./identity.js";
+import { archiveLimit } from "./zip-archive.js";
 
 const env = process.env;
 const bucket = env.S3_BUCKET;
@@ -142,9 +143,13 @@ function decodeFile(
   body: { filename: string; data: string },
   library = false,
 ): NewFile {
-  const limit = (library ? 10 : 2) * 1048576;
+  if (typeof body?.filename !== "string") throw new BadRequestException();
+  const limit = !library
+    ? 2 * 1048576
+    : /\.zip$/i.test(body.filename)
+      ? archiveLimit
+      : 10 * 1048576;
   if (
-    typeof body?.filename !== "string" ||
     !(library ? libraryFilename : attachmentFilename).test(body.filename) ||
     typeof body.data !== "string" ||
     body.data.length > Math.ceil(limit / 3) * 4

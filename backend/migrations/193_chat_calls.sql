@@ -239,7 +239,10 @@ DECLARE actor uuid := public.chat_actor(w,token_digest,false);
 BEGIN
   PERFORM public.provision_project_chat(w,actor);
   RETURN (
-    SELECT encode(sha256(convert_to(coalesce(string_agg(to_jsonb(state)::text,E'\n' ORDER BY state.id),''),'UTF8')),'hex')
+    SELECT encode(sha256(convert_to(coalesce(string_agg(to_jsonb(state)::text,E'\n' ORDER BY state.id),'')
+      -- Files that people send show up at once as well.
+      ||coalesce((SELECT max(coalesce(f.answered_at,f.sent_at))::text||count(*)::text FROM public.file_transfers f
+        WHERE f.workspace_id=w AND actor IN (f.sender_id,f.recipient_id)),''),'UTF8')),'hex')
     FROM (
       SELECT c.*, (SELECT max(e.revision) FROM public.project_team_events e
         WHERE e.workspace_id=w AND e.project_id=c.project_id) AS team_revision,

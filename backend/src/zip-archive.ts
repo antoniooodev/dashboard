@@ -4,6 +4,9 @@ const entryLimit = 5000;
 const totalLimit = 200 * 1048576;
 const partLimit = 16 * 1048576;
 
+/** Archives may be larger than the files inside them. */
+export const archiveLimit = 25 * 1048576;
+
 export interface ZipEntry {
   name: string;
   method: number;

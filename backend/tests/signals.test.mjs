@@ -56,4 +56,18 @@ test("DASH-02 and AC-03 · the menu counts the tasks and the next meeting of its
   assert.equal((await read(anna)).tasks.new, 0);
   await add("todo");
   assert.equal((await read(anna)).tasks.new, 1);
+
+  // The areas that need a grant or their own tables answer every member.
+  const all = await workspace(["finance", "storage", "warehouse"]);
+  const dora = await person(all, "Dora");
+  const { body } = await api(dora, "GET", `workspaces/${all}/signals`);
+  assert.deepEqual(
+    [body.tasks, body.transfers, body.expenses, body.stock],
+    [
+      null,
+      { received: 0, sent: 0 },
+      { decide: 0, waiting: 0 },
+      { out: 0, low: 0, coming: 0 },
+    ],
+  );
 });

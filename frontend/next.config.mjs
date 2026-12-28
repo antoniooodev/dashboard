@@ -25,6 +25,8 @@ export default {
   experimental: {
     // The pages hold no data of their own, so one copy lasts for the visit.
     staleTimes: { dynamic: 86400, static: 86400 },
+    // An archive of 25 MB travels as text. Next cuts longer requests in half.
+    proxyClientMaxBodySize: "36mb",
   },
   async rewrites() {
     return [
