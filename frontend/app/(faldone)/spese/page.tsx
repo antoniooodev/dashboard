@@ -238,7 +238,6 @@ function Expenses({
         {
           <PhoneNav
             workspace={workspace}
-            count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />

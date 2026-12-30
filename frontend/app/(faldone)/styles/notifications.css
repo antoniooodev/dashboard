@@ -94,7 +94,7 @@
   overflow-y: auto;
   scrollbar-width: thin;
 }
-.notifications-scroll :is(.problem, .queue-result:not(:empty)) {
+.notifications-scroll :is(.problem, .answer-result:not(:empty)) {
   margin: 4px 10px 8px;
 }
 .notifications h3 {

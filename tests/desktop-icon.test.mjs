@@ -11,7 +11,7 @@ const requireNext = createRequire(
 );
 const sharp = requireNext("sharp");
 
-test("Desktop icon preserves the Forme mark on an opaque tile with transparent margins", async () => {
+test("Desktop icon keeps the mark on an opaque tile with transparent margins", async () => {
   const mark = fileURLToPath(
     new URL("../frontend/app/icon.svg", import.meta.url),
   );
@@ -30,17 +30,24 @@ test("Desktop icon preserves the Forme mark on an opaque tile with transparent m
 
   for (const [x, y] of [
     [0, 0],
-    [512, 32],
-    [32, 512],
-    [991, 512],
-    [512, 991],
+    [512, 90],
+    [90, 512],
+    [933, 512],
+    [512, 933],
     [1023, 1023],
   ]) {
     assert.equal(pixel(x, y)[3], 0, `Transparent margin at ${x}, ${y}`);
   }
-  // The gaps between the four shapes must remain opaque on dark and light docks.
-  assert.deepEqual(pixel(512, 512), [255, 255, 255, 255]);
-  assert.deepEqual(pixel(358, 358), [91, 91, 214, 255]);
-  assert.deepEqual(pixel(666, 358), [20, 20, 30, 255]);
-  assert.equal(pixel(666, 666)[3], 255);
+  // The tile, the arch and the ball must stay opaque on dark and light docks.
+  for (const [x, y, light] of [
+    [512, 820, false],
+    [398, 600, true],
+    [600, 340, true],
+  ]) {
+    const [red, , , alpha] = pixel(x, y);
+    assert.equal(alpha, 255);
+    assert.equal(red > 200, light, `Unexpected shade at ${x}, ${y}`);
+  }
+  const [red, green, blue] = pixel(605, 554);
+  assert.ok(red > 220 && green > 160 && blue < 120, "The ball is yellow");
 });

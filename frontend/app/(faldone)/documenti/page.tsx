@@ -4,7 +4,6 @@ import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 import { localEventDay } from "../../model";
 import { t } from "../../text";
-import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { Areas, Rail, useAreas } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
@@ -107,7 +106,6 @@ function Documents({
 }) {
   const { place, kind, query, sheets, go } = address;
   const [areas, setAreas] = useAreas();
-  const attention = useAttention(workspace, revision);
   const { modules } = overview;
   const directory = useKept<Directory>(
     modules.storage ? `workspaces/${workspace}/storage/folders` : null,
@@ -197,7 +195,6 @@ function Documents({
         {
           <PhoneNav
             workspace={workspace}
-            count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />

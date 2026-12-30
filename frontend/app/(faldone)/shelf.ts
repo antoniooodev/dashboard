@@ -36,8 +36,7 @@ export const lastWindow = (sheets: string[]) =>
 /** Puts these sheets in the address, which every screen reads. */
 export function showSheets(sheets: string[], replace = false) {
   const address = new URLSearchParams(location.search);
-  // The board gives the room of its queue to the sheets.
-  for (const name of ["sheet", "queue"]) address.delete(name);
+  address.delete("sheet");
   for (const sheet of sheets) address.append("sheet", sheet);
   if (replace) history.replaceState(null, "", "?" + address);
   else history.pushState(null, "", "?" + address);

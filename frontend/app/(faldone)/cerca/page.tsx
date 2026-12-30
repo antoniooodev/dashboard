@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { localEventDay } from "../../model";
 import { t } from "../../text";
 import { AreaObject } from "../art";
-import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { Stale } from "../progetti/stale";
 import { Areas, Rail, useAreas } from "../rail";
@@ -103,7 +102,6 @@ function Search({
   const { query, kind, sheets, go } = address;
   const router = useRouter();
   const [areas, setAreas] = useAreas();
-  const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
   const projects = useMemo(
@@ -231,7 +229,6 @@ function Search({
         {
           <PhoneNav
             workspace={workspace}
-            count={attention.data?.total ?? 0}
             current={areas ? "areas" : "search"}
             areas={() => setAreas(!areas)}
             search={() => setAreas(false)}

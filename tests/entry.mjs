@@ -33,7 +33,7 @@ try {
     await page.waitForURL(screen);
   };
   await lands("/", /\/settimana\?.*w=/);
-  await page.getByText("Tocca a te").first().waitFor();
+  await page.getByRole("heading", { name: "Lavagna" }).waitFor();
   await lands(`/?w=${workspace}`, `${origin}/settimana?w=${workspace}`);
   await lands(`/?w=${workspace}&note=${note.id}`, /\/documenti\?.*sheet=note/);
   await page.getByRole("dialog", { name: "Appunti sintetici" }).waitFor();

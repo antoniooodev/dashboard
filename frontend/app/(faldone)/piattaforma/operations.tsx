@@ -235,12 +235,12 @@ export function Signatures({
   if (!count && !done) return null;
   return (
     <aside className="signatures" aria-label={t("Waiting for your signature")}>
-      <div className="queue-card">
-        <div className="queue-head">
+      <div className="signature-card">
+        <div className="signature-head">
           <h2>
             {count ? t("Your signature is needed") : t("Everything signed")}
           </h2>
-          <span className="queue-count" aria-hidden="true">
+          <span className="signature-count" aria-hidden="true">
             {count}
           </span>
         </div>

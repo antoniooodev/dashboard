@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="frontend/app/icon.svg" width="88" alt="Forma logo: a circle, a square and two quarter rounds">
+  <img src="frontend/app/icon.svg" width="88" alt="Forma logo: a white arch that draws an F, with a yellow ball">
 </p>
 
 # Forma
@@ -45,6 +45,8 @@ you can try everything without an account. Feature highlights:
 * [Gallery](#gallery)
 * [The areas](#the-areas)
 * [Desktop app](#desktop-app)
+  - [Updates](#updates)
+  - [First start on a Mac](#first-start-on-a-mac)
 * [When something does not start](#when-something-does-not-start)
 * [Privacy and limits](#privacy-and-limits)
 * [Development](#development)
@@ -216,6 +218,10 @@ address, lasts 24 hours and works once.
   </tr>
   <tr>
     <td><img src="assets/screenshots/messages.jpg" alt="Messages: a conversation with the simulated colleague"><p align="center"><b>Messages</b>: the simulated colleague says hello</p></td>
+    <td><img src="assets/screenshots/video-call.jpg" alt="A video call between two people, with the buttons for microphone, video, screen and options"><p align="center"><b>Video call</b>: two drawn people, for the demo</p></td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/notifications.jpg" alt="The notifications window: a file to accept on top, then what is new"><p align="center"><b>Notifications</b>: what waits for your answer, then what is new</p></td>
     <td><img src="assets/screenshots/warehouse.jpg" alt="Warehouse: locations, items to reorder and latest movements"><p align="center"><b>Warehouse</b>: yellow asks you to decide</p></td>
   </tr>
   <tr>
@@ -228,7 +234,7 @@ address, lasts 24 hours and works once.
 
 | Area | What it holds |
 | --- | --- |
-| **Board** | all projects as trees, in order of due date; *Your turn* lists what waits for your answer |
+| **Board** | all projects as trees, in order of due date, across the whole screen |
 | **Tasks** | one list by day, with what is late on top; also by priority or by project |
 | **Projects** | cards or a view over months, people, guests, plan and downloads |
 | **Calendar** | day, week, month and list; Google, Apple and Outlook calendars through their private address, read-only |
@@ -248,11 +254,30 @@ PostgreSQL: nothing else to install. You need to be signed in to GitHub with acc
 version is for Macs with Apple silicon; the packages for Windows and Linux are those of `v0.2.0-beta.3`, which still
 has the previous interface.
 
+To install it on a Mac, open the `.dmg` and drag Forma onto **Applications**.
+
 At the first start choose how to use it:
 
 - **On this computer**: a private workspace with a starter project, kept on this computer. Projects, tasks, board,
   calendar, notes, expenses and warehouse work offline. Messages, calls, file uploads and the Vault are not included.
 - **Shared server**: a window on a Forma server that somebody runs for you.
+
+### Updates
+
+On a Mac, Forma looks for a new release when it starts and every four hours, downloads it, checks it and asks before it
+restarts. You can also ask yourself, with **Forma → Check for updates…**. Your data stays where it is.
+
+This repository is private, so Forma uses the [GitHub CLI](https://cli.github.com) signed in on your Mac and never sees
+your credentials:
+
+```bash
+brew install gh
+gh auth login
+```
+
+Forma has to be in a folder that you can change, such as Applications.
+
+### First start on a Mac
 
 The macOS app is not signed with an Apple certificate. If macOS stops it, open **System Settings → Privacy &
 Security** and choose **Open Anyway**. The app is not the demo: the simulated colleague and `DEMO-2026` are only in

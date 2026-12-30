@@ -11,7 +11,6 @@ import {
 } from "../../model";
 import { parseQuickTask, type QuickTask } from "../../quick-parse";
 import { locale, lowered, msg, t } from "../../text";
-import { useAttention } from "../attention";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
 import type { ProjectTask } from "../progetti/project-view";
@@ -143,7 +142,6 @@ function Tasks({
 }: Session & { address: Address }) {
   const { filters, sheets, go } = address;
   const [areas, setAreas] = useAreas();
-  const attention = useAttention(workspace, revision);
   // What the quick line says goes into the form, not into the address.
   const [quick, setQuick] = useState<QuickTask>();
   const zone = profile.timezone;
@@ -227,7 +225,6 @@ function Tasks({
         {
           <PhoneNav
             workspace={workspace}
-            count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />

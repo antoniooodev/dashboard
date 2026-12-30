@@ -4,7 +4,6 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { localEventDay } from "../../model";
 import { t } from "../../text";
-import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { AreaPanel, ScreenHead } from "../screen-head";
 import { Stale } from "../progetti/stale";
@@ -115,7 +114,6 @@ function Numbers({
   change: (next: Partial<Scope>) => void;
 }) {
   const [areas, setAreas] = useAreas();
-  const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const projects = useMemo(
     () => new Map(overview.projects.map((project) => [project.id, project])),
@@ -160,7 +158,6 @@ function Numbers({
         {
           <PhoneNav
             workspace={workspace}
-            count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />

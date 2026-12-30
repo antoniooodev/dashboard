@@ -24,3 +24,12 @@
 .board-frame[data-shown] > iframe {
   opacity: 1;
 }
+/* The tools of the board keep the corner: the messages stand above them. */
+@media (min-width: 821px) {
+  body:has(.board-frame) .chat-bubble {
+    bottom: calc(var(--corner) + 68px);
+  }
+  body:has(.board-frame) .chat-news {
+    bottom: calc(var(--corner) + 72px);
+  }
+}

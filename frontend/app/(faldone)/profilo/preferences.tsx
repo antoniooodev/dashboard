@@ -128,7 +128,7 @@ export function NoticeChoices() {
       object="megaphone"
       title={t("What to receive")}
       summary={t(
-        "In all your workspaces. What waits for your decision still stays in “Your turn”.",
+        "In all your workspaces. What waits for your decision still stays in the notifications.",
       )}
     >
       <form {...form}>

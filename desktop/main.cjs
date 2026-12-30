@@ -15,11 +15,8 @@ const { randomBytes, createHash } = require("node:crypto");
 const { readFile, mkdir, writeFile } = require("node:fs/promises");
 const { createInterface } = require("node:readline");
 const path = require("node:path");
-const {
-  createUpdateController,
-  downloadMacInstaller,
-  releasePage,
-} = require("./updates.cjs");
+const { createMacUpdater, installedBundle } = require("./mac-updates.cjs");
+const { createUpdateController, releasePage } = require("./updates.cjs");
 const { say, setLanguage, setupTexts } = require("./texts.cjs");
 
 const setupUrl = "forma://setup/";
@@ -484,47 +481,79 @@ function updateMessage(options) {
     ? dialog.showMessageBox(window, { title: "Forma", ...options })
     : dialog.showMessageBox({ title: "Forma", ...options });
 }
+/** The releases belong to a private repository. */
+async function explainUpdates() {
+  const mac = process.platform === "darwin";
+  if (mac && !installedBundle(process.execPath))
+    return updateMessage({
+      message: say("Move Forma to the Applications folder to update it."),
+    });
+  const { response } = await updateMessage({
+    message: say("Sign in to GitHub to download the updates of Forma."),
+    detail: mac
+      ? say(
+          "The releases are private. Install GitHub CLI, run “gh auth login” in the Terminal, then check again.",
+        )
+      : say(
+          "Open the releases of the private repository. For automatic downloads, start Forma with a read-only GitHub credential (GH_TOKEN).",
+        ),
+    buttons: [say("Open the releases"), say("Cancel")],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response === 0) await shell.openExternal(releasePage);
+}
+/** The updater of this system, or nothing where updates cannot arrive. */
+function systemUpdater() {
+  const modules = path.join(resource, "runtime", "node_modules");
+  if (process.platform === "darwin" && !require("./package.json").macSigned) {
+    const bundle = installedBundle(process.execPath);
+    if (!bundle) return undefined;
+    const updater = createMacUpdater({
+      version: app.getVersion(),
+      bundle,
+      semver: require(path.join(modules, "semver")),
+    });
+    return {
+      updater,
+      restart: () => {
+        updater.install();
+        app.quit();
+      },
+    };
+  }
+  if (!process.env.GH_TOKEN && !process.env.GITHUB_TOKEN) return undefined;
+  const { autoUpdater } = require(path.join(modules, "electron-updater"));
+  autoUpdater.logger = null;
+  autoUpdater.on("error", () => {
+    if (!installingUpdate) return;
+    installingUpdate = false;
+    quitting = false;
+    void start(settings);
+  });
+  return {
+    updater: autoUpdater,
+    restart: () => autoUpdater.quitAndInstall(false, true),
+  };
+}
 async function configureUpdates() {
   if (!app.isPackaged) return;
   try {
     await readFile(path.join(resource, "app-update.yml"));
     updatesReady = true;
     buildMenu();
-    const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
-    if (!token) return;
-    const { autoUpdater } = require(
-      path.join(resource, "runtime", "node_modules", "electron-updater"),
-    );
-    autoUpdater.logger = null;
-    autoUpdater.on("error", () => {
-      if (!installingUpdate) return;
-      installingUpdate = false;
-      quitting = false;
-      void start(settings);
-    });
+    const system = systemUpdater();
+    if (!system) return;
     updates = createUpdateController({
-      updater: autoUpdater,
+      updater: system.updater,
       showMessage: updateMessage,
-      ...(process.platform === "darwin" && !require("./package.json").macSigned
-        ? {
-            downloadInstaller: (info) =>
-              downloadMacInstaller(
-                info,
-                path.join(app.getPath("userData"), "updates"),
-                token,
-              ),
-            openInstaller: async (installer) => {
-              if (await shell.openPath(installer))
-                throw new Error("Unable to open the installer.");
-            },
-          }
-        : {}),
+      signIn: explainUpdates,
       install: async () => {
         if (switching || quitting) return;
         installingUpdate = true;
         quitting = true;
         await stopBackend();
-        autoUpdater.quitAndInstall(false, true);
+        system.restart();
       },
     });
     setTimeout(() => void updates.check(), 45_000).unref();
@@ -548,21 +577,7 @@ function buildMenu() {
           id: "desktop-updates",
           label: say("Check for updates…"),
           enabled: updatesReady,
-          click: async () => {
-            if (updates) return updates.check(true);
-            const { response } = await updateMessage({
-              message: say(
-                "Sign in to GitHub to download the updates of Forma.",
-              ),
-              detail: say(
-                "Open the releases of the private repository. For automatic downloads, start Forma with a read-only GitHub credential (GH_TOKEN).",
-              ),
-              buttons: [say("Open the releases"), say("Cancel")],
-              defaultId: 0,
-              cancelId: 1,
-            });
-            if (response === 0) await shell.openExternal(releasePage);
-          },
+          click: () => (updates ? updates.check(true) : explainUpdates()),
         },
         { type: "separator" },
         { role: "quit", label: say("Quit") },

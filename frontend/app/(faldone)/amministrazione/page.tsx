@@ -5,7 +5,6 @@ import { useCallback } from "react";
 import { localEventDay, type Overview as WorkspaceOverview } from "../../model";
 import { msg, t } from "../../text";
 import { AreaObject } from "../art";
-import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { readGroups, SectionBar, SectionTabs } from "../places";
 import { Stale } from "../progetti/stale";
@@ -160,7 +159,6 @@ function Administration({
 }) {
   const { sheets, go } = address;
   const [areas, setAreas] = useAreas();
-  const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const available = allowedGroups(overview);
   const sections = available.flatMap(([, list]) => list);
@@ -281,7 +279,6 @@ function Administration({
         {
           <PhoneNav
             workspace={workspace}
-            count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />

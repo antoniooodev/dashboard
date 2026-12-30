@@ -83,10 +83,11 @@ export const items = {
 /** `width` is the size of the published picture; `w` and `h` that of the rendering. */
 export const scenes = {
   mark: {
-    map: `vec2 r=vec2(length(p-vec3(-1.02,2.98,0))-.94,4.);
-    r=U(r,vec2(box(p-vec3(1.02,2.98,0),vec3(.94,.94,.78),.24),1.));
-    vec3 q=p-vec3(-1.02,.97,0);float d=max(length(q.xy-vec2(.94,.94))-1.88,max(abs(q.x)-.94,abs(q.y)-.94));r=U(r,vec2(ext(d,q.z,.78,.09),2.));
-    q=p-vec3(1.02,.97,0);r=U(r,vec2(ext(rect(q.xy,vec2(.94,.94),vec4(.09,.9,.9,.09)),q.z,.78,.09),1.));return r;`,
+    map: `vec2 k=p.xy-vec2(.24,2.16);
+    float d=min(length(vec2(k.x+1.24,k.y-clamp(k.y,-1.56,0.))),length(vec2(k.x-clamp(k.x,0.,.76),k.y-1.24)));
+    if(k.x<0.&&k.y>0.)d=min(d,abs(length(k)-1.24));
+    vec2 r=vec2(ext(d-.6,p.z,.6,.16),1.);
+    return U(r,vec2(length(p-vec3(.76,1.64,0))-.76,4.));`,
     zoom: 2.75,
     cy: 1.95,
     w: 1200,
