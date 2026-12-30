@@ -25,35 +25,63 @@ import {
 } from "../desktop/mac-updates.cjs";
 import { createUpdateController } from "../desktop/updates.cjs";
 
-test("Desktop updates are downloaded once and installed only on request", async () => {
+test("Updates arrive in the background and restart Forma only on request", async () => {
   const updater = new EventEmitter();
+  const seen = [];
   let downloads = 0;
   let installations = 0;
-  let response = 1;
+  let messages = 0;
   updater.checkForUpdates = async () => ({
     isUpdateAvailable: true,
     updateInfo: { version: "0.2.1" },
   });
   updater.downloadUpdate = async () => {
     downloads++;
+    for (const percent of [50, 50.2, 250])
+      updater.emit("download-progress", { percent });
   };
   const updates = createUpdateController({
     updater,
-    showMessage: async () => ({ response }),
+    version: "0.2.0",
+    changed: ({ phase, progress }) => seen.push([phase, progress]),
+    showMessage: async () => {
+      messages++;
+      return { response: 0 };
+    },
     install: async () => {
       installations++;
     },
   });
-  assert.equal(updater.autoInstallOnAppQuit, false);
+  assert.equal(updater.autoInstallOnAppQuit, true);
   assert.equal(updater.allowDowngrade, false);
+  await updates.install();
+  assert.equal(installations, 0, "Nothing is ready yet.");
   await updates.check();
   await updates.check();
-  assert.equal(downloads, 1);
-  assert.equal(installations, 0);
-  response = 0;
+  assert.deepEqual(seen, [
+    ["checking", undefined],
+    ["downloading", undefined],
+    ["downloading", 0.5],
+    ["downloading", 1],
+    ["ready", undefined],
+  ]);
+  const { checkedAt, ...state } = updates.state();
+  assert.ok(Date.parse(checkedAt));
+  assert.deepEqual(state, {
+    phase: "ready",
+    next: "0.2.1",
+    version: "0.2.0",
+    automatic: true,
+  });
+  assert.deepEqual([downloads, installations, messages], [1, 0, 0]);
+  updates.setAutomatic(false);
+  assert.equal(updater.autoInstallOnAppQuit, false);
+  assert.equal(updates.state().automatic, false);
+  assert.equal(updates.state().phase, "ready");
   await updates.check(true);
-  assert.equal(downloads, 1);
-  assert.equal(installations, 1);
+  assert.deepEqual([downloads, installations], [1, 1]);
+  await updates.install();
+  assert.equal(installations, 2);
 });
 
 test("An offline update check leaves the application usable and can be retried", async () => {
@@ -71,11 +99,13 @@ test("An offline update check leaves the application usable and can be retried",
   });
   await updates.check();
   assert.equal(messages, 0);
+  assert.equal(updates.state().phase, "failed");
   await updates.check(true);
   assert.equal(messages, 1);
   updater.checkForUpdates = async () => ({ isUpdateAvailable: false });
   await updates.check(true);
   assert.equal(messages, 2);
+  assert.equal(updates.state().phase, "current");
 });
 
 test("Without a GitHub sign-in only a manual check explains what to do", async () => {
@@ -93,6 +123,7 @@ test("Without a GitHub sign-in only a manual check explains what to do", async (
   });
   await updates.check();
   assert.equal(explained, 0);
+  assert.equal(updates.state().phase, "signed-out");
   await updates.check(true);
   assert.equal(explained, 1);
 });
@@ -231,6 +262,7 @@ test(
 
       releases = [good];
       const first = updater();
+      assert.equal(await first.waiting(), undefined);
       assert.deepEqual(await first.checkForUpdates(), {
         isUpdateAvailable: true,
         updateInfo: { version: "0.2.0-beta.6" },
@@ -240,12 +272,18 @@ test(
       // The next start finds the same download ready.
       const count = downloads;
       const next = updater();
+      assert.equal(await next.waiting(), "0.2.0-beta.6");
+      assert.equal(
+        await updater("0.2.0-beta.6").waiting(),
+        undefined,
+        "The version in use is not an update.",
+      );
       await next.checkForUpdates();
       await next.downloadUpdate();
       assert.equal(downloads, count);
 
       const running = spawn("/bin/sleep", ["60"]);
-      next.install(running.pid);
+      next.install({ pid: running.pid, reopen: false });
       await new Promise((resolve) => setTimeout(resolve, 600));
       assert.equal(await version(), "0.2.0-beta.5", "It waits for the end.");
       running.kill();
@@ -271,3 +309,18 @@ test(
     }
   },
 );
+
+test("Every part of Forma has the same version, and the settings tell what it brought", async () => {
+  const read = async (file) =>
+    readFile(new URL("../" + file, import.meta.url), "utf8");
+  const versions = await Promise.all(
+    ["", "frontend/", "backend/"].map(
+      async (folder) => JSON.parse(await read(folder + "package.json")).version,
+    ),
+  );
+  assert.equal(new Set(versions).size, 1);
+  const newest = /version: "(.+?)"/.exec(
+    await read("frontend/app/(faldone)/profilo/releases.ts"),
+  )[1];
+  assert.equal(newest, versions[0]);
+});

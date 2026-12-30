@@ -33,8 +33,13 @@ const settingsPath = path.join(app.getPath("userData"), "connection.json");
 let window,
   backend,
   updates,
+  /** The updater of this system, once the package allows it. */
+  system,
+  dashboardOrigin,
   installingUpdate = false,
   updatesReady = false,
+  /** What the settings show while nothing can update Forma. */
+  updatesPhase = "unavailable",
   settings = { mode: "local", server: "", identity: "" },
   switching = false,
   quitting = false;
@@ -344,7 +349,13 @@ async function dashboard(origin, { local = false, key, invitation } = {}) {
   const origins = new Set([origin, ...(!local ? identityOrigins : [])]);
   const partition = `persist:forma-${local ? "local" : createHash("sha256").update(origin).digest("hex")}`;
   const ses = session.fromPartition(partition);
-  const next = replaceWindow(createWindow({ partition }));
+  dashboardOrigin = origin;
+  const next = replaceWindow(
+    createWindow({
+      partition,
+      preload: path.join(__dirname, "app-preload.cjs"),
+    }),
+  );
   configurePermissions(ses, origin, identityOrigins, local);
   if (local) {
     ses.webRequest.onBeforeSendHeaders(
@@ -476,6 +487,29 @@ function fromSetup(event) {
     event.senderFrame === event.senderFrame.top,
   );
 }
+/** The dashboard itself, not a sign-in page that its window can also show. */
+function fromDashboard(event) {
+  return Boolean(
+    window &&
+    dashboardOrigin &&
+    event.sender === window.webContents &&
+    event.senderFrame === window.webContents.mainFrame &&
+    URL.parse(event.senderFrame.url)?.origin === dashboardOrigin,
+  );
+}
+const automaticUpdates = () => settings.automaticUpdates !== false;
+const updateState = () =>
+  updates?.state() ?? {
+    phase: updatesPhase,
+    version: app.getVersion(),
+    automatic: automaticUpdates(),
+  };
+function showUpdateState(state) {
+  if (!window || window.isDestroyed()) return;
+  const { mainFrame } = window.webContents;
+  if (URL.parse(mainFrame.url)?.origin === dashboardOrigin)
+    mainFrame.send("forma:update-state", state);
+}
 function updateMessage(options) {
   return window && !window.isDestroyed()
     ? dialog.showMessageBox(window, { title: "Forma", ...options })
@@ -514,15 +548,15 @@ function systemUpdater() {
       bundle,
       semver: require(path.join(modules, "semver")),
     });
-    updater
-      .clean()
-      .catch(() => console.warn("Forma left a previous version behind."));
     return {
       updater,
+      waiting: updater.waiting,
+      clean: updater.clean,
       restart: () => {
         updater.install();
         app.quit();
       },
+      installOnQuit: () => updater.install({ reopen: false }),
     };
   }
   if (!process.env.GH_TOKEN && !process.env.GITHUB_TOKEN) return undefined;
@@ -539,16 +573,39 @@ function systemUpdater() {
     restart: () => autoUpdater.quitAndInstall(false, true),
   };
 }
+/**
+ * Prepares the updates. Returns true when a version of an earlier visit takes
+ * the place of this one right away, before the workspace opens.
+ */
 async function configureUpdates() {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged) return false;
   try {
     await readFile(path.join(resource, "app-update.yml"));
     updatesReady = true;
     buildMenu();
-    const system = systemUpdater();
-    if (!system) return;
+    system = systemUpdater();
+    if (!system) {
+      if (process.platform === "darwin") updatesPhase = "misplaced";
+      return false;
+    }
+    await system
+      .clean?.()
+      .catch(() => console.warn("Forma left a previous version behind."));
+    const waiting = await system.waiting?.();
+    // One attempt for each version, so a failed swap cannot repeat for ever.
+    if (waiting && automaticUpdates() && settings.updating !== waiting) {
+      settings = { ...settings, updating: waiting };
+      await saveSettings();
+      installingUpdate = true;
+      quitting = true;
+      system.restart();
+      return true;
+    }
     updates = createUpdateController({
       updater: system.updater,
+      version: app.getVersion(),
+      automatic: automaticUpdates(),
+      changed: showUpdateState,
       showMessage: updateMessage,
       signIn: explainUpdates,
       install: async () => {
@@ -559,11 +616,13 @@ async function configureUpdates() {
         system.restart();
       },
     });
-    setTimeout(() => void updates.check(), 45_000).unref();
+    // The workspace opens first.
+    setTimeout(() => void updates.check(), 15_000).unref();
     setInterval(() => void updates.check(), 4 * 60 * 60 * 1000).unref();
   } catch {
     console.warn("Forma updates are unavailable for this package.");
   }
+  return false;
 }
 function buildMenu() {
   const template = [
@@ -642,19 +701,35 @@ app.whenReady().then(async () => {
     connection(value);
     void start(value);
   });
+  const answer = (name, work) =>
+    ipcMain.handle(name, (event, value) => {
+      if (!fromDashboard(event)) throw new Error("Access denied");
+      return work(value);
+    });
+  answer("forma:update-state", updateState);
+  answer("forma:update-check", () => void updates?.check());
+  answer("forma:update-install", () => updates?.install());
+  answer("forma:update-automatic", async (on) => {
+    settings = { ...settings, automaticUpdates: on === true };
+    await saveSettings();
+    if (updates) updates.setAutomatic(automaticUpdates());
+    else showUpdateState(updateState());
+  });
   buildMenu();
+  let known = false;
   try {
     settings = {
       ...settings,
       ...JSON.parse(await readFile(settingsPath, "utf8")),
     };
+    known = true;
     setLanguage(settings.language);
     buildMenu();
-    await start(settings);
   } catch {
-    await openSetup();
+    // The first visit has no settings yet.
   }
-  await configureUpdates();
+  if (await configureUpdates()) return;
+  await (known ? start(settings) : openSetup());
 });
 app.on("second-instance", () => {
   if (window) {
@@ -671,4 +746,8 @@ app.on("before-quit", (event) => {
     quitting = true;
     void stopBackend().finally(() => app.quit());
   }
+});
+app.on("will-quit", () => {
+  if (installingUpdate || !automaticUpdates()) return;
+  if (updates?.state().phase === "ready") system.installOnQuit?.();
 });
