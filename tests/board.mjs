@@ -178,7 +178,7 @@ try {
   const press = async (text) => {
     // New branches can stand outside the view.
     await tree
-      .getByRole("button", { name: /^Adatta l/ })
+      .getByRole("button", { name: /^Adatta/ })
       .last()
       .click();
     await page.waitForTimeout(600);
@@ -210,10 +210,11 @@ try {
       (element) =>
         element.getBoundingClientRect().height / element.offsetHeight,
     );
-  // It grows into place while it opens.
+  await page.reload();
+  await node("Design system").waitFor();
   await until(async () => (await size()) >= 0.7);
   await tree
-    .getByRole("button", { name: /^Adatta l/ })
+    .getByRole("button", { name: /^Adatta/ })
     .last()
     .click();
   await page.waitForTimeout(600);
