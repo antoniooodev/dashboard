@@ -1,10 +1,10 @@
-// Checks the personal profile, notices and account security with three people.
+// Checks the settings: personal data, look, notices, security and version.
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import {
   check,
   finish,
-  openSection,
   origin,
   owner,
   problems,
@@ -57,11 +57,17 @@ try {
     page
       .getByRole("region", { name, exact: true })
       .or(page.getByRole("dialog", { name, exact: true }));
-  const profile = region("Profilo");
+  const profile = region("Impostazioni");
   const button = (scope, name) =>
     scope.getByRole("button", { name, exact: true });
   const section = async (label, title = label) => {
-    await openSection(page, "Il tuo account", label);
+    const places = page.getByRole("navigation", {
+      name: "Impostazioni",
+      exact: true,
+    });
+    await profile.getByRole("heading", { level: 1 }).waitFor();
+    if (await places.isVisible()) await button(places, label).click();
+    else await profile.getByLabel("Impostazioni").selectOption({ label });
     await profile.getByRole("heading", { name: title, level: 1 }).waitFor();
   };
   const said = (text, scope = profile) =>
@@ -71,11 +77,12 @@ try {
   // The menu of the account leads here from any screen.
   await page.goto(`${origin}/settimana?w=${workspace}`);
   await page.getByRole("button", { name: /^Profilo di/ }).click();
-  await page.getByRole("link", { name: "Profilo e sicurezza" }).click();
-  await profile.getByRole("heading", { name: "Il tuo account" }).waitFor();
-  await profile.getByText("avvisi da leggere").waitFor();
-  await check(page, "profile-overview");
-  await section("Dati personali");
+  await page
+    .getByLabel("Profilo di")
+    .or(page.locator("[popover]:popover-open"))
+    .getByRole("link", { name: "Impostazioni" })
+    .click();
+  await profile.getByRole("heading", { name: "Dati personali" }).waitFor();
   assert.equal(
     await profile.getByLabel("Codice dell’account").inputValue(),
     lead.id,
@@ -115,11 +122,14 @@ try {
     .getByRole("button", { name: "Profilo di Lia da un’altra parte" })
     .waitFor();
 
-  // The theme follows the choice, then the device again.
+  // The theme follows the choice, then the device again. The section stays.
+  await section("Aspetto");
   const theme = () =>
     page.evaluate(() => document.documentElement.dataset.theme);
   await button(profile, "Scuro").click();
   assert.equal(await theme(), "dark");
+  await profile.getByRole("heading", { name: "Aspetto", level: 1 }).waitFor();
+  assert.match(page.url(), /section=look/);
   await check(page, "profile-dark");
   await button(profile, "Come il dispositivo").click();
   assert.equal(await theme(), "light");
@@ -131,6 +141,68 @@ try {
   await page.waitForFunction(
     () => document.documentElement.dataset.theme === "light",
   );
+
+  // Forma opens on the chosen screen.
+  await profile.getByLabel("Quando Forma si apre, mostra").selectOption({
+    label: "Documenti",
+  });
+  await page.goto(origin + "/");
+  await page.waitForURL(/\/documenti/);
+  await page.getByRole("link", { name: "Impostazioni" }).first().click();
+  await section("Aspetto");
+  await profile.getByLabel("Quando Forma si apre, mostra").selectOption({
+    label: "Lavagna",
+  });
+  await page.goto(origin + "/");
+  await page.waitForURL(/\/settimana/);
+
+  // A browser tells its version. The desktop application also updates itself.
+  await page.getByRole("link", { name: "Impostazioni" }).first().click();
+  await section("Scorciatoie da tastiera");
+  await check(page, "profile-keys");
+  await section("Versione e aggiornamenti");
+  await profile.getByText("Stai usando Forma nel browser.").waitFor();
+  const { version } = JSON.parse(await readFile("package.json", "utf8"));
+  await profile
+    .getByRole("region", { name: "Questa versione" })
+    .getByText(version)
+    .waitFor();
+  await check(page, "profile-version");
+  const desktop = await watch(lead.context);
+  await desktop.addInitScript((version) => {
+    let tell;
+    let state = { phase: "idle", version, automatic: true };
+    const say = (change) => tell((state = { ...state, ...change }));
+    window.said = [];
+    window.formaUpdates = {
+      read: async () => state,
+      follow: (listener) => (tell = listener),
+      check: async () => {
+        say({ phase: "downloading", next: "9.0.0", progress: 0.4 });
+        window.arrive = () => say({ phase: "ready" });
+      },
+      install: async () => window.said.push("install"),
+      automatic: async (automatic) => say({ automatic }),
+    };
+  }, version);
+  await desktop.goto(`${origin}/profilo?w=${workspace}&section=version`);
+  const now = desktop.getByRole("region", { name: "Questa versione" });
+  await now.getByText("Forma cerca gli aggiornamenti").waitFor();
+  await button(now, "Cerca aggiornamenti").click();
+  await now.getByText("Forma 9.0.0 sta arrivando: 40%.").waitFor();
+  assert.equal(await now.getByRole("progressbar").getAttribute("value"), "0.4");
+  await check(desktop, "profile-update");
+  await desktop.evaluate(() => window.arrive());
+  await now.getByText("Forma 9.0.0 è pronta. Si apre la prossima").waitFor();
+  await desktop
+    .getByRole("link", { name: "Impostazioni, c’è una nuova versione pronta" })
+    .waitFor();
+  await desktop.getByLabel("Aggiorna da sola").uncheck();
+  await now.getByText("Forma 9.0.0 è pronta da installare.").waitFor();
+  await button(now, "Riavvia e aggiorna").click();
+  assert.deepEqual(await desktop.evaluate(() => window.said), ["install"]);
+  await check(desktop, "profile-update-ready");
+  await desktop.close();
 
   // Received notices: open one beside the list, mark it and filter the rest.
   await section("Ricevuti", "Avvisi ricevuti");
@@ -388,7 +460,7 @@ try {
     .waitFor();
   await check(page, "profile-activity");
 
-  // Phones move between the sections with the same bar.
+  // Phones choose the section from one field.
   await page.setViewportSize({ width: 390, height: 844 });
   await section("Dispositivi");
   await check(page, "profile-phone-devices");
@@ -422,19 +494,20 @@ try {
   const outside = await watch(guest.context);
   await outside.goto(origin + "/settimana");
   await outside.getByRole("link", { name: "Apri il tuo profilo" }).click();
-  await outside.getByRole("heading", { name: "Il tuo account" }).waitFor();
+  await outside.getByRole("heading", { name: "Dati personali" }).waitFor();
   assert.equal(
     await outside.getByRole("button", { name: "Email e browser" }).count(),
     0,
   );
-  await check(outside, "profile-guest-overview");
-  await openSection(outside, "Il tuo account", "Dati personali");
   assert.equal(
     await outside.getByLabel("Codice dell’account").inputValue(),
     guest.id,
   );
   await check(outside, "profile-guest");
-  await openSection(outside, "Il tuo account", "Ricevuti");
+  await outside
+    .getByRole("navigation", { name: "Impostazioni", exact: true })
+    .getByRole("button", { name: "Ricevuti" })
+    .click();
   await outside.getByText("Accesso", { exact: true }).first().waitFor();
   assert.equal(await outside.getByText("Revisione sintetica").count(), 0);
 
@@ -444,7 +517,7 @@ try {
     [],
   );
   console.log(
-    "PASS personal data, theme, received notices, preferences, simulated delivery and credentials, devices, sign-in rules, activity, guest profile, phone layout and accessibility.",
+    "PASS personal data, look, first screen, shortcuts, version and updates, received notices, preferences, simulated delivery and credentials, devices, sign-in rules, activity, guest profile, phone layout and accessibility.",
   );
 } finally {
   await finish();

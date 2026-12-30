@@ -61,6 +61,9 @@ export const areas = {
   search: `vec3 q=p-vec3(-.12,1.1,0);q.yz=rot(.1)*q.yz;vec2 r=vec2(tor(q,.56,.15),1.);
     r=U(r,vec2(cylz(q,.5,.03,.02),3.));
     return U(r,vec2(cap(q,vec3(.52,-.52,0),vec3(.94,-.94,0),.17),2.));`,
+  settings: `vec3 q=p-vec3(0,.95,0);q.yz=rot(.12)*q.yz;float l=length(q.xy);float s=PI/4.;float a=mod(atan(q.x,q.y)+s*.5,s)-s*.5;
+    float d=smin(l-.68,rect(l*vec2(sin(a),cos(a))-vec2(0,.74),vec2(.17,.2),vec4(.07)),.07);d=smax(d,-(l-.34),.05);
+    vec2 r=vec2(ext(d,q.z,.26,.1)*.85,1.);return U(r,vec2(length(q)-.25,2.));`,
   administration: `vec3 q=p-vec3(0,.8,0);q.yz=rot(.14)*q.yz;vec2 r=vec2(box(q,vec3(.96,.78,.18),.17),1.);
     for(int i=0;i<3;i++){float y=.42-float(i)*.42;float d=cap(q,vec3(-.64,y,.18),vec3(.64,y,.18),.06);r.x=smax(r.x,-d,.03);
       float x=i==0?.34:i==1?-.3:.12;r=U(r,vec2(cylz(q-vec3(x,y,.2),.17,.12,.05),i==1?2.:1.));}return r;`,
@@ -138,6 +141,7 @@ export const signals = {
   warehouse: ["red", "orange", "green"],
   vault: ["green"],
   bell: ["red"],
+  settings: ["green"],
 };
 
 const folder = (sheets) => `vec3 q=p-vec3(0,.8,0);q.yz=rot(.1)*q.yz;

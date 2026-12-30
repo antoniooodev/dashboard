@@ -13,6 +13,7 @@ import {
 import { t } from "../text";
 import { Door, InvitationField, MarkScene } from "./door";
 import { linkedScreen } from "./entry-link";
+import { firstScreen } from "./first-screen";
 import { isScreen } from "./screen-link";
 import { Problem } from "./sheet";
 
@@ -59,7 +60,7 @@ async function enter(): Promise<Entry> {
         returning ||
         (!profile.workspaces.length && profile.has_guest_projects
           ? "/accessi-ospite"
-          : "/settimana"),
+          : firstScreen()),
     };
   } catch {
     return "failed";

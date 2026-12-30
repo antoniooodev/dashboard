@@ -1,3 +1,8 @@
+import { readFileSync } from "node:fs";
+
+const { version } = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+);
 const backend = process.env.CORE_API_ORIGIN || "http://127.0.0.1:4311";
 const chat = process.env.CHAT_API_ORIGIN;
 const canonicalHostname =
@@ -20,6 +25,8 @@ const replaced = {
 };
 export default {
   agentRules: false,
+  // The settings name the version in use.
+  env: { FORMA_VERSION: version },
   devIndicators: false,
   poweredByHeader: false,
   experimental: {

@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import { type Message, t } from "../text";
-import type { Emblem } from "./art";
+import { EmblemObject, type Emblem } from "./art";
 import { Icon } from "./icons";
 import { ScreenHead } from "./screen-head";
 
@@ -33,7 +33,12 @@ export function Places<Id extends string>({
   groups,
   current,
   choose,
-}: Choice<Id> & { label?: string }) {
+  objects,
+}: Choice<Id> & {
+  label?: string;
+  /** An object beside each name. */
+  objects?: Readonly<Record<Id, Emblem>>;
+}) {
   return (
     <nav className="places" aria-label={label}>
       {groups.map(([title, list]) => (
@@ -47,6 +52,7 @@ export function Places<Id extends string>({
                   aria-current={id === current ? "true" : undefined}
                   onClick={() => choose(id)}
                 >
+                  {objects && <EmblemObject name={objects[id]} />}
                   {name}
                 </button>
               </li>

@@ -117,3 +117,221 @@
     padding-left: 0;
   }
 }
+
+/* The look of Forma, shown instead of described. */
+.theme-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 236px));
+  gap: 14px;
+}
+.theme-choices > button {
+  padding: 10px 10px 14px;
+  display: grid;
+  gap: 12px;
+  border-radius: 26px;
+  background: var(--sunk);
+  font-weight: 580;
+}
+.theme-choices > button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2.5px var(--ink);
+}
+.theme-choices > button:not([aria-pressed="true"]):hover {
+  background: color-mix(in srgb, var(--ink) 10%, var(--paper));
+}
+.theme-sample {
+  aspect-ratio: 3 / 2;
+  display: grid;
+  overflow: hidden;
+  border-radius: 18px;
+}
+.theme-sample > span {
+  --bg: #e9e9e7;
+  --page: #fdfdfb;
+  --line: #17181b;
+  grid-area: 1 / 1;
+  padding: 14% 0 0 9%;
+  display: grid;
+  grid-template: repeat(3, 11%) 1fr / 15% 1fr;
+  gap: 0 9%;
+  background: var(--bg);
+}
+.theme-sample > [data-half="dark"] {
+  --bg: #111214;
+  --page: #26282c;
+  --line: #f2f2ef;
+}
+.theme-sample[data-sample="system"] > [data-half="dark"] {
+  clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%);
+}
+.theme-sample i {
+  height: 7px;
+  align-self: center;
+  border-radius: 4px;
+  background: var(--line);
+  opacity: 0.32;
+}
+.theme-sample > span > i:first-child {
+  opacity: 0.9;
+}
+.theme-sample b {
+  grid-area: 1 / 2 / -1 / 3;
+  padding: 14% 12% 0;
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  border-radius: 12px 0 0;
+  background: var(--page);
+}
+.theme-sample b i {
+  width: 82%;
+}
+.theme-sample b i:first-child {
+  height: 13px;
+  width: 58%;
+  border-radius: 6px;
+  opacity: 0.95;
+}
+.settings-card {
+  max-width: 736px;
+  padding: 18px 24px;
+  border-radius: 28px;
+  background: var(--sunk);
+}
+.settings-card .input {
+  max-width: 340px;
+  background-color: var(--part);
+}
+
+/* The version in use, on ink. */
+.place > .version-now {
+  max-width: 736px;
+  padding: 24px 28px 24px 18px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 18px;
+  border-radius: 28px;
+  background: #17181b;
+  color: var(--ink);
+}
+[data-theme="dark"] .place > .version-now {
+  background: #0c0d0e;
+}
+.version-now > .object {
+  width: 104px;
+}
+.version-now > div {
+  display: grid;
+  gap: 4px;
+}
+.version-number {
+  font-size: 30px;
+  font-weight: 540;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.version-number strong {
+  font-weight: 540;
+  font-variant-numeric: tabular-nums;
+}
+.version-now progress {
+  width: 100%;
+  height: 8px;
+  margin: 8px 0 2px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: var(--part);
+  accent-color: var(--ink);
+}
+.version-now progress::-webkit-progress-bar {
+  background: var(--part);
+}
+.version-now progress::-webkit-progress-value {
+  border-radius: 4px;
+  background: var(--ink);
+}
+.releases {
+  max-width: 736px;
+  display: grid;
+}
+.releases > li {
+  padding: 18px 0;
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 6px 24px;
+}
+.releases > li + li {
+  border-top: 1px solid var(--line);
+}
+.releases strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 580;
+  letter-spacing: -0.02em;
+}
+.releases time {
+  color: var(--muted);
+  font-size: 14px;
+}
+.releases li > ul {
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  list-style: disc;
+}
+.shortcuts {
+  display: grid;
+}
+.shortcuts > div {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.shortcuts > div + div {
+  border-top: 1px solid var(--line);
+}
+.shortcuts dd {
+  flex: none;
+}
+.shortcuts kbd {
+  min-width: 30px;
+  padding: 4px 9px;
+  display: inline-block;
+  border-radius: 9px;
+  background: var(--part);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 580;
+  text-align: center;
+}
+@media (max-width: 820px) {
+  .theme-choices {
+    gap: 8px;
+  }
+  .theme-choices > button {
+    padding: 6px 6px 12px;
+    align-content: start;
+    gap: 9px;
+    border-radius: 20px;
+    font-size: 14px;
+  }
+  .theme-sample {
+    border-radius: 15px;
+  }
+  .place > .version-now {
+    padding: 20px;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .version-now > .object {
+    width: 72px;
+    align-self: start;
+  }
+  .version-now > .button {
+    grid-column: 1 / -1;
+  }
+  .releases > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

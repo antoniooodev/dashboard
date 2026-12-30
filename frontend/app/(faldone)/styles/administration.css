@@ -5,6 +5,10 @@
   overflow-y: auto;
   scrollbar-width: none;
 }
+/* The names of the settings are longer, and stand beside an object. */
+.places:has(.object) {
+  flex-basis: 246px;
+}
 .places section + section {
   margin-top: 18px;
 }
@@ -21,6 +25,16 @@
   border-radius: 14px;
   font-weight: 540;
   text-align: left;
+}
+.places .object {
+  width: 32px;
+  margin: -4px 0;
+}
+.places button:has(> .object) {
+  padding: 0 14px 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
 }
 .places li > button:hover {
   background: var(--wash);
@@ -359,6 +373,8 @@
 .hub {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
+  /* A card is as tall as what it holds, also where the page scrolls. */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 16px;
 }

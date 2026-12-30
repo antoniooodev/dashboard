@@ -194,6 +194,7 @@ export type Area =
   | "bell"
   | "search"
   | "administration"
+  | "settings"
   | "people"
   | "platform"
   | "profile";
