@@ -297,6 +297,38 @@ function Ledger({
     return () => clearTimeout(timer);
   }, [text, go]);
 
+  const tools = (
+    <span className="actions push">
+      <button
+        type="button"
+        className="button"
+        data-opens="recurring:"
+        onClick={() => open("recurring:")}
+      >
+        {t("Repeating")}
+      </button>
+      {reads && (
+        <button
+          type="button"
+          className="button"
+          data-opens="report:"
+          onClick={() => open("report:")}
+        >
+          {t("Report")}
+        </button>
+      )}
+      {(reads || manages) && (
+        <button
+          type="button"
+          className="button"
+          data-opens="rules:"
+          onClick={() => open("rules:")}
+        >
+          {t("Rules")}
+        </button>
+      )}
+    </span>
+  );
   return (
     <>
       <ScreenHead
@@ -371,8 +403,8 @@ function Ledger({
         </button>
       </ScreenHead>
       <div className="screen-body ledger-body">
-        <div className="filters">
-          {options?.can_review && (
+        {options?.can_review && (
+          <div className="filters">
             <div
               className="choices track"
               role="group"
@@ -399,38 +431,9 @@ function Ledger({
                 )}
               </button>
             </div>
-          )}
-          <span className="actions push">
-            <button
-              type="button"
-              className="button"
-              data-opens="recurring:"
-              onClick={() => open("recurring:")}
-            >
-              {t("Repeating")}
-            </button>
-            {reads && (
-              <button
-                type="button"
-                className="button"
-                data-opens="report:"
-                onClick={() => open("report:")}
-              >
-                {t("Report")}
-              </button>
-            )}
-            {(reads || manages) && (
-              <button
-                type="button"
-                className="button"
-                data-opens="rules:"
-                onClick={() => open("rules:")}
-              >
-                {t("Rules")}
-              </button>
-            )}
-          </span>
-        </div>
+            {tools}
+          </div>
+        )}
         {stale && <Stale retry={refresh} />}
         {assigned ? (
           options ? (
@@ -520,6 +523,7 @@ function Ledger({
                     ))}
                   </select>
                 )}
+                {!options?.can_review && tools}
               </div>
             )}
           </OwnExpenses>

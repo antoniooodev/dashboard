@@ -82,5 +82,7 @@
 [data-density="dense"] .forma-chips { display: none; }
 @media (max-width: 700px) {
   :root[data-style] #rail { width: auto; top: 8px; translate: none; padding: 0 6px; }
+  :root[data-style] .ri { width: 44px; height: 44px; }
   :root[data-style] .ri > span:not(.vh, .badge) { display: none; }
+  :root[data-style] #bar { right: 166px; }
 }

@@ -333,7 +333,7 @@ function NoticeRow({
       </span>
       {day && (
         <time dateTime={at}>
-          {day === today
+          {day === today && source !== "deadline"
             ? timeLabel(at, zone)
             : sentence(nearDayLabel(day, today))}
         </time>

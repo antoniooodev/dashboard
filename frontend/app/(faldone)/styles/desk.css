@@ -400,7 +400,8 @@ button.desk-icon:hover {
     flex: 1 1 100%;
   }
   .desk-bar .filter {
-    margin-left: auto;
+    min-width: 0;
+    flex: 1 1 0;
   }
   .desk-trash {
     padding: 0 12px;

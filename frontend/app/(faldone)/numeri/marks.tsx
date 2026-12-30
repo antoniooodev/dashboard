@@ -30,7 +30,7 @@ export function Columns({
   const [chosen, setChosen] = useState<number>();
   const current = chosen === undefined ? undefined : items[chosen];
   return (
-    <figure className="columns">
+    <figure className="columns" data-many={items.length > 7 || undefined}>
       <figcaption role="status">{current?.says ?? rest}</figcaption>
       <div
         role="group"

@@ -353,6 +353,9 @@ input.title-input {
   field-sizing: fixed;
   border-bottom: 2px solid color-mix(in srgb, currentColor 26%, transparent);
 }
+.title-input:placeholder-shown {
+  text-overflow: ellipsis;
+}
 .title-input::placeholder {
   color: inherit;
   opacity: 0.72;
@@ -959,4 +962,14 @@ input.title-input:focus {
   letter-spacing: -0.04em;
   line-height: 1.05;
   overflow-wrap: anywhere;
+}
+
+/* On phones what a row offers stands under its words. */
+@media (max-width: 560px) {
+  .settings-list
+    li:has(> :is(.object, .solid):first-child)
+    > :is(.button, .quiet):last-child {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
 }
