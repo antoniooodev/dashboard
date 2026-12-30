@@ -280,11 +280,12 @@ try {
   await count.getByRole("button", { name: "Chiudi la conta" }).click();
   await count.getByText("aspettano la decisione").waitFor();
   await page.goto(`${origin}/settimana?w=${workspace}`);
+  await page.getByRole("button", { name: /^Notifiche/ }).click();
   await page.getByText("Conta dello scaffale A").waitFor();
   await page.getByRole("button", { name: "Guarda e decidi" }).click();
   const review = page.getByRole("dialog", { name: "Scaffale A", exact: true });
   await review.getByText("attesi 12, contati 11").waitFor();
-  await check(page, "warehouse decision from the week");
+  await check(page, "warehouse decision from the bell");
   await review.getByRole("button", { name: "Approva" }).click();
   await review.getByText("Conta chiusa").waitFor();
   assert.equal((await detail("ATT-0002")).stock.hand, 11);
