@@ -240,23 +240,30 @@ const texts = {
     fr: "Forma {version} est prête à être installée.",
     de: "Forma {version} kann installiert werden.",
   },
-  "Quit Forma, then open the disk image and replace it.": {
-    it: "Chiudi Forma, poi apri l’immagine disco e sostituiscila.",
-    es: "Cierra Forma, abre la imagen de disco y sustitúyela.",
-    fr: "Quittez Forma, puis ouvrez l’image disque et remplacez-la.",
-    de: "Beende Forma, öffne dann das Image und ersetze das Programm.",
+  "Forma {version} is being downloaded. You can keep working.": {
+    it: "Forma {version} si sta scaricando. Puoi continuare a lavorare.",
+    es: "Forma {version} se está descargando. Puedes seguir trabajando.",
+    fr: "Forma {version} est en cours de téléchargement. Vous pouvez continuer à travailler.",
+    de: "Forma {version} wird geladen. Du kannst weiterarbeiten.",
   },
+  "Move Forma to the Applications folder to update it.": {
+    it: "Sposta Forma nella cartella Applicazioni per aggiornarla.",
+    es: "Mueve Forma a la carpeta Aplicaciones para actualizarla.",
+    fr: "Déplacez Forma dans le dossier Applications pour la mettre à jour.",
+    de: "Bewege Forma in den Ordner „Programme“, um es zu aktualisieren.",
+  },
+  "The releases are private. Install GitHub CLI, run “gh auth login” in the Terminal, then check again.":
+    {
+      it: "Le versioni sono private. Installa GitHub CLI, esegui “gh auth login” nel Terminale e cerca di nuovo.",
+      es: "Las versiones son privadas. Instala GitHub CLI, ejecuta “gh auth login” en el Terminal y vuelve a buscar.",
+      fr: "Les versions sont privées. Installez GitHub CLI, lancez « gh auth login » dans le Terminal, puis relancez la recherche.",
+      de: "Die Versionen sind privat. Installiere GitHub CLI, führe „gh auth login“ im Terminal aus und suche erneut.",
+    },
   "Save your work before Forma restarts.": {
     it: "Salva il lavoro prima che Forma si riavvii.",
     es: "Guarda tu trabajo antes de que Forma se reinicie.",
     fr: "Enregistrez votre travail avant le redémarrage de Forma.",
     de: "Speichere deine Arbeit, bevor Forma neu startet.",
-  },
-  "Open the installer": {
-    it: "Apri il programma di installazione",
-    es: "Abrir el instalador",
-    fr: "Ouvrir le programme d’installation",
-    de: "Installationsprogramm öffnen",
   },
   "Install and restart": {
     it: "Installa e riavvia",
