@@ -5,7 +5,6 @@ import { useCallback, useState } from "react";
 import { t } from "../../text";
 import { AreaObject } from "../art";
 import { localEventDay } from "../../model";
-import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { Areas, Rail, useAreas } from "../rail";
 import { WorkspaceSession, type Session } from "../session";
@@ -115,7 +114,6 @@ function Messages({
   const revision = loaded + signals.revision;
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
-  const attention = useAttention(workspace, loaded);
   const list = useChat<ThreadPage>(`workspaces/${workspace}/threads`, revision);
   // Wide screens always show a conversation. Phones start from the list.
   const [gone, setGone] = useState("");
@@ -266,7 +264,6 @@ function Messages({
         {(areas || !chosen) && (
           <PhoneNav
             workspace={workspace}
-            count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />

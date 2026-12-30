@@ -156,7 +156,15 @@ try {
   });
 
   const page = await watch(reader.context);
-  const queue = page.getByRole("complementary", { name: "Tocca a te" });
+  // What waits for the reader stands under the bell, on every screen.
+  const bell = page.getByRole("dialog", { name: "Notifiche" });
+  const decisions = bell.locator(".decision");
+  const openBell = async () => {
+    await page.getByRole("button", { name: /^Notifiche/ }).click();
+    await bell.waitFor();
+  };
+  const waiting = (count) =>
+    until(async () => (await decisions.count()) === count);
   const sheet = (name) => page.getByRole("dialog", { name, exact: true });
   // ToDoTree runs in its own frame, without the session of the reader.
   const frame = page.locator(".board-frame iframe");
@@ -179,7 +187,6 @@ try {
   };
 
   await page.goto(origin + "/settimana");
-  await queue.getByText("4 in attesa").waitFor();
   for (const title of [
     "Portale clienti",
     "Design system",
@@ -192,18 +199,10 @@ try {
   assert.doesNotMatch(await frame.getAttribute("sandbox"), /same-origin/);
   await check(page, "board");
 
-  // The queue goes away to leave its room to the board, also after a visit.
-  const width = async () => (await frame.boundingBox()).width;
-  const narrow = await width();
-  await queue.getByRole("button", { name: "Riduci “Tocca a te”" }).click();
-  await queue.waitFor({ state: "detached" });
-  await until(async () => (await width()) > narrow + 200);
-  await check(page, "board-alone");
-  await page.reload();
-  await node("Portale clienti").waitFor();
-  assert.equal(await queue.count(), 0);
-  await page.getByRole("button", { name: /^Tocca a te/ }).click();
-  await queue.getByText("4 in attesa").waitFor();
+  // The board has the whole room beside the menu.
+  const { x, width } = await frame.boundingBox();
+  assert.ok(x + width > 1440 - 40, "The board must reach the edge.");
+  assert.equal(await page.getByText("Tocca a te").count(), 0);
 
   // The board opens large enough to read, and Fit shows every tree.
   const size = () =>
@@ -211,7 +210,8 @@ try {
       (element) =>
         element.getBoundingClientRect().height / element.offsetHeight,
     );
-  assert.ok((await size()) >= 0.7, "The first tree must be readable.");
+  // It grows into place while it opens.
+  await until(async () => (await size()) >= 0.7);
   await tree
     .getByRole("button", { name: /^Adatta l/ })
     .last()
@@ -372,17 +372,21 @@ try {
   await page.keyboard.press("Escape");
   await taskSheet.waitFor({ state: "detached" });
 
-  // Decisions leave the queue as soon as they are saved.
-  await queue
+  // Decisions leave the bell as soon as they are saved.
+  await openBell();
+  await bell.getByRole("heading", { name: "Da decidere" }).waitFor();
+  await waiting(4);
+  await check(page, "board-bell");
+  await bell
     .getByRole("button", { name: "Partecipo a Prova dei componenti" })
     .click();
-  await queue.getByText("Parteciperai a Prova dei componenti.").waitFor();
-  await queue.getByText("3 in attesa").waitFor();
-  const approveHours = queue.getByRole("button", {
+  await bell.getByText("Parteciperai a Prova dei componenti.").waitFor();
+  await waiting(3);
+  const approveHours = bell.getByRole("button", {
     name: "Approva 2 ore 30 minuti su Provare i componenti",
   });
-  const confirm = queue.getByRole("button", { name: "Conferma accesso" });
-  const approved = queue.getByText(
+  const confirm = bell.getByRole("button", { name: "Conferma accesso" });
+  const approved = bell.getByText(
     "Ore approvate: 2 ore 30 minuti su Provare i componenti.",
   );
   await approveHours.click();
@@ -393,8 +397,8 @@ try {
     await approveHours.click();
   }
   await approved.waitFor();
-  await queue.getByText("2 in attesa").waitFor();
-  await queue.getByRole("button", { name: "Guarda e decidi" }).click();
+  await waiting(2);
+  await bell.getByRole("button", { name: "Guarda e decidi" }).click();
   const claim = sheet("Treno Milano–Roma");
   await claim.getByText("148,50").waitFor();
   assert.equal(
@@ -419,8 +423,10 @@ try {
     await claim.getByRole("button", { name: "Approva" }).click();
   }
   await claim.getByText("Ora passa al rimborso").waitFor();
-  await queue.getByText("1 in attesa").waitFor();
   await page.goto(origin + "/settimana?w=" + workspace);
+  await openBell();
+  await waiting(1);
+  await page.keyboard.press("Escape");
 
   // The bar of the board has one shape in every style of ToDoTree.
   await node("Portale clienti").waitFor();
@@ -458,16 +464,16 @@ try {
   await page.getByRole("button", { name: "Passa al tema scuro" }).click();
   await node("Portale clienti").waitFor();
   await check(page, "board-dark");
-  await queue.getByText("1 in attesa").waitFor();
 
-  // Phones show the board or the queue.
+  // Phones keep the board, the areas and the bell at hand.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(origin + "/settimana?w=" + workspace);
   await node("Portale clienti").waitFor();
   await check(page, "phone-board");
-  await page.getByRole("button", { name: /Tocca a te$/ }).click();
-  await queue.getByRole("heading", { name: "Tocca a te" }).waitFor();
-  await check(page, "phone-queue");
+  await openBell();
+  await waiting(1);
+  await check(page, "phone-bell");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Aree" }).click();
   await page.getByRole("button", { name: "Passa al tema chiaro" }).waitFor();
   await check(page, "phone-areas");
@@ -476,7 +482,7 @@ try {
   const visitor = await (await newVisitor()).newPage();
   await visitor.goto(origin + "/settimana");
   await visitor.waitForURL(/\/settimana\?.*w=/);
-  await visitor.getByText("Tocca a te").first().waitFor();
+  await visitor.getByRole("heading", { name: "Lavagna" }).waitFor();
 
   // The refused save of the older window answers with 409 on purpose.
   assert.deepEqual(
@@ -484,7 +490,7 @@ try {
     [],
   );
   console.log(
-    "PASS trees of the projects, tasks drawn, changed, finished and deleted on ToDoTree, trees of the reader alone, a queue that goes away, stacked windows, invitations, hours and expense approval, sign-in return, phone layout and accessibility.",
+    "PASS trees of the projects, tasks drawn, changed, finished and deleted on ToDoTree, trees of the reader alone, stacked windows, invitations, hours and expense approval under the bell, sign-in return, phone layout and accessibility.",
   );
 } finally {
   await finish();

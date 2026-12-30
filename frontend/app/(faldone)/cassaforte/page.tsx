@@ -4,7 +4,6 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 import { localEventDay } from "../../model";
 import { t } from "../../text";
-import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { Areas, Rail, useAreas, vaultOff } from "../rail";
 import { AreaPanel, ScreenHead } from "../screen-head";
@@ -53,7 +52,6 @@ function VaultScreen({
   sheets,
 }: Session & { sheets: string[] }) {
   const [areas, setAreas] = useAreas();
-  const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const origin = profile.personal_vault_preview_url;
   const projects = useMemo(
@@ -111,7 +109,6 @@ function VaultScreen({
         {
           <PhoneNav
             workspace={workspace}
-            count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />

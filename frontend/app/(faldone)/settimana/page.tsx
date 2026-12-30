@@ -4,7 +4,6 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { isOpenTask, localEventDay, type CalendarEvent } from "../../model";
 import { t } from "../../text";
-import { useAttention } from "../attention";
 import { useWhileSeen } from "../day-signals";
 import { PhoneNav } from "../phone-nav";
 import { Areas, Rail, useAreas } from "../rail";
@@ -19,12 +18,10 @@ import {
   splitSheet,
   useFocusReturn,
   useShelfKeys,
-  useWide,
 } from "../shelf";
 import { eventDays, isDay, isLate } from "../week";
 import { ScreenProvider, useKept, type WorkspaceContext } from "../workspace";
 import { Board as BoardSurface } from "./board";
-import { Queue } from "./queue";
 import type { Arrangement, Board } from "./forest";
 import { boardEvents } from "./window";
 
@@ -36,7 +33,6 @@ function useBoardAddress() {
       change: {
         workspace?: string;
         sheets?: string[];
-        queue?: boolean;
       },
       replace = false,
     ) => {
@@ -46,8 +42,6 @@ function useBoardAddress() {
         next.delete("sheet");
         for (const sheet of change.sheets) next.append("sheet", sheet);
       }
-      if (change.queue === true) next.set("queue", "1");
-      if (change.queue === false) next.delete("queue");
       const url = "?" + next;
       if (replace) history.replaceState(null, "", url);
       else history.pushState(null, "", url);
@@ -57,46 +51,36 @@ function useBoardAddress() {
   return {
     workspace: parameters.get("w"),
     sheets: parameters.getAll("sheet").slice(0, maximumSheets),
-    asked: parameters.get("queue") === "1",
     go,
   };
 }
 
-interface Choices {
-  mine: boolean;
-  /** "Your turn" is put away, and the board takes its room. */
-  alone: boolean;
-}
-const usual: Choices = { mine: false, alone: false };
-
-/** What the reader shows around the board stays on this device. */
-function useChoices(workspace: string) {
+/** Whether the board shows only the tasks of the reader, on this device. */
+function useOnlyMine(workspace: string) {
   const store = "forma-board:" + workspace;
-  const [choices, setChoices] = useState<Choices>(() => {
+  const [mine, setMine] = useState<boolean>(() => {
     try {
-      const saved: unknown = JSON.parse(localStorage.getItem(store) ?? "{}");
-      return { ...usual, ...(saved as Partial<Choices>) };
+      return JSON.parse(localStorage.getItem(store) ?? "{}")?.mine === true;
     } catch {
-      return usual;
+      return false;
     }
   });
-  const change = (next: Partial<Choices>) => {
-    const all = { ...choices, ...next };
-    setChoices(all);
+  const change = (next: boolean) => {
+    setMine(next);
     try {
-      localStorage.setItem(store, JSON.stringify(all));
+      localStorage.setItem(store, JSON.stringify({ mine: next }));
     } catch {
       // Without storage the choice lasts until the page closes.
     }
   };
-  return [choices, change] as const;
+  return [mine, change] as const;
 }
 
 export default function BoardPage() {
   const { workspace: wanted, ...address } = useBoardAddress();
   const { go } = address;
   const choose = useCallback(
-    (workspace: string) => go({ workspace, sheets: [], queue: false }, true),
+    (workspace: string) => go({ workspace, sheets: [] }, true),
     [go],
   );
   return (
@@ -119,10 +103,9 @@ function Screen({
 }: Session & {
   address: Omit<ReturnType<typeof useBoardAddress>, "workspace">;
 }) {
-  const { sheets, asked, go } = address;
-  const wide = useWide();
+  const { sheets, go } = address;
   const [areas, setAreas] = useAreas();
-  const [choices, choose] = useChoices(workspace);
+  const [mine, setMine] = useOnlyMine(workspace);
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
   const { tasks: hasTasks, calendar: hasCalendar } = overview.modules;
@@ -138,7 +121,6 @@ function Screen({
     hasCalendar ? boardEvents(workspace, today) : null,
     revision,
   );
-  const attention = useAttention(workspace, revision, overview.modules.chat);
   // What colleagues add takes its place on the board without a reload.
   useWhileSeen(refresh);
   const events = useMemo(() => calendar.data ?? [], [calendar.data]);
@@ -158,15 +140,10 @@ function Screen({
     () => new Map(overview.projects.map((project) => [project.id, project])),
     [overview.projects],
   );
-  const { mine } = choices;
-  // Narrow screens give the board all the room until the reader asks.
-  const queueOpen = asked || (wide && !choices.alone);
-  const waitingCount = attention.data?.total ?? 0;
   // What the board opens starts again; links inside a window follow it.
   const open = (sheet: string, after = -1) =>
     go({
       sheets: [...sheets.slice(0, after + 1), sheet].slice(-maximumSheets),
-      queue: false,
     });
   const keep = (count: number) => go({ sheets: sheets.slice(0, count) });
 
@@ -244,23 +221,9 @@ function Screen({
                     type="button"
                     className="button"
                     aria-pressed={mine}
-                    onClick={() => choose({ mine: !mine })}
+                    onClick={() => setMine(!mine)}
                   >
                     {t("Only mine")}
-                  </button>
-                )}
-                {!queueOpen && (
-                  <button
-                    type="button"
-                    className="button queue-pill"
-                    data-waiting={waitingCount > 0 || undefined}
-                    onClick={() => {
-                      choose({ alone: false });
-                      if (!wide) go({ queue: true });
-                    }}
-                  >
-                    {t("Your turn")}
-                    <span className="queue-pill-count">{waitingCount}</span>
                   </button>
                 )}
               </ScreenHead>
@@ -294,34 +257,17 @@ function Screen({
                 />
               )}
             </AreaPanel>
-            {queueOpen && (
-              <Queue
-                attention={attention.data}
-                unavailable={attention.error !== undefined}
-                asked={asked}
-                openSheet={(sheet) => go({ sheets: [sheet] })}
-                putAway={() => {
-                  choose({ alone: true });
-                  if (asked) go({ queue: false }, true);
-                }}
-              />
-            )}
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>
         )}
         <PhoneNav
           workspace={workspace}
-          count={attention.data?.total ?? 0}
-          current={areas ? "areas" : asked ? "queue" : "board"}
+          current={areas ? "areas" : "board"}
           board={() => {
             setAreas(false);
-            go({ sheets: [], queue: false });
+            go({ sheets: [] });
           }}
           areas={() => setAreas(true)}
-          queue={() => {
-            setAreas(false);
-            go({ sheets: [], queue: true });
-          }}
         />
       </div>
     </ScreenProvider>

@@ -85,7 +85,7 @@ export function Bell({ overview }: { overview: Overview }) {
   );
   const attention = useAttention(workspace, turn).data;
   const [news, dismiss] = useNews(workspace, data?.items);
-  const { waiting, count, busy, problem, fresh, clear, result } =
+  const { waiting, count, hidden, busy, problem, fresh, clear, result } =
     useWaiting(attention);
   const unread = data?.unread ?? 0;
   const close = () => window.current?.hidePopover();
@@ -185,17 +185,25 @@ export function Bell({ overview }: { overview: Overview }) {
             <>
               <Problem>{problem}</Problem>
               {fresh && <FreshSignIn confirmed={clear} />}
-              <p role="status" className="queue-result">
+              <p role="status" className="answer-result">
                 {result}
               </p>
               {waiting.length > 0 && (
                 <section>
-                  <h3>{t("Your turn")}</h3>
+                  <h3>{t("To decide")}</h3>
                   <ul>
                     {waiting.map((item) => (
                       <Decision key={item.key} {...{ item, busy, show }} />
                     ))}
                   </ul>
+                  {hidden > 0 && (
+                    <p className="quiet">
+                      {t(
+                        "{hidden} more will appear here once you’ve answered these.",
+                        { hidden },
+                      )}
+                    </p>
+                  )}
                 </section>
               )}
               {groups.map(

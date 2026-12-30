@@ -9,7 +9,6 @@ import {
   type Profile,
 } from "../../model";
 import { msg, t } from "../../text";
-import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { readGroups, SectionBar, SectionTabs } from "../places";
 import { PlainRail } from "../plain-rail";
@@ -165,20 +164,16 @@ export default function ProfilePage() {
 
 function PhoneMenu({
   workspace,
-  revision,
   areas,
   toggle,
 }: {
   workspace: string;
-  revision: number;
   areas: boolean;
   toggle: () => void;
 }) {
-  const attention = useAttention(workspace, revision);
   return (
     <PhoneNav
       workspace={workspace}
-      count={attention.data?.total ?? 0}
       current={areas ? "areas" : null}
       areas={toggle}
     />
@@ -312,7 +307,7 @@ function ProfileScreen({
         {place && (
           <PhoneMenu
             workspace={place.workspace}
-            {...{ revision, areas }}
+            areas={areas}
             toggle={() => setAreas(!areas)}
           />
         )}

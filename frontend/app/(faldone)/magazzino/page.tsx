@@ -4,7 +4,6 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { localEventDay } from "../../model";
 import { lowered, msg, t, type Message } from "../../text";
-import { useAttention } from "../attention";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
 import { Stale } from "../progetti/stale";
@@ -153,7 +152,6 @@ function Warehouse({
 }: Session & { address: Address }) {
   const { sheets, go } = address;
   const [areas, setAreas] = useAreas();
-  const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const projects = useMemo(
     () => new Map(overview.projects.map((project) => [project.id, project])),
@@ -217,7 +215,6 @@ function Warehouse({
         {
           <PhoneNav
             workspace={workspace}
-            count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />

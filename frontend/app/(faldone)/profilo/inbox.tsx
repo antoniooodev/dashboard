@@ -23,7 +23,7 @@ import { useAction, useScreen } from "../workspace";
 
 export const securityNotices = "me/notifications/security";
 
-/** Everything received. What waits for a decision is also in the queue. */
+/** Everything received. What waits for a decision is also under the bell. */
 export function Inbox({
   workspace,
   modules,
@@ -86,7 +86,7 @@ export function Inbox({
     <AreaSection
       object="megaphone"
       title={t("Alerts received")}
-      summary={t("What waits for your decision is also in “Your turn”")}
+      summary={t("What waits for your decision is also in the notifications")}
     >
       <div className="filters">
         <div

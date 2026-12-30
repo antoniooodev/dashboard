@@ -5,7 +5,6 @@ import { useCallback, useState } from "react";
 import { t } from "../../text";
 import { AreaObject } from "../art";
 import { localEventDay, type CalendarEvent } from "../../model";
-import { useAttention } from "../attention";
 import { PhoneNav } from "../phone-nav";
 import { Areas, Rail, useAreas } from "../rail";
 import { usePulse, type Meeting, type PermanentRoom } from "../room/meeting";
@@ -103,7 +102,6 @@ function Meetings({
   const revision = loaded + changes;
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
-  const attention = useAttention(workspace, loaded);
   const list = useKept<MeetingPage>(
     `workspaces/${workspace}/meetings`,
     // Meetings start and end without a signal, so the list is read again.
@@ -231,7 +229,6 @@ function Meetings({
         {(areas || !chosen) && (
           <PhoneNav
             workspace={workspace}
-            count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />

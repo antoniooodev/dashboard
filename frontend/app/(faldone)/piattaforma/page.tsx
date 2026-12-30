@@ -318,7 +318,7 @@ function Console({
               className="signatures"
               aria-label={t("Waiting for your signature")}
             >
-              <div className="queue-card">
+              <div className="signature-card">
                 <p>
                   {Section
                     ? t(

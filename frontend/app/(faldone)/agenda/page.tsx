@@ -4,7 +4,6 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 import { localEventDay, type CalendarEvent } from "../../model";
 import { type Message, msg, t } from "../../text";
-import { useAttention } from "../attention";
 import { Icon } from "../icons";
 import { PhoneNav } from "../phone-nav";
 import { Stale } from "../progetti/stale";
@@ -113,7 +112,6 @@ function Agenda({
 }) {
   const { view, hide, sheets, sync, go } = address;
   const [areas, setAreas] = useAreas();
-  const attention = useAttention(workspace, revision);
   const zone = profile.timezone;
   const today = localEventDay(new Date().toISOString(), zone);
   const day = isDay(address.day) ? address.day : today;
@@ -401,7 +399,6 @@ function Agenda({
         {
           <PhoneNav
             workspace={workspace}
-            count={attention.data?.total ?? 0}
             current={areas ? "areas" : null}
             areas={() => setAreas(!areas)}
           />

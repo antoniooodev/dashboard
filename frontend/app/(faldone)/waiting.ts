@@ -117,7 +117,6 @@ export function useWaiting(attention: Attention | undefined) {
       );
   }
 
-  // The first one takes the card. The others wait below it, one row each.
   const waiting: Waiting[] = [
     ...claims.map((claim): Waiting => ({
       key: claim.id,
