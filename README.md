@@ -228,6 +228,9 @@ address, lasts 24 hours and works once.
     <td><img src="assets/screenshots/vault.jpg" alt="The Vault, closed, asking for the master password"><p align="center"><b>Vault</b>: closed until you open it</p></td>
     <td><img src="assets/screenshots/invitation.jpg" alt="The page that opens an invitation from a link or a code"><p align="center"><b>Invitation</b>: by link or by code</p></td>
   </tr>
+  <tr>
+    <td colspan="2" align="center"><img width="50%" src="assets/screenshots/settings.jpg" alt="The settings, open on the look: light, dark or the same as the device"><p align="center"><b>Settings</b>: look, notifications, security, version and updates</p></td>
+  </tr>
 </table>
 
 ## The areas
