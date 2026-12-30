@@ -514,6 +514,9 @@ function systemUpdater() {
       bundle,
       semver: require(path.join(modules, "semver")),
     });
+    updater
+      .clean()
+      .catch(() => console.warn("Forma left a previous version behind."));
     return {
       updater,
       restart: () => {
