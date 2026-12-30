@@ -228,6 +228,9 @@ address, lasts 24 hours and works once.
     <td><img src="assets/screenshots/vault.jpg" alt="The Vault, closed, asking for the master password"><p align="center"><b>Vault</b>: closed until you open it</p></td>
     <td><img src="assets/screenshots/invitation.jpg" alt="The page that opens an invitation from a link or a code"><p align="center"><b>Invitation</b>: by link or by code</p></td>
   </tr>
+  <tr>
+    <td colspan="2" align="center"><img width="50%" src="assets/screenshots/settings.jpg" alt="The settings, open on the look: light, dark or the same as the device"><p align="center"><b>Settings</b>: look, notifications, security, version and updates</p></td>
+  </tr>
 </table>
 
 ## The areas
@@ -245,6 +248,7 @@ address, lasts 24 hours and works once.
 | **Messages** | direct and project conversations, replies, reactions, `@` mentions, calls |
 | **Meetings** | scheduled meetings, rooms and guests |
 | **Vault** | passwords, cards, identities, accounts, licences, passkeys and one-time codes |
+| **Settings** | personal data, look, notifications, security, keyboard shortcuts, version and updates |
 | **Administration** | people, invitations, permissions and modules, for those who manage the workspace |
 
 ## Desktop app
@@ -264,8 +268,10 @@ At the first start choose how to use it:
 
 ### Updates
 
-On a Mac, Forma looks for a new release when it starts and every four hours, downloads it, checks it and asks before it
-restarts. You can also ask yourself, with **Forma → Check for updates…**. Your data stays where it is.
+On a Mac, Forma updates itself. It looks for a new release when it starts and every four hours, downloads it while you
+work, checks it and installs it when you close Forma or the next time it starts, without asking. **Settings → Version
+and updates** shows the version in use and what changed; there you can also look for updates, restart at once or turn the
+automatic updates off. Your data stays where it is.
 
 This repository is private, so Forma uses the [GitHub CLI](https://cli.github.com) signed in on your Mac and never sees
 your credentials:

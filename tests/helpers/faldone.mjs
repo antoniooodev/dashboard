@@ -123,7 +123,18 @@ export async function watch(context) {
   // comes from the vault in its frame.
   const cut = (text) =>
     text.endsWith("due to access control checks.") ||
-    text.startsWith("ClientFetchError: Load failed.");
+    text.startsWith("ClientFetchError: Load failed.") ||
+    (leaving && /(Load failed|\[object Event\])$/.test(text));
+  // Between the request of the next page and its arrival, whatever the old one
+  // was still loading fails.
+  let leaving = false;
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+      leaving = true;
+  });
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) leaving = false;
+  });
   page.on("pageerror", (error) => {
     if (!cut(String(error))) problems.push(String(error));
   });

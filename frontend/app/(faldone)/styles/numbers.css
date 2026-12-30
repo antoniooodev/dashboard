@@ -189,6 +189,7 @@
 
 /* Columns: one stands out, the others keep it company. */
 .columns {
+  container: columns / inline-size;
   margin: auto 0 0;
   --quiet: #b9bbb9;
 }
@@ -254,6 +255,15 @@
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
+}
+/* Two weeks of days: every other name where they would touch. */
+@container columns (max-width: 460px) {
+  .columns[data-many] li:nth-child(even) > span {
+    visibility: hidden;
+  }
+  .columns[data-many] li:nth-child(odd) > span {
+    margin-inline: -8px;
+  }
 }
 .columns [data-strong] > span {
   color: var(--ink);

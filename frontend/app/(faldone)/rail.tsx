@@ -22,6 +22,7 @@ import {
 } from "./screen-link";
 import { SignOut } from "./sign-out";
 import { chooseTheme, useDark } from "./theme-choice";
+import { useUpdates } from "./updates";
 
 export function initials(name: string) {
   const words = name.trim().split(/\s+/);
@@ -46,9 +47,19 @@ const screens = {
   vault: "/cassaforte",
   search: "/cerca",
   administration: "/amministrazione",
-  profile: "/profilo",
+  settings: "/profilo",
 } as const;
 type Screen = keyof typeof screens;
+/** Areas that people can choose as the first one of a visit. */
+export const areaScreens = (
+  profile: Profile,
+  workspace: string,
+  overview: Overview,
+) =>
+  areaLinks(profile, workspace, overview).map(({ area, label }) => ({
+    screen: screens[area],
+    label,
+  }));
 const areaNames = {
   week: msg("Board"),
   tasks: msg("Tasks"),
@@ -204,7 +215,7 @@ function AccountItems({ workspace }: { workspace: string }) {
   return (
     <>
       <ScreenLink className="menu-item" href={profileScreen(workspace)}>
-        {t("Profile and security")}
+        {t("Settings")}
       </ScreenLink>
       <SignOut className="menu-item divided" />
     </>
@@ -235,6 +246,7 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
   const vault = profile.personal_vault_preview_url;
   const areas = areaLinks(profile, workspace, overview);
   const signals = useSignals({ profile, workspace, overview, current });
+  const ready = useUpdates()?.phase === "ready";
   useChatWindow({ profile, workspace, overview, current });
   usePreload(profile, workspace, overview, [
     ...areas.map(({ href }) => href),
@@ -287,17 +299,28 @@ export function Rail({ profile, workspace, overview, current }: RailProps) {
             </button>
           )}
         </nav>
-        {administers(overview) && (
+        <div className="rail-foot">
+          {administers(overview) && (
+            <ScreenLink
+              href={screens.administration + "?w=" + workspace}
+              aria-current={current === "administration" ? "page" : undefined}
+              aria-label={t("Administration")}
+              title={t("Administration")}
+            >
+              <AreaObject name="people" />
+            </ScreenLink>
+          )}
           <ScreenLink
-            className="rail-people"
-            href={screens.administration + "?w=" + workspace}
-            aria-current={current === "administration" ? "page" : undefined}
-            aria-label={t("Administration")}
-            title={t("Administration")}
+            href={profileScreen(workspace, ready ? { section: "version" } : {})}
+            aria-current={current === "settings" ? "page" : undefined}
+            aria-label={
+              t("Settings") + (ready ? ", " + t("a new version is ready") : "")
+            }
+            title={ready ? t("A new version is ready") : t("Settings")}
           >
-            <AreaObject name="people" />
+            <AreaObject name="settings" tone={ready ? "green" : undefined} />
           </ScreenLink>
-        )}
+        </div>
         {!vault && (
           <div id="vault-off" popover="auto" className="drawer">
             <p className="menu-note">{t(vaultOff)}</p>
@@ -379,6 +402,15 @@ export function Areas(props: RailProps) {
             <Icon name="forward" />
           </ScreenLink>
         )}
+        <ScreenLink
+          className="tile-link row"
+          href={profileScreen(workspace)}
+          aria-current={current === "settings" ? "page" : undefined}
+        >
+          <AreaObject name="settings" />
+          {t("Settings")}
+          <Icon name="forward" />
+        </ScreenLink>
       </nav>
       {!profile.personal_vault_preview_url && (
         <p className="menu-note quiet">{t(vaultOff)}</p>

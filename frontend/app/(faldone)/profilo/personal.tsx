@@ -7,7 +7,6 @@ import { LanguageOptions } from "../language-choice";
 import { ScreenLink } from "../screen-link";
 import { AreaSection } from "../places";
 import { Problem } from "../sheet";
-import { chooseTheme, useThemeChoice, type ThemeChoice } from "../theme-choice";
 import { useAction, useScreen } from "../workspace";
 
 type Preferences = Pick<
@@ -99,31 +98,6 @@ export function useProfileDraft<K extends keyof Preferences>(
 }
 
 const personal = ["name", "timezone", "language"] as const;
-const themes: Record<ThemeChoice, Message> = {
-  system: msg("Same as the device"),
-  light: msg("Light"),
-  dark: msg("Dark"),
-};
-
-/** The theme belongs to the browser, so it changes at once. */
-export function ThemeChoices() {
-  const theme = useThemeChoice();
-  return (
-    <div className="choices track" role="group" aria-label={t("Theme")}>
-      {(Object.keys(themes) as ThemeChoice[]).map((choice) => (
-        <button
-          key={choice}
-          type="button"
-          aria-pressed={choice === theme}
-          onClick={() => chooseTheme(choice)}
-        >
-          {t(themes[choice])}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function Personal() {
   const { profile } = useScreen();
   const { values, change, form, footer } = useProfileDraft(
@@ -188,11 +162,6 @@ export function Personal() {
         </label>
         {footer(t("Save the data"), !values.name.trim())}
       </form>
-      <section aria-labelledby="theme-title">
-        <h2 id="theme-title">{t("Theme")}</h2>
-        <p className="quiet">{t("It applies to this browser, right away.")}</p>
-        <ThemeChoices />
-      </section>
       <section aria-labelledby="account-code-title">
         <h2 id="account-code-title">{t("Your code")}</h2>
         <p className="quiet">

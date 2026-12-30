@@ -1,5 +1,6 @@
 const { spawn, execFile } = require("node:child_process");
 const { createHash } = require("node:crypto");
+const { EventEmitter } = require("node:events");
 const { constants, createReadStream } = require("node:fs");
 const { access, mkdir, stat } = require("node:fs/promises");
 const path = require("node:path");
@@ -72,7 +73,7 @@ async function checksum(file) {
 // Waits for Forma to end, then puts the new application in the place of the
 // old one. The old one comes back if the new one cannot take its place.
 const swap = `
-pid=$1; target=$2; folder=$3; tries=0
+pid=$1; target=$2; folder=$3; reopen=$4; tries=0
 while kill -0 "$pid" 2>/dev/null; do
   tries=$((tries + 1)); [ "$tries" -gt 600 ] && exit 1
   sleep 0.2
@@ -80,7 +81,7 @@ done
 if mv "$target" "$folder/previous.app"; then
   mv "$folder/new/Forma.app" "$target" || mv "$folder/previous.app" "$target"
 fi
-open "$target"
+[ "$reopen" = yes ] && open "$target"
 [ -d "$target" ] && rm -rf "$folder"
 `;
 
@@ -101,11 +102,12 @@ function createMacUpdater({
   const unpacked = path.join(folder, "new");
   const app = path.join(unpacked, "Forma.app");
   let release;
+  const events = new EventEmitter();
 
   /** Electron reads an `asar` file as a folder, so its own `fs` cannot remove an application. */
   const discard = () => run("/bin/rm", ["-rf", folder]);
 
-  /** The files are whole, and they are the application of the release. */
+  /** The files are whole, and they are Forma. Returns their version. */
   async function verify() {
     await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app]);
     const read = async (key) =>
@@ -119,14 +121,25 @@ function createMacUpdater({
           path.join(app, "Contents", "Info.plist"),
         ])
       ).stdout.trim();
-    if (
-      (await read("CFBundleIdentifier")) !== bundleId ||
-      (await read("CFBundleShortVersionString")) !== release.version
-    )
+    if ((await read("CFBundleIdentifier")) !== bundleId)
+      throw new Error("The download is not the expected application.");
+    return read("CFBundleShortVersionString");
+  }
+  async function verifyRelease() {
+    if ((await verify()) !== release.version)
       throw new Error("The download is not the expected application.");
   }
 
   return {
+    on: (name, listener) => events.on(name, listener),
+    /** The newer version that an earlier visit downloaded and checked. */
+    async waiting() {
+      if (!(await stat(app).catch(() => undefined))) return undefined;
+      const found = await verify().catch(() => undefined);
+      return found && semver.valid(found) && semver.gt(found, version)
+        ? found
+        : undefined;
+    },
     /** macOS can stop the script of an update before it removes the previous version. */
     async clean() {
       const previous = path.join(folder, "previous.app");
@@ -150,15 +163,24 @@ function createMacUpdater({
       await access(parent, constants.W_OK);
       // An earlier download that nobody installed is still good.
       if (
-        await verify().then(
+        await verifyRelease().then(
           () => true,
           () => false,
         )
       )
         return;
       await discard();
+      let follow;
       try {
         await mkdir(unpacked, { recursive: true, mode: 0o700 });
+        const archive = path.join(folder, file.name);
+        // The CLI reports no progress when no terminal reads it.
+        follow = setInterval(async () => {
+          const size = (await stat(archive).catch(() => undefined))?.size ?? 0;
+          events.emit("download-progress", {
+            percent: (size / file.size) * 100,
+          });
+        }, 1000);
         await gh(
           [
             "release",
@@ -170,7 +192,7 @@ function createMacUpdater({
           ],
           60 * 60_000,
         );
-        const archive = path.join(folder, file.name);
+        clearInterval(follow);
         if (
           (await stat(archive)).size !== file.size ||
           (await checksum(archive)) !== file.digest
@@ -178,17 +200,27 @@ function createMacUpdater({
           throw new Error("The download does not match the release.");
         await run("/usr/bin/ditto", ["-x", "-k", archive, unpacked]);
         await run("/bin/rm", [archive]);
-        await verify();
+        await verifyRelease();
       } catch (error) {
         await discard();
         throw error;
+      } finally {
+        clearInterval(follow);
       }
     },
-    /** The caller quits Forma, and the new application opens in its place. */
-    install(pid = process.pid) {
+    /** The new application takes the place of this one after it ends. */
+    install({ pid = process.pid, reopen = true } = {}) {
       spawn(
         "/bin/sh",
-        ["-c", swap, "forma-update", String(pid), bundle, folder],
+        [
+          "-c",
+          swap,
+          "forma-update",
+          String(pid),
+          bundle,
+          folder,
+          reopen ? "yes" : "no",
+        ],
         {
           detached: true,
           stdio: "ignore",

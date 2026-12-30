@@ -427,7 +427,10 @@ function Room({
               aria-pressed={showPanel}
               onClick={() => setAsked(!showPanel)}
             >
-              {t("Minutes and chat")}
+              <span className="phone-hidden">{t("Minutes and chat")}</span>
+              <span className="phone-only">
+                <Icon name="comment" />
+              </span>
               {unread > 0 && !reading && (
                 <span className="unread">
                   {unread}

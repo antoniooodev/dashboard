@@ -175,7 +175,7 @@ function Latest({ more }: { more: React.ReactNode }) {
   return (
     <section aria-label={t("Latest movements")}>
       <header>
-        <h2>{t("Latest movements")}</h2>
+        <h2>{t("Movements")}</h2>
         {more}
       </header>
       {data?.items.length === 0 && (

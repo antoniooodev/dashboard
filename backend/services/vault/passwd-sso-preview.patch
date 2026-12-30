@@ -13439,7 +13439,7 @@ index 0000000..c9f7b0e
 +export const themeCookie = "forma-theme";
 diff --git a/src/components/personal-vault/one-time-code.tsx b/src/components/personal-vault/one-time-code.tsx
 new file mode 100644
-index 0000000..ecd1be7
+index 0000000..20f8fb7
 --- /dev/null
 +++ b/src/components/personal-vault/one-time-code.tsx
 @@ -0,0 +1,122 @@
@@ -13556,7 +13556,7 @@ index 0000000..ecd1be7
 +      <label htmlFor="entry-code">{t("Temporary code")}</label>
 +      <span className="unlock">
 +        <input id="entry-code" className="input" autoComplete="off" spellCheck={false} aria-describedby="entry-code-help"
-+          placeholder={t("Key given by the site")} value={text} onChange={type} />
++          placeholder={t("Key of the site")} value={text} onChange={type} />
 +        <button type="button" className="button" onClick={() => file.current?.click()}><Icon name="upload" />{t("QR picture")}</button>
 +        <input ref={file} type="file" accept="image/*" hidden aria-label={t("QR picture")} onChange={(event) => void scan(event)} />
 +      </span>
@@ -13629,7 +13629,7 @@ index 0000000..f95ada7
 +}
 diff --git a/src/components/personal-vault/personal-vault.css b/src/components/personal-vault/personal-vault.css
 new file mode 100644
-index 0000000..42a4e41
+index 0000000..7f620bd
 --- /dev/null
 +++ b/src/components/personal-vault/personal-vault.css
 @@ -0,0 +1,478 @@
@@ -14094,7 +14094,7 @@ index 0000000..42a4e41
 +  .personal-vault .choose .solid { width: 84px; margin: 0; }
 +  .personal-vault .reminder:has(+ [data-pane="detail"]) { display: none; }
 +  .personal-vault .closed, .personal-vault .home + .vault-main .closed { margin: 0 12px 12px; padding: 24px 20px; grid-template-columns: minmax(0, 480px); align-content: start; justify-content: center; gap: 8px; }
-+  .personal-vault .closed > .solid { width: min(240px, 60%); margin: 0 auto; }
++  .personal-vault .closed > .solid { width: min(240px, 60%); margin: 0 auto; } .personal-vault p.gate { text-align: center; }
 +}
 +@media (max-width: 560px) {
 +  .personal-vault .drawn { grid-template-columns: minmax(0, 1fr) 78px; padding: 18px 16px 10px; }
@@ -14678,7 +14678,7 @@ index 0000000..9c40134
 +export const Say = ({ phrase }: { phrase: Label }) => t(phrase);
 diff --git a/src/components/personal-vault/texts.ts b/src/components/personal-vault/texts.ts
 new file mode 100644
-index 0000000..bfd77e2
+index 0000000..ce3a23a
 --- /dev/null
 +++ b/src/components/personal-vault/texts.ts
 @@ -0,0 +1,889 @@
@@ -15558,7 +15558,7 @@ index 0000000..bfd77e2
 +  "There’s no QR code for temporary codes in this picture.": ["In questa immagine non c’è un codice QR per i codici temporanei.", "En esta imagen no hay un código QR para códigos temporales.", "Cette image ne contient pas de code QR pour les codes temporaires.", "Dieses Bild enthält keinen QR-Code für Einmalcodes."],
 +  "The site asks for this code after the password.": ["Il sito chiede questo codice dopo la password.", "El sitio pide este código después de la contraseña.", "Le site demande ce code après le mot de passe.", "Die Website fragt nach dem Passwort nach diesem Code."],
 +  "Remove the temporary code": ["Togli il codice temporaneo", "Quitar el código temporal", "Retirer le code temporaire", "Einmalcode entfernen"],
-+  "Key given by the site": ["Chiave data dal sito", "Clave que da el sitio", "Clé donnée par le site", "Schlüssel von der Website"],
++  "Key of the site": ["Chiave del sito", "Clave del sitio", "Clé du site", "Schlüssel"],
 +  "QR picture": ["Immagine QR", "Imagen QR", "Image du QR", "QR-Bild"],
 +  "Paste the key, or choose a picture of the QR code. It is read here and never sent anywhere.": ["Incolla la chiave o scegli un’immagine del codice QR. Viene letta qui e non viene mai inviata.", "Pega la clave o elige una imagen del código QR. Se lee aquí y nunca se envía.", "Collez la clé ou choisissez une image du code QR. Elle est lue ici et n’est jamais envoyée.", "Füge den Schlüssel ein oder wähle ein Bild des QR-Codes. Es wird hier gelesen und nie gesendet."],
 +} as const satisfies Record<string, readonly [it: string, es: string, fr: string, de: string]>;
