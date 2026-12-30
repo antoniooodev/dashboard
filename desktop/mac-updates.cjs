@@ -1,7 +1,7 @@
 const { spawn, execFile } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const { constants, createReadStream } = require("node:fs");
-const { access, mkdir, rm, stat } = require("node:fs/promises");
+const { access, mkdir, stat } = require("node:fs/promises");
 const path = require("node:path");
 const { promisify } = require("node:util");
 
@@ -102,6 +102,9 @@ function createMacUpdater({
   const app = path.join(unpacked, "Forma.app");
   let release;
 
+  /** Electron reads an `asar` file as a folder, so its own `fs` cannot remove an application. */
+  const discard = () => run("/bin/rm", ["-rf", folder]);
+
   /** The files are whole, and they are the application of the release. */
   async function verify() {
     await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app]);
@@ -124,6 +127,11 @@ function createMacUpdater({
   }
 
   return {
+    /** macOS can stop the script of an update before it removes the previous version. */
+    async clean() {
+      const previous = path.join(folder, "previous.app");
+      if (await stat(previous).catch(() => undefined)) await discard();
+    },
     async checkForUpdates() {
       release = newestRelease(
         JSON.parse(await gh(["api", `repos/${repository}/releases`])),
@@ -148,7 +156,7 @@ function createMacUpdater({
         )
       )
         return;
-      await rm(folder, { recursive: true, force: true });
+      await discard();
       try {
         await mkdir(unpacked, { recursive: true, mode: 0o700 });
         await gh(
@@ -169,10 +177,10 @@ function createMacUpdater({
         )
           throw new Error("The download does not match the release.");
         await run("/usr/bin/ditto", ["-x", "-k", archive, unpacked]);
-        await rm(archive);
+        await run("/bin/rm", [archive]);
         await verify();
       } catch (error) {
-        await rm(folder, { recursive: true, force: true });
+        await discard();
         throw error;
       }
     },

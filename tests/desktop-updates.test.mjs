@@ -256,6 +256,12 @@ test(
       }
       assert.equal(await version(), "0.2.0-beta.6");
       assert.deepEqual(await readdir(place), ["Forma.app"]);
+      // The next start finishes a removal that macOS stopped.
+      await mkdir(join(place, ".Forma-update", "previous.app", "Contents"), {
+        recursive: true,
+      });
+      await updater("0.2.0-beta.6").clean();
+      assert.deepEqual(await readdir(place), ["Forma.app"]);
       assert.equal(
         (await updater("0.2.0-beta.6").checkForUpdates()).isUpdateAvailable,
         false,
