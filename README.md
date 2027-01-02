@@ -248,7 +248,7 @@ address, lasts 24 hours and works once.
 | **Messages** | direct and project conversations, replies, reactions, `@` mentions, calls |
 | **Meetings** | scheduled meetings, rooms and guests |
 | **Vault** | passwords, cards, identities, accounts, licences, passkeys and one-time codes |
-| **Settings** | personal data, look, notifications, security, keyboard shortcuts, version and updates |
+| **Settings** | personal data, look, notifications, privacy, security, keyboard shortcuts, version and updates |
 | **Administration** | people, invitations, permissions and modules, for those who manage the workspace |
 
 ## Desktop app
@@ -263,8 +263,26 @@ To install it on a Mac, open the `.dmg` and drag Forma onto **Applications**.
 At the first start choose how to use it:
 
 - **On this computer**: a private workspace with a starter project, kept on this computer. Projects, tasks, board,
-  calendar, notes, expenses and warehouse work offline. Messages, calls, file uploads and the Vault are not included.
+  calendar, notes, expenses, warehouse and the Vault work offline. Messages, calls and file uploads are not included.
 - **Shared server**: a window on a Forma server that somebody runs for you.
+
+### What stays on your computer
+
+With **On this computer**, Forma has no way out to the internet: its services refuse any address that is not this
+computer, and so does its window. Two things can still go out:
+
+- the search for updates, which asks GitHub with your GitHub account. You can turn it off in the settings;
+- a link that you open, which goes to your browser.
+
+**Settings → Privacy** shows what protects you, checked at that moment: requests stopped, access to your data folder
+and disk encryption. There you can also hide Forma from screenshots; on a Mac, some newer recording and video call
+apps can still show it.
+
+The Vault has its own database and its own key, which the dashboard cannot use. It asks for a master password that
+nobody can recover: create the recovery key too. The fingerprint does not open the Vault in the app.
+
+> [!WARNING]
+> No independent expert has reviewed the Vault yet. Until then, do not keep real passwords in it.
 
 ### Updates
 
@@ -305,6 +323,9 @@ the version you start from the source.
 - The demo listens only on your computer (`127.0.0.1`), and its data stays in the `.local` folder, which git ignores.
   It contains passwords made for the demo: do not share it.
 - Document reading and text recognition happen in the app: files are not sent to outside services.
+- No analytics, no ads and no code from other sites. For each sign-in Forma keeps the browser's name and the time, not
+  the IP address.
+- The first blurred background in a call downloads its model from Google to the server, without data about the call.
 - Subscribing to an outside calendar contacts the address you give. The ToDoTree board has its own sync, online
   backups and online fonts turned off.
 - The local version opens a session without a password. It is for trying Forma, not for putting it on the internet.
@@ -337,6 +358,7 @@ The interface reaches the API only over HTTP. Each side installs, builds and run
 | `pnpm preview:local` | builds the interface and starts everything |
 | `pnpm dev:vault` | starts the Vault alone |
 | `pnpm lint` · `pnpm typecheck` | check the code |
+| `pnpm security` | looks for known problems in the packages, secrets, trackers and unknown addresses |
 | `pnpm build` | builds the API and the interface |
 | `pnpm desktop:build` | makes the desktop app for this computer, in `output/desktop` |
 
@@ -345,6 +367,7 @@ The interface reaches the API only over HTTP. Each side installs, builds and run
 ```bash
 pnpm test                               # API and units, on a temporary database
 pnpm exec playwright install chromium webkit
+pnpm test:security                      # every API route, as a stranger and as another site
 pnpm test:interface                     # every screen, with the dashboard running
 pnpm test:interface expenses board      # only some
 TEST_BROWSER=webkit pnpm test:interface # in Safari's engine

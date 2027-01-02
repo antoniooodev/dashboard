@@ -1,6 +1,6 @@
 {
   "name": "workspace-dashboard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,8 @@
     "typecheck": "pnpm -C backend typecheck && pnpm -C frontend typecheck",
     "lint": "oxlint desktop scripts tests && pnpm -C backend lint && pnpm -C frontend lint",
     "test": "pnpm -C backend test && node --test tests/*.test.mjs",
+    "security": "node scripts/security-check.mjs",
+    "test:security": "node tests/security.mjs",
     "test:interface": "node tests/interface.mjs",
     "test:languages": "node tests/languages.mjs",
     "test:entry": "node tests/entry.mjs",
