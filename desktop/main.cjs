@@ -9,6 +9,7 @@ const {
   shell,
   desktopCapturer,
   nativeTheme,
+  webContents,
 } = require("electron");
 const { spawn } = require("node:child_process");
 const { randomBytes, createHash } = require("node:crypto");
@@ -16,6 +17,7 @@ const { readFile, mkdir, writeFile } = require("node:fs/promises");
 const { createInterface } = require("node:readline");
 const path = require("node:path");
 const { createMacUpdater, installedBundle } = require("./mac-updates.cjs");
+const { readProtection } = require("./privacy.cjs");
 const { createUpdateController, releasePage } = require("./updates.cjs");
 const { say, setLanguage, setupTexts } = require("./texts.cjs");
 
@@ -38,11 +40,15 @@ let window,
   dashboardOrigin,
   installingUpdate = false,
   updatesReady = false,
+  /** Requests to other computers that the local workspace did not let out. */
+  refused = 0,
   /** What the settings show while nothing can update Forma. */
   updatesPhase = "unavailable",
   settings = { mode: "local", server: "", identity: "" },
   switching = false,
   quitting = false;
+/** The system leaves the windows out of its screenshots. Some recorders ignore it. */
+const hidden = () => settings.hidden === true;
 /** Sessions whose language choice is already observed. */
 const followed = new Set();
 const secured = {
@@ -51,6 +57,8 @@ const secured = {
   sandbox: true,
   webSecurity: true,
   webviewTag: false,
+  // macOS checks the spelling itself. Elsewhere Chromium asks Google for the words.
+  spellcheck: process.platform === "darwin",
 };
 
 function originOf(value, { allowLoopback = false } = {}) {
@@ -140,7 +148,7 @@ function replaceWindow(next) {
   return next;
 }
 function createWindow(preferences = {}) {
-  return new BrowserWindow({
+  const created = new BrowserWindow({
     width: 1320,
     height: 900,
     minWidth: 760,
@@ -151,6 +159,8 @@ function createWindow(preferences = {}) {
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#1a1a1a" : "#ffffff",
     webPreferences: { ...secured, ...preferences },
   });
+  created.setContentProtection(hidden());
+  return created;
 }
 async function openSetup(message = "") {
   await stopBackend();
@@ -222,23 +232,28 @@ function guardNavigation(contents, origins, partition) {
     }
     return { action: "deny" };
   });
-  contents.on("did-create-window", (popup) =>
-    guardNavigation(popup.webContents, origins, partition),
-  );
+  contents.on("did-create-window", (popup) => {
+    popup.setContentProtection(hidden());
+    guardNavigation(popup.webContents, origins, partition);
+  });
   contents.on("will-attach-webview", (event) => event.preventDefault());
   contents.on("page-title-updated", (event) => {
     event.preventDefault();
   });
 }
-function configurePermissions(ses, origin, identityOrigins, local) {
+function configurePermissions(ses, origin, identityOrigins, local, vault) {
+  // Copying needs a click. Reading what other apps copied stays refused.
+  const copy = "clipboard-sanitized-write";
   const mediaPermissions = new Set([
     "media",
     "display-capture",
     "notifications",
   ]);
   function allowed(permission, requestingUrl, mainFrame) {
-    if (!mainFrame) return false;
     const requested = URL.parse(requestingUrl ?? "")?.origin;
+    if (permission === copy)
+      return requested === origin || (vault && requested === vault);
+    if (!mainFrame) return false;
     if (!local && requested === origin && mediaPermissions.has(permission))
       return true;
     return (
@@ -258,6 +273,7 @@ function configurePermissions(ses, origin, identityOrigins, local) {
         contents &&
         allowed(permission, requestingOrigin, details.isMainFrame) &&
         (permission === "display-capture" ||
+          permission === copy ||
           grants.has(
             grant(
               requestingOrigin,
@@ -273,6 +289,7 @@ function configurePermissions(ses, origin, identityOrigins, local) {
       !allowed(permission, details.requestingUrl, details.isMainFrame)
     )
       return callback(false);
+    if (permission === copy) return callback(true);
     if (permission === "display-capture") return callback(true); // The source picker gives explicit consent.
     const types = permission === "media" ? (details.mediaTypes ?? []) : [""];
     if (
@@ -342,11 +359,43 @@ function configurePermissions(ses, origin, identityOrigins, local) {
     }
   });
 }
-async function dashboard(origin, { local = false, key, invitation } = {}) {
+/**
+ * The workspace on this computer talks only to its own services. Each one
+ * receives its own key, which no other program or page has. The vault starts
+ * after the workspace, so its first page waits for it instead of failing.
+ */
+function stayOnThisComputer(ses, keys, vault, vaultReady) {
+  refused = 0;
+  ses.webRequest.onBeforeRequest((details, callback) => {
+    const url = URL.parse(details.url);
+    const own = url && keys.has(url.origin.replace(/^ws:/, "http:"));
+    const inner = ["blob:", "data:", "devtools:"].includes(url?.protocol);
+    const cancel = !own && !inner;
+    if (cancel) refused += 1;
+    if (vault && url?.origin === vault)
+      void vaultReady.then((open) => callback({ cancel: !open }));
+    else callback({ cancel });
+  });
+  ses.webRequest.onBeforeSendHeaders((details, callback) => {
+    const headers = { ...details.requestHeaders };
+    const key = keys.get(URL.parse(details.url)?.origin);
+    const from = webContents.fromId(details.webContentsId ?? -1);
+    if (key && from?.session === ses) headers["X-Forma-Desktop-Key"] = key;
+    callback({ requestHeaders: headers });
+  });
+}
+async function dashboard(
+  origin,
+  { local = false, key, vault, vaultKey, vaultReady, invitation } = {},
+) {
   const identityOrigins = new Set(
     settings.identity.split(/\s+/).filter(Boolean),
   );
-  const origins = new Set([origin, ...(!local ? identityOrigins : [])]);
+  const origins = new Set([
+    origin,
+    ...(vault ? [vault] : []),
+    ...(!local ? identityOrigins : []),
+  ]);
   const partition = `persist:forma-${local ? "local" : createHash("sha256").update(origin).digest("hex")}`;
   const ses = session.fromPartition(partition);
   dashboardOrigin = origin;
@@ -356,20 +405,13 @@ async function dashboard(origin, { local = false, key, invitation } = {}) {
       preload: path.join(__dirname, "app-preload.cjs"),
     }),
   );
-  configurePermissions(ses, origin, identityOrigins, local);
+  configurePermissions(ses, origin, identityOrigins, local, vault);
   if (local) {
-    ses.webRequest.onBeforeSendHeaders(
-      { urls: [`${origin}/*`] },
-      (details, callback) => {
-        const headers = { ...details.requestHeaders };
-        if (
-          details.webContentsId === next.webContents.id &&
-          URL.parse(details.url)?.origin === origin
-        )
-          headers["X-Forma-Desktop-Key"] = key;
-        callback({ requestHeaders: headers });
-      },
-    );
+    const keys = new Map([[origin, key]]);
+    if (vault) keys.set(vault, vaultKey);
+    stayOnThisComputer(ses, keys, vault, vaultReady);
+    // Without calls, nothing here needs to reach another computer directly.
+    next.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
   }
   guardNavigation(next.webContents, origins, partition);
   if (!followed.has(partition)) {
@@ -381,6 +423,7 @@ async function dashboard(origin, { local = false, key, invitation } = {}) {
 }
 async function startBackend() {
   const key = randomBytes(32).toString("hex");
+  const vaultKey = randomBytes(32).toString("hex");
   const runtime = path.join(resource, "runtime");
   const data = path.join(app.getPath("userData"), "standalone");
   const environment = Object.fromEntries(
@@ -402,6 +445,7 @@ async function startBackend() {
       env: {
         ...environment,
         FORMA_DESKTOP_KEY: key,
+        FORMA_DESKTOP_VAULT_KEY: vaultKey,
       },
       stdio: ["ignore", "pipe", "pipe", "ipc"],
       windowsHide: true,
@@ -432,13 +476,20 @@ async function startBackend() {
       reject(new Error(message));
       if (wasCurrent && !switching && !quitting) void openSetup(message);
     });
+    let vault;
+    const { promise: vaultReady, resolve: vaultAnswers } =
+      Promise.withResolvers();
+    child.once("exit", () => vaultAnswers(false));
     lines.on("line", (line) => {
+      if (line === "FORMA_VAULT_READY") vaultAnswers(true);
+      if (line === "FORMA_VAULT_STOPPED") vaultAnswers(false);
+      vault = /^FORMA_VAULT (http:\/\/localhost:\d+)$/.exec(line)?.[1] ?? vault;
       if (line.startsWith("FORMA_STAGE ")) console.info(line);
       if (!line.startsWith("FORMA_READY ")) return;
       const origin = line.slice(12).trim();
       if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) return;
       clearTimeout(timer);
-      resolve({ origin, key });
+      resolve({ origin, key, vault, vaultKey, vaultReady });
     });
   });
 }
@@ -470,8 +521,8 @@ async function start(value) {
     };
     await saveSettings();
     if (config.mode === "local") {
-      const { origin, key } = await startBackend();
-      await dashboard(origin, { local: true, key });
+      const { origin, ...access } = await startBackend();
+      await dashboard(origin, { local: true, ...access });
     } else await dashboard(config.server, { invitation: config.invitation });
   } catch (error) {
     await openSetup(error.message);
@@ -714,6 +765,20 @@ app.whenReady().then(async () => {
     await saveSettings();
     if (updates) updates.setAutomatic(automaticUpdates());
     else showUpdateState(updateState());
+  });
+  const privacy = async () => ({
+    local: settings.mode === "local",
+    refused,
+    hidden: hidden(),
+    ...(await readProtection(path.join(app.getPath("userData"), "standalone"))),
+  });
+  answer("forma:privacy", privacy);
+  answer("forma:privacy-hide", async (on) => {
+    settings = { ...settings, hidden: on === true };
+    for (const each of BrowserWindow.getAllWindows())
+      each.setContentProtection(hidden());
+    await saveSettings();
+    return privacy();
   });
   buildMenu();
   let known = false;

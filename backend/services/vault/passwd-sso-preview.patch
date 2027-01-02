@@ -126,10 +126,10 @@ index 043198b..a77e85c 100644
    "editPassword": "パスワードを編集",
    "title": "タイトル *",
 diff --git a/next.config.ts b/next.config.ts
-index ed16dc1..a5d8299 100644
+index ed16dc1..cee4d68 100644
 --- a/next.config.ts
 +++ b/next.config.ts
-@@ -31,8 +31,11 @@ const devAllowedOrigins = (process.env.NEXT_DEV_ALLOWED_ORIGINS ?? "")
+@@ -31,8 +31,15 @@ const devAllowedOrigins = (process.env.NEXT_DEV_ALLOWED_ORIGINS ?? "")
    .map((s) => s.trim())
    .filter(Boolean);
  
@@ -137,11 +137,15 @@ index ed16dc1..a5d8299 100644
 +
  const nextConfig: NextConfig = {
    basePath: rawBasePath || undefined,
-+  ...(formaPreview && { assetPrefix: process.env.AUTH_URL, devIndicators: false }),
++  // The app chooses its port at each start, so its build names no address.
++  ...(formaPreview && {
++    assetPrefix: process.env.FORMA_VAULT_DESKTOP === "1" ? undefined : process.env.AUTH_URL,
++    devIndicators: false,
++  }),
    output: "standalone",
    allowedDevOrigins: devAllowedOrigins.length > 0 ? devAllowedOrigins : undefined,
    serverExternalPackages: ["file-type", "@aws-sdk/client-secrets-manager", "@azure/keyvault-secrets", "@azure/identity", "@google-cloud/secret-manager"],
-@@ -109,6 +112,5 @@ const nextConfig: NextConfig = {
+@@ -109,6 +116,5 @@ const nextConfig: NextConfig = {
  
  const withNextIntl = createNextIntlPlugin();
  
@@ -247,15 +251,16 @@ index f7b8d56..cbffb09 100644
    entryId       String   @map("entry_id") @db.Uuid
    tenantId      String   @map("tenant_id") @db.Uuid
 diff --git a/proxy.ts b/proxy.ts
-index 28ab767..8822d4c 100644
+index 28ab767..c607aaf 100644
 --- a/proxy.ts
 +++ b/proxy.ts
-@@ -2,10 +2,31 @@ import { NextResponse } from "next/server";
+@@ -2,10 +2,35 @@ import { NextResponse } from "next/server";
  import type { NextRequest } from "next/server";
  import { proxy as handleProxy } from "./src/proxy";
  import { buildCspHeader } from "./src/lib/security/csp-builder";
 +import { isLanguage, languageCookie } from "./src/components/personal-vault/language";
 +import { framedCookie } from "./src/lib/auth/session/framed-cookie";
++import { formaDesktop, fromFormaDesktop } from "./src/lib/forma-desktop";
 +
 +/** The launcher chooses the address of the local preview. */
 +const previewOrigin = process.env.AUTH_URL ?? "";
@@ -274,6 +279,9 @@ index 28ab767..8822d4c 100644
  export function proxy(request: NextRequest) {
    // Guard: skip Next.js internals that the matcher regex may not exclude
    const { pathname } = request.nextUrl;
++  if (formaDesktop && !fromFormaDesktop(request.headers)) {
++    return new NextResponse(null, { status: 403, headers: { "Cache-Control": "no-store" } });
++  }
 +  if (process.env.FORMA_VAULT_PREVIEW === "1" &&
 +    (request.headers.get("host") !== URL.parse(previewOrigin)?.host ||
 +      (pathname.startsWith("/api/") && !previewEndpoints.some((endpoint) => endpoint.test(pathname))))) {
@@ -282,7 +290,7 @@ index 28ab767..8822d4c 100644
    if (
      pathname.startsWith("/_next") ||
      pathname.startsWith("/_vercel") ||
-@@ -14,6 +35,21 @@ export function proxy(request: NextRequest) {
+@@ -14,6 +39,21 @@ export function proxy(request: NextRequest) {
      return NextResponse.next();
    }
  
@@ -304,7 +312,7 @@ index 28ab767..8822d4c 100644
    const nonce = generateNonce();
    const cspHeader = buildCspHeader(nonce);
  
-@@ -22,6 +58,7 @@ export function proxy(request: NextRequest) {
+@@ -22,6 +62,7 @@ export function proxy(request: NextRequest) {
  
  export const config = {
    matcher: [
@@ -363,17 +371,18 @@ index 0000000..c239c2b
 +}
 diff --git a/src/app/[locale]/(faldone)/dashboard/cassaforte/page.tsx b/src/app/[locale]/(faldone)/dashboard/cassaforte/page.tsx
 new file mode 100644
-index 0000000..4df50ec
+index 0000000..318315f
 --- /dev/null
 +++ b/src/app/[locale]/(faldone)/dashboard/cassaforte/page.tsx
-@@ -0,0 +1,10 @@
+@@ -0,0 +1,11 @@
 +import { Cassaforte } from "@/components/personal-vault/cassaforte";
 +import { TravelModeProvider } from "@/hooks/use-travel-mode";
++import { formaDesktop } from "@/lib/forma-desktop";
 +
 +export default function CassafortePage() {
 +  return (
 +    <TravelModeProvider available={false}>
-+      <Cassaforte preview={process.env.FORMA_VAULT_PREVIEW === "1"} />
++      <Cassaforte preview={formaDesktop ? "app" : "trial"} />
 +    </TravelModeProvider>
 +  );
 +}
@@ -1174,18 +1183,19 @@ index 4415d7a..d21c1c7 100644
    encryptedEcdhPrivateKey: z.string().min(1).max(ECDH_PRIVATE_KEY_CIPHERTEXT_MAX),
    ecdhPrivateKeyIv: hexIv,
 diff --git a/src/auth.config.ts b/src/auth.config.ts
-index 7686fb9..37101dc 100644
+index 7686fb9..3b76fb7 100644
 --- a/src/auth.config.ts
 +++ b/src/auth.config.ts
-@@ -23,6 +23,7 @@ import {
+@@ -23,6 +23,8 @@ import {
    isSecureCookieFromAuthUrl,
    isSessionCookiePartitioned,
  } from "@/lib/auth/session/cookie-name";
++import { assertFormaDesktop, formaDesktop } from "@/lib/forma-desktop";
 +import { framedCookie } from "@/lib/auth/session/framed-cookie";
  
  // Rate limiters for magic link email (per-email address)
  const magicLinkEmailLimiter = createRateLimiter({
-@@ -47,6 +48,51 @@ export function allowsDangerousEmailAccountLinking(providerId: string): boolean
+@@ -47,6 +49,52 @@ export function allowsDangerousEmailAccountLinking(providerId: string): boolean
    return providerId === GOOGLE_PROVIDER_ID && allowedGoogleDomains.length > 0;
  }
  
@@ -1195,7 +1205,8 @@ index 7686fb9..37101dc 100644
 +const previewClientId = process.env.FORMA_VAULT_CLIENT_ID ?? "";
 +const previewClientSecret = process.env.FORMA_VAULT_CLIENT_SECRET ?? "";
 +
-+if (preview) {
++assertFormaDesktop();
++if (preview && !formaDesktop) {
 +  const issuer = new URL(previewIssuer);
 +  const origin = new URL(process.env.AUTH_URL ?? "");
 +  if (
@@ -1237,16 +1248,17 @@ index 7686fb9..37101dc 100644
  const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/$/, "");
  
  const useSecureCookies = isSecureCookieFromAuthUrl();
-@@ -68,7 +114,7 @@ type JacksonProfile = {
+@@ -68,7 +116,8 @@ type JacksonProfile = {
  };
  
  export default {
 -  providers: [
-+  providers: preview ? [formaProvider] : [
++  // The app opens its own session, so nobody else can sign in to it.
++  providers: formaDesktop ? [] : preview ? [formaProvider] : [
      // Only register providers whose credentials are fully configured.
      // Partial config (e.g. ID without SECRET) → broken OAuth at runtime.
      // The predicates live in jackson-providers.ts, which env-schema.ts and
-@@ -214,8 +260,15 @@ export default {
+@@ -214,8 +263,15 @@ export default {
          ...(isSessionCookiePartitioned()
            ? { partitioned: true as const }
            : {}),
@@ -1262,7 +1274,7 @@ index 7686fb9..37101dc 100644
    },
  
    // Auth.js builds redirect URLs as `origin + pages.signIn`.
-@@ -247,6 +300,13 @@ export default {
+@@ -247,6 +303,13 @@ export default {
  
      // Validate domain claim against allowed Google Workspace domains
      async signIn({ account, profile }) {
@@ -1304,7 +1316,7 @@ index 4b9a698..ae9463d 100644
          if (!params.user?.email) {
 diff --git a/src/components/auth/local-vault-access.tsx b/src/components/auth/local-vault-access.tsx
 new file mode 100644
-index 0000000..ae96ca2
+index 0000000..26cafe1
 --- /dev/null
 +++ b/src/components/auth/local-vault-access.tsx
 @@ -0,0 +1,47 @@
@@ -1349,9 +1361,9 @@ index 0000000..ae96ca2
 +  return (
 +    <>
 +      <Button className={className} onClick={open} disabled={pending}>
-+        {pending ? t("Opening the Vault…") : t("Open the demo Vault")}
++        {pending ? t("Opening the Vault…") : t("Open the Vault")}
 +      </Button>
-+      {error && <p role="alert">{t("The demo Vault isn’t available. Try again.")}</p>}
++      {error && <p role="alert">{t("The Vault isn’t available. Try again.")}</p>}
 +    </>
 +  );
 +}
@@ -11713,10 +11725,10 @@ HcmV?d00001
 
 diff --git a/src/components/personal-vault/cassaforte.tsx b/src/components/personal-vault/cassaforte.tsx
 new file mode 100644
-index 0000000..842c1fc
+index 0000000..866a0b7
 --- /dev/null
 +++ b/src/components/personal-vault/cassaforte.tsx
-@@ -0,0 +1,336 @@
+@@ -0,0 +1,343 @@
 +"use client";
 +
 +import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -11796,7 +11808,7 @@ index 0000000..842c1fc
 +/** This browser said no to the offer of opening the vault without the password. */
 +const declined = "forma-vault-access-declined";
 +
-+function OpenVault({ access }: { access: Access }) {
++function OpenVault({ access, recognises }: { access: Access; recognises: boolean }) {
 +  const { lock, autoLockMinutes, hasRecoveryKey } = useVault();
 +  const [group, setGroup] = useState<Group>("all");
 +  const [pane, setPane] = useState<Pane>(() =>
@@ -11907,10 +11919,12 @@ index 0000000..842c1fc
 +              <button type="button" aria-current={pane.name === "generator" ? "true" : undefined}
 +                onClick={() => open({ name: "generator" })}>{t("Generate a password")}</button>
 +            </li>
-+            <li>
-+              <button type="button" aria-current={pane.name === "access" ? "true" : undefined}
-+                onClick={() => open({ name: "access" })}>{t("Fingerprint and face")}</button>
-+            </li>
++            {recognises && (
++              <li>
++                <button type="button" aria-current={pane.name === "access" ? "true" : undefined}
++                  onClick={() => open({ name: "access" })}>{t("Fingerprint and face")}</button>
++              </li>
++            )}
 +            <li>
 +              <button type="button" aria-current={pane.name === "settings" ? "true" : undefined}
 +                onClick={() => open({ name: "settings" })}>{t("Recovery and more")}</button>
@@ -12032,13 +12046,16 @@ index 0000000..842c1fc
 +  );
 +}
 +
-+export function Cassaforte({ preview }: { preview: boolean }) {
++export function Cassaforte({ preview }: { preview: "app" | "trial" }) {
 +  const { status } = useVault();
 +  const access = useAccess();
 +  const [recovering, setRecovering] = useState(false);
 +  // Unmounting the open screen on lock drops every decrypted value it held.
 +  useEffect(() => { document.title = status === VAULT_STATUS.UNLOCKED ? t("Vault open") : t("Vault"); }, [status]);
-+  if (status === VAULT_STATUS.UNLOCKED) return <OpenVault access={access} />;
++  if (status === VAULT_STATUS.UNLOCKED) {
++    // The window of the app cannot ask the computer for a fingerprint.
++    return <OpenVault access={access} recognises={preview !== "app"} />;
++  }
 +  return (
 +    <>
 +      <h1 className="visually-hidden">{t("Vault")}</h1>
@@ -12049,7 +12066,9 @@ index 0000000..842c1fc
 +          ? <RecoveryGate back={() => setRecovering(false)} />
 +          : <UnlockGate access={access} recover={() => setRecovering(true)} />)}
 +      </ClosedBody>
-+      {preview && <p className="trial">{t("Trial version: use only made-up data.")}</p>}
++      <p className="trial">{preview === "app"
++        ? t("No independent expert has reviewed this vault yet. Until then, don’t keep real passwords here.")
++        : t("Trial version: use only made-up data.")}</p>
 +    </>
 +  );
 +}
@@ -14678,10 +14697,10 @@ index 0000000..9c40134
 +export const Say = ({ phrase }: { phrase: Label }) => t(phrase);
 diff --git a/src/components/personal-vault/texts.ts b/src/components/personal-vault/texts.ts
 new file mode 100644
-index 0000000..ce3a23a
+index 0000000..618994b
 --- /dev/null
 +++ b/src/components/personal-vault/texts.ts
-@@ -0,0 +1,889 @@
+@@ -0,0 +1,896 @@
 +import type { Language } from "./language";
 +
 +/** The English phrases of these screens in Italian, Spanish, French and German. */
@@ -14700,12 +14719,12 @@ index 0000000..ce3a23a
 +  "Sign in with your account": ["Entra con il tuo account", "Entrar con tu cuenta", "Se connecter avec votre compte", "Mit deinem Konto anmelden"],
 +  "Open it in its own window": ["Aprila in una finestra a parte", "Abrirla en su propia ventana", "L’ouvrir dans sa propre fenêtre", "In einem eigenen Fenster öffnen"],
 +  "Opening the Vault…": ["Apro la cassaforte…", "Abriendo la caja fuerte…", "Ouverture du coffre-fort…", "Der Tresor wird geöffnet …"],
-+  "Open the demo Vault": ["Apri la cassaforte di prova", "Abrir la caja fuerte de prueba", "Ouvrir le coffre-fort d’essai", "Demo-Tresor öffnen"],
-+  "The demo Vault isn’t available. Try again.": [
-+    "La cassaforte di prova non è disponibile. Riprova.",
-+    "La caja fuerte de prueba no está disponible. Inténtalo de nuevo.",
-+    "Le coffre-fort d’essai n’est pas disponible. Réessayez.",
-+    "Der Demo-Tresor ist nicht verfügbar. Versuche es noch einmal.",
++  "Open the Vault": ["Apri la cassaforte", "Abrir la caja fuerte", "Ouvrir le coffre-fort", "Tresor öffnen"],
++  "The Vault isn’t available. Try again.": [
++    "La cassaforte non è disponibile. Riprova.",
++    "La caja fuerte no está disponible. Inténtalo de nuevo.",
++    "Le coffre-fort n’est pas disponible. Réessayez.",
++    "Der Tresor ist nicht verfügbar. Versuche es noch einmal.",
 +  ],
 +  "Checking the vault…": ["Controllo la cassaforte…", "Comprobando la caja fuerte…", "Vérification du coffre-fort…", "Der Tresor wird geprüft …"],
 +  "Trial version: use only made-up data.": [
@@ -14713,6 +14732,13 @@ index 0000000..ce3a23a
 +    "Versión de prueba: usa solo datos inventados.",
 +    "Version d’essai : n’utilisez que des données inventées.",
 +    "Testversion: Verwende nur erfundene Daten.",
++  ],
++
++  "No independent expert has reviewed this vault yet. Until then, don’t keep real passwords here.": [
++    "Nessun esperto indipendente ha ancora controllato questa cassaforte. Fino ad allora non tenerci password vere.",
++    "Ningún experto independiente ha revisado todavía esta caja fuerte. Hasta entonces, no guardes aquí contraseñas reales.",
++    "Aucun expert indépendant n’a encore vérifié ce coffre-fort. D’ici là, n’y gardez pas de vrais mots de passe.",
++    "Dieser Tresor wurde noch von keiner unabhängigen Fachperson geprüft. Bewahre hier bis dahin keine echten Passwörter auf.",
 +  ],
 +
 +  All: ["Tutto", "Todo", "Tout", "Alles"],
@@ -16782,10 +16808,10 @@ index 0000000..eeb39fb
 +} as const;
 diff --git a/src/lib/auth/session/local-vault-preview.ts b/src/lib/auth/session/local-vault-preview.ts
 new file mode 100644
-index 0000000..bebf9f3
+index 0000000..d468376
 --- /dev/null
 +++ b/src/lib/auth/session/local-vault-preview.ts
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,62 @@
 +import { randomUUID } from "node:crypto";
 +import { Prisma } from "@prisma/client";
 +import { cookies } from "next/headers";
@@ -16794,13 +16820,14 @@ index 0000000..bebf9f3
 +import { configuredSessionCookieName } from "@/lib/auth/session/cookie-name";
 +import { framedCookie } from "@/lib/auth/session/framed-cookie";
 +import { sessionMetaStorage } from "@/lib/auth/session/session-meta";
++import { formaDesktop } from "@/lib/forma-desktop";
 +import { tenantClaimStorage } from "@/lib/tenant/tenant-claim-storage";
 +
 +const demoEmail = "local-vault-session@forma.test";
 +
 +export function localVaultAccessEnabled() {
 +  return (
-+    process.env.NODE_ENV === "development" &&
++    (process.env.NODE_ENV === "development" || formaDesktop) &&
 +    process.env.FORMA_VAULT_PREVIEW === "1" &&
 +    process.env.FORMA_VAULT_OPEN_PREVIEW === "1"
 +  );
@@ -16817,7 +16844,7 @@ index 0000000..bebf9f3
 +      user = await tenantClaimStorage.run({ tenantClaim: null, provider: null }, () =>
 +        adapter.createUser!({
 +          id: randomUUID(),
-+          name: "Local Vault demo",
++          name: formaDesktop ? "Local Vault" : "Local Vault demo",
 +          email: demoEmail,
 +          emailVerified: new Date(),
 +        }),
@@ -17023,10 +17050,21 @@ index 06301ca..22cbd55 100644
   * Build AAD for Team Vault entry encryption.
   *
 diff --git a/src/lib/env-schema.ts b/src/lib/env-schema.ts
-index b24c226..d614445 100644
+index b24c226..66aed07 100644
 --- a/src/lib/env-schema.ts
 +++ b/src/lib/env-schema.ts
-@@ -744,7 +744,7 @@ export const envSchema = z.preprocess(dropBlankWithheldKeys, envObject.superRefi
+@@ -731,7 +731,9 @@ export const envSchema = z.preprocess(dropBlankWithheldKeys, envObject.superRefi
+       });
+     }
+ 
+-    if (!data.REDIS_URL) {
++    // The Forma app has one process and no server beyond this computer.
++    const desktop = process.env.FORMA_VAULT_DESKTOP === "1";
++    if (!data.REDIS_URL && !desktop) {
+       ctx.addIssue({
+         code: z.ZodIssueCode.custom,
+         path: ["REDIS_URL"],
+@@ -744,7 +746,7 @@ export const envSchema = z.preprocess(dropBlankWithheldKeys, envObject.superRefi
      const hasJackson = jacksonProviderCount === null || jacksonProviderCount > 0;
      const hasEmail = !!data.EMAIL_PROVIDER;
  
@@ -17035,6 +17073,62 @@ index b24c226..d614445 100644
        ctx.addIssue({
          code: z.ZodIssueCode.custom,
          path: ["AUTH_GOOGLE_ID"],
+@@ -784,7 +786,9 @@ export const envSchema = z.preprocess(dropBlankWithheldKeys, envObject.superRefi
+     // Production deployments MUST enable the publisher (and configure its
+     // required keys) so the chain is evidentiary. Tampering window is
+     // bounded by anchor cadence + verifier worker.
+-    if (!data.AUDIT_ANCHOR_PUBLISHER_ENABLED) {
++    if (desktop) {
++      // The log stays on the person's own computer.
++    } else if (!data.AUDIT_ANCHOR_PUBLISHER_ENABLED) {
+       ctx.addIssue({
+         code: z.ZodIssueCode.custom,
+         path: ["AUDIT_ANCHOR_PUBLISHER_ENABLED"],
+diff --git a/src/lib/forma-desktop.ts b/src/lib/forma-desktop.ts
+new file mode 100644
+index 0000000..8028e40
+--- /dev/null
++++ b/src/lib/forma-desktop.ts
+@@ -0,0 +1,39 @@
++import { timingSafeEqual } from "node:crypto";
++
++/**
++ * The vault inside the Forma app of one person. One process serves one person
++ * on this computer, so counters stay in memory and no identity provider runs.
++ * The app puts its key on every request, which keeps out the other programs
++ * and the web pages that could otherwise reach a local address.
++ */
++export const formaDesktop = process.env.FORMA_VAULT_DESKTOP === "1";
++export const desktopKeyHeader = "x-forma-desktop-key";
++const key = process.env.FORMA_DESKTOP_KEY ?? "";
++const hexKey = /^[a-f0-9]{64}$/;
++
++export function assertFormaDesktop() {
++  if (!formaDesktop) return;
++  const local = (value: string | undefined, hostname: string) => {
++    const url = URL.parse(value ?? "");
++    return url?.protocol === "http:" && url.hostname === hostname && url.origin === value;
++  };
++  if (
++    process.env.NODE_ENV !== "production" ||
++    process.env.FORMA_VAULT_PREVIEW !== "1" ||
++    process.env.FORMA_VAULT_OPEN_PREVIEW !== "1" ||
++    !local(process.env.AUTH_URL, "localhost") ||
++    !local(process.env.FORMA_DASHBOARD_ORIGIN, "127.0.0.1") ||
++    !hexKey.test(key)
++  ) {
++    throw new Error("Invalid configuration of the vault in the Forma app.");
++  }
++}
++
++export function fromFormaDesktop(headers: Headers) {
++  const supplied = headers.get(desktopKeyHeader) ?? "";
++  return (
++    hexKey.test(key) &&
++    hexKey.test(supplied) &&
++    timingSafeEqual(Buffer.from(supplied, "hex"), Buffer.from(key, "hex"))
++  );
++}
 diff --git a/src/lib/generator/password-generator.ts b/src/lib/generator/password-generator.ts
 index 09cb755..d1a7122 100644
 --- a/src/lib/generator/password-generator.ts
@@ -17056,6 +17150,51 @@ index 09cb755..d1a7122 100644
    } while (value >= limit);
    return value % max;
  }
+diff --git a/src/lib/proxy/auth-gate.ts b/src/lib/proxy/auth-gate.ts
+index 2713fef..dcd6318 100644
+--- a/src/lib/proxy/auth-gate.ts
++++ b/src/lib/proxy/auth-gate.ts
+@@ -31,6 +31,7 @@ import {
+   readSessionCookie,
+   SESSION_COOKIE_READ,
+ } from "@/lib/auth/session/session-cookie";
++import { desktopKeyHeader, formaDesktop } from "@/lib/forma-desktop";
+ import { getLogger } from "@/lib/logger";
+ 
+ export type { SessionInfo } from "@/lib/auth/session/session-cache";
+@@ -114,7 +115,11 @@ export async function getSessionInfo(request: NextRequest): Promise<ProxySession
+       `${request.nextUrl.basePath}${API_PATH.AUTH_SESSION}`,
+       request.url,
+     );
+-    const res = await fetch(sessionUrl, { headers: { cookie } });
++    // The app's key already passed on this request, and the gate asks for it again.
++    const key = request.headers.get(desktopKeyHeader);
++    const res = await fetch(sessionUrl, {
++      headers: { cookie, ...(formaDesktop && key && { [desktopKeyHeader]: key }) },
++    });
+     if (!res.ok) {
+       // Transient error — return invalid without caching.
+       return { valid: false, identity: UNAVAILABLE };
+diff --git a/src/lib/redis.ts b/src/lib/redis.ts
+index 69f7937..ecce878 100644
+--- a/src/lib/redis.ts
++++ b/src/lib/redis.ts
+@@ -1,4 +1,5 @@
+ import Redis from "ioredis";
++import { formaDesktop } from "@/lib/forma-desktop";
+ 
+ const globalForRedis = globalThis as unknown as {
+   redisClient?: Redis;
+@@ -49,7 +50,8 @@ export function getRedis(): Redis | null {
+  * In development/test, in-memory fallback is acceptable.
+  */
+ export function validateRedisConfig(): void {
+-  if (process.env.NODE_ENV === "production" && !process.env.REDIS_URL) {
++  // The Forma app runs one process, where the counters in memory are complete.
++  if (process.env.NODE_ENV === "production" && !process.env.REDIS_URL && !formaDesktop) {
+     throw new Error(
+       "REDIS_URL is required in production for rate limiting. " +
+       "Set REDIS_URL or use NODE_ENV=development for in-memory fallback."
 diff --git a/src/lib/security/csp-builder.ts b/src/lib/security/csp-builder.ts
 index 7b33588..4d72d8c 100644
 --- a/src/lib/security/csp-builder.ts
@@ -17271,6 +17410,26 @@ index 0000000..8cbbda1
 +    reader.releaseLock();
 +  }
 +}
+diff --git a/src/lib/security/rate-limit.ts b/src/lib/security/rate-limit.ts
+index 196df33..676d5b7 100644
+--- a/src/lib/security/rate-limit.ts
++++ b/src/lib/security/rate-limit.ts
+@@ -1,4 +1,5 @@
+ import { getRedis } from "@/lib/redis";
++import { formaDesktop } from "@/lib/forma-desktop";
+ import { RATE_LIMIT_MAP_MAX_SIZE } from "@/lib/validations/common.server";
+ import {
+   REDIS_FALLBACK_LOG_THROTTLE_MS,
+@@ -157,7 +158,8 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
+       const redisResult = await checkRedis(key);
+       if (redisResult !== null) return redisResult;
+       // Redis returned null (no client / pipeline failure).
+-      if (failClosedOnRedisError) {
++      // The Forma app has no Redis by design: its one process counts in memory.
++      if (failClosedOnRedisError && !formaDesktop) {
+         return { allowed: false, redisErrored: true };
+       }
+       return checkMemory(key);
 diff --git a/src/lib/validations/entry.ts b/src/lib/validations/entry.ts
 index 7bb8276..c3ebf8e 100644
 --- a/src/lib/validations/entry.ts

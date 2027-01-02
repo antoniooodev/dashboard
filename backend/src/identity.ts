@@ -42,7 +42,7 @@ export const local =
 const personalVaultPreview = vaultPreviewUrl(
   process.env.PERSONAL_VAULT_PREVIEW_ORIGIN,
   origin,
-  local,
+  local || desktopStandalone,
 );
 const secure = new URL(origin).protocol === "https:";
 // On HTTPS the __Host- prefix makes browsers reject cookies that a sibling
