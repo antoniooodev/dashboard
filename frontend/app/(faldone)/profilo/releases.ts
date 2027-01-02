@@ -3,6 +3,16 @@ import { type Message, msg } from "../../text";
 /** What each version brought, for the people who use it. The newest is first. */
 export const releases: { version: string; day: string; news: Message[] }[] = [
   {
+    version: "1.0.2",
+    day: "2027-01-02",
+    news: [
+      msg("Messages and Meetings are part of the app on this computer."),
+      msg(
+        "Giulia, a simulated colleague, writes to you and takes your calls. You can turn Giulia off in the settings.",
+      ),
+    ],
+  },
+  {
     version: "1.0.1",
     day: "2027-01-02",
     news: [

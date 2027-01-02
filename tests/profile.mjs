@@ -209,6 +209,7 @@ try {
   await profile.getByText("Connessione protetta").waitFor();
   await profile.getByText("Nessun tracciamento").waitFor();
   assert.equal(await profile.getByLabel(/^Nascondi Forma/).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Demo" }).count(), 0);
   await check(page, "profile-privacy");
   const app = await watch(lead.context);
   await app.addInitScript(() => {
@@ -248,6 +249,29 @@ try {
   await button(app, "Aggiornamenti").click();
   await app.waitForURL(/section=version/);
   await app.close();
+
+  // Demo: only the application has a simulated colleague to switch off.
+  const local = await watch(lead.context);
+  await local.addInitScript(() => {
+    let welcome = true;
+    window.formaDemo = {
+      read: async () => ({ local: true, welcome }),
+      welcome: async (on) => {
+        if (window.refuse) throw new Error("refused");
+        welcome = on;
+        return { local: true, welcome };
+      },
+    };
+  });
+  await local.goto(`${origin}/profilo?w=${workspace}&section=demo`);
+  const colleague = local.getByLabel(/^Giulia, una collega simulata/);
+  await colleague.uncheck();
+  await check(local, "profile-demo");
+  await local.evaluate(() => (window.refuse = true));
+  await colleague.click();
+  await local.getByText("Non è riuscito. Riprova.").waitFor();
+  assert.equal(await colleague.isChecked(), false);
+  await local.close();
 
   // Received notices: open one beside the list, mark it and filter the rest.
   await section("Ricevuti", "Avvisi ricevuti");
