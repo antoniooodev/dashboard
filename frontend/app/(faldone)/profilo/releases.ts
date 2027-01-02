@@ -3,7 +3,7 @@ import { type Message, msg } from "../../text";
 /** What each version brought, for the people who use it. The newest is first. */
 export const releases: { version: string; day: string; news: Message[] }[] = [
   {
-    version: "1.1.0",
+    version: "1.0.1",
     day: "2027-01-02",
     news: [
       msg("The Vault is part of the app on this computer."),
