@@ -44,7 +44,7 @@ export async function vaultSecrets(directory) {
  * The vault keeps its own database and its own role, so the dashboard cannot
  * read the vault and the vault cannot read the dashboard.
  */
-export async function prepareVaultDatabase(connect, secrets) {
+export async function prepareVaultDatabase(connect, secrets, dashboardRoles) {
   const server = await connect("postgres");
   try {
     const has = async (sql) => Boolean((await server.query(sql)).rowCount);
@@ -59,7 +59,7 @@ export async function prepareVaultDatabase(connect, secrets) {
       "REVOKE ALL ON DATABASE postgres, vault, template1 FROM PUBLIC",
     );
     await server.query(
-      "GRANT CONNECT ON DATABASE postgres TO dashboard_runtime",
+      `GRANT CONNECT ON DATABASE postgres TO ${dashboardRoles.join(",")}`,
     );
     await server.query("GRANT CONNECT ON DATABASE vault TO passwd_app");
   } finally {

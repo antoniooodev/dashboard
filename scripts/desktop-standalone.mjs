@@ -9,6 +9,14 @@ import { promisify } from "node:util";
 import { setTimeout as wait } from "node:timers/promises";
 import EmbeddedPostgres from "embedded-postgres";
 import {
+  callsAvailable,
+  chatRole,
+  conversationSecrets,
+  mediaServerCommand,
+  prepareConversations,
+  setColleague,
+} from "./desktop-conversations.mjs";
+import {
   prepareVaultDatabase,
   vaultEnvironment,
   vaultFolder,
@@ -21,6 +29,8 @@ const directory = path.resolve(process.argv[2] ?? "");
 const key = process.env.FORMA_DESKTOP_KEY;
 const vaultKey = process.env.FORMA_DESKTOP_VAULT_KEY;
 const apiPort = 55391;
+// The pages are built with the addresses of these two services.
+const chatPort = 55392;
 if (
   !process.argv[2] ||
   ![key, vaultKey].every((value) => /^[a-f0-9]{64}$/.test(value ?? ""))
@@ -65,7 +75,7 @@ async function availablePort(port = 0) {
   return selected;
 }
 await availablePort(apiPort);
-const taken = new Set([apiPort]);
+const taken = new Set([apiPort, chatPort]);
 async function freePort() {
   let port;
   do port = await availablePort();
@@ -73,6 +83,10 @@ async function freePort() {
   taken.add(port);
   return port;
 }
+const chatOrigin = await availablePort(chatPort).then(
+  () => `http://127.0.0.1:${chatPort}`,
+  () => undefined,
+);
 const postgresPort = await freePort();
 const webPort = await freePort();
 const origin = `http://127.0.0.1:${webPort}`;
@@ -81,6 +95,8 @@ const vaultOrigin = (await vaultPackaged())
   ? `http://localhost:${await freePort()}`
   : undefined;
 const apiOrigin = `http://127.0.0.1:${apiPort}`;
+const conversations = await conversationSecrets(directory);
+const mediaPort = (await callsAvailable()) ? await freePort() : undefined;
 const data = path.join(directory, "postgres");
 let databaseDiagnostics = [];
 const cluster = new EmbeddedPostgres({
@@ -225,22 +241,116 @@ async function stop() {
 }
 process.on("message", (message) => {
   if (message?.type === "stop") requestStop();
+  if (message?.type === "colleague")
+    void invite(message.on === true, message.language);
+  if (message?.type === "voice-over" && colleague?.connected)
+    colleague.send(message);
 });
 process.on("disconnect", () => requestStop());
 process.on("SIGINT", () => requestStop());
 process.on("SIGTERM", () => requestStop());
 
-function launch(args, childEnv, cwd, { failed = () => requestStop(1) } = {}) {
-  const child = spawn(process.execPath, ["--import", wall, ...args], {
-    cwd,
-    env: childEnv,
-    stdio: "inherit",
-  });
+function follow(child, failed) {
   children.push(child);
   child.once("error", failed);
   child.once("exit", () => {
     if (!stopping) failed();
   });
+  return child;
+}
+function launch(
+  args,
+  childEnv,
+  cwd,
+  { failed = () => requestStop(1), stdio = "inherit" } = {},
+) {
+  return follow(
+    spawn(process.execPath, ["--import", wall, ...args], {
+      cwd,
+      env: childEnv,
+      stdio,
+    }),
+    failed,
+  );
+}
+/** Without one of these services the rest of the workspace goes on. */
+const without = (name) => () =>
+  console.error(`FORMA_ERROR ${name} stopped. The workspace goes on.`);
+function startConversations(privateEnv) {
+  if (!chatOrigin) return without("The chat port is in use. The chat")();
+  launch(
+    ["backend/services/chat/server.mjs"],
+    {
+      ...privateEnv,
+      CHAT_PORT: String(chatPort),
+      CHAT_DATABASE_URL: `postgresql://${chatRole}:${conversations.chat}@127.0.0.1:${postgresPort}/postgres`,
+      CHAT_PRESENCE_ENABLED: "1",
+    },
+    undefined,
+    { failed: without("The chat") },
+  );
+  if (!mediaPort) return;
+  const media = mediaServerCommand(conversations, mediaPort, mediaPort);
+  follow(
+    spawn(media.command, media.args, {
+      env: { ...inherited, ...media.env },
+      stdio: "inherit",
+      windowsHide: true,
+    }),
+    without("The media server"),
+  );
+}
+
+let colleague, welcome;
+let inviting = Promise.resolve();
+/** The simulated colleague writes, answers and calls while it is welcome. */
+function invite(on, language) {
+  inviting = inviting
+    .then(async () => {
+      if (stopping || !chatOrigin || on === welcome) return;
+      welcome = on;
+      if (!on) colleague?.kill();
+      const db = cluster.getPgClient("postgres", "127.0.0.1");
+      await db.connect();
+      try {
+        await setColleague(db, conversations, settings.workspace, on);
+      } finally {
+        await db.end();
+      }
+      if (!on || stopping) return;
+      const child = launch(
+        ["scripts/demo/colleague.mjs"],
+        {
+          ...env,
+          FORMA_DESKTOP_KEY: key,
+          DEMO_ORIGIN: origin,
+          DEMO_API: apiOrigin,
+          DEMO_CHAT: chatOrigin,
+          DEMO_DATABASE_URL: ownerUrl,
+          DEMO_MEMORY: path.join(directory, "colleague.json"),
+          DEMO_WORKSPACE: settings.workspace,
+          DEMO_OWNER: settings.account,
+          DEMO_PEER: conversations.colleague,
+          DEMO_LANGUAGE: language,
+        },
+        undefined,
+        {
+          stdio: ["ignore", "inherit", "inherit", "ipc"],
+          failed: () => {
+            if (colleague === child) colleague = undefined;
+          },
+        },
+      );
+      colleague = child;
+      // Only the window of the app can take part in a call.
+      child.on("message", (message) => {
+        if (process.connected) process.send(message);
+      });
+    })
+    .catch((error) =>
+      console.error("FORMA_ERROR The colleague: " + error.message),
+    );
+  return inviting;
 }
 /** The workspace opens without waiting for the vault, and also without it. */
 async function startVault() {
@@ -251,11 +361,15 @@ async function startVault() {
   };
   try {
     const secrets = await vaultSecrets(directory);
-    await prepareVaultDatabase(async (database) => {
-      const client = cluster.getPgClient(database, "127.0.0.1");
-      await client.connect();
-      return client;
-    }, secrets);
+    await prepareVaultDatabase(
+      async (database) => {
+        const client = cluster.getPgClient(database, "127.0.0.1");
+        await client.connect();
+        return client;
+      },
+      secrets,
+      ["dashboard_runtime", chatRole],
+    );
     if (stopping) return;
     launch(
       ["server.js"],
@@ -370,6 +484,7 @@ try {
         [settings.workspace, settings.account],
       );
     }
+    await prepareConversations(owner, conversations, settings.workspace);
     await owner.query("COMMIT");
   } catch (error) {
     await owner.query("ROLLBACK");
@@ -384,15 +499,26 @@ try {
       preparingVault = startVault();
       console.log("FORMA_VAULT " + vaultOrigin);
     }
-    launch(["backend/dist/main.js"], {
+    const privateEnv = {
       ...env,
       FORMA_DESKTOP_KEY: key,
-      ...(vaultOrigin && { PERSONAL_VAULT_PREVIEW_ORIGIN: vaultOrigin }),
-      DATABASE_URL: runtimeUrl,
       PUBLIC_ORIGIN: origin,
-      API_PORT: String(apiPort),
       DASHBOARD_STANDALONE: "1",
       FORMA_DESKTOP_ACCOUNT: settings.account,
+    };
+    startConversations(privateEnv);
+    launch(["backend/dist/main.js"], {
+      ...privateEnv,
+      ...(vaultOrigin && { PERSONAL_VAULT_PREVIEW_ORIGIN: vaultOrigin }),
+      DATABASE_URL: runtimeUrl,
+      API_PORT: String(apiPort),
+      ...(chatOrigin && { CHAT_SERVICE_ENABLED: "1" }),
+      ...(chatOrigin &&
+        mediaPort && {
+          MEETINGS_SFU_URL: `http://127.0.0.1:${mediaPort}`,
+          MEETINGS_API_KEY: conversations.mediaKey,
+          MEETINGS_API_SECRET: conversations.mediaSecret,
+        }),
     });
     await ready(apiOrigin, "/internal/health/ready");
     launch(
@@ -465,7 +591,14 @@ try {
     () => databaseDiagnostics.join(" "),
   );
   let message = `${error?.message ?? "Database service exited before readiness."} ${pgDetails}`;
-  for (const secret of [settings.admin, settings.runtime, key, vaultKey])
+  for (const secret of [
+    settings.admin,
+    settings.runtime,
+    conversations.chat,
+    conversations.mediaSecret,
+    key,
+    vaultKey,
+  ])
     message = message.replaceAll(secret, "[redacted]");
   console.error(
     "FORMA_ERROR " + message.replaceAll(/\s+/g, " ").slice(0, 1500),

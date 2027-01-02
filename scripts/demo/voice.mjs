@@ -1,12 +1,12 @@
-// Lets the simulated colleague take part in a call: a hidden browser joins the
+// Lets the simulated colleague take part in a call: a hidden page joins the
 // room with a drawn face, and the voice of the system reads one greeting.
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { promisify } from "node:util";
-import { chromium } from "playwright";
 
 const library =
   "frontend/node_modules/livekit-client/dist/livekit-client.umd.js";
@@ -114,11 +114,49 @@ async function takePart({ url, token, video, initials, sound }) {
   await over;
 }
 
+/** In the desktop app a hidden window takes part. The app opens and closes it. */
+async function speakInApp(call) {
+  const id = randomUUID();
+  const closing = new AbortController();
+  const over = new Promise((resolve, reject) => {
+    const listen = (message) => {
+      if (message?.type !== "voice-over" || message.id !== id) return;
+      process.off("message", listen);
+      if (message.failed) reject(new Error("The window did not join."));
+      else resolve();
+    };
+    process.on("message", listen);
+  });
+  process.send({
+    type: "voice",
+    id,
+    session: call.session,
+    script: `(${takePart})(${JSON.stringify(call.part)})`,
+  });
+  await Promise.race([
+    over,
+    wait(longest, undefined, { ref: false, signal: closing.signal }),
+  ]).finally(() => closing.abort());
+}
+
 /**
- * Joins the room of the grant until the others leave. Rejects where Playwright
- * has no browser, so the caller can decline instead.
+ * Joins the room of the grant until the others leave. Rejects where there is no
+ * browser to do it, so the caller can decline instead.
  */
 export async function speakIn(grant, { origin, token, video, text, language }) {
+  const part = (sound) => ({
+    url: grant.url,
+    token: grant.token,
+    video,
+    initials: "GR",
+    sound,
+  });
+  if (process.send)
+    return speakInApp({
+      session: token,
+      part: part(await greeting(text, language)),
+    });
+  const { chromium } = await import("playwright");
   const [sound, browser] = await Promise.all([
     greeting(text, language),
     chromium.launch({
@@ -137,15 +175,8 @@ export async function speakIn(grant, { origin, token, video, text, language }) {
     // A plain answer of the same origin, as the media service expects.
     await page.goto(origin + "/api/v1/auth/mode");
     await page.addScriptTag({ path: library });
-    const { url, token: pass } = grant;
     await Promise.race([
-      page.evaluate(takePart, {
-        url,
-        token: pass,
-        video,
-        initials: "GR",
-        sound,
-      }),
+      page.evaluate(takePart, part(sound)),
       wait(longest, undefined, { ref: false }),
     ]);
   } finally {
