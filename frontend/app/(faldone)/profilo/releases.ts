@@ -3,6 +3,20 @@ import { type Message, msg } from "../../text";
 /** What each version brought, for the people who use it. The newest is first. */
 export const releases: { version: string; day: string; news: Message[] }[] = [
   {
+    version: "1.1.0",
+    day: "2027-01-02",
+    news: [
+      msg("The Vault is part of the app on this computer."),
+      msg(
+        "The app stops everything that would leave this computer, except the search for updates.",
+      ),
+      msg(
+        "Privacy, in the settings: what protects you, checked when you look.",
+      ),
+      msg("You can hide Forma from screenshots."),
+    ],
+  },
+  {
     version: "1.0.0",
     day: "2026-12-30",
     news: [

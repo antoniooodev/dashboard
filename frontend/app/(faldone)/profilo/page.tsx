@@ -38,6 +38,7 @@ import { Inbox } from "./inbox";
 import { Personal } from "./personal";
 import { DeliveryChoices, NoticeChoices } from "./preferences";
 import { AccountActivity, Credentials, Devices } from "./security";
+import { Privacy } from "./privacy";
 import { Shortcuts } from "./shortcuts";
 import { Version } from "./version";
 
@@ -60,6 +61,7 @@ const groups = [
   [
     msg("Security"),
     [
+      ["privacy", msg("Privacy")],
       ["access", msg("Sign-in")],
       ["devices", msg("Devices")],
       ["activity", msg("Account activity")],
@@ -81,6 +83,7 @@ const objects: Record<ProfileSection, Emblem> = {
   notices: "megaphone",
   delivery: "envelope",
   inbox: "bell",
+  privacy: "umbrella",
   access: "key",
   devices: "laptop",
   activity: "numbers",
@@ -319,6 +322,9 @@ function ProfileScreen({
               )}
               {section === "notices" && <NoticeChoices />}
               {section === "delivery" && <DeliveryChoices />}
+              {section === "privacy" && (
+                <Privacy openVersion={() => choose("version")} />
+              )}
               {section === "access" && <Credentials />}
               {section === "devices" && <Devices />}
               {section === "activity" && <AccountActivity />}

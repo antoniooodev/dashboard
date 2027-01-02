@@ -180,6 +180,23 @@
 .settings-list :is(div, .settings-open) > span {
   color: var(--muted);
 }
+/* The result of a check: a word, and a dot that says the same. */
+.protection {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.protection::before {
+  content: "";
+  width: 9px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--red);
+}
+.protection[data-good="true"]::before {
+  background: var(--green);
+}
 .settings-open {
   min-height: 44px;
   padding: 0;

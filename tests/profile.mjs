@@ -204,6 +204,51 @@ try {
   await check(desktop, "profile-update-ready");
   await desktop.close();
 
+  // Privacy: a browser tells the connection, the application what it measured.
+  await section("Privacy");
+  await profile.getByText("Connessione protetta").waitFor();
+  await profile.getByText("Nessun tracciamento").waitFor();
+  assert.equal(await profile.getByLabel(/^Nascondi Forma/).count(), 0);
+  await check(page, "profile-privacy");
+  const app = await watch(lead.context);
+  await app.addInitScript(() => {
+    let state = {
+      local: true,
+      refused: 2,
+      hidden: false,
+      disk: false,
+      folder: true,
+    };
+    window.formaPrivacy = {
+      read: async () => state,
+      hide: async (hidden) => {
+        if (window.refuse) throw new Error("refused");
+        return (state = { ...state, hidden });
+      },
+    };
+  });
+  await app.goto(`${origin}/profilo?w=${workspace}&section=privacy`);
+  const checks = app.getByRole("region", { name: "Controllato adesso" });
+  await checks.getByText("quando Forma è aperta: 2.").waitFor();
+  const disk = checks
+    .getByRole("listitem")
+    .filter({ hasText: "Disco cifrato" });
+  await disk.getByText("Da sistemare").waitFor();
+  const hide = app.getByLabel(/^Nascondi Forma dagli screenshot/);
+  await hide.check();
+  await app.evaluate(() => (window.refuse = true));
+  await hide.click();
+  await app
+    .getByText("Non è riuscito. Riprova.")
+    .or(app.getByRole("alert"))
+    .first()
+    .waitFor();
+  assert.equal(await hide.isChecked(), true);
+  await check(app, "profile-privacy-app");
+  await button(app, "Aggiornamenti").click();
+  await app.waitForURL(/section=version/);
+  await app.close();
+
   // Received notices: open one beside the list, mark it and filter the rest.
   await section("Ricevuti", "Avvisi ricevuti");
   const notices = profile.getByRole("list", { name: "Avvisi" });
