@@ -6,6 +6,7 @@ import {
   HttpException,
 } from "@nestjs/common";
 import { createHash } from "node:crypto";
+import { desktopStandalone } from "./desktop-standalone.js";
 import type { Language } from "./languages.js";
 
 export const pool = new pg.Pool({
@@ -27,6 +28,10 @@ export const workspaceModules = [
   "tasks",
   "warehouse",
 ] as const;
+/** Of who has not chosen one. In the desktop app the server is their computer. */
+export const defaultTimeZone = desktopStandalone
+  ? Intl.DateTimeFormat().resolvedOptions().timeZone
+  : "UTC";
 export const chatConfigured = process.env.CHAT_SERVICE_ENABLED === "1";
 export type WorkspaceModule = (typeof workspaceModules)[number];
 export function isWorkspaceModule(value: string): value is WorkspaceModule {
@@ -108,8 +113,8 @@ export async function inWorkspace<T>(
     );
     if (!membership.rowCount) throw new ForbiddenException();
     await db.query(
-      "SELECT set_config('app.workspace_id',$1,true),set_config('TimeZone',coalesce((SELECT timezone FROM profile_preferences WHERE user_id=$2),'UTC'),true)",
-      [workspace, user.id],
+      "SELECT set_config('app.workspace_id',$1,true),set_config('TimeZone',coalesce((SELECT timezone FROM profile_preferences WHERE user_id=$2),$3),true)",
+      [workspace, user.id, defaultTimeZone],
     );
     const { rows } = await db.query(
       "SELECT workspace_module_enabled($1,'projects') AS projects,workspace_module_enabled($1,'tasks') AS tasks, workspace_module_enabled($1,'calendar') AS calendar,notes_enabled($1) AS notes,storage_enabled($1) AND $2::boolean AS storage,finance_enabled($1) AS finance, meeting_enabled($1) AS meetings,chat_enabled($1) AND $3::boolean AS chat,stock_level($1) IS NOT NULL AS warehouse",

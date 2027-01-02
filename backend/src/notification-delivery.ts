@@ -1,6 +1,12 @@
 import type { PoolClient } from "pg";
 import type { PushSubscription } from "web-push";
-import { chatConfigured, digest, pool, transaction } from "./database.js";
+import {
+  chatConfigured,
+  defaultTimeZone,
+  digest,
+  pool,
+  transaction,
+} from "./database.js";
 import {
   notificationEmailConfigured,
   notificationPushKey,
@@ -184,8 +190,8 @@ async function deliverRecipient(
     );
     if (!member.rowCount) return;
     await db.query(
-      "SELECT set_config('TimeZone',coalesce((SELECT timezone FROM profile_preferences WHERE user_id=$1),'UTC'),true)",
-      [user],
+      "SELECT set_config('TimeZone',coalesce((SELECT timezone FROM profile_preferences WHERE user_id=$1),$2),true)",
+      [user, defaultTimeZone],
     );
     const {
       rows: [preference],
