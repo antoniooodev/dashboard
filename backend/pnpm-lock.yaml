@@ -236,12 +236,12 @@ importers:
         specifier: 4.1.1
         version: 4.1.1
       ws:
-        specifier: 8.23.0
-        version: 8.23.0
+        specifier: 8.23.4
+        version: 8.23.4
     devDependencies:
       '@axe-core/playwright':
         specifier: 4.14.0
-        version: 4.14.0(playwright-core@1.66.0-alpha-1794252756000)
+        version: 4.14.0(playwright-core@1.63.0)
       '@types/express':
         specifier: 5.0.6
         version: 5.0.6
@@ -1128,11 +1128,6 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  playwright-core@1.66.0-alpha-1794252756000:
-    resolution: {integrity: sha512-AiVQEDLnkpZfEhfXOpqzZA06guT1drbfdcDbV5gePzcr/GdB/9RXnc8FrvV2YNgju0w4JERJllO24n5PmZDQ+A==}
-    engines: {node: '>=20'}
-    hasBin: true
-
   playwright@1.63.0:
     resolution: {integrity: sha512-+7ziBLidS4NaNCdt57SUDT+wYmmd5fmiQejUic/kb+YsYSCPyOOE9sebzMjNmQrsnNpDJqd4WHvV/8lfKfUDUg==}
     engines: {node: '>=20'}
@@ -1343,8 +1338,8 @@ packages:
     resolution: {integrity: sha512-MUnCnNtQrcZek832ZcU24uU0rSphFmKPD1DvIjXOlygVb93CV7Tme6H3jUTkxsMmjB2W7HIzERzjqTi5kui71A==}
     engines: {node: '>=18'}
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -1526,10 +1521,10 @@ snapshots:
 
   '@aws/lambda-invoke-store@0.3.0': {}
 
-  '@axe-core/playwright@4.14.0(playwright-core@1.66.0-alpha-1794252756000)':
+  '@axe-core/playwright@4.14.0(playwright-core@1.63.0)':
     dependencies:
       axe-core: 4.14.1
-      playwright-core: 1.66.0-alpha-1794252756000
+      playwright-core: 1.63.0
 
   '@borewit/text-codec@0.2.3': {}
 
@@ -2240,8 +2235,6 @@ snapshots:
 
   playwright-core@1.63.0: {}
 
-  playwright-core@1.66.0-alpha-1794252756000: {}
-
   playwright@1.63.0:
     dependencies:
       playwright-core: 1.63.0
@@ -2477,6 +2470,6 @@ snapshots:
     dependencies:
       fflate: 0.8.3
 
-  ws@8.23.0: {}
+  ws@8.23.4: {}
 
   xtend@4.0.2: {}
