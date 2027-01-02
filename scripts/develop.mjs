@@ -381,6 +381,9 @@ if (enableMeetingFixtures) {
               // allowed the microphone cannot connect.
               enable_loopback_candidate: true,
               interfaces: { includes: ["lo0", "lo"] },
+              // Otherwise browsers would ask public servers for their address.
+              // Nobody answers here. The server's own port would silence it.
+              stun_servers: ["127.0.0.1:9"],
             },
             logging: { level: "warn" },
           }),
