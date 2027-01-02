@@ -253,7 +253,7 @@ try {
     .getByRole("link", { name: /^Projects/ })
     .first()
     .click();
-  await page.getByRole("link", { name: initial.name }).waitFor();
+  await page.getByRole("link", { name: initial.name, exact: true }).waitFor();
   const renamed = "Progetto locale modificato";
   const updated = await page.evaluate(
     async ({ workspace, project, name }) => {
