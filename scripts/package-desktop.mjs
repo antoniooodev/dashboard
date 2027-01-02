@@ -10,6 +10,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  realpath,
   rm,
   symlink,
   writeFile,
@@ -127,7 +128,7 @@ run("pnpm", ["build"], {
     ...process.env,
     NODE_ENV: "production",
     CORE_API_ORIGIN: "http://127.0.0.1:55391",
-    CHAT_API_ORIGIN: "",
+    CHAT_API_ORIGIN: "http://127.0.0.1:55392",
     CUSTOM_DOMAIN_ROUTING: "0",
     NEXT_TELEMETRY_DISABLED: "1",
   },
@@ -195,10 +196,49 @@ async function packageNode(runtime, platform, arch) {
   }
 }
 
+/**
+ * The media server of the calls comes from this computer, because its authors
+ * publish none for macOS. It needs the macOS that Homebrew built it for.
+ */
+const mediaVersion = "1.14.1";
+async function packageMediaServer(runtime, platform, arch) {
+  if (
+    platform !== "darwin" ||
+    platform !== process.platform ||
+    arch !== process.arch
+  ) {
+    console.warn(`Calls are left out of the package for ${platform}-${arch}.`);
+    return;
+  }
+  const found = spawnSync("which", ["livekit-server"], { encoding: "utf8" });
+  const program = found.status === 0 && (await realpath(found.stdout.trim()));
+  const version =
+    program && spawnSync(program, ["--version"], { encoding: "utf8" }).stdout;
+  if (version?.trim() !== `livekit-server version ${mediaVersion}`)
+    throw new Error(
+      `Calls need LiveKit ${mediaVersion} on this computer: brew install livekit`,
+    );
+  const libraries = spawnSync("otool", ["-L", program], { encoding: "utf8" })
+    .stdout.trim()
+    .split("\n")
+    .slice(1);
+  if (!libraries.every((line) => /^\s+\/(usr\/lib|System)\//.test(line)))
+    throw new Error("The media server needs libraries of this computer.");
+  const copy = path.join(runtime, "livekit-server");
+  await cp(program, copy);
+  await chmod(copy, 0o755);
+  for (const name of ["LICENSE", "NOTICE"])
+    await cp(
+      path.join(path.dirname(program), "..", name),
+      path.join(runtime, `LIVEKIT-${name}.txt`),
+    );
+}
+
 for (const [platform, arch] of targets) {
   const runtime = path.join(stage, `runtime-${platform}-${arch}`);
   await mkdir(runtime, { recursive: true });
   await packageNode(runtime, platform, arch);
+  await packageMediaServer(runtime, platform, arch);
   const packages = [".", "backend", "frontend"];
   for (const directory of packages) {
     const target = path.join(runtime, directory);
@@ -273,6 +313,12 @@ for (const [platform, arch] of targets) {
     "frontend/todotree",
     "frontend/next.config.mjs",
     "scripts/desktop-standalone.mjs",
+    "scripts/desktop-conversations.mjs",
+    "scripts/demo/colleague.mjs",
+    "scripts/demo/voice.mjs",
+    "scripts/demo/words.mjs",
+    "backend/scripts/chat-access.mjs",
+    "backend/services/chat/server.mjs",
     "scripts/desktop-vault.mjs",
     "scripts/loopback-only.mjs",
     "backend/scripts/migrate-release.mjs",
@@ -365,6 +411,8 @@ for (const [platform, arch] of targets) {
     mac: {
       icon: path.join(appDir, "icon.png"),
       category: "public.app-category.business",
+      entitlements: path.join(appDir, "entitlements.plist"),
+      entitlementsInherit: path.join(appDir, "entitlements.plist"),
       ...(macSigned ? {} : { identity: "-", notarize: false }),
       extendInfo: {
         NSCameraUsageDescription: "Forma uses the camera during meetings.",

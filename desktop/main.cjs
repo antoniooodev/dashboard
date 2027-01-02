@@ -49,8 +49,25 @@ let window,
   quitting = false;
 /** The system leaves the windows out of its screenshots. Some recorders ignore it. */
 const hidden = () => settings.hidden === true;
+/** The simulated colleague takes part in the workspace of this computer. */
+const colleagueWelcome = () => settings.colleague !== false;
+const colleagueOrder = () => ({
+  type: "colleague",
+  on: colleagueWelcome(),
+  // Until the account chooses one, the pages follow the language of the system.
+  language: settings.language ?? app.getLocale().slice(0, 2),
+});
+/** Hidden windows that lend the colleague a voice, by call. */
+const voices = new Map();
+const hangUp = () => {
+  for (const voice of voices.values()) voice.destroy();
+};
 /** Sessions whose language choice is already observed. */
 const followed = new Set();
+// A call never names the addresses of this computer. Chromium would hide them
+// behind names that it announces to the local network, so that stays off.
+const callPolicy = "default_public_interface_only";
+app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
 const secured = {
   nodeIntegration: false,
   contextIsolation: true,
@@ -160,6 +177,7 @@ function createWindow(preferences = {}) {
     webPreferences: { ...secured, ...preferences },
   });
   created.setContentProtection(hidden());
+  created.webContents.setWebRTCIPHandlingPolicy(callPolicy);
   return created;
 }
 async function openSetup(message = "") {
@@ -254,8 +272,7 @@ function configurePermissions(ses, origin, identityOrigins, local, vault) {
     if (permission === copy)
       return requested === origin || (vault && requested === vault);
     if (!mainFrame) return false;
-    if (!local && requested === origin && mediaPermissions.has(permission))
-      return true;
+    if (requested === origin && mediaPermissions.has(permission)) return true;
     return (
       !local &&
       identityOrigins.has(requested) &&
@@ -326,7 +343,6 @@ function configurePermissions(ses, origin, identityOrigins, local, vault) {
   });
   ses.setDisplayMediaRequestHandler(async (request, callback) => {
     if (
-      local ||
       URL.parse(request.securityOrigin)?.origin !== origin ||
       !request.userGesture ||
       !request.frame ||
@@ -365,7 +381,6 @@ function configurePermissions(ses, origin, identityOrigins, local, vault) {
  * after the workspace, so its first page waits for it instead of failing.
  */
 function stayOnThisComputer(ses, keys, vault, vaultReady) {
-  refused = 0;
   ses.webRequest.onBeforeRequest((details, callback) => {
     const url = URL.parse(details.url);
     const own = url && keys.has(url.origin.replace(/^ws:/, "http:"));
@@ -383,6 +398,62 @@ function stayOnThisComputer(ses, keys, vault, vaultReady) {
     if (key && from?.session === ses) headers["X-Forma-Desktop-Key"] = key;
     callback({ requestHeaders: headers });
   });
+}
+/**
+ * Lends the simulated colleague a hidden window for one call. It has a session
+ * of its own, the same limits as the workspace and no camera or microphone.
+ */
+async function speakForColleague(
+  { origin, key },
+  { id, session: token, script },
+) {
+  const ses = session.fromPartition("forma-colleague-" + id);
+  stayOnThisComputer(ses, new Map([[origin, key]]));
+  ses.setPermissionRequestHandler((_contents, _permission, callback) =>
+    callback(false),
+  );
+  ses.setPermissionCheckHandler(() => false);
+  // The page is an answer of the service, whose policy refuses connections.
+  ses.webRequest.onHeadersReceived(({ responseHeaders }, callback) => {
+    const headers = Object.entries(responseHeaders ?? {}).filter(
+      ([name]) => name.toLowerCase() !== "content-security-policy",
+    );
+    callback({ responseHeaders: Object.fromEntries(headers) });
+  });
+  const voice = new BrowserWindow({
+    show: false,
+    webPreferences: {
+      ...secured,
+      session: ses,
+      backgroundThrottling: false,
+      autoplayPolicy: "no-user-gesture-required",
+    },
+  });
+  voices.set(id, voice);
+  voice.on("closed", () => voices.delete(id));
+  const { webContents: contents } = voice;
+  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  contents.on("will-navigate", (event) => event.preventDefault());
+  contents.setWebRTCIPHandlingPolicy(callPolicy);
+  try {
+    await ses.cookies.set({
+      url: origin,
+      name: "forma_session",
+      value: token,
+      httpOnly: true,
+    });
+    await voice.loadURL(origin + "/api/v1/auth/mode");
+    const library = path.join(
+      resource,
+      "runtime/frontend/node_modules/livekit-client/dist/livekit-client.umd.js",
+    );
+    await contents.executeJavaScript(
+      (await readFile(library, "utf8")) + "\n;void 0",
+    );
+    await contents.executeJavaScript(script);
+  } finally {
+    if (!voice.isDestroyed()) voice.destroy();
+  }
 }
 async function dashboard(
   origin,
@@ -407,11 +478,11 @@ async function dashboard(
   );
   configurePermissions(ses, origin, identityOrigins, local, vault);
   if (local) {
+    refused = 0;
     const keys = new Map([[origin, key]]);
     if (vault) keys.set(vault, vaultKey);
     stayOnThisComputer(ses, keys, vault, vaultReady);
-    // Without calls, nothing here needs to reach another computer directly.
-    next.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
+    next.on("closed", hangUp);
   }
   guardNavigation(next.webContents, origins, partition);
   if (!followed.has(partition)) {
@@ -489,6 +560,18 @@ async function startBackend() {
       const origin = line.slice(12).trim();
       if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) return;
       clearTimeout(timer);
+      child.on("message", (message) => {
+        if (message?.type !== "voice") return;
+        const over = (failed) => {
+          if (child.connected)
+            child.send({ type: "voice-over", id: message.id, failed });
+        };
+        void speakForColleague({ origin, key }, message).then(
+          () => over(false),
+          () => over(true),
+        );
+      });
+      child.send(colleagueOrder());
       resolve({ origin, key, vault, vaultKey, vaultReady });
     });
   });
@@ -765,6 +848,18 @@ app.whenReady().then(async () => {
     await saveSettings();
     if (updates) updates.setAutomatic(automaticUpdates());
     else showUpdateState(updateState());
+  });
+  const demo = () => ({
+    local: settings.mode === "local",
+    welcome: colleagueWelcome(),
+  });
+  answer("forma:demo", demo);
+  answer("forma:demo-welcome", async (on) => {
+    settings = { ...settings, colleague: on === true };
+    if (backend?.connected) backend.send(colleagueOrder());
+    if (!on) hangUp();
+    await saveSettings();
+    return demo();
   });
   const privacy = async () => ({
     local: settings.mode === "local",

@@ -192,6 +192,69 @@ try {
   assert.equal(await reach(...vaultRole, "vault"), "open");
   assert.equal(await reach(...vaultRole, "postgres"), denied);
   console.log("PASS private vault service, key and database.");
+
+  // The chat answers only to the app, and its role reads nothing by itself.
+  const ofChat = await secrets("conversations.json");
+  const chatRole = ["chat_service", ofChat.chat];
+  assert.equal(await reach(...chatRole, "postgres"), "open");
+  assert.equal(await reach(...chatRole, "vault"), denied);
+  const reader = new Client({
+    host: "127.0.0.1",
+    port,
+    user: chatRole[0],
+    password: chatRole[1],
+    database: "postgres",
+  });
+  reader.on("error", () => {});
+  await reader.connect();
+  const open = [];
+  for (const table of ["sessions", "identities", "tasks", "workspaces"])
+    await reader.query(`SELECT FROM ${table} LIMIT 1`).then(
+      () => open.push(table),
+      ({ code }) => assert.equal(code, denied, table),
+    );
+  await reader.end();
+  assert.deepEqual(open, [], "The chat asks functions, never tables.");
+  const { workspaces } = await (
+    await fetch(origin + "/api/v1/me", {
+      headers: { Cookie: cookie, "X-Forma-Desktop-Key": key },
+    })
+  ).json();
+  const threads = (headers) =>
+    fetch(
+      `${origin}/api/chat/v1/workspaces/${workspaces[0].workspace_id ?? workspaces[0].id}/threads`,
+      { headers: { Origin: origin, Cookie: cookie, ...headers } },
+    );
+  assert.equal((await threads({})).status, 403);
+  assert.equal(
+    (await threads({ "X-Forma-Desktop-Key": vaultKey })).status,
+    403,
+  );
+  assert.equal((await threads({ "X-Forma-Desktop-Key": key })).status, 200);
+  // Every service of the app listens on this computer only.
+  if (process.platform === "darwin") {
+    const processes = execFileSync("ps", ["-axo", "pid=,ppid="], {
+      encoding: "utf8",
+    })
+      .trim()
+      .split("\n")
+      .map((line) => line.trim().split(/\s+/));
+    const family = [String(child.pid)];
+    for (const parent of family)
+      for (const [pid, ppid] of processes)
+        if (ppid === parent) family.push(pid);
+    const listening = execFileSync(
+      "lsof",
+      ["-nP", "-a", "-p", family.join(","), "-iTCP", "-sTCP:LISTEN", "-Fn"],
+      { encoding: "utf8" },
+    )
+      .split("\n")
+      .filter((line) => line.startsWith("n"));
+    assert.ok(listening.length >= 5, "The services must be found.");
+    for (const address of listening)
+      assert.match(address, /^n(127\.0\.0\.1|\[::1\]):/);
+  }
+  console.log("PASS private messages and calls, on this computer only.");
 } finally {
   if (child.connected) child.send({ type: "stop" });
   await exited;
