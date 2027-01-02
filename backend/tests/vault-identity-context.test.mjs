@@ -114,7 +114,7 @@ test("VAULT-01 and SRS §9.4 · Core reports only the exact global subject's act
   assert.equal(
     (await resolve(body, { headers: { origin }, endpoint: "/api/v1" + path }))
       .status,
-    404,
+    401,
   );
   assert.equal(
     (await resolve({ ...body, issuer: "https://other.synthetic.test" })).status,

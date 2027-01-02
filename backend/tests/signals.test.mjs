@@ -7,7 +7,7 @@ test("DASH-02 and AC-03 · the menu counts the tasks and the next meeting of its
   const { owner, api, person, workspace } = await startService(
     t,
     "signals",
-    25940,
+    25901,
   );
   const w = await workspace(["projects", "tasks", "calendar", "meetings"]);
   const anna = await person(w, "Anna");

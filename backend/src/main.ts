@@ -108,6 +108,7 @@ import { MeetingRecordingsController } from "./meeting-recordings.js";
 import { MeetingsController } from "./meetings.js";
 import { attachMeetingSignal, validateMeetingSignal } from "./meeting-media.js";
 import { pool } from "./database.js";
+import { requireSession } from "./session-gate.js";
 
 @Module({
   controllers: [
@@ -215,6 +216,8 @@ if (role.role !== "dashboard_runtime" || role.rolsuper || role.rolbypassrls)
 const app = await NestFactory.create(DashboardModule, {
   logger: ["error", "warn"],
 });
+// The answers do not say which software sends them.
+app.getHttpAdapter().getInstance().disable("x-powered-by");
 app.setGlobalPrefix("api/v1", {
   exclude: [
     { path: "internal/health/live", method: RequestMethod.ALL },
@@ -254,6 +257,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   }
   next();
 });
+app.use(requireSession);
 app.use(
   providerLogoutPath,
   urlencoded({ extended: false, limit: "12kb", parameterLimit: 16 }),

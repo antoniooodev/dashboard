@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const checks = [
+  "security",
   "documents",
   "desk",
   "tasks",

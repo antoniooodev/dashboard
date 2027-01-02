@@ -56,8 +56,8 @@ test("§14.2 P0 · internal liveness and database readiness tolerate database in
   }
   await probe("live", 200, { status: "ok" });
   await probe("ready", 200, { status: "ok" });
-  assert.equal((await get("/api/v1/internal/health/live")).status, 404);
-  assert.equal((await get("/api/v1/internal/health/ready")).status, 404);
+  assert.equal((await get("/api/v1/internal/health/live")).status, 401);
+  assert.equal((await get("/api/v1/internal/health/ready")).status, 401);
 
   await cluster.stop();
   cluster = undefined;
