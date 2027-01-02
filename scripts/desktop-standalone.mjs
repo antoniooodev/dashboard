@@ -8,12 +8,23 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { setTimeout as wait } from "node:timers/promises";
 import EmbeddedPostgres from "embedded-postgres";
+import {
+  prepareVaultDatabase,
+  vaultEnvironment,
+  vaultFolder,
+  vaultPackaged,
+  vaultSecrets,
+} from "./desktop-vault.mjs";
 
 const exec = promisify(execFile);
 const directory = path.resolve(process.argv[2] ?? "");
 const key = process.env.FORMA_DESKTOP_KEY;
+const vaultKey = process.env.FORMA_DESKTOP_VAULT_KEY;
 const apiPort = 55391;
-if (!process.argv[2] || !/^[a-f0-9]{64}$/.test(key ?? ""))
+if (
+  !process.argv[2] ||
+  ![key, vaultKey].every((value) => /^[a-f0-9]{64}$/.test(value ?? ""))
+)
   throw new Error("Launch the local workspace from the Forma desktop app.");
 if (process.platform !== "win32") process.umask(0o077);
 await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -54,14 +65,21 @@ async function availablePort(port = 0) {
   return selected;
 }
 await availablePort(apiPort);
-let postgresPort, webPort;
-do {
-  postgresPort = await availablePort();
-} while (postgresPort === apiPort);
-do {
-  webPort = await availablePort();
-} while (webPort === apiPort || webPort === postgresPort);
+const taken = new Set([apiPort]);
+async function freePort() {
+  let port;
+  do port = await availablePort();
+  while (taken.has(port));
+  taken.add(port);
+  return port;
+}
+const postgresPort = await freePort();
+const webPort = await freePort();
 const origin = `http://127.0.0.1:${webPort}`;
+// Another host name makes another site, so the two pages stay apart.
+const vaultOrigin = (await vaultPackaged())
+  ? `http://localhost:${await freePort()}`
+  : undefined;
 const apiOrigin = `http://127.0.0.1:${apiPort}`;
 const data = path.join(directory, "postgres");
 let databaseDiagnostics = [];
@@ -87,15 +105,23 @@ const cluster = new EmbeddedPostgres({
 });
 const ownerUrl = `postgresql://desktop_owner:${settings.admin}@127.0.0.1:${postgresPort}/postgres`;
 const runtimeUrl = `postgresql://dashboard_runtime:${settings.runtime}@127.0.0.1:${postgresPort}/postgres`;
+// Each service receives only the key that it checks.
+const {
+  FORMA_DESKTOP_KEY: _key,
+  FORMA_DESKTOP_VAULT_KEY: _vaultKey,
+  ...inherited
+} = process.env;
 const env = {
-  ...process.env,
+  ...inherited,
   NODE_ENV: "production",
   NEXT_TELEMETRY_DISABLED: "1",
 };
+const wall = pathToFileURL(path.resolve("scripts/loopback-only.mjs")).href;
 const children = [];
 let stopping = false,
   started = false,
   shutdown,
+  preparingVault,
   databaseStarted = false;
 const pgLog = path.join(directory, "postgres-startup.log");
 const windows = process.platform === "win32";
@@ -179,12 +205,17 @@ function requestStop(code = 0) {
 async function stop() {
   if (shutdown) return shutdown;
   shutdown = (async () => {
+    await preparingVault;
     await Promise.all(
       children.map(async (child) => {
         if (child.exitCode !== null || child.signalCode !== null) return;
         const exited = new Promise((resolve) => child.once("exit", resolve));
         child.kill();
+        // A service can wait for connections that nobody will use again. What
+        // it saved is already in the database.
+        const late = setTimeout(() => child.kill("SIGKILL"), 3_000);
         await exited;
+        clearTimeout(late);
       }),
     );
     await stopDatabase();
@@ -199,30 +230,66 @@ process.on("disconnect", () => requestStop());
 process.on("SIGINT", () => requestStop());
 process.on("SIGTERM", () => requestStop());
 
-function launch(args, childEnv, cwd) {
-  const child = spawn(process.execPath, args, {
+function launch(args, childEnv, cwd, { failed = () => requestStop(1) } = {}) {
+  const child = spawn(process.execPath, ["--import", wall, ...args], {
     cwd,
     env: childEnv,
     stdio: "inherit",
   });
   children.push(child);
-  child.once("error", () => requestStop(1));
+  child.once("error", failed);
   child.once("exit", () => {
-    if (!stopping) requestStop(1);
+    if (!stopping) failed();
   });
 }
-async function request(base, endpoint, options = {}) {
+/** The workspace opens without waiting for the vault, and also without it. */
+async function startVault() {
+  const problem = (reason) => {
+    if (stopping) return;
+    console.error("FORMA_ERROR The vault stopped. " + reason);
+    console.log("FORMA_VAULT_STOPPED");
+  };
+  try {
+    const secrets = await vaultSecrets(directory);
+    await prepareVaultDatabase(async (database) => {
+      const client = cluster.getPgClient(database, "127.0.0.1");
+      await client.connect();
+      return client;
+    }, secrets);
+    if (stopping) return;
+    launch(
+      ["server.js"],
+      {
+        ...env,
+        ...vaultEnvironment({
+          secrets,
+          key: vaultKey,
+          origin: vaultOrigin,
+          dashboard: origin,
+          port: postgresPort,
+        }),
+      },
+      vaultFolder,
+      { failed: () => problem("") },
+    );
+    await ready(vaultOrigin, "/api/health/ready", vaultKey);
+    if (!stopping) console.log("FORMA_VAULT_READY");
+  } catch (error) {
+    problem(error.message.replaceAll(/\b[a-f0-9]{64}\b/g, "[redacted]"));
+  }
+}
+async function request(base, endpoint, { ownKey = key, ...options } = {}) {
   return fetch(base + endpoint, {
     ...options,
-    headers: { "x-forma-desktop-key": key, ...options.headers },
+    headers: { "x-forma-desktop-key": ownKey, ...options.headers },
     signal: AbortSignal.timeout(2000),
     redirect: "error",
   });
 }
-async function ready(base, endpoint) {
+async function ready(base, endpoint, ownKey) {
   for (let attempt = 0; attempt < 120 && !stopping; attempt++) {
     try {
-      const response = await request(base, endpoint);
+      const response = await request(base, endpoint, { ownKey });
       if (response.ok) return;
     } catch {
       /* Wait for the process to start. */
@@ -313,8 +380,14 @@ try {
   if (stopping) {
     await stop();
   } else {
+    if (vaultOrigin) {
+      preparingVault = startVault();
+      console.log("FORMA_VAULT " + vaultOrigin);
+    }
     launch(["backend/dist/main.js"], {
       ...env,
+      FORMA_DESKTOP_KEY: key,
+      ...(vaultOrigin && { PERSONAL_VAULT_PREVIEW_ORIGIN: vaultOrigin }),
       DATABASE_URL: runtimeUrl,
       PUBLIC_ORIGIN: origin,
       API_PORT: String(apiPort),
@@ -333,7 +406,7 @@ try {
       ],
       {
         ...env,
-        FORMA_DESKTOP_KEY: undefined,
+        ...(vaultOrigin && { PERSONAL_VAULT_PREVIEW_ORIGIN: vaultOrigin }),
         PUBLIC_ORIGIN: origin,
         CORE_API_ORIGIN: apiOrigin,
       },
@@ -367,7 +440,13 @@ try {
           "--start-date",
           settings.startDate,
         ],
-        { env: { ...env, FORMA_STAGING_SESSION: token } },
+        {
+          env: {
+            ...env,
+            FORMA_DESKTOP_KEY: key,
+            FORMA_STAGING_SESSION: token,
+          },
+        },
       );
       await writeFile(seeded, "1\n", { flag: "wx", mode: 0o600 });
     }
@@ -386,7 +465,7 @@ try {
     () => databaseDiagnostics.join(" "),
   );
   let message = `${error?.message ?? "Database service exited before readiness."} ${pgDetails}`;
-  for (const secret of [settings.admin, settings.runtime, key])
+  for (const secret of [settings.admin, settings.runtime, key, vaultKey])
     message = message.replaceAll(secret, "[redacted]");
   console.error(
     "FORMA_ERROR " + message.replaceAll(/\s+/g, " ").slice(0, 1500),

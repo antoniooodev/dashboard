@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdtemp, realpath, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -69,6 +71,46 @@ async function dashboard() {
   }
   throw new Error("The local desktop dashboard did not start.");
 }
+const vaultOf = (page) => page.frameLocator("iframe.vault-frame");
+const inVault = (page, name) =>
+  vaultOf(page).getByRole("button", { name, exact: true });
+async function enterVault(page) {
+  await page
+    .getByRole("link", { name: /^Vault/ })
+    .first()
+    .click();
+  await vaultOf(page)
+    .getByLabel("Master password", { exact: true })
+    .waitFor({ timeout: 60_000 });
+}
+/** Connections of the application and its services to other computers. */
+function outside() {
+  const family = new Set([String(application.process().pid)]);
+  const processes = execFileSync("ps", ["-axo", "pid=,ppid="], {
+    encoding: "utf8",
+  })
+    .trim()
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/));
+  for (let size = 0; size !== family.size;) {
+    size = family.size;
+    for (const [pid, parent] of processes)
+      if (family.has(parent)) family.add(pid);
+  }
+  const connections = execFileSync(
+    "lsof",
+    ["-nP", "-i", "-a", "-p", [...family].join(",")],
+    { encoding: "utf8" },
+  )
+    .trim()
+    .split("\n")
+    .slice(1);
+  assert.ok(connections.length > 4, "The services must be listed.");
+  // Only the search for updates may leave, through the GitHub program.
+  return connections.filter(
+    (line) => !/^gh\s/.test(line) && !/(127\.0\.0\.1|\[::1\]):\d+/.test(line),
+  );
+}
 async function readProfile(page) {
   return page.evaluate(async () => {
     const response = await fetch("/api/v1/me");
@@ -138,24 +180,68 @@ try {
   assert.equal(preferences.nodeIntegration, false);
   assert.equal(preferences.contextIsolation, true);
   assert.equal(preferences.sandbox, true);
-  // Reject all remote traffic during the local workflow.
-  await application.evaluate(({ BrowserWindow }) => {
-    const contents = BrowserWindow.getAllWindows()[0].webContents;
-    contents.session.webRequest.onBeforeRequest((details, callback) =>
-      callback({
-        cancel:
-          !details.url.startsWith("http://127.0.0.1:") &&
-          !details.url.startsWith("blob:") &&
-          !details.url.startsWith("data:"),
-      }),
+  // The application stops what would leave this computer, and says so.
+  const quiet = await page.evaluate(() => window.formaPrivacy.read());
+  assert.equal(quiet.local, true);
+  assert.equal(quiet.refused, 0, "Nothing tries to leave by itself.");
+  assert.equal(quiet.folder, process.platform === "win32" ? undefined : true);
+  const answers = await application.evaluate(({ BrowserWindow }) => {
+    const { session } = BrowserWindow.getAllWindows()[0].webContents;
+    return Promise.all(
+      // The second one is this computer, but not a service of Forma.
+      ["https://example.com/", "http://127.0.0.1:9/"].map((address) =>
+        session.fetch(address).then(
+          () => "open",
+          (error) => error.message,
+        ),
+      ),
     );
   });
+  for (const answer of answers) assert.match(answer, /ERR_BLOCKED_BY_CLIENT/);
+  await page
+    .getByRole("link", { name: /^Settings/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Privacy", exact: true }).click();
+  await page.getByText("Requests stopped since Forma opened: 2.").waitFor();
+  const protectedWindows = () =>
+    application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().every((each) => each.isContentProtected()),
+    );
+  assert.equal(await protectedWindows(), false);
+  await page.getByLabel(/^Hide Forma from screenshots/).check();
+  await page.waitForFunction(
+    async () => (await window.formaPrivacy.read()).hidden,
+  );
+  assert.equal(await protectedWindows(), true);
+
+  // The vault opens in the app with a master password that only its page knows.
+  const secret = "Synthetic-only!" + randomBytes(12).toString("hex");
+  const marker = "vaultapp" + randomBytes(6).toString("hex");
+  await enterVault(page);
+  for (const label of ["Master password", "Write it again"])
+    await vaultOf(page).getByLabel(label, { exact: true }).fill(secret);
+  await inVault(page, "Create the vault").click();
+  await inVault(page, "Close now").waitFor({ timeout: 30_000 });
+  await inVault(page, "New item").click();
+  await inVault(page, "A note, or some recovery codes").click();
+  await vaultOf(page).getByLabel("Title", { exact: true }).fill(marker);
+  await vaultOf(page).getByLabel("Text", { exact: true }).fill("4417");
+  await inVault(page, "Save").click();
+  await vaultOf(page).getByText(marker).first().waitFor();
+  if (process.platform !== "win32") assert.deepEqual(outside(), []);
+  // The window cannot ask for a fingerprint, so it does not offer one.
+  assert.equal(await inVault(page, "Fingerprint and face").count(), 0);
   const before = await readProfile(page);
   const initial = before.projects.find(
     (project) => project.name === "Progetto di collaudo Forma",
   );
   assert.ok(initial, "The starter project must be available");
   // The board reads its own files, which the package has to carry.
+  await page
+    .getByRole("link", { name: /^Board/ })
+    .first()
+    .click();
   await page
     .frameLocator('iframe[src="/todotree"]')
     .locator(".node")
@@ -167,7 +253,7 @@ try {
     .getByRole("link", { name: /^Projects/ })
     .first()
     .click();
-  await page.getByRole("link", { name: initial.name }).waitFor();
+  await page.getByRole("link", { name: initial.name, exact: true }).waitFor();
   const renamed = "Progetto locale modificato";
   const updated = await page.evaluate(
     async ({ workspace, project, name }) => {
@@ -197,8 +283,17 @@ try {
     renamed,
   );
   assert.equal(after.projects.length, before.projects.length);
+  assert.equal(await protectedWindows(), true);
+  await enterVault(page);
+  const password = vaultOf(page).getByLabel("Master password", { exact: true });
+  await password.fill(secret + "x");
+  await inVault(page, "Open").click();
+  await vaultOf(page).getByText("Wrong password.").waitFor();
+  await password.fill(secret);
+  await inVault(page, "Open").click();
+  await vaultOf(page).getByText(marker).first().waitFor({ timeout: 30_000 });
   console.log(
-    "PASS native standalone desktop: private sign-in, sandbox, offline project editing, stable identity and persisted data after restart.",
+    "PASS native standalone desktop: private sign-in, sandbox, nothing leaving the computer, offline project editing, stable identity, and a vault and data that stay after a restart.",
   );
 } finally {
   if (application) await application.close();

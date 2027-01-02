@@ -21,6 +21,8 @@ export const meetingsConfigured = Boolean(rooms);
 export const meetingsWorkerEnabled =
   process.env.MEETINGS_DURABLE_WORKER === "1";
 const root = "/api/v1/media";
+/** Checks a participant or a guest by the room, not by the session. */
+export const meetingSignalPath = root + "/rtc/validate";
 const verifyInterval = 2_500;
 /**
  * People whose access ends are asked to leave, and are removed after this time.
@@ -150,7 +152,7 @@ export async function validateMeetingSignal(
   res: Response,
   next: NextFunction,
 ) {
-  if (req.path !== root + "/rtc/validate") return next();
+  if (req.path !== meetingSignalPath) return next();
   res.setHeader("Cache-Control", "private, no-store");
   if (req.method !== "GET") return res.sendStatus(405);
   const access = await authorize(req, "/rtc/validate");

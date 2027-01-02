@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { build, Platform, Arch } from "electron-builder";
 import semver from "semver";
 import { createDesktopIcon } from "./desktop-icon.mjs";
+import { buildVault } from "./package-vault.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL ??= "3";
@@ -131,6 +132,7 @@ run("pnpm", ["build"], {
     NEXT_TELEMETRY_DISABLED: "1",
   },
 });
+const packageVault = await buildVault();
 
 const nodeVersion = "24.24.0";
 const nodeChecksums = {
@@ -271,6 +273,8 @@ for (const [platform, arch] of targets) {
     "frontend/todotree",
     "frontend/next.config.mjs",
     "scripts/desktop-standalone.mjs",
+    "scripts/desktop-vault.mjs",
+    "scripts/loopback-only.mjs",
     "backend/scripts/migrate-release.mjs",
     "scripts/staging-seed-project.mjs",
   ]) {
@@ -280,6 +284,7 @@ for (const [platform, arch] of targets) {
       filter: (source) => !source.includes(`${path.sep}.next${path.sep}cache`),
     });
   }
+  await packageVault(runtime);
   const nativePlatform = platform === process.platform;
   const format =
     values.format ??

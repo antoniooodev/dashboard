@@ -8,9 +8,11 @@ allowBuilds:
   electron-winstaller: false
   esbuild: false
 overrides:
-  'app-builder-lib>tar': 8.1.9
+  'app-builder-lib>tar': 8.2.3
+  'node-gyp>tar': 8.2.3
   '@electron/rebuild>node-gyp': 13.2.0
-  'app-builder-lib>minimatch': 11.0.13
-  '@electron/universal>minimatch': 11.0.13
+  'app-builder-lib>minimatch': 11.0.28
+  '@electron/universal>minimatch': 11.0.28
+  'minimatch>@isaacs/nonrecursive-glob-match': 1.1.13
   'app-builder-lib>semver': 7.8.6
   'electron-updater>semver': 7.8.6

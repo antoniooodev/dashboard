@@ -170,7 +170,8 @@ function download(
         signal: AbortSignal.timeout(requestTimeout),
         headers: {
           Accept: "text/calendar, text/plain;q=0.5",
-          "User-Agent": "Forma-Calendar/1.0",
+          // The other service learns what it needs, not which product asks.
+          "User-Agent": "Calendar/1.0",
           ...(etag && { "If-None-Match": etag }),
         },
       },

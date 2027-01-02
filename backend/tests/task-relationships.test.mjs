@@ -49,6 +49,13 @@ test("TASK-06 and PROJ-05 · scope task trees and dependencies and materialize r
       API_PORT: "25827",
       PUBLIC_ORIGIN: origin,
       DATABASE_URL: cluster.url,
+      // The board counts files only where an archive is configured.
+      S3_ENDPOINT: "http://127.0.0.1:1",
+      S3_BUCKET: "synthetic",
+      S3_ACCESS_KEY_ID: "synthetic",
+      S3_SECRET_ACCESS_KEY: "synthetic",
+      CLAMAV_HOST: "127.0.0.1",
+      CLAMAV_PORT: "1",
     },
     stdio: ["ignore", "ignore", "inherit"],
   });
