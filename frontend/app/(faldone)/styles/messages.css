@@ -497,6 +497,20 @@
     display: none;
   }
 }
+/* Beside other columns the tools go below the name instead of covering it. */
+@media (min-width: 821px) {
+  @container panel (max-width: 620px) {
+    .conversation > .chat-head {
+      flex-wrap: wrap;
+    }
+    .conversation > .chat-head > div:first-of-type {
+      flex: 1 1 calc(100% - 60px);
+    }
+    .conversation > .chat-head > .actions {
+      margin-left: auto;
+    }
+  }
+}
 .chat-search {
   position: absolute;
   z-index: 4;

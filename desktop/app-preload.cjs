@@ -9,6 +9,10 @@ contextBridge.exposeInMainWorld("formaUpdates", {
     ipcRenderer.on("forma:update-state", (_event, state) => listener(state));
   },
 });
+contextBridge.exposeInMainWorld("formaDemo", {
+  read: () => ipcRenderer.invoke("forma:demo"),
+  welcome: (on) => ipcRenderer.invoke("forma:demo-welcome", on === true),
+});
 contextBridge.exposeInMainWorld("formaPrivacy", {
   read: () => ipcRenderer.invoke("forma:privacy"),
   hide: (on) => ipcRenderer.invoke("forma:privacy-hide", on === true),

@@ -442,8 +442,10 @@ const asks = [
   ["hello", /^\W*(ciao|hey|hi\b|hello|hola|salut|bonjour|hallo|buongiorno)/i],
   ["question", /\?/],
 ];
-export function answerTo(text, language, turn) {
+export function answerTo(text, language, turn, files = true) {
   const own = words[language];
-  const found = asks.find(([, pattern]) => pattern.test(text));
+  const found = asks.find(
+    ([kind, pattern]) => (files || kind !== "file") && pattern.test(text),
+  );
   return found ? own[found[0]] : own.other[turn % own.other.length];
 }

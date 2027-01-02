@@ -53,6 +53,7 @@ export function Version() {
   const busy = phase === "checking" || phase === "downloading";
   return (
     <AreaSection
+      reading
       object="settings"
       title={t("Version and updates")}
       summary={t("Which Forma you use, and what changed")}

@@ -176,8 +176,7 @@ not load the local Vault.
 
 *Giulia Rinaldi (demo)* is a program that uses the dashboard as a person would. Giulia writes to you a few seconds
 after you arrive, prepares folders, an agreement, an order, tasks and a meeting, sends you a zip to accept after
-about a minute and then calls you. Giulia answers your messages but cannot speak in a call: for a real one, use two
-people.
+about a minute and then calls you. In a call Giulia says hello and does not hear you: for a real one, use two people.
 
 ### Invite a second person
 
@@ -263,13 +262,25 @@ To install it on a Mac, open the `.dmg` and drag Forma onto **Applications**.
 At the first start choose how to use it:
 
 - **On this computer**: a private workspace with a starter project, kept on this computer. Projects, tasks, board,
-  calendar, notes, expenses, warehouse and the Vault work offline. Messages, calls and file uploads are not included.
+  calendar, notes, expenses, warehouse, messages, meetings and the Vault work offline. File uploads are not included.
 - **Shared server**: a window on a Forma server that somebody runs for you.
+
+### Messages, meetings and calls in the app
+
+With **On this computer** you are the only person in the workspace, so *Giulia Rinaldi (demo)*, a simulated colleague,
+keeps you company: Giulia says hello, answers your messages, plans a meeting and takes your calls with a short
+greeting. **Settings → Demo** turns Giulia off: the chats stay and the program stops.
+
+To write to other people and call them, run Forma on a server that everyone can reach and choose **Shared server**.
+Where to host it is up to you.
+
+Calls in the app need macOS 27 or later. On an earlier Mac everything else works, messages included. macOS asks for
+the camera and the microphone at the first call, and may ask again after an update.
 
 ### What stays on your computer
 
 With **On this computer**, Forma has no way out to the internet: its services refuse any address that is not this
-computer, and so does its window. Two things can still go out:
+computer, and so does its window. Calls with the simulated colleague stay here too. Two things can still go out:
 
 - the search for updates, which asks GitHub with your GitHub account. You can turn it off in the settings;
 - a link that you open, which goes to your browser.
@@ -304,8 +315,8 @@ Forma has to be in a folder that you can change, such as Applications.
 ### First start on a Mac
 
 The macOS app is not signed with an Apple certificate. If macOS stops it, open **System Settings → Privacy &
-Security** and choose **Open Anyway**. The app is not the demo: the simulated colleague and `DEMO-2026` are only in
-the version you start from the source.
+Security** and choose **Open Anyway**. The sample desk and the code `DEMO-2026` are only in the version you start from
+the source.
 
 ## When something does not start
 

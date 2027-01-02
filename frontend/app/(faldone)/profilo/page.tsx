@@ -36,6 +36,7 @@ import { CardSection } from "./card";
 import { FigureSheet } from "./figure-sheet";
 import { Inbox } from "./inbox";
 import { Personal } from "./personal";
+import { DemoSection, useDemo } from "./demo";
 import { DeliveryChoices, NoticeChoices } from "./preferences";
 import { AccountActivity, Credentials, Devices } from "./security";
 import { Privacy } from "./privacy";
@@ -73,6 +74,7 @@ const groups = [
       ["look", msg("Look")],
       ["keys", msg("Keyboard shortcuts")],
       ["version", msg("Version and updates")],
+      ["demo", msg("Demo")],
     ],
   ],
 ] as const;
@@ -90,6 +92,7 @@ const objects: Record<ProfileSection, Emblem> = {
   look: "brush",
   keys: "bolt",
   version: "settings",
+  demo: "messages",
 };
 
 /** The address holds the section, the notice filters and the open sheets. */
@@ -224,12 +227,17 @@ function ProfileScreen({
 }) {
   const { sheets, go } = address;
   const [areas, setAreas] = useAreas();
+  const [demo, setDemo] = useDemo();
   const zone = profile.timezone;
   const available = groups.map(
     ([title, list]) =>
       [
         title,
-        list.filter(([id]) => place || !["delivery", "card"].includes(id)),
+        list.filter(
+          ([id]) =>
+            (place || !["delivery", "card"].includes(id)) &&
+            (demo || id !== "demo"),
+        ),
       ] as const,
   );
   const section: ProfileSection =
@@ -331,6 +339,9 @@ function ProfileScreen({
               {section === "look" && <Appearance place={place} />}
               {section === "keys" && <Shortcuts />}
               {section === "version" && <Version />}
+              {section === "demo" && demo && (
+                <DemoSection demo={demo} change={setDemo} />
+              )}
             </AreaPanel>
             <SheetStack {...{ sheets, context, open, keep, content }} />
           </main>

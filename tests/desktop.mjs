@@ -32,7 +32,10 @@ async function launch() {
   backendFailure = undefined;
   application = await electron.launch({
     executablePath,
-    args: [`--user-data-dir=${profileDirectory}`],
+    args: [
+      `--user-data-dir=${profileDirectory}`,
+      "--use-fake-device-for-media-stream",
+    ],
     chromiumSandbox: true,
     timeout: 60_000,
   });
@@ -49,7 +52,9 @@ async function launch() {
   await application.evaluate(({ dialog }) => {
     dialog.showMessageBox = async (_window, options) => {
       console.error("Desktop test dialog:", options?.message);
-      return { response: 0, checkboxChecked: false };
+      // The reader allows the synthetic camera and microphone.
+      const media = /camera and microphone/.test(options?.message);
+      return { response: media ? 1 : 0, checkboxChecked: false };
     };
   });
 }
@@ -110,6 +115,95 @@ function outside() {
   return connections.filter(
     (line) => !/^gh\s/.test(line) && !/(127\.0\.0\.1|\[::1\]):\d+/.test(line),
   );
+}
+const area = (page, name) =>
+  page
+    .getByRole("navigation")
+    .getByRole("link", { name: new RegExp("^" + name) })
+    .first()
+    .click();
+const giulia = "Giulia Rinaldi (demo)";
+/** Messages and calls with the simulated colleague, and her meeting. */
+async function converse(page) {
+  await area(page, "Messages");
+  const messages = page.locator("main");
+  await messages
+    .getByText(/a simulated colleague/)
+    .first()
+    .waitFor({ timeout: 60_000 });
+  await messages.getByText(giulia).first().click();
+  const text = "Hello from the desktop test";
+  await messages.getByLabel("Write a message", { exact: true }).fill(text);
+  await page.keyboard.press("Enter");
+  await messages
+    .getByText(/Good to hear from you/)
+    .first()
+    .waitFor({ timeout: 20_000 });
+
+  // A real call: she answers, with a picture, and only this computer takes part.
+  await page.evaluate(() => {
+    const Peer = window.RTCPeerConnection;
+    window.peers = [];
+    window.RTCPeerConnection = class extends Peer {
+      constructor(...values) {
+        super(...values);
+        window.peers.push(this);
+      }
+    };
+  });
+  await page.getByRole("button", { name: "Video call", exact: true }).click();
+  const call = page.getByRole("region", { name: "Call with " + giulia });
+  await call.locator("video").nth(1).waitFor({ timeout: 40_000 });
+  await call.locator(".elapsed").waitFor();
+  await wait(2_000);
+  const { servers, remote } = await page.evaluate(async () => {
+    const servers = window.peers.flatMap((peer) =>
+      peer.getConfiguration().iceServers.flatMap(({ urls }) => urls),
+    );
+    const remote = [];
+    for (const peer of window.peers)
+      for (const report of (await peer.getStats()).values())
+        if (report.type === "remote-candidate") remote.push(report.address);
+    return { servers, remote };
+  });
+  for (const server of servers) assert.match(server, /^stun:127\.0\.0\.1:/);
+  assert.ok(remote.length > 0, "The call must have a path.");
+  for (const address of remote) assert.equal(address, "127.0.0.1");
+  // A socket that waits for the call has no other side yet.
+  if (process.platform !== "win32")
+    assert.deepEqual(
+      outside().filter((line) => !/UDP \S+:\d+\s*$/.test(line)),
+      [],
+    );
+  await call.getByRole("button", { name: "Hang up" }).click();
+  await call.waitFor({ state: "detached" });
+
+  await area(page, "Meetings");
+  await page
+    .getByText("Check-in with Giulia")
+    .first()
+    .waitFor({ timeout: 20_000 });
+}
+/** The reader can send the colleague away, and the messages stay. */
+async function dismissColleague(page) {
+  const running = () =>
+    /demo\/colleague\.mjs/.test(
+      execFileSync("ps", ["-axo", "command="], { encoding: "utf8" })
+        .split("\n")
+        .filter((line) => line.includes(executablePath.split("/MacOS/")[0]))
+        .join("\n"),
+    );
+  if (process.platform === "darwin") assert.equal(running(), true);
+  await page
+    .getByRole("link", { name: /^Settings/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Demo", exact: true }).click();
+  await page.getByLabel(/^Giulia, a simulated colleague/).uncheck();
+  await wait(1_500);
+  if (process.platform === "darwin") assert.equal(running(), false);
+  await area(page, "Messages");
+  await page.getByText(giulia).first().waitFor();
 }
 async function readProfile(page) {
   return page.evaluate(async () => {
@@ -232,6 +326,8 @@ try {
   if (process.platform !== "win32") assert.deepEqual(outside(), []);
   // The window cannot ask for a fingerprint, so it does not offer one.
   assert.equal(await inVault(page, "Fingerprint and face").count(), 0);
+  await converse(page);
+  await dismissColleague(page);
   const before = await readProfile(page);
   const initial = before.projects.find(
     (project) => project.name === "Progetto di collaudo Forma",
@@ -293,7 +389,7 @@ try {
   await inVault(page, "Open").click();
   await vaultOf(page).getByText(marker).first().waitFor({ timeout: 30_000 });
   console.log(
-    "PASS native standalone desktop: private sign-in, sandbox, nothing leaving the computer, offline project editing, stable identity, and a vault and data that stay after a restart.",
+    "PASS native standalone desktop: private sign-in, sandbox, nothing leaving the computer, messages, a call and a meeting with the simulated colleague, offline project editing, stable identity, and a vault and data that stay after a restart.",
   );
 } finally {
   if (application) await application.close();

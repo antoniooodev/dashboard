@@ -23,7 +23,13 @@ import type { Request, Response } from "express";
 import type { PoolClient } from "pg";
 import { randomBytes } from "node:crypto";
 import * as oidc from "openid-client";
-import { currentUser, digest, pool, transaction } from "./database.js";
+import {
+  currentUser,
+  defaultTimeZone,
+  digest,
+  pool,
+  transaction,
+} from "./database.js";
 import { createFixtures } from "./fixtures.js";
 import { invitationEmail } from "./invitation-email.js";
 import { invitationCode } from "./invitation-link.js";
@@ -651,7 +657,7 @@ export class IdentityController {
         ...(picture && { photo: picture.photo_revision }),
         ...(guestProjects && { has_guest_projects: true }),
         name: pref?.display_name ?? user.name,
-        timezone: pref?.timezone ?? "UTC",
+        timezone: pref?.timezone ?? defaultTimeZone,
         event_reminders: pref?.event_reminders ?? true,
         event_reminder_minutes: pref?.event_reminder_minutes ?? 15,
         event_quiet_hours: pref?.event_quiet_hours ?? null,

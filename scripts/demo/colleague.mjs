@@ -1,31 +1,39 @@
-// Local demonstration: a simulated colleague who writes and answers, and a desk
-// that is not empty. It uses the same API as the interface. The database
-// connection only finds the local accounts in use and opens their sessions.
+// A simulated colleague who writes, answers and calls. It uses the same API as
+// the interface. The database connection only finds the local accounts in use
+// and opens their sessions. The local demonstration also fills the desk. In the
+// desktop app the workspace belongs to its reader, so nothing else is added.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
-import pg from "pg";
-import readXlsxFile from "../../frontend/node_modules/read-excel-file/universal-single-thread/index.js";
-import { notePdf } from "../../frontend/app/(faldone)/pdf/note-pdf.ts";
-import { readWorkbook } from "../../frontend/app/(faldone)/spese/workbook.ts";
+import pg from "../../backend/node_modules/pg/esm/index.mjs";
 import { speakIn } from "./voice.mjs";
-import { workbook } from "./workbook.mjs";
-import { answerTo, orderRows, words } from "./words.mjs";
+import { answerTo, words } from "./words.mjs";
 
 const { DEMO_ORIGIN, DEMO_API, DEMO_CHAT, DEMO_DATABASE_PORT } = process.env;
-if (process.env.NODE_ENV === "production")
+/** The one workspace of the desktop app. */
+const app = process.env.DEMO_WORKSPACE && {
+  workspace: process.env.DEMO_WORKSPACE,
+  owner: process.env.DEMO_OWNER,
+  peer: process.env.DEMO_PEER,
+};
+if (!app && process.env.NODE_ENV === "production")
   throw new Error("The demonstration runs on local development data only.");
-const keys = JSON.parse(await readFile(".local/database.json", "utf8"));
-const pool = new pg.Pool({
+const local = async () => ({
   host: "127.0.0.1",
   port: Number(DEMO_DATABASE_PORT),
   user: "local_owner",
-  password: keys.admin,
+  password: JSON.parse(await readFile(".local/database.json", "utf8")).admin,
   database: "postgres",
+});
+const pool = new pg.Pool({
+  ...(app
+    ? { connectionString: process.env.DEMO_DATABASE_URL }
+    : await local()),
   max: 2,
 });
 pool.on("error", () => undefined);
-const memory = ".local/demo.json";
+const desk = app ? null : await import("./desk.mjs");
+const memory = process.env.DEMO_MEMORY ?? ".local/demo.json";
 /** What each workspace has received, so that nothing comes twice. */
 const given = await readFile(memory, "utf8").then(JSON.parse, () => ({}));
 const remember = () =>
@@ -49,6 +57,7 @@ async function person(id, hours) {
       headers: {
         Origin: DEMO_ORIGIN,
         Cookie: "forma_session=" + token,
+        ...(app && { "X-Forma-Desktop-Key": process.env.FORMA_DESKTOP_KEY }),
         ...(body && { "Content-Type": "application/json" }),
         ...headers,
       },
@@ -79,6 +88,13 @@ async function person(id, hours) {
 
 /** The local accounts that have a browser open, with their simulated colleague. */
 async function accounts() {
+  if (app) {
+    const { rowCount } = await pool.query(
+      "SELECT 1 FROM sessions WHERE user_id=$1 AND expires_at>now() LIMIT 1",
+      [app.owner],
+    );
+    return rowCount ? [app] : [];
+  }
   const { rows } = await pool.query(
     `SELECT g.workspace_id AS workspace,g.operator_id AS owner,g.member_id AS peer
      FROM workspace_membership_lifecycle_grants g
@@ -159,267 +175,40 @@ async function keepInvitation() {
   }
 }
 
-const folder = (person, base, title, parent = null) => {
-  const id = randomUUID();
-  return person
-    .call("PUT", `${base}/storage/folders/${id}`, {
-      name: title,
-      scope: "personal",
-      access_mode: "read",
-      revision: 0,
-      ...(parent && { parent_id: parent }),
-    })
-    .then(() => id);
-};
-/** Keeps a file under an address of the API, and gives back its identifier. */
-const upload = async (person, address, filename, bytes) => {
-  const id = randomUUID();
-  await person.call("PUT", `${address}/${id}`, {
-    filename,
-    data: Buffer.from(bytes).toString("base64"),
-  });
-  return id;
-};
-const filesOf = (base, where) => `${base}/storage/folders/${where}/files`;
-/** An order as the import of Spese reads it, with the words of the reader. */
-async function readOrder(bytes, language) {
-  const sheets = await readXlsxFile(new Uint8Array(bytes).buffer);
-  const { order } = readWorkbook(
-    sheets.map(({ sheet, data }) => ({ name: sheet, rows: data })),
-  );
-  const phrases =
-    language === "en"
-      ? {}
-      : JSON.parse(
-          await readFile(`frontend/app/languages/${language}.json`, "utf8"),
-        );
-  const category = (key) => phrases[key] ?? key;
-  return {
-    description: `${order.title}, ${order.supplier}`,
-    spent_on: order.day,
-    amount: order.amount,
-    currency: order.currency,
-    category: category(order.lines[0].category),
-    project_id: null,
-    lines: order.lines.map((line) => ({
-      ...line,
-      category: category(line.category),
-    })),
-  };
-}
-const complexOrder = new URL("complex-order.xlsx", import.meta.url);
-const instant = (time) => new Date(time).toISOString().replace(/\.\d+/, "");
-
 /** Each step runs once for a workspace. */
 const steps = {
-  async colleague({ peer, base, owner }) {
+  async name({ peer }) {
     // Outside the demonstration the name of an account comes from its provider.
     await pool.query("UPDATE identities SET name=$2 WHERE id=$1", [
       peer.id,
       name,
     ]);
-    const { projects } = await owner.call("GET", base + "/overview");
-    const portal = projects.find(
-      (project) => project.name === "Portale clienti",
-    );
-    if (portal)
-      await owner.call(
-        "PUT",
-        `${base}/projects/${portal.id}/members/${peer.id}`,
-        { role: "member", version: 0 },
-      );
   },
-  async desk({ owner, base, own, kept }) {
-    const [clients, contracts, orders, ideas] = own.folders;
-    const root = await folder(owner, base, clients);
-    kept.contracts = await folder(owner, base, contracts, root);
-    kept.orders = await folder(owner, base, orders, root);
-    await folder(owner, base, ideas);
-    const note = await owner.call("POST", base + "/notes/import", {
-      title: own.note[0],
-      markdown: own.note[1],
-    });
-    await owner.call("PUT", `${base}/desk/notes/${note.id}`, {
-      folder_id: root,
-    });
-  },
-  async guide({ owner, base, own }) {
-    // A page with every format of the editor.
-    const [title, markdown] = own.guide;
-    await owner.call("POST", base + "/notes/import", { title, markdown });
-  },
-  async files({ owner, base, own, kept }) {
-    if (!kept.contracts) throw new Error("The folders are missing.");
-    const { bytes } = await notePdf(...own.contract);
-    kept.contract = await upload(
-      owner,
-      filesOf(base, kept.contracts),
-      own.contract[0] + ".pdf",
-      bytes,
-    );
-  },
-  async order({ owner, base, own, language, today }) {
-    const bytes = workbook({ [own.order[0]]: orderRows(language, today) });
-    await owner.create(
-      base + "/finance/expenses",
-      await readOrder(bytes, language),
-    );
-  },
-  async complex({ owner, base, kept, language }) {
-    // Four sheets with sections, discounts, two rates of VAT and formulas.
-    const bytes = await readFile(complexOrder);
-    kept.expense ??= (
-      await owner.create(
-        base + "/finance/expenses",
-        await readOrder(bytes, language),
-      )
-    ).id;
-    await upload(
-      owner,
-      `${base}/finance/expenses/${kept.expense}/receipts`,
-      "Ordine 2026-118.xlsx",
-      bytes,
-    );
-    if (kept.orders)
-      await upload(
-        owner,
-        filesOf(base, kept.orders),
-        "Ordine 2026-118.xlsx",
-        bytes,
-      );
-  },
-  async calendar({ owner, base, own, today }) {
-    const at = (days, time) =>
-      new Date(
-        Date.parse(`${today}T${time}:00Z`) + days * 86400000,
-      ).toISOString();
-    const [lunch, review, focus] = own.events;
-    for (const [title, start, end] of [
-      [lunch, at(0, "12:00"), at(0, "13:00")],
-      [focus, at(1, "08:00"), at(1, "10:00")],
-      [review, at(2, "14:00"), at(2, "15:30")],
-      [lunch, at(7, "12:00"), at(7, "13:00")],
-    ])
-      await owner.create(base + "/calendar/events", {
-        title,
-        kind: "timed",
-        starts_at: instant(start),
-        ends_at: instant(end),
-        time_zone: "Europe/Rome",
-        visibility: "personal",
-      });
-  },
-  async meeting({ owner, peer, base, own }) {
+  async meeting({ owner, ownerId, peer, base, own }) {
     // The next half hour that leaves some time to look around.
     const half = 1800000;
     const start = Math.ceil((Date.now() + half) / half) * half;
-    await owner.create(base + "/meetings", {
+    await (owner ?? peer).create(base + "/meetings", {
       title: own.meeting,
       agenda: "",
       project_id: null,
       starts_at: new Date(start).toISOString(),
       ends_at: new Date(start + half).toISOString(),
       time_zone: "Europe/Rome",
-      participant_ids: [peer.id],
+      participant_ids: [owner ? peer.id : ownerId],
       e2ee: false,
     });
   },
-  async tasks({ owner, base, own, kept, today }) {
-    // The first look sets the moment after which a task is new.
-    await owner.call("GET", base + "/signals");
-    const { projects } = await owner.call("GET", base + "/overview");
-    const project = (
-      projects.find((one) => one.name === "Portale clienti") ?? projects[0]
-    )?.id;
-    if (!project) return;
-    const add = async (title, days, more = {}) =>
-      (
-        await owner.create(base + "/tasks", {
-          title,
-          project_id: project,
-          due: new Date(Date.parse(today) + days * 86400000)
-            .toISOString()
-            .slice(0, 10),
-          priority: "Media",
-          ...more,
-        })
-      ).id;
-    const [sign] = [
-      await add(own.tasks[0], 1, { priority: "Alta" }),
-      await add(own.tasks[1], 2, { priority: "Alta" }),
-    ];
-    // A tree for the board: parts of a whole, and tasks that wait for others.
-    const { plan } = own;
-    const release = await add(plan.release, 18, {
-      milestone: true,
-      priority: "Alta",
-    });
-    const design = await add(plan.design, 3, {
-      parent_id: release,
-      checklist: plan.steps.map((text, at) => ({
-        id: randomUUID(),
-        text,
-        checked: at < 2,
-      })),
-    });
-    await add(plan.logos, -1, { parent_id: design });
-    await add(plan.look, 1, { parent_id: design });
-    const texts = await add(plan.texts, 5, { parent_id: release });
-    const trial = await add(plan.trial, 9, {
-      parent_id: release,
-      priority: "Urgente",
-    });
-    for (const [task, first] of [
-      [texts, design],
-      [trial, texts],
-    ])
-      await owner.create(`${base}/tasks/${task}/relationships/dependencies`, {
-        task_id: first,
-      });
-    kept.sign = sign;
-  },
-  async papers({ owner, base, kept }) {
-    if (!kept.contract || !kept.sign) throw new Error("The files are missing.");
-    await owner.create(`${base}/tasks/${kept.sign}/links`, {
-      kind: "file",
-      resource_id: kept.contract,
-    });
-  },
+  ...desk?.steps,
 };
-
-/** Two files in one archive, which the reader accepts or refuses. */
-async function sendParcel(peer, base, reader, own) {
-  const { name: title, text, questions, note } = own.parcel;
-  const from = await folder(peer, base, title);
-  const { bytes } = await notePdf(...text);
-  const files = [
-    await upload(peer, filesOf(base, from), text[0] + ".pdf", bytes),
-    await upload(
-      peer,
-      filesOf(base, from),
-      questions[0] + ".txt",
-      Buffer.from(questions[1]),
-    ),
-  ];
-  await peer.call("POST", base + "/storage/transfers", {
-    id: randomUUID(),
-    recipient_id: reader,
-    message: note,
-    archive: title + ".zip",
-    files,
-  });
-}
-/** Files for the simulated colleague are welcome. */
-async function acceptFiles(peer, base) {
-  const { items } = await peer.call("GET", base + "/storage/transfers");
-  const waiting = items.filter(({ own, status }) => !own && status === "sent");
-  for (const { id, items: files } of waiting)
-    await peer.call("POST", `${base}/storage/transfers/${id}/accept`, {
-      name: files[0].name.slice(0, 100),
-    });
-  return waiting.length > 0;
-}
 const ringing = 14_000;
+
+/** What to write. In the app, only what does not speak of the sample desk. */
+function linesOf(language) {
+  const { first, project, idle } = words[language];
+  if (desk) return { first, project, idle };
+  return { first: [first[0], idle[1]], idle: [idle[3]] };
+}
 
 /** Prepares a workspace, then writes and answers until the account goes away. */
 async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
@@ -430,7 +219,8 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
       "SELECT language FROM profile_preferences WHERE user_id=$1",
       [ownerId],
     );
-    return rows[0] && (words[rows[0].language] ? rows[0].language : "en");
+    const chosen = rows[0]?.language ?? process.env.DEMO_LANGUAGE;
+    return chosen && (words[chosen] ? chosen : "en");
   };
   // A new account chooses its language first. Then the texts can follow it.
   for (let tries = 0; tries < 20 && alive() && !(await speech()); tries++)
@@ -442,14 +232,23 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
   let tries = 0;
   let again = 0;
   const prepare = async () => {
-    const owner = await person(ownerId, 1);
+    const owner = desk && (await person(ownerId, 1));
     const language = (await speech()) ?? "en";
     const today = new Date().toISOString().slice(0, 10);
     try {
       for (const [step, run] of missing())
         try {
           const own = words[language];
-          await run({ owner, peer, base, own, kept, language, today });
+          await run({
+            owner,
+            ownerId,
+            peer,
+            base,
+            own,
+            kept,
+            language,
+            today,
+          });
           kept.steps.push(step);
         } catch (error) {
           if (tries === triesLimit - 1)
@@ -458,7 +257,7 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
             );
         }
     } finally {
-      await owner.leave();
+      await owner?.leave();
     }
     await remember();
     tries++;
@@ -547,7 +346,7 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
     if (Date.now() >= look) {
       look = Date.now() + 4_000;
       // The storage and the calls can be off. The messages go on without them.
-      if (await acceptFiles(peer, base).catch(() => false))
+      if (await desk?.acceptFiles(peer, base).catch(() => false))
         await say(kept.thread, (await speak()).taken);
       const { items: calls } = await peer
         .call("GET", base + "/calls")
@@ -559,16 +358,18 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
         void takeCall({ id, thread_id, video });
       }
     }
-    if (turn >= 2 && !kept.parcel && Date.now() >= parcelTime) {
+    if (desk && turn >= 2 && !kept.parcel && Date.now() >= parcelTime) {
       // The storage starts late, so a parcel that stays here tries again.
       parcelTime = Date.now() + 30_000;
-      kept.parcel = await sendParcel(peer, base, ownerId, await speak()).then(
-        () => true,
-        () => false,
-      );
+      kept.parcel = await desk
+        .sendParcel(peer, base, ownerId, await speak())
+        .then(
+          () => true,
+          () => false,
+        );
       await remember();
     }
-    if (turn >= 3 && !kept.called) {
+    if (turn >= (app ? 2 : 3) && !kept.called) {
       kept.called = true;
       await remember();
       void callReader();
@@ -604,6 +405,7 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
         thread.last.body ?? "",
         (await speech()) ?? "en",
         seq,
+        Boolean(desk),
       );
       await say(thread.id, answer, { reply: seq }).catch(() =>
         say(thread.id, answer),
@@ -611,12 +413,15 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
       unanswered = 0;
       next = Math.max(next, Date.now() + 60_000);
     }
-    if (Date.now() >= next && unanswered < quietLimit) {
-      const own = words[(await speech()) ?? "en"];
+    const own = linesOf((await speech()) ?? "en");
+    // In the app everything is said once.
+    const silent = app && turn >= own.first.length + own.idle.length;
+    if (Date.now() >= next && unanswered < quietLimit && !silent) {
       const room = items.find(({ project_id }) => project_id)?.id;
       const first = own.first[turn];
       if (first) await say(kept.thread, first);
-      else if (turn === own.first.length && room) await call(room, own.project);
+      else if (turn === own.first.length && room && own.project)
+        await call(room, own.project);
       else await say(kept.thread, own.idle[turn % own.idle.length]);
       turn++;
       unanswered++;
@@ -630,9 +435,10 @@ async function accompany({ workspace, owner: ownerId, peer: peerId }, alive) {
 
 const present = new Map();
 for (;;) {
-  await keepInvitation().catch((error) => {
-    if (present.size) console.warn("Demonstration: " + error.message);
-  });
+  if (!app)
+    await keepInvitation().catch((error) => {
+      if (present.size) console.warn("Demonstration: " + error.message);
+    });
   try {
     const active = new Set();
     for (const account of await accounts()) {

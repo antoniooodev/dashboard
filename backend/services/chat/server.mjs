@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import express from "express";
 import pg from "pg";
+import {
+  desktopRequestAllowed,
+  desktopStandalone,
+} from "../../dist/desktop-standalone.js";
 
 const port = Number(process.env.CHAT_PORT ?? 4331);
 const database = process.env.CHAT_DATABASE_URL;
@@ -18,6 +22,7 @@ if (
   port > 65535 ||
   origin.origin !== process.env.PUBLIC_ORIGIN ||
   (origin.protocol !== "https:" &&
+    !desktopStandalone &&
     (process.env.NODE_ENV === "production" ||
       origin.hostname !== "127.0.0.1" ||
       origin.protocol !== "http:"))
@@ -99,6 +104,9 @@ const errors = {
   PT429: 429,
 };
 app.disable("x-powered-by");
+app.use((req, res, next) =>
+  desktopRequestAllowed(req) ? next() : res.sendStatus(403),
+);
 app.use((_req, res, next) => {
   res.set({
     "Cache-Control": "private, no-store",
